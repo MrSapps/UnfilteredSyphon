@@ -1,4 +1,6 @@
 #include "common.h"
+#include "sniper.h"
+#include "shadow.h"
 
 /* This TU's data is defined in C (docs/data_migration.md): .rdata D_80013360 and
  * D_80013414; mShadowRequestList (.sbss) and the pools (.bss) are commons. */
@@ -113,7 +115,6 @@ typedef struct ShadowObj {
 /* 20.12 fixed point to integer, rounding towards zero */
 #define SHADOW_FIX(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
 
-extern s32 gSniperMode;
 extern void *gSniperCam;
 
 void EGSDisplaySetupTransformLocalToScreen(void *camera, void *matrix);

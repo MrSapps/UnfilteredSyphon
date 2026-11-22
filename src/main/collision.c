@@ -4,6 +4,10 @@
 #include "gameobj.h"
 #include "gobj.h"
 #include "egsmath.h"
+#include "collision.h"
+#include "friendly.h"
+#include "joystick.h"
+#include "movement.h"
 
 /* Same layout as movement.c's MovementState/MovementBasicInfo. */
 typedef struct MovementState {
@@ -184,7 +188,6 @@ s32 EGSMathINT_SolveLinear2VectorEquationForParameters(VECTOR32 *v, s32 *out);
 
 /* The camera frame. */
 #define CAM_FRAME (*(EGSFrame **)*gCamera)
-u8 JoystickGobjIsInPureStrafe(Gobj *gobj);
 /* 12.12 fixed point dot product. */
 #define DOT_FIX(a, b) (EGSMathFIXMul((a).vx, (b).vx) + EGSMathFIXMul((a).vy, (b).vy) + EGSMathFIXMul((a).vz, (b).vz))
 
@@ -292,26 +295,19 @@ typedef struct CollCharMove {
 
 static const VECTOR32 D_800122C4 = { 0, 0, 0, 0 }; /* this TU's whole .rdata */
 
-void *EGSMemMalloc(u32 size);
 void EGSFrameTransformPoint(VECTOR32 *in, EGSFrame *frame, EGSFrame *ref, VECTOR32 *out);
-s32 MovementGobjGetPosition(Gobj *gobj, VECTOR32 *out);
 s32 MovementBasicInfoReset(MovementBasicInfo *info, VECTOR32 *pos);
 void func_8006B860(CollisionProbe *p);
 static u8 func_8006BD48(VECTOR32 *pt, CollPoly *poly, s32 arg2);
 void func_8006C2D0(CollisionProbe *p);
-void FriendlyInit(void);
 s8 *CASGetHipMotion(s16 id);
 u8 JoystickGobjIsInFullRetreat(Gobj *gobj);
-u8 JoystickGobjIsWalkKeyPressed(Gobj *gobj);
 s32 EGSFrameTransformVector(VECTOR32 *in, EGSFrame *frame, EGSFrame *ref, VECTOR32 *out);
 s32 MovementBasicInfoUpdate(MovementBasicInfo *info, VECTOR32 *pos);
 s32 MovementBasicInfoUpdateCurrent(MovementBasicInfo *info);
 s32 EGSMath_VectorModulus(VECTOR32 *v, s32 *out);
 s32 EGSMathINT_VectorScaleToLength(VECTOR32 *v, s32 length, VECTOR32 *out);
 void CollisionPhysicsGobj_DetectorMotion(Gobj *obj, s32 arg1, CollisionDetector *det, struct CollRecord **records, s32 arg4, void *arg5);
-s32 MovementGobjUpdateVelocity(Gobj *gobj, u8 translation, u8 rotation);
-s32 MovementGobjUpdateMovement(Gobj *gobj, u8 translation, u8 rotation);
-void CollisionGobjSetPushDetector(Gobj *obj, s32 which);
 s32 func_8006DDB4(Gobj *obj);
 s32 func_8006E0BC(Gobj *obj, u8 attach);
 struct CollRecord;

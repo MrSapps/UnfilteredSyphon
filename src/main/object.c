@@ -2,6 +2,9 @@
 #include "system.h"
 #include "gameobj.h"
 #include "gobj.h"
+#include "damage.h"
+#include "egsdisp.h"
+#include "terrain.h"
 
 /* object.c's data, defined in original order (docs/data_migration.md). */
 static const s32 D_80010F60[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
@@ -40,7 +43,6 @@ ObjectCallback ObjectSetQuipObjectCallback(ObjectCallback cb);
 ObjectCallback ObjectSetSpecialObjectCallback(ObjectCallback cb);
 ObjectCallback ObjectSetSpecialAmbientCallback(ObjectCallback cb);
 ObjectCallback ObjectSetAmbientSndIdxCallback(ObjectCallback cb);
-void SysPlayMovie(MovieInfo *info);
 void SysStopSong(s32 arg0, s32 song);
 s32 SysPlaySong(s32 arg0, s32 song, void *arg2, s32 arg3);
 void SysExeTickQueueTimer(void (*cb)(s32), s32 ticks, s32 arg);
@@ -60,7 +62,6 @@ void func_80148A00(Gobj *gobj);
 s32 EGSMathFIXMul(s32 a, s32 b);
 void ParticleFireShow(s16 id, VECTOR32 *pos, s32 arg2, s32 arg3);
 s32 TerrainGetOriginalId(s32 sector);
-void TerrainReplaceSector(s32 sector, s32 id);
 
 typedef struct ActivationList {
     /* 0x00 */ s32 count;
@@ -81,7 +82,6 @@ extern s32 gPlayerOffset;
 
 void ParticleExplosion(s16 id, VECTOR32 *pos, void *dir, s32 size, s32 arg4);
 void GameCameraShakeStart(void *state, s32 ticks, s32 arg2, void *vec, s32 arg4, void *pos);
-void EGSDisplaySetFlashTime(s32 ticks);
 void MovementAddGobj(Gobj *gobj);
 void MovementRemoveGobj(Gobj *gobj);
 void func_80149280(Gobj *gobj);
@@ -194,7 +194,6 @@ typedef struct TerrSector {
 } TerrSector; /* size 0x3C */
 
 extern TerrSector *gTerrSector;
-extern s32 gTerrSectorCount;
 
 s32 EGSDisplayGetSectorLightArray(s32 sector);
 void EGSDisplaySectorLight(s32 sector, s32 id, u8 on);
@@ -1682,7 +1681,6 @@ void SPECIALObjDispatch(SysMsg *msg) {
     }
 }
 
-void DamageGOBJHierarchy(s16 id, s16 from);
 void func_80149BD8(Gobj *gobj, s16 type);
 void EGSGeometry_GetFuzzyXZDistancePoint2Point(VECTOR32 *a, VECTOR32 *b, s32 *dist);
 extern Gobj *gObjPlayer;

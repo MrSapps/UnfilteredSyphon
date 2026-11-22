@@ -1,5 +1,8 @@
 #include "common.h"
 #include "game.h"
+#include "egsfile.h"
+#include "main.h"
+#include "egsdev.h"
 
 
 #define CALLBACK_FREE 0xCACACACA
@@ -107,7 +110,6 @@ static u8 D_80107B44[6][2] = { /* font uv of A-F */
     { 0x38, 0x10 }, { 0x20, 0x18 }, { 0x28, 0x18 }, { 0x30, 0x18 }, { 0x38, 0x18 }, { 0x20, 0x20 },
 };
 /* commons and other TUs' data */
-extern u8 gIsStreamingFlag;
 extern Callback gCallbackArray[5];
 extern EGSPoint POSITION;       /* screen centre */
 extern s32 GsDRAWENV;
@@ -578,7 +580,6 @@ static EGSRect D_8010FF00 = { 0, 0, 384, 512 }; /* crash screen clear rect */
 static EmergencySprite D_80107B50 = {           /* crash screen digit sprite */
     { 0, 0, 0, 0, 0x80, 0x80, 0x80, 0 }, -170, 80, 8, 0x20, 0, 6, 8
 };
-void MainLoop(void);
 void GsSwapDispBuff(void);
 void SetSprt(void *p);
 u16 GetClut(s32 x, s32 y);

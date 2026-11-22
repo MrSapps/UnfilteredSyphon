@@ -1,6 +1,7 @@
 #include "common.h"
 
 #include "game.h"
+#include "sprite.h"
 
 
 typedef struct EGSListNode {

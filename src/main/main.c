@@ -2,6 +2,11 @@
 #include "system.h"
 #include "gameobj.h"
 #include "gobj.h"
+#include "egsdisp.h"
+#include "interface.h"
+#include "main.h"
+#include "movie.h"
+#include "text.h"
 
 #define SYS_STATE_HALTED 2
 
@@ -13,17 +18,10 @@ typedef struct PadState {
 
 void ResetCallback(void);
 void EGSDeviceSetVideoType(s32 type);
-void MainLoop(void);
-void SysInit(u8 haltState);
-void SysExecute(void);
-void SysStallCheck(void);
-void StreamSynchronous(void);
 void CheckStreamRequests(s32 arg0);
 void EGSDeviceControllerPoll(void);
 s32 EGSDeviceControllerRead(PadState **out, u32 port);
 void EGSDisplaySort(s32 run, s32 tick);
-void EGSDisplayNoSort(void);
-void TextUpdate(void);
 u16 TextReplaceString(u16 id, char *str);
 void TextRemoveString(u16 id);
 void TextRemoveWindowNow(u8 window);
@@ -31,9 +29,7 @@ void TextSetStringIntensity(u16 id, s32 r, s32 g, s32 b);
 void func_80144000(void); /* title.ovl */
 void func_8013F480(void); /* menu.ovl MenuExecute */
 
-extern u8 gMovieOpenFlag;  /* movie.ovl */
 extern u16 D_8014BAD0;     /* pause message text id */
-extern u8 gSpareTextWindow;
 /* .sdata (docs/data_migration.md); MainLoop reads the "" with lui/addiu */
 static char D_8010F600[] = "";  /* "" */
 static s32 D_8010F604 = 0;      /* state the display was last sorted for */

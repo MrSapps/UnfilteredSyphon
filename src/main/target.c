@@ -4,6 +4,14 @@
 #include "gameobj.h"
 #include "gobj.h"
 #include "egsmath.h"
+#include "gamecam.h"
+#include "npc.h"
+#include "player.h"
+#include "sniper.h"
+#include "strings.h"
+#include "text.h"
+#include "weapon.h"
+#include "target.h"
 
 /* the original was built with gcc's builtin abs() */
 #define abs(x) __builtin_abs(x)
@@ -41,8 +49,6 @@ static s16 D_801055DC[3][0x1B] = {
 #define D_801055A6 ((u8 *)D_801055DC - 0x36) /* profile of kind 0 would be here */
 #define D_8010562A (D_801055DC[1][12])       /* kind 2's field 0x18, set from the level data */
 extern u8 gTargetModeFlag;
-extern s32 gSniperMode;
-extern void *gNoTgtMsg;
 typedef struct TargetTimer {
     s16 id;
     u8 unk02[2];
@@ -50,7 +56,6 @@ typedef struct TargetTimer {
 } TargetTimer;
 extern TargetTimer mTargetTimerList[8];
 extern u8 *gLevData;
-extern s32 gCurrentWeapon;
 
 /* GameObjectInfo+0x24 as a word: low byte pickup/weapon id, bits 0x3000 weapon kind */
 #define INFO_WORD24(info) (*(u32 *)&(info)->flags24)
@@ -88,11 +93,9 @@ extern void **gCamera;
 
 extern s32 gCASJoystickGobjID;
 void AnimateGobjRequestAim(GameObjectRuntime *rt, VECTOR32 *target, u8 arg2, u8 mode);
-u8 GameCameraCheckMode(s32 mode);
 GameObjectRuntime *GameCameraGetPrimaryGobj();
 
 extern s16 gDefaultLevelDmgFX;
-extern s32 gPlayerNumConsecutiveHits;
 void AnimateGobjRequestShotRecoil(GameObjectRuntime *rt, s32 player);
 void DamageGOBJ(s16 from, s16 by, s16 target, s16 damage, s16 action);
 void DamageTerrain(s32 id, VECTOR32 *pos, VECTOR32 *normal, VECTOR32 *dir, s16 fx);
@@ -124,8 +127,6 @@ typedef struct TargetCamera {
 int ratan2(int y, int x);
 
 extern u16 gActivationDistance;
-extern s16 gTaserGobjID;
-extern s16 getNPCIndex;
 extern s32 npcList[6];
 int NPCPickNPCTarget(s16 id);
 
@@ -166,7 +167,6 @@ typedef struct TargetAnim {
 #define TARGET_ANIM(rt) ((TargetAnim *)(rt)->anim)
 
 void GameCameraSetModeTarget(s32 on, s32 arg1, GameObjectRuntime *target, s32 arg3);
-s32 TextIsStringShowing(u16 str);
 void TextChangeStringDuration(u16 str, s32 ticks);
 void TextRemoveString(u16 str);
 extern s32 D_8012C8AC[];  /* mTargetTimerList[i] start tick (aliases its +4) */

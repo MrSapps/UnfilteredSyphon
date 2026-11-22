@@ -3,6 +3,12 @@
 #include "gobj.h"
 #include "game.h"
 #include "scratch.h"
+#include "friendly.h"
+#include "gamecam.h"
+#include "interface.h"
+#include "level.h"
+#include "path.h"
+#include "terrain.h"
 
 /* gamecam.c's data is defined in C (docs/data_migration.md) */
 
@@ -103,8 +109,6 @@ typedef struct GameCamState {
 
 extern GameCamState D_80113B2C; /* .bss, laid out below func_8001AF98 */
 
-extern s32 gInterfaceCurrentMode;
-
 void GameSysJoystickSetMode(s32 mode);
 s32 func_8001B000(s32 mode, u8 on, u8 flag);
 u8 func_8001C2F4(s32 mode, u8 on, u8 *flag, s32 *data);
@@ -122,8 +126,6 @@ void GameCameraModeSetDefaultDistance(s32 mode, s32 distance);
 void GameCameraModeSetDefaultPitchAngle(s32 mode, s32 pitch);
 void CameraGetDisplay(void *camera, void **display);
 void EGSDisplayDeletePoly(void *display, void *poly);
-void GSAddAnim(void *anim);
-void GSDeleteAnim(void *anim);
 extern void *gLevData;
 /* PsyQ RECT */
 typedef struct GameCamRect {
@@ -267,7 +269,6 @@ void func_8001AF98(void);
 s32 func_8001E218(s32 arg0);
 s32 func_8001E5D8(VECTOR32 *out);
 s32 func_80021BA4(void);
-u8 GameCameraCheckMode(s32 mode);
 
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 #define MAX(a, b) ((a) < (b) ? (b) : (a))
@@ -3163,20 +3164,14 @@ typedef struct GameCamSysInfo {
 } GameCamSysInfo;
 extern GameCamSysInfo gSysInfo;
 void SysSoundQueueXA(s32 level, s32 track);
-u8 PathHandleOneWay(Gobj *gobj, s32 arg1, s32 orient, u8 *done, u8 *reachedEnd);
 void PathSetupEX(Gobj *gobj, s32 arg1);
 void FriendlyPreparePlayerAndCameraFaceListsBeforeUse(s32 arg0);
-void FriendlyRevertPlayerAndCameraFaceListsAfterUse(void);
 extern void (*gGameCamScriptEndCallback)(void);
 void GameCameraSetModeScripted(u8 on, Gobj *primary, Gobj *target, u8 arg3);
-void GameCameraRequestGetBehind(void);
-void CASRequestAction(s32 id, s32 action);
 void EGSFrameSetMatrix(EGSFrame *frame, s32 arg1, GOBJ_MATRIX *m);
 void *EGSMemMalloc(u32 size);
 void SysPostMessage(u8 id, u8 priority, s32 from, s32 to, s32 d0, s32 d1, s32 d2, s32 d3);
 
-
-extern u8 gStartedEOLFade;
 extern s32 gPlayerOffset;
 void SysSoundPlayRandXA(void *table);
 void GameSysSetLetterBoxMode(u32 mode);

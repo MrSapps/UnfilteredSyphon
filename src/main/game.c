@@ -3,16 +3,19 @@
 #include "gameobj.h"
 #include "gobj.h"
 #include "scratch.h"
+#include "interface.h"
+#include "joystick.h"
+#include "particle.h"
+#include "player.h"
+#include "save.h"
+#include "text.h"
+#include "weapon.h"
+#include "game.h"
 
 /* game.c's data, defined in original order (docs/data_migration.md). */
 static void func_80016690(void);
 static void func_80016764(void);
 static void func_80016840(void);
-void GameSysJoystick(void);
-void InterfaceUpdate(void);
-void InterfaceCountdownUpdate(void);
-void ParticleUpdate(void);
-void TextUpdate(void);
 
 /* .data: this game's level-message table */
 static SysMsgDesc D_800FCB34[46] = {
@@ -46,24 +49,17 @@ static Gobj *D_80112CC8[GOBJ_MOVE_REQUEST_MAX];
 
 
 extern s32 gExeTick;
-extern s32 gInterfaceCurrentMode;
 
 int ratan2(int y, int x);
 void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR32 *pos, VECTOR32 *move);
 void SysChangeLevel(u32 level);
-void TextInitialize(s32);
-void SysSaveScreen(void);
 void InterfaceSetMode(s32 mode);
 void EGSDisplayFromLetterbox(void (*done)(void));
 void EGSDisplayToLetterbox(void (*done)(void));
 static void func_80016C58(void);
-void GameSysJoystickInit(void);
-void WeaponInit(void);
 u8 SaveIsPlayerVirginal(void);
-void SaveObjectivesNTimersClear(void);
 void SaveRestoreContinue(void);
 void SavePlayerRestore(void);
-void PlayerReinit(void);
 
 void SYSGameInit(void) {
     gMoveRequestCount = 0;

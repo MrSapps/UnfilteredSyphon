@@ -4,6 +4,10 @@
 #include "gameobj.h"
 #include "gobj.h"
 #include "level.h"
+#include "damage.h"
+#include "sniper.h"
+#include "weapon.h"
+#include "particle.h"
 
 #line 46
 
@@ -234,9 +238,6 @@ static VECTOR32 D_8011D1B0; /* wire direction */
 static VECTOR32 D_8011D1C0; /* wind (x, z used) */
 #line 171
 
-extern s32 gSniperMode;
-extern s32 gCurrentWeapon;
-
 /* View of the player's GameObjectAnim used by the fence sparks. */
 typedef struct PlayerAnimView {
     /* 0x00 */ u8 unk00[0xB];
@@ -258,7 +259,6 @@ typedef struct TargetPosView {
 } TargetPosView;
 
 extern GameObjectRuntime *gObjPlayer;
-extern s16 gTaserGobjID;
 
 int rand(void);
 int rsin(int);
@@ -1958,7 +1958,6 @@ typedef struct PathData {
     /* 0x04 */ PathPoint *points;
 } PathData;
 
-extern s32 gLevelGameObjCount;
 u8 LevelGetPathInfo(s32 id, s32 *velocity, PathData **path);
 
 void ParticleFireShow(s16 id, VECTOR32 *pos, s32 size, s32 type) {
@@ -4763,7 +4762,6 @@ extern void *gSniperCam;
 extern s32 gPlayerOffset;
 
 void ParticleBreath(s32 gobj);
-void DamagePacketUpdate(void);
 void DamageExplosion(s32 id, VECTOR32 *pos, s32 arg2);
 void WeaponGetTip(GameObjectRuntime *gobj, VECTOR32 *tip);
 void EGSDisplaySetupTransformWorldToScreen(EGSFrame **display);

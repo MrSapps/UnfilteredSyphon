@@ -4,6 +4,11 @@
 #include "gameobj.h"
 #include "gobj.h"
 #include "level.h"
+#include "joystick.h"
+#include "npc.h"
+#include "sniper.h"
+#include "stream.h"
+#include "terrain.h"
 
 
 /* Terrain sector table (gSectorMap[], 0x10 bytes each). */
@@ -164,10 +169,8 @@ extern s16 gGabeSector;
 extern LevData *gLevData;
 extern VramMapEntry gVRAMMap[2][33];
 extern DisplayCamera *gSniperCam;
-extern s32 gSniperMode;
 static const char D_80012360[12]; /* "s/terrain.c", defined below */
 extern char gVramFileName[];
-void InitStreamRequests(void);
 void HotboxInit(TerrainAnim *anim);
 void InitBxv(TerrainModel *model);
 void ObjectSetSectorLighting(s32 sector);
@@ -189,10 +192,7 @@ void DeactivateSector(s32 sector);
 void ActivateSector(s32 sector, u8 arg1);
 void FlushSectorFromCache(s32 sector);
 void FlushStreamRequests(void);
-void GSDeleteAnim(void *anim);
-void GSAddAnim(void *anim);
 void DeactivateCurrentTerrain(void);
-void JoystickGobjTeleport(Gobj *gobj, s32 x, s32 y, s32 z);
 void func_8008198C(s32 sector);
 void EGSDisplayAddAnim(void *camera, void *anim);
 void EGSDisplayDeleteAnim(void *camera, void *anim);
@@ -717,8 +717,6 @@ u8 FindSectorInNewMap(s16 sector, u8 *map, u8 includeFar) {
 }
 
 void EGSDisplayRegisterSectorFaceCollisionArray(u8 *sectors);
-s32 NPCActivationOK(s32 id);
-void StreamSynchronous(void);
 void CheckStreamRequests(s32 arg0);
 void GTEMath_VectorNormal(VECTOR32 *in, VECTOR32 *out);
 
@@ -1157,8 +1155,6 @@ void DeactivateCurrentTerrain(void) {
         n++;
     } while (sector != gGabeSector);
 }
-
-extern u8 gUsePCFiles;
 
 /* Sizes (in disc sectors) of up to four streamed parts. */
 typedef struct PartSizes {

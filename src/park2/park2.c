@@ -1,6 +1,7 @@
 #include "common.h"
 #include "level.h"
 #include "system.h"
+#include "playcas.h"
 
 /* Object types specific to this level */
 #define PARK2_TYPE_HANS 0x3C   /* Hans (the boss): killing him ends the level */
@@ -223,7 +224,6 @@ static void func_80141528(s32 arg0, s16 weapon, s32 arg2, s32 arg3);
 static void func_801416E4(void);
 
 void DamageDeathCAS(), DamageGobjCAS(), MovementGobjMoveCAS();
-extern u32 gBoxStand[];
 
 /* Mission briefing shown while the level loads (init.ovl reads it through gBriefings). */
 typedef struct Briefing {

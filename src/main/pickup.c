@@ -4,6 +4,13 @@
 #include "gameobj.h"
 #include "gobj.h"
 #include "game.h"
+#include "interface.h"
+#include "npc.h"
+#include "object.h"
+#include "pickup.h"
+#include "strings.h"
+#include "text.h"
+#include "weapon.h"
 
 /* pickup.c's data is defined below its types */
 
@@ -78,18 +85,15 @@ s32 gLevelKeycardsTaken;
 u32 gNextTickAllowMsgLongText;
 
 void TextRemoveString();
-s32 TextIsStringShowing(u16 str);
 u8 TextComputeChecksum(char *str);
 void TextChangeStringDuration(u16 str, s32 ticks);
 s32 strlen(char *str);
 u8 LevelGameObjectHasModel(s32 id);
 void EGSDisplayRemoveDamage(Gobj *obj);
 void EGSAnimShowDetailDef(GameObjectAnim *anim);
-char *StringSetUseMsg(s16 msgId);
 u16 TextAddMarker(u16 objId, char *str, s32 arg2, s32 arg3);
 void DamageKillAllPeople(s32 by, s32 type);
 void ParticleSmoke(s32 arg0, VECTOR32 *pos, void *dir, s32 arg3, s32 arg4);
-void InterfaceDeleteBomb(void);
 
 Gobj *ObjectMatchToRefID(s16 id, s32 type);
 void PlayerUseCAS();
@@ -100,7 +104,6 @@ void MatrixNormal_0(GOBJ_MATRIX *in, GOBJ_MATRIX *out);
 void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR32 *pos);
 s32 LevelDoEOL(u8 force);
 void func_8008E418(Gobj *door, s32 type);
-u8 PickupObjectTake(u8 arg0);
 void CobjAddBulletCollisionBoxGobj(Gobj *obj, s32 arg1, s32 arg2, s32 arg3);
 void CobjAddCollisionBoxGobj(Gobj *obj, s32 arg1, s32 arg2, s32 arg3, s32 arg4);
 void CobjRemoveBulletCollisionBoxGobj(Gobj *obj);
@@ -110,16 +113,12 @@ void func_8014930C(Gobj *obj, s16 type);    /* in an overlay */
 void func_8014819C(Gobj *obj);              /* in an overlay */
 void func_80148440(Gobj *obj, s32 type);    /* in an overlay */
 void func_8008D548(Gobj *door, s32 type);
-s32 WeaponAddAmmo(s32 weapon, s32 rounds);
-void StringTakeAmmoMsg(char *buf, s16 count, s16 weapon, u8 arg3, u8 arg4);
-void StringTakeObjectMsg(char *buf, s32 count, s16 id);
 void PickUpInventory(s16 objId);
 s32 IsWideDoor(Gobj *obj);
 void EGSFrameRotateLocalYXZ(EGSFrame *frame, VECTOR32 *rot);
 void MovementRemoveGobj(Gobj *obj);
 void func_8008C194(Gobj *obj);
 void func_8008C058(Gobj *obj, s32 openerId);
-void ObjectRemoveAndIgnoreBulletHoles(Gobj *obj);
 void MovementAddGobj(Gobj *obj);
 void PathSetPositionToPoint(Gobj *obj, s32 point);
 void EGSFrameSetRotationYXZ(EGSFrame *frame, s32 arg1, VECTOR32 *rot);
@@ -135,7 +134,6 @@ void func_80148120(Gobj *obj);              /* in an overlay */
 Gobj *ObjectMatchToRefIDByCatID(s16 id, s32 cat);
 void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR32 *a, VECTOR32 *b, s32 *dist);
 void EGSFrameSetOrientation(EGSFrame *frame, s32 arg1, VECTOR32 *dir, s32 arg3);
-void KeyDroppedByNPC(Gobj *npc);
 void iKeyRestore(Gobj *obj);
 
 typedef struct SVECTOR16 {
@@ -147,10 +145,8 @@ void ObjectElectronicDestruction(Gobj *obj, s32 by);
 extern void (*gObjectMovieDoneCallback)();
 void InterfaceAddBomb(s16 id);
 void NPCEnableGenerator(s16 id);
-void NPCHazmatStop(s32 id);
 void ObjectDetonateBomb(Gobj *obj);
 void UseBeaconUpdate(Gobj *obj);
-void WeaponRemove(s32 weapon);
 void SysExeTickQueueTimer(void (*fn)(), s32 ticks, void *arg);
 void iSwitchReactivate(Gobj *obj);
 
@@ -159,8 +155,6 @@ void SysSetSongVolPan(s32 arg0, s32 song, Gobj *obj, s32 vol, s32 pan);
 
 extern VECTOR32 gObjPathScaleVector;
 u8 WeaponHasMaxAmmo(s32 weapon);
-void StringMaxedAmmoMsg(char *buf, s16 weapon, u8 arg2, u8 arg3);
-void StringUndamagedFlakJacket(char *buf);
 
 /* Weapon table, 0x20 bytes per weapon id; fields are addressed through these symbols. */
 #define WEAPON_FIELD(sym, type, w) (*(type *)((u8 *)(sym) + ((w) << 5)))
@@ -169,13 +163,9 @@ extern u8 D_80105F56[]; /* pickup amount for single-item weapons */
 extern u8 D_80105F58[]; /* flags; bits 0-2: clips per pickup - 1 */
 extern u8 D_80105F64[]; /* s16 name message id */
 
-extern s32 gCurrentWeapon;
 extern s32 gExploDir;
 
 void PickupAddUseMsg(s16 objId, s16 msgId);
-void PickupRemoveUseMsg(s16 objId);
-void UseObject(s16 objId);
-void *UseSetComputerCallback(void (*cb)());
 
 /* flags1 bits 0-6: countdown timer */
 #define GOBJ_TIMER(obj) ((obj)->flags1 & 0x7F)

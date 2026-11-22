@@ -1,5 +1,6 @@
 #include "common.h"
 #include "gobj.h"
+#include "system.h"
 
 typedef struct PhysVector {
     s32 vx, vy, vz;
@@ -25,7 +26,6 @@ typedef struct PhysGobj {
 /* .data (docs/data_migration.md) */
 VECTOR32 gPhysicsGravityAcceleration = { 0, -10518, 0, 0 };
 
-void *EGSMemMalloc(u32 size);
 s32 EGSMathFIXMul(s32 a, s32 b);
 s32 EGSMathFIXDiv(s32 a, s32 b);
 void EGSMath_VectorModulus(PhysVector *v, s32 *out);

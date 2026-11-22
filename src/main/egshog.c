@@ -1,5 +1,6 @@
 #include "common.h"
 #include "game.h"
+#include "egsmem.h"
 
 /*
  * HOG archive: a 0x800-byte directory sector followed by the block data.
@@ -34,7 +35,6 @@ typedef struct CdlFILE {
 /* .sdata: only the literal "" (D_8010FF64), shared by the three path checks */
 
 void *EGSMemMalloc(u32 size);
-void EGSMemFree(void *ptr);
 s32 EGSFileOpen(char *path, s32 *file);
 s32 EGSFileOpenPC(s32 arg0, char *path, s32 *file);
 s32 EGSFileGetBufferSize(s32 file, u32 *size);

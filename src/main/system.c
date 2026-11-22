@@ -2,6 +2,15 @@
 #include "system.h"
 #include "gameobj.h"
 #include "scratch.h"
+#include "cas.h"
+#include "friendly.h"
+#include "game.h"
+#include "gamecam.h"
+#include "npc.h"
+#include "pickup.h"
+#include "shadow.h"
+#include "stream.h"
+#include "text.h"
 
 
 /* system.c's data, defined in original order (docs/data_migration.md). */
@@ -13,7 +22,6 @@ void SWITCHObjDispatch(SysMsg *msg), GLASSObjDispatch(SysMsg *msg), TGTObjDispat
 void ANIMATEDObjDispatch(SysMsg *msg), NPCGenDispatch(SysMsg *msg), BOMBObjDispatch(SysMsg *msg);
 void EFFECTS2ObjDispatch(SysMsg *msg), EFFECTSObjDispatch(SysMsg *msg);
 void ROTATINGObjDispatch(SysMsg *msg), PICKUPObjDispatch(SysMsg *msg);
-void AUTOPICKUPObjDispatch(SysMsg *msg);
 void func_80015DDC(void);
 
 /* .data */
@@ -101,12 +109,9 @@ void (*gStallCallback)(void);
 u8 gStallFaded;
 u8 gStallLoaded;
 
-extern char cdError[];
 extern s16 gGabeSector;
 extern char **gSectorMap; /* 0x10 bytes per sector, name first */
-s32 NPCDebugGetNoDamageFlag(void);
 u8 TextAddWindow(s32 x, s32 y, s32 w, s32 h);
-void TextSetWindowJustification(u8 window, s32 just);
 void TextSpriteInitialize(void *buf, s32 count);
 u16 TextAddString(u8 window, char *str, s32 ticks, void *sprites);
 void TextAddStringMulti(u8 window, s32 n, char **strs, s32 ticks, void *sprites, u16 *ids);
@@ -115,16 +120,10 @@ u16 TextReplaceString(u16 str, char *text);
 void TextRemoveWindow(u8 window);
 void EGSDisplayGetLoad(s16 *a, s16 *b, s32 *c, char **text);
 void FriendlyPreparePlayerAndCameraFaceListsBeforeUse(s32);
-void FriendlyRevertPlayerAndCameraFaceListsAfterUse(void);
-void GameCameraUpdateLeadAndWatchOffsets(void);
 void CameraUpdateAfterDisplay(void);
 void CameraUpdateBeforeDisplay(void);
 void MovementUpdateAfterDisplay(void);
 void MovementUpdateBeforeDisplay(void);
-void GameSysProcessMoveRequests(void);
-void GameSysClearMoveRequests(void);
-void CASProcess(void);
-void ShadowProcess(void);
 void func_800164D0(void);
 static void func_800153BC(SysMsgQueue *src, SysMsgQueue *dst);
 

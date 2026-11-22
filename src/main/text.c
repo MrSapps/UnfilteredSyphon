@@ -4,6 +4,7 @@
 #include "game.h"
 
 #include "gameobj.h"
+#include "text.h"
 
 /*
  * text.c's data is defined here (docs/data_migration.md). Its .text starts with the
@@ -123,7 +124,6 @@ void EGSCameraCreate(s32 arg0, void *arg1, s32 arg2, void *arg3, s32 arg4, s32 a
 void EGSDisplayBuildLineF(TextLine *line, s32 arg1, s32 arg2, s32 arg3);
 void iTextGetWindowOffsets(TextWindow *w, s16 *x, s16 *y);
 void EGSListAddToEnd(EGSListNode **list, EGSListNode *after, void *data);
-void TextUpdate(void);
 void TextSpriteInitialize(TextChar *sprites, s32 n);
 TextRect *TextStringRect(u16 id, s32 all);
 void func_80082E70();

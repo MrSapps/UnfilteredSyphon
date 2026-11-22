@@ -1,5 +1,6 @@
 #include "common.h"
 #include "scratch.h"
+#include "animate.h"
 
 typedef struct AnimVec {
     s32 vx, vy, vz, pad;

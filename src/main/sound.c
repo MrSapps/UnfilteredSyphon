@@ -1,6 +1,11 @@
 #include "common.h"
 #include "gameobj.h"
 #include "gobj.h"
+#include "egsmem.h"
+#include "game.h"
+#include "npc.h"
+#include "snddrv.h"
+#include "sound.h"
 
 /* Random XA pick list */
 typedef struct XARandTable {
@@ -55,7 +60,6 @@ static SoundBss D_8011EB08;
 s32 mXABlock; /* common, $gp */
 extern u8 gUsingSndBigFire;
 extern u8 gSoundFootstep[26];
-extern s16 getNPCIndex;
 extern s32 npcList[6];
 
 typedef struct SoundTarget {
@@ -81,22 +85,13 @@ s32 EGSFileSearchCD(CdlFILE *file, char *name);
 s32 CDPosToLong(CdlFILE *file);
 int printf(const char *fmt, ...);
 void SetStereoMode(s32 flag);
-void SetMasterVolume(s32 which, s16 vol);
-void ReverbOff(void);
 void ReleaseMIDI(s32 *midi);
 void ReleaseXA(s32 block);
 void ReleaseOneSoundBlock(s32 block);
-void StopMusicUnderscore(void);
 void StopSound(s32 block, s16 id);
 void StopAllSoundsInBlock(s32 block);
-void PauseMusicUnderscore(s32 pause);
 void PauseAllLoops(u8 pause);
-s32 PlayingXA(void);
-void StopXA(void);
-void UnprepareXA(void);
 void UnpauseTerrainStream(void);
-void SetGlobalExcite(u8 level);
-u8 GetGlobalExcite(void);
 void SetMIDIRegister(s32 reg, s32 value);
 void EGSDisplayQueueInterrupt(void (*fn)(), s32 arg1, s32 arg2);
 void SysExeTickQueueTimer(void (*fn)(), s32 ticks, s32 arg);
@@ -104,12 +99,9 @@ void iSndXACB(void);
 void iSndExciteShootCB(void);
 static void func_8006B6A0(void);
 void SysLoadData(char *name, void **out, s32 arg2);
-void *EGSMemGetHeap(void);
 void EGSMemSetHeap(void *heap);
 s32 SoundRegisterVAB(void *vh, void *vb);
-s16 SoundRegisterVABComplete(void);
 void SetupAllLoaded(s32 arg0, s32 arg1);
-void EGSDebugAssert(int, int, char *file, int line);
 void EGSHogOpen(s32 name, s32 arg1, void ***hog);
 s32 EGSHogGetBlockCount(void **hog);
 void EGSHogGetBlock(void **hog, s32 index, void **out);
@@ -120,8 +112,6 @@ int strlen(const char *s);
 int strcmp(const char *a, const char *b);
 s32 SoundRegisterXA(void *xh);
 void SoundRegisterMIDI(s32 *midi);
-void EGSMemFree(void *p);
-void ReverbOn(void);
 void SoundSetupFootsteps(void);
 void SysSetMusicExciteLevel(u8 level);
 

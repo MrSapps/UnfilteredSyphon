@@ -2,6 +2,11 @@
 #include "system.h"
 #include "level.h"
 #include "gameobj.h"
+#include "interface.h"
+#include "pickup.h"
+#include "player.h"
+#include "strings.h"
+#include "text.h"
 
 /* level.c's data, defined in original order (docs/data_migration.md). */
 static const s32 D_80010140[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
@@ -54,8 +59,6 @@ typedef struct LevelData {
 } LevelData;
 extern LevelData *gLevData;
 extern s32 gExeTick;
-extern void *gGameOverMsg;
-extern void *gObjectiveAddedMsg;
 
 s32 EGSHogGetBlockByName(s32 hog, s32 name, void *out);
 void EGSDisplayFogOn(void *camera);
@@ -63,28 +66,19 @@ void EGSDisplaySetFogColor(void *camera, void *color);
 void InterfaceSetChasePointerTarget(void *pos);
 int strlen(const char *);
 u8 TextAddWindow(s32 x, s32 y, s32 w, s32 h);
-void TextSetWindowJustification(u8 window, s32 just);
 u16 TextAddString(u8 window, char *str, s32 arg2, s32 arg3);
 void TextSetStringIntensity(u16 str, s32 r, s32 g, s32 b);
-void SysPlayMovie(MovieInfo *info);
 void TerrainZoom(s32 *point, s32 sector);
-void InterfaceDeleteBomb(void);
-void SetNextTickAllowMsgLongText(u32 tick);
 void StringObjectiveMsg(char *buf, s16 objective, u8 state, s32 arg3);
 void SysExeTickQueueTimer(void (*cb)(s32), s32 ticks, s32 arg);
 void StringReplaceContactMeiXingMsg(void *msg);
 s32 LevelGetGameObjectStartPosition(s32 id, s32 *pos);
 void LevelDoEOLMovie(s32 unused);
-void LevelDoRestart(void);
 static void func_80017544(s32 arg0);
 static void func_80017348(void);
 void SavePlayerPreserve(void);
-void PlayerFailMission(void);
-void StringMissionCompletedMsg(char *buf);
 void JoystickDeactivateMenu(s32);
-void GameCameraRequestCutToBehind(void);
 u16 ObjectDoQuip(s16 id);
-void LevelObjectiveAdd(s32 objective, s32 quipFrom);
 
 s32 LevelGetGameObjectMatrix(s32 id, GOBJ_MATRIX *out) {
     if (id >= gLevelGameObjCount || id < 0) {

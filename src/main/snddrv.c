@@ -1,4 +1,6 @@
 #include "common.h"
+#include "snddrv.h"
+#include "sound.h"
 
 /*
  * snddrv.c: the game's sound driver, on top of libsnd/libspu/libcd.
@@ -257,8 +259,6 @@ s16 PlaySoundVolPan(SoundBlock *block, s16 snd, s16 vol, s16 pan);
 void StopSound(SoundBlock *block, s16 snd);
 void StopAllSoundsInBlock(SoundBlock *block);
 void ReleaseAllSoundBlocks(void);
-void UnprepareXA(void);
-void StopXA(void);
 void ClearMIDIMuteStatus(void);
 void SetStereoMode(s16 mode);
 s32 SoundSeqCallback(s16 acc, s16 seq, s16 data);
@@ -270,7 +270,6 @@ s16 GetSoundNote(SoundBlock *block, s16 snd, s16 which);
 static void func_800C13B4(s32 status);
 extern u8 gSeqTable[];
 s16 AddPan(s16 pan, s16 add);
-s32 PlayingXA(void);
 s32 GetXAPos(void);
 s16 SsVoiceCheck(s32 voice, s32 vab_pro, s16 note);
 s32 SsVoKeyOn(s32 vab_pro, s32 pitch, u16 volL, u16 volR);
@@ -297,13 +296,11 @@ void ExitCriticalSection(void);
 extern u8 gMusicPID[]; /* SEPs paused by PauseMusicUnderscore */
 void PlayXA(s32 pos, s32 chan, s32 force, s32 arg3);
 void PrepareXA(void);
-s32 CanIHaveTheCDPlease(s32 pos, s16 chan, s32 arg);
 s32 CdGetSector(void *madr, s32 size);
 void AdjustRunningMusicVol(void);
 void SsSeqClose(s16 access_num);
 void SsSepClose(s16 access_num);
 void SsUtAllKeyOff(s16 mode);
-void StopMusicUnderscore(void);
 s32 FindMIDIByID(s16 id);
 s32 NextFreeMIDI(void);
 s16 SsSeqOpen(u8 *addr, s16 vab);
@@ -312,8 +309,6 @@ void SsSetMarkCallback(s16 access_num, s16 seq_num, void (*func)());
 void SsSepSetVol(s16 access_num, s16 seq_num, s16 voll, s16 volr);
 void GetVolumesFromPan(s16 vol, s16 pan, s16 *left, s16 *right, s16 which);
 void SetMIDIVolPan(s16 vol, s16 pan);
-void PauseMusicUnderscore(s32 pause);
-s32 WhereIsThisFilePlease(char *name);
 XABlock *FindXAByID(s32 id);
 s32 NextFreeXA(void);
 s32 PlayXADirect(XABlock *xa, s16 vol, s16 pan, s16 a3, s16 arg4, s32 arg5);
@@ -327,8 +322,6 @@ SoundEvent *NewSoundEvent(s16 kind, SoundBlock *block, s16 id);
 SoundEvent *RemoveSoundEvent(SoundEvent *ev);
 void GetVoiceVolume(SoundBlock *block, s16 prog, s16 tone, s16 vol, s16 pan, s16 *left, s16 *right);
 s16 GetVoiceFromField(s32 field, s16 n);
-void ReverbOn(void);
-void ReverbOff(void);
 void SsVoKeyOff(s32 vab_pro, s32 pitch);
 void SsSeqStop(s16 access_num);
 void SsSepStop(s16 access_num, s16 seq_num);

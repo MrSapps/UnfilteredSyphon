@@ -3,6 +3,8 @@
 #include "gameobj.h"
 #include "gobj.h"
 #include "scratch.h"
+#include "joystick.h"
+#include "friendly.h"
 
 /* friendly.c's data is defined in C (docs/data_migration.md) */
 
@@ -124,7 +126,6 @@ typedef struct FaceCollect {
 } FaceCollect;
 
 static void func_80087E0C(Gobj *gobj, struct FaceCollect *c, struct FaceGroup *g);
-u8 JoystickGobjShouldCollideWithEdges(Gobj *gobj);
 s32 EGSMathFIXMul(s32 a, s32 b);
 void CollisionGobjAddFakeFace(Gobj *gobj, FriendlyPoly *poly, u8 flags);
 

@@ -4,6 +4,16 @@
 #include "gameobj.h"
 #include "gobj.h"
 #include "game.h"
+#include "interface.h"
+#include "npc.h"
+#include "particle.h"
+#include "pickup.h"
+#include "player.h"
+#include "sniper.h"
+#include "sound.h"
+#include "target.h"
+#include "terrain.h"
+#include "weapon.h"
 
 /* func_80066714/func_800667C4 (the damage packet allocator) are damage.c's:
  * they use its statics D_80110180/4 and start its .text (docs/data_migration.md) */
@@ -276,7 +286,6 @@ typedef struct NPCGenBits {
 } NPCGenBits;
 
 extern void *gTerrSector;         /* 0x3C bytes per sector */
-extern s32 gTerrSectorCount;
 extern s16 gGabeSector;
 extern NPCGenActivation *generatorActivationList;
 
@@ -284,7 +293,6 @@ static inline void *TerrGetSector(s32 id) {
     return (id < gTerrSectorCount && id >= 0) ? (u8 *)gTerrSector + id * 0x3C : NULL;
 }
 extern NPCLevelData *gLevData;
-extern Gobj *mGrenadeGobj[];
 extern u8 gPlayerOnFireFlag;
 
 /* Grenade throw request shared with the weapon code */
@@ -348,8 +356,6 @@ extern NPCGenRecord genData[];
 extern u8 gNPCLevelAlertFlag;
 extern void **gCamera;
 extern u8 gSniperCam[];
-extern s32 gSniperMode;
-extern s32 gCurrentWeapon;
 extern LOSHit *losHitsSorted[];
 extern u32 losSortedCount;
 
@@ -360,14 +366,12 @@ extern DamagePacket D_8011E8E8[DAMAGE_PACKETS];
 extern VECTOR32 grenadePos;
 extern u8 iAnimationArray[];
 extern u8 bone[][4];              /* fire bones */
-extern s16 gTaserGobjID;
 
 s32 npcRequestKneel(Gobj *obj);
 s32 npcRequestKneelRelease(Gobj *obj);
 void doShootingLogic(Gobj *obj, s32 arg1);
 void NPCInitSlot(Gobj *obj, s32 slot);
 void *NPCCombatModeCallback(void (*cb)());
-void *NPCSetCopDeactivateCallback(void (*cb)());
 void *NPCSetInteractEnteredRangeCallback(void (*cb)());
 void *NPCSetInteractExitedRangeCallback(void (*cb)());
 void *NPCSetInteractOtherCallback(void (*cb)());
@@ -387,7 +391,6 @@ s32 rcos(s32 a);
 s32 rsin(s32 a);
 void MovementGobjRegisterCharacterMovement(Gobj *obj, VECTOR32 *dir, s32 mode);
 void ParticleBreath(s16 id);
-extern s32 particleBreathFlag;
 /* TargetInfo+0x64: aim point (gameobj.h has it inside unk62[]) */
 #define TARGET_AIM(t) ((VECTOR32 *)((u8 *)(t) + 0x64))
 void EGSGeometryFIX_VectorGetAngleFromXZPlane(VECTOR32 *dir, VECTOR32 *angles);
@@ -399,7 +402,6 @@ void GSDeactivateGameObject(Gobj *obj, void *display, void *sniperDisplay);
 void SysExeTickQueueTimer(void (*fn)(), s32 ticks, void *arg);
 void EGSGeometry_GetFuzzyXZDistancePoint2Point(VECTOR32 *a, VECTOR32 *b, u32 *dist);
 void func_80065F5C(s32 id, s32 by);
-void NPCHazmatStop(s32 id);
 u8 NPCGetMoveMode(Gobj *obj);
 
 void NPCShoot(Gobj *obj);
@@ -554,8 +556,6 @@ __asm__(".set D_80110128, D_80110128_\n"
             (npc)->flags |= 0x4000000;                                                     \
         }                                                                                  \
     }
-void LevelSetLevelSpecificNpcID(s16 id);
-void LevelSetLevelSpecificNpcID2(s16 id);
 extern u8 D_80105F55[][0x20];     /* D_80105F58[weapon - 1].unk1D */
 void doPointAction(Gobj *obj, s32 kind);
 u8 GameSysIsTime(s16 tick, s32 period);
@@ -563,23 +563,17 @@ void WeaponSubRound(Gobj *obj);
 void WeaponDoFiredCallback(s16 id, s32 weapon);
 s32 TargetShoot(Gobj *obj, s32 arg1, s32 arg2);
 void EGSAnimGunFlash2(GameObjectAnim *anim, s32 arg1, s32 arg2);
-void SysSoundSetShootingExciteLevel(void);
 void DamageGOBJ(s16 by, s16 from, s16 id, s16 amount, s32 type);
-void TargetCalcProb(s32 id);
-void TargetSetThreatLevel(s32 id);
 void NPCIQ(Gobj *obj);
 void NPCDeadContactTheLiving(Gobj *dead);
 void NPCDropPickupStuff(s32 id);
 s32 NPCViewConeCheck(Gobj *obj);
-s32 NPCCheckGenerators(void);
 extern s32 gActivationDistance;
 void LevelGetGameObjectMatrix(s16 id, GOBJ_MATRIX *m);
 void EGSFrameSetMatrix(EGSFrame *frame, s32 arg1, GOBJ_MATRIX *m);
-void UseObject(s16 id);
 void NPCDoAction(Gobj *obj);
 void NPCDoDamage(Gobj *obj);
 void NPCActivate(s32 id);
-void NPCDeactivate(s32 id);
 void NPCRestore(s32 id, u8 awareness, s32 flags, u8 point);
 extern void (*gObjectInteractionCallback)();
 void AnimateGobjRequestAim(Gobj *obj, VECTOR32 *pos, s32 arg2, s32 arg3);
@@ -591,7 +585,6 @@ void MovementAddGobj(Gobj *obj);
 void CobjAddBulletCollisionBoxGobj(Gobj *obj, s32 arg1, s32 arg2, s32 arg3);
 void CobjAddCollisionBoxGobj(Gobj *obj, s32 arg1, s32 arg2, s32 arg3, s32 arg4);
 void WeaponReplace(Gobj *obj);
-void NPCDisableGenerator(s32 id);
 s32 NPCGenerate(s32 genIdx);
 void EGSAnimHMDLinkModel(GameObjectAnim *anim, s32 model);
 void NPCGobjInit(Gobj *obj);
@@ -612,7 +605,6 @@ s32 EGSDisplayGetFuzzyFoggedOutDistance();
 void EGSDisplayTransformWorldPointToScreen(VECTOR32 *in, void *camera, VECTOR32 *out);
 s32 NPCFindGobjIDForGenerator(void);
 s32 NPCFindGeneratorPath(s32 idx);
-void NPCRemoveDead(void);
 void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR32 *pos);
 void EGSFrameUpdateHierarchy(EGSFrame *frame);
 void EGSDisplayHMDCache(GameObjectAnim *anim, s32 arg1);
@@ -624,22 +616,16 @@ void NPCListDelete(Gobj *obj);
 void npcHostageSetActivation(Gobj *obj, s32 activate);
 void NPCGetNumActive(void);
 void PickupAddUseMsg(s16 id, s32 arg1);
-void PickupRemoveUseMsg(s16 id);
-u8 SysSoundIsXAPlaying(void);
-void SysStopXA(void);
 void NPCIQEveryFrame(Gobj *obj);
 void NPCAimAll(Gobj *obj);
 void func_800664F8(Gobj *obj);
-void NPCPutFireOnNPCMove(s32 id);
 void NPCDeactivateGenerated(Gobj *obj);
 void NPCRecordPlayerSighting(Gobj *obj);
 void NPCPlayRandXA(Gobj *obj, s32 kind);
 void NPCTryToDeactivate(s32 force, s32 unused1, s32 unused2);
 void NPCDamaged(s32 id, s32 by);
 void NPCTakeShot(Gobj *obj, s32 arg1);
-void KeyDroppedByNPC(Gobj *obj);
 void ParticleNPCFireShow(s16 id, VECTOR32 *pos, s32 size);
-void InterfaceAddNPC(s32 id);
 void InterfaceRemoveNPC(s16 id);
 void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR32 *a, VECTOR32 *b, s32 *dist);
 void func_801463A4(s16 id, void *anims); /* LevelCreateGOBJ (init.ovl) */

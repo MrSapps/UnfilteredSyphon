@@ -40,4 +40,15 @@ void GTEMath_VectorNormal(VECTOR *in, VECTOR *out);
 int EGSMathFIXMul(int a, int b);
 int EGSMathFIXDiv(int a, int b);
 
+int EGSMathFIX_ValueSquareRoot(s32 value, s32 *out);
+int EGSMathFIX_VectorGetXZComponent(VECTOR *v, s32 *out);
+int EGSMathFIX_VectorGetYZComponent(VECTOR *v, s32 *out);
+int EGSMathFIX_VectorModulus(VECTOR *v, s32 *out);
+int EGSMathFIX_VectorScaleForMultiplication(VECTOR *in, VECTOR *out);
+int EGSMathINT_VectorModulus(VECTOR *v, s32 *out);
+int EGSMath_MatrixInvert(MATRIX *in, MATRIX *out);
+int EGSMath_RotationMatrixOrthonormalizeYXZ(MATRIX *in, MATRIX *out);
+int EGSMath_ValueTan(s32 angle, s32 *out);
+int EGSMath_VectorApplyReverseMatrix(VECTOR *in, MATRIX *m, VECTOR *out);
+
 #endif /* EGSMATH_H */

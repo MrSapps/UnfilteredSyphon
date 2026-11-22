@@ -39,15 +39,7 @@ SVECTOR *ApplyMatrixSV(MATRIX *m, SVECTOR *v0, SVECTOR *v1);
 MATRIX *ScaleMatrix(MATRIX *m, VECTOR *v);
 
 /* egsmath.c */
-int EGSMathINT_VectorModulus(VECTOR *v, s32 *out);
-int EGSMathFIX_VectorModulus(VECTOR *v, s32 *out);
-int EGSMathFIX_VectorGetXZComponent(VECTOR *v, s32 *out);
-int EGSMathFIX_VectorGetYZComponent(VECTOR *v, s32 *out);
-int EGSMathFIX_VectorScaleForMultiplication(VECTOR *in, VECTOR *out);
-int EGSMath_VectorApplyReverseMatrix(VECTOR *in, MATRIX *m, VECTOR *out);
-int EGSMath_MatrixInvert(MATRIX *in, MATRIX *out);
 int EGSMath_VectorModulus(VECTOR *v, s32 *out);
-int EGSMathFIX_ValueSquareRoot(s32 value, s32 *out);
 
 int EGSGeometryINT_VectorGetAngleFromXZPlane(VECTOR *v, s32 *out);
 int EGSGeometry_UnitVectorToRotationMatrix(VECTOR *v, s32 arg1, MATRIX *m);

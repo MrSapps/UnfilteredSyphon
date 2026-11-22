@@ -2,6 +2,10 @@
 #include "level.h"
 #include "system.h"
 #include "gobj.h"
+#include "joystick.h"
+#include "particle.h"
+#include "save.h"
+#include "strings.h"
 
 /*
  * cave.ovl holds the level code for CAVE, CAVE2 and SILO (iCaveInit, iCave2Init,
@@ -165,10 +169,8 @@ static u8 D_80143DE0; BSS_PAD3(D_80143DE0_pad)  /* special NPC hit warning playe
 
 /* main.exe */
 extern s32 gExeTick;
-extern void *gElevatorCallSwitchMsg;
 extern u8 gExploDir[];
 extern u8 gEliminateRhoemerMsg[];
-extern void *gRhoemerMsg;
 extern void (*gGameCamScriptEndCallback)(void);
 void GameCameraShakeStart(void *state, s32 ticks, s32 arg2, void *vec, s32 arg4, s32 arg5);
 void GameCameraShakeModifyMagnitude(void *state, void *vec);
@@ -179,18 +181,13 @@ s32 LevelGetPathInfo(s32 id, s32 *start, s32 *path);
 void SysSoundQueueXA(s32 arg0, s32 track);
 void SysSetSongVolPan(s32 arg0, s32 song, void *from, s32 vol, s32 pan);
 void SysExeTickQueueTimer(void (*cb)(s32), s32 ticks, s32 arg);
-s32 SysExeTickGetTimerTicks(void (*cb)(s32));
 void SndSysCheckXADoneCallback(s32 arg);
-void SaveInternalTimer(s32 ticks);
 void StringContactMeiXingMsg(void);
-void JoystickDeactivate(void);
 void DamageGOBJ(s32 arg0, s16 id, s16 by, s16 amount, s32 kind);
 void GSActivateGameObject(GameObjectRuntime *rt, void *camera, s32 arg2);
 void ParticleExplosion(s16 id, VECTOR32 *pos, void *dir, s32 size, s32 arg4);
 void ParticleSmoke(s32 id, VECTOR32 *pos, void *dir, s32 size, s32 arg4);
 s32 ParticleFireFade(s16 id);
-s32 ParticleSmokeFade(s16 id);
-void ParticleFireWaveDeath(void);
 s32 PathGetVelocity(CaveRuntime *rt);
 s32 PathGetNumPoints(CaveRuntime *rt);
 void PathGetPoint(CaveRuntime *rt, s32 index, VECTOR32 *out);

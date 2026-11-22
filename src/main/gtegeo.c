@@ -3,6 +3,9 @@
 #include "egsframe.h"
 #include "game.h"
 #include "system.h"
+#include "cobj.h"
+#include "egsdisp.h"
+#include "gtegeo.h"
 
 /*
  * Entry of the per-type LOS candidate lists (losLists[type]); a hit keeps the
@@ -142,25 +145,20 @@ extern LOSNode *D_80128A20[];
 extern LOSCollideNode *D_8012D8CC; /* collision candidates */
 extern MATRIX losFrame;
 extern MATRIX losRevMatrix;
-extern MATRIX *losInvMatrix; /* LOS candidate lists, by hit type */
 extern LOSAnimFace losAnimFace;
 extern LOSHit losHitArray[];
 extern LOSHit *losHitsSorted[];
-extern u32 losHitCount;
 extern u32 losSortedCount;
 extern s32 losWindowCount;
 extern s32 losWindowArray[];
-extern s16 losEndPointZ;
 extern LOSHit *losBlocker;
 extern MATRIX gEGSIdentityMatrix;
-extern u16 losGCount;
 extern LOSRay losRay;
 
 void GobjLOSLoop(LOSQuery *query, s32 type, u8 forcedOnly);
 void LOSSetupGTE(MATRIX *mtx);
 u32 LOSCalculateZ(s32 x, s32 y, s32 z);
 void LOSVerifyHits(LOSQuery *query);
-void LOSSortHits(void);
 void InitBxv(LOSModel *model);
 s32 LOSOnScreen(s32 a, s32 b);
 s32 LOSRotBoxV(LOSBox *box, s16 endZ, LOSHit *hit, LOSRay *ray);
@@ -169,7 +167,6 @@ void LOSVectorNormal(VECTOR *in, VECTOR *out);
 u8 iLOSGeometry_IsIntersectPoint2CoplanarAnimFace(VECTOR *point, LOSAnimFace *face, s32 tolerance);
 void PreSortHits(LOSQuery *query);
 void GsSetProjection(s32 h);
-void EGSDisplaySetAlternateViewpoint(MATRIX *m);
 void LOSSetupGTEBoth(MATRIX *m, MATRIX *rev);
 void InitBxv2(LOSBox *box, LOSModel *model, s32 id);
 

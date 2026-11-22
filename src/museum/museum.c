@@ -4,6 +4,9 @@
 #include "system.h"
 #include "gameobj.h"
 #include "gobj.h"
+#include "joystick.h"
+#include "npc.h"
+#include "strings.h"
 
 /* Object types specific to this level */
 #define MUSEUM_TYPE_SWITCH_41 0x41
@@ -113,8 +116,6 @@ static s16 D_8014405C; BSS_PAD2(D_8014405C_pad) /* object id of the path mover *
 static u8 D_80144060; BSS_PAD3(D_80144060_pad)  /* lock code hint played */
 static u8 D_80144064; BSS_PAD3(D_80144064_pad)  /* hostage shot */
 
-extern void *gElevatorCallSwitchMsg;
-extern void *gAramovMsg;
 extern void *gHitNPCCallback;
 
 typedef struct TexAnim {
@@ -202,8 +203,6 @@ TexAnim *EGSDisplayInitTextureAnimation(void *a, void *b, s32 c, s32 d, s32 e);
 void NPCCombatModeCallback(void (*cb)());
 void NPCSetAwarenessLevel(GameObjectRuntime *rt, s32 level, s32 arg2, s32 arg3);
 void SysSoundQueueXA(s32 arg0, s32 track);
-void JoystickDeactivate(void);
-void NPCInitHostageTaker(s32 id);
 void NPCShootHostage(s16 id);
 void NPCDropGun(s16 id);
 void SndSysCheckXADoneCallback(s32 arg);

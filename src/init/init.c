@@ -5,6 +5,23 @@
 #include "scratch.h"
 #include "gobj.h"
 #include "egsmath.h"
+#include "animate.h"
+#include "damage.h"
+#include "egsdisp.h"
+#include "egsmem.h"
+#include "gamecam.h"
+#include "interface.h"
+#include "npc.h"
+#include "object.h"
+#include "particle.h"
+#include "pickup.h"
+#include "playcas.h"
+#include "sound.h"
+#include "stream.h"
+#include "strings.h"
+#include "target.h"
+#include "terrain.h"
+#include "text.h"
 
 /*
  * init.ovl: level loading (overlay, data and hog files), game object creation and
@@ -69,8 +86,6 @@ typedef struct LevelData {
     /* 0x7C */ s32 gabeSector;
 } LevelData;
 
-extern s32 gInterfaceCurrentMode;
-void TextUpdate(void);
 void InterfaceAnimate(void);
 void EGSDisplaySort(s32 arg0, s32 arg1);
 void TextSetStringIntensity(u16 str, s32 r, s32 g, s32 b);
@@ -90,7 +105,6 @@ typedef struct EGSSprite {
 
 extern Briefing *gBriefings;
 extern EGSSprite *gInitHeap;
-extern u8 gSpareTextWindow;
 u8 LevelGameObjectIsInvisibleClass(s16 id);
 void InterfaceSetMode(s32 mode);
 u8 TextAddWindow(s32 x, s32 y, s32 w, s32 h);
@@ -119,21 +133,15 @@ void EGSTextureLoad(EGSTex *tex);
 void SpriteSetupInterface(EGSHog *hog);
 void SetupMultiTextures(EGSHog *hog, s32 count, void *textures);
 void SpriteCreateFootFx(EGSHog *hog);
-void ObjectTextureAnimationsHack(void);
 extern LevelData *gLevData;
 extern LevelData levdata;
 extern u8 target[];
-extern u8 gAddingObjectiveViaQuip;
 extern u8 gElectricFenceFlag;
 extern void *gGameCamScriptEndCallback;
 extern void *gHitNPCCallback;
-extern u8 mGameOverMsgFlag;
-extern u8 mMissionFailedMsgFlag;
-extern s32 mLastTickAddedObjectives;
 extern s32 mNextTickAllowMsgIncompleteObjectives;
 extern s32 mNextTickAllowMsgMissionFailed;
 s32 EGSHogOpen(char *path, s32 arg1, s32 arg2);
-void EGSDisplaySetCollideXZ(s32 x, s32 z);
 void SysLoadData(char *path, void *addr, s32 size);
 void LevelCreateGOBJ(s16 id, s32 arg1);
 void TargetInitGobj(void *rt, void *profile, s32 arg2, s32 arg3);
@@ -145,9 +153,7 @@ void PhysicsGobjBasicInit(void *rt, s32 arg1, s32 arg2);
 void CollisionGobjBasicInit(void *rt, s32 arg1, s32 arg2, s32 arg3, s32 arg4, s32 arg5);
 void LevelSetObjectiveInstructionsCallback(void (*cb)());
 void LevelSetDirectionPointerFlag(u8 flag);
-void ObjectInitData(void);
 void WeaponSetTaserHitNpcCallback(void (*cb)());
-void GameCameraSetDefaultPitchAngle(s32 angle);
 
 void PathSetPositionToPoint(void *rt, s32 point);
 u8 IsWideDoor(void *rt);
@@ -159,7 +165,6 @@ u8 LevelGameObjectHasModel(s16 id);
 
 void LevelGetModel(char *name, s32 *model);
 char *strcat(char *, const char *);
-extern s32 gPermHogFile;
 s32 EGSHogGetBlockByName(s32 hog, char *name, s32 *block);
 void EGSAnimHMDCreate(s32 model, s32 hmd, s32 arg2, s32 arg3, InitAnim **anim, s32 arg5);
 void FixupEMDGameObject(s32 model, InitAnim *anim);
@@ -297,7 +302,6 @@ extern s32 gNPCGeneratorCount;
 extern NPCGenerator *generatorInfo;
 extern InitActivationList *objActivationList;
 extern InitActivationList *generatorActivationList;
-void NPCInitTerrainGenerator(s32 index);
 
 static const char D_80145CB4[16] = "\\%s\\%s.BIN;1";
 
@@ -683,23 +687,11 @@ extern EGSHog *gHanHogFile;
 extern EGSHog hanLvlHogFile;
 extern EGSHog *gHanLvlHogFile;
 extern EGSHog permHogFile;
-extern void *gLevelStartHeap;
-extern char *gLoadedStringFmt;
-extern char *gLoadingStringFmt;
-extern char *gLevelPrettyNames[];
-extern u8 gStartedEOLFade;
 extern s16 gGabeSector;
-void GameCameraInit(void);
-void TextInitialize(s32 arg0);
-void InterfaceSetup(void);
 void EGSDisplayCameraMalloc(void *buf, s32 size);
 void LoadPlayerAnimations(s32 arg0, ...);
 void SetupSound(s32 arg0);
-void SysInitMenuSoundBank(void);
-void *EGSMemGetHeap(void);
-void InitStreamRequests(void);
 void EGSFileOpenFog(char *path);
-void InitStreaming(void);
 u16 TextAddPersistentString(char *str, EGSSprite *sprites, s32 x, s32 y);
 u16 TextReplaceString(u16 id, char *str);
 void EGSDeviceCounterSetPeriodicCallback(void (*cb)(void), s32 period, s32 *id);
@@ -707,26 +699,12 @@ void EGSDeviceCounterUnsetPeriodicCallback(s32 id);
 void SysInitSound(char *path, s32 arg1, void *arg2, s32 arg3);
 void LoadImage(InitRect *rect, void *data);
 void EGSHogClose(void *hog);
-void EGSMemFree(void *p);
 void EGSDisplaySetTerrainFog(s32 dist, s32 color);
-void ParticleInit(void);
 void CASAnimInit(void);
-void NPCInit(void);
-void TargetInit(void);
 void SetupTerrain(s32 arg0, s32 arg1);
-void GameCameraScrimInit(void);
-void DamageInit(void);
-void NPCInitData(void);
-void PickupInitData(void);
-void FixupTerrain(void);
 void CobjInit(s32 arg0);
-void SysExeTickQueueInit(void);
-void LevelSetupLights(void);
 void CollisionInit(void);
-void AnimateInit(void);
-void StringInitMessages(void);
 void GameCameraActivateAndDisplay(s32 arg0, GameObjectRuntime *rt);
-void LevelPlaySOLMovie(void);
 
 /* Level overlay entry: loads (or reloads) the level and sets up every subsystem. */
 void ENTEROverlay(EnterArgs *args) {
@@ -1736,31 +1714,6 @@ void InitAnimStruct(InitAnimSlot *slots, s32 count) {
     }
 }
 
-void iCallbackLAND();
-void iCallbackAIM();
-void iCallbackPul4();
-void iCallbackPul8();
-void iCallbackClimbA();
-void iCallbackSTLOB();
-void iCallbackWKLOB();
-void iCallbackRNLOB();
-void iCallbackKNLOB();
-void iCallbackCWLOB();
-void iCallbackJP1();
-void iCallbackReloadSnd_STRLD1B();
-void iCallbackReloadSnd_WK1RLD_WK2RLD();
-void iCallbackReloadSnd_RN1RLD();
-void iCallbackReloadSnd_ST2RLD_RN2RLD_KN2RLD();
-void iCallbackReloadSnd_CW2RLD();
-void iCallbackIdle13();
-void iCallbackShimL();
-void iCallbackShimR();
-void iCallbackWK();
-void iCallbackRN();
-void iCallbackCW();
-void iCallbackDeathCamGunshot();
-void iCallbackKIKDR();
-void iCallbackSurrender();
 extern InitAnimSlot gCASAnimInfo[];
 
 #ifdef NON_MATCHING

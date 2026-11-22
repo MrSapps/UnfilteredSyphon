@@ -30,4 +30,6 @@ typedef struct EGSFrameNode {
 #define EGS_ERR_NULL 0x18
 #define EGS_ERR_NONODE 0x2B
 
+int EGSFrameSetMatrixParent(EGSFrame *frame, MATRIX *m);
+
 #endif /* EGSFRAME_H */

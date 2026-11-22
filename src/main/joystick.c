@@ -2,6 +2,12 @@
 #include "gameobj.h"
 #include "gobj.h"
 #include "level.h"
+#include "gamecam.h"
+#include "interface.h"
+#include "joystick.h"
+#include "npc.h"
+#include "player.h"
+#include "sniper.h"
 
 /* joystick.c's data, defined in original order (docs/data_migration.md). */
 static const s32 D_800114B8[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
@@ -115,7 +121,6 @@ typedef struct JoyDirDefault {
     /* 0x4 */ s32 unk04;
 } JoyDirDefault;
 
-s32 GameCameraGetMode(void);
 void EGSDeviceControllerRead(u8 **pad, s32 port);
 void InterfaceWeaponSelect(s32 select, s32 dir);
 
@@ -258,11 +263,7 @@ extern s32 gCASJoystickGobjID;
 
 void MovementGobjTeleport();
 void MovementGobjTeleport_ByXZLookAtPoint();
-void GameCameraRequestGetBehind(void);
-void JoystickDirInputDeactivate(s32 deactivate, u8 arg1);
-u8 JoystickGobjIsInPureStrafe(Gobj *gobj);
 u8 JoystickGobjIsInFullRetreat();
-u8 JoystickGobjIsWalkKeyPressed(Gobj *gobj);
 u8 JoystickIsDirInputDeactivated(void);
 u8 JoystickGobjIsInFastWalkBack(Gobj *gobj);
 
@@ -469,7 +470,6 @@ void SysStatePush(int state);
 void SysPostMessage(u8 id, u8 priority, s32 from, s32 to, s32 d0, s32 d1, s32 d2, s32 d3);
 void SysStopMovie(void);
 void EGSDisplayQueueInterrupt(void (*fn)(), s32 delay, void *arg);
-void PlayerConfirmOrders(void);
 Gobj *GameCameraGetPrimaryGobj(void);
 void func_8003915C(JoyController *joy, u8 *pad);
 s32 func_80039B24(JoyController *joy);
@@ -1016,12 +1016,8 @@ void func_800369AC(VECTOR32 *local, VECTOR32 *world, u8 toWorld) {
 }
 
 s32 MovementGobjRegisterCharacterMovement(Gobj *gobj, VECTOR32 *vel, s32 type);
-u8 GameCameraCheckMode(s32 mode);
 u8 GameCameraCheckJoystickMode(s32 mode);
 Gobj *GameCameraGetPrimaryGobj(void);
-s32 GameCameraGetAction(void);
-void GameCameraSetAction(s32 action);
-void GameCameraCurrentModeGetDefaultDistance(s32 *dist);
 void CameraAccessMoveInfo(void *camera, s32 op, s32 index, s32 arg3);
 
 typedef struct JoyCollInfo {
@@ -1192,12 +1188,9 @@ s32 func_80036D24(JoyController *joy) {
     return 1;
 }
 
-extern s32 gSniperMode;
 JoyCamera *SniperGetCam(void);
 void CameraAccessFrameInfo(void *camera, s32 op, s32 which, s32 arg3);
-void InterfaceSetSniperDoodads(s32 angle, s32 pitch, s32 zoom);
 void LOSGetGobjLOSTestPoint(Gobj *gobj, VECTOR32 *out);
-void LOSOverride(VECTOR32 *pos);
 
 /* A camera vector record that may hold only its x part. */
 #define JOY_CAM_ZOOM(cam, out)        \

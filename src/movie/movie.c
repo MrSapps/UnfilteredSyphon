@@ -1,6 +1,7 @@
 #include "common.h"
 #include "system.h"
 #include "game.h"
+#include "movie.h"
 
 /* EGS streaming movie player (MDEC via libpress, CD streaming via libcd's St* calls). */
 

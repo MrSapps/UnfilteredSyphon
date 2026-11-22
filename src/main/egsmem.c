@@ -1,6 +1,7 @@
 #include "common.h"
 #include "game.h"
 #include "system.h"
+#include "egsmem.h"
 
 /* This TU's .sdata is defined after EGSMemInit (docs/data_migration.md: a data
  * definition directly followed by INCLUDE_ASM trips maspsx). */

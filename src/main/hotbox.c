@@ -1,5 +1,7 @@
 #include "common.h"
 #include "gameobj.h"
+#include "level.h"
+#include "text.h"
 
 /* Rotated box of a display sector (0x48 bytes) */
 typedef struct RotBox {
@@ -80,7 +82,6 @@ typedef struct HotboxNPC {
 } HotboxNPC;
 
 extern void **gCamera;
-extern void *gTextCamera;
 u8 LevelGameObjectHasModel(s32 id);
 void EGSFrameTransformVector(HotboxVector *in, void *frame, s32 arg2, HotboxVector *out);
 void CameraGetDisplay(void *camera, void **display);
@@ -100,7 +101,6 @@ extern s32 gPlayerOffset;
 int rand(void);
 void ParticleSparkFence(HotboxVector *pos, s32 color);
 void DamageGOBJ(s32 a, s32 b, s32 id, u8 damage, s32 type);
-void CASRequestAction(s32 id, s32 action);
 void GameCameraSetModeFixed(s32 on, s32 arg1, s32 camera, s32 arg3, s32 arg4);
 void NPCEnableGenerator(s32 id);
 void printf();

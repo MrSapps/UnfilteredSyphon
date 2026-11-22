@@ -1,5 +1,7 @@
 #include "common.h"
 #include "game.h"
+#include "system.h"
+#include "egsanim.h"
 
 /*
  * This TU's data is defined below in original order (docs/data_migration.md):
@@ -71,7 +73,6 @@ static MasterAnim **D_80110224;
 EGSVec4 hmdMin = { -48, -100, -32, 0 };
 EGSVec4 hmdMax = { 48, 100, 128, 0 };
 
-void *EGSMemMalloc(u32 size);
 void EGSDisplayRegisterHMD(void *model);
 void EGSDisplayGetSectorBox(void *model, MasterAnim *master);
 void EGSDisplaySetupGTE(void *frame);

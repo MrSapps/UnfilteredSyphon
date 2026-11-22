@@ -1,4 +1,6 @@
 #include "common.h"
+#include "joystick.h"
+#include "text.h"
 
 /*
  * strings.c's data. cc1 outputs a pointer's string literal while it reads the
@@ -126,14 +128,11 @@ typedef struct SysInfo {
 } SysInfo;
 
 extern WeaponDesc D_80105F58[];
-extern char *gButtonStrings[];
-extern s32 gJoyMap[];
 extern SysInfo gSysInfo;
 extern char gEliminateRhoemerMsg[];
 extern SubObjectiveInfo mStringSubObjectiveInfo[2];
 
 int sprintf(char *, const char *, ...);
-s32 TextIsStringShowing(u16 handle);
 void TextRemoveString(u16 handle);
 u16 TextStatusMessage(char *msg, s32 ticks);
 void LevelObjectivesIncomplete(char *msg);

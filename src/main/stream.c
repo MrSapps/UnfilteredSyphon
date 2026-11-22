@@ -1,6 +1,7 @@
 #include "common.h"
 #include "game.h"
 #include "system.h"
+#include "terrain.h"
 
 /* This TU's data, defined in original order (docs/data_migration.md). .sdata: */
 int cdInt = 0;
@@ -63,7 +64,6 @@ StreamReq gStreamReqs[STREAM_REQ_MAX];
 
 /* commons defined (and $gp-addressed) elsewhere */
 extern u8 cdResult[];
-extern void *gTextureCache;
 
 
 

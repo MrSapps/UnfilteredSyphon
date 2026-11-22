@@ -3,6 +3,11 @@
 #include "system.h"
 #include "gobj.h"
 #include "weapon.h"
+#include "egsdisp.h"
+#include "interface.h"
+#include "joystick.h"
+#include "particle.h"
+#include "save.h"
 
 /*
  * baseext.ovl holds the level code for BASEEXT, BASEEXT2 and BUNKER (iBaseextInit,
@@ -230,21 +235,12 @@ void SysExeTickQueueTimer(void (*cb)(s32), s32 ticks, s32 arg);
 void SysSoundQueueXA(s32 arg0, s32 track);
 void StringContactMeiXingMsg(void);
 void DamageKillAllPeople(s32 by, s32 kind);
-void ParticleFireWaveDeath(void);
-void InterfaceCountdownReset(s32 arg0);
 void DamageGOBJ(s32 arg0, s16 id, s16 by, s16 amount, s32 kind);
-void SaveInternalTimer(s32 ticks);
-void WeaponSpecialUse(s32 weapon);
 GameObjectRuntime *iObjectFindNearbyLight(GameObjectRuntime *rt, s32 type);
 void ObjectUpdateAmbientObjectSetting(s16 id, s32 arg1);
-void ParticleStartSnow(void);
-void ParticleStopSnow(void);
-void ParticleInitBreath(void);
-void EGSDisplayRegisterFogScrim(void *scrim);
 void ObjectSetAmbientSndIdxCallback(s32 (*cb)());
 void InterfaceStartCountdownAfterGameCam(s32 seconds, s32 arg1, void (*done)());
 void LevelSetDirectionPointerFlag(u8 flag);
-void JoystickDeactivate(void);
 
 typedef struct LightColor {
     /* 0x00 */ u8 unk00[4];

@@ -3,6 +3,10 @@
 #include "level.h"
 #include "system.h"
 #include "gobj.h"
+#include "particle.h"
+#include "sniper.h"
+#include "sound.h"
+#include "strings.h"
 
 /*
  * subway.ovl holds the level code for SUBWAY (func_80142E90) and SUBWAY3 (iSubway3Init),
@@ -262,20 +266,9 @@ typedef struct TrainSound {
 /* main.exe */
 /* gExeTick is used unsigned here (system.h declares it s32) */
 #define gExeTickU ((u32)gExeTick)
-extern void *gCBCDAgentMsg;
-extern void *gCommArrayMsg;
-extern void *gLockedMsg;
-extern void *gElevatorCallSwitchMsg;
-extern void *gPowerSwitchMsg;
-extern void *gObjectiveInstructionsMsg;
-extern void *gAramovMsg;
 extern u8 gEliminateRhoemerMsg[];
 extern SubwayLevData *gLevData;
-extern s32 gCurrentWeapon;
-extern s32 gSniperMode;
-extern s32 xaLevelStartIndex[];
 extern u8 gObjPathScaleVector[];
-void LevelAddingObjectiveInstruction(void);
 
 void EGSDisplayStartTextureAnimation(SubwayTexAnim *anim);
 void EGSDisplayStopTextureAnimation(SubwayTexAnim *anim);
@@ -299,7 +292,6 @@ void CameraGetDisplay(void *camera, SubwayDisplay **display);
 u16 TextAddMarker(u16 id, void *msg, s32 ticks, s32 arg3);
 void DamageGOBJ(s32 arg0, s16 by, s16 id, s16 amount, s32 kind);
 void DamageKillAllPeople(s32 by, s32 kind);
-void ParticleFireWaveDeath(void);
 void SysExeTickQueueTimer(void (*cb)(), s32 ticks, s32 arg);
 void GameCamCheckScriptCamDoneCallback(s32 arg);
 void LevelSetObjectiveInstructionsCallback(void *(*cb)(void));

@@ -2,6 +2,13 @@
 #include "game.h"
 #include "egsframe.h"
 #include "scratch.h"
+#include "egsanim.h"
+#include "egsdev.h"
+#include "egsdisp.h"
+#include "egshmd.h"
+#include "egsmath.h"
+#include "egsmem.h"
+#include "terrain.h"
 
 /* egsdisp.c's data is defined before the first function */
 
@@ -415,7 +422,6 @@ extern u8 gFlashlightHeadFlag;
 extern u8 gRearViewFlag;
 s16 gHMDVertTriplets; /* common, $gp */
 SDATA_LOCAL(gHMDVertTriplets)
-extern s16 masterAnimCount;
 extern MATRIX gEGSIdentityMatrix;
 extern MATRIX GsIDMATRIX2;
 extern u8 *GsOUT_PACKET_P;
@@ -430,12 +436,8 @@ SDATA_LOCAL(gFLCount)
 extern s16 gCurrentCamera;
 extern VECTOR gPCGouraudLight;
 extern MATRIX gCameraWSMatrix;
-extern s32 gFogFlag;
 u8 gRunFlag; /* common, $gp */
 SDATA_LOCAL(gRunFlag)
-extern s32 lastCounterTick;
-extern s32 lastCounterTickSort;
-extern s32 gImagePtr;
 typedef struct EGSImageLevel {
     u8 *mark;
 } EGSImageLevel;
@@ -456,7 +458,6 @@ SDATA_LOCAL(gSubsectorsSorted)
 s32 gSubsectorPolysSorted; /* common, $gp */
 SDATA_LOCAL(gSubsectorPolysSorted)
 extern s32 gGameTick;
-extern s16 gCurrentDrawBuffer;
 extern s16 gSortBuffer;
 extern u8 *gPacketAreaEnd;
 extern s32 gPacketAreaFull;
@@ -488,7 +489,6 @@ extern void *gSortInfo;
 extern HAnimation gHAnimationArray[HANIM_MAX];
 extern EGSDamagePoly gDamagePolys[DAMAGE_MAX];
 extern GsOT gOtbl[];
-extern s32 gPacketAreaMallocSize;
 extern s32 gPacketAreaSize;
 extern s32 gPacketAreaSafeSize;
 u8 *gOutPacket; /* common, $gp */
@@ -508,7 +508,6 @@ extern u8 D_8014BAD8[]; /* initial packet area */
 extern const GsBOXF D_80013724; /* video-mode border box */
 extern u16 POSITION[2]; /* fade tiles, per draw buffer */
 extern u16 gCameraID;
-extern s32 gTerrainFog;
 extern s32 gFlashEffect;
 extern s32 gFlashIntensity;
 extern s16 gFrameRate;
@@ -520,7 +519,6 @@ char gErrorString[8]; /* common, $gp */
 SDATA_LOCAL(gErrorString)
 extern s32 gCollideXZ;
 extern s32 gFineCollideXZ;
-extern s32 gPointSourceCount;
 extern EGSFace *gFaceCache;
 extern s32 gDamagePolyPtr;
 extern s16 gFadeRate;
@@ -536,13 +534,11 @@ extern s32 gAmbientLight; /* 0x00BBGGRR */
 extern s32 gFlashlightIntensity;
 extern s32 gFlashlightShift;
 extern s32 gEmergencyRA;
-extern void *gTextureCache;
 extern EGSPointSource gPointSourceArray[];
 
 EGSListNode *EGSListAdd(EGSListNode **list, void *data);
 void EGSListRemove(EGSListNode **list, EGSListNode *node);
 void *EGSMemMalloc(u32 size);
-void EGSMemFree(void *p);
 void DrawSync(s32 mode);
 s32 VSync(s32 mode);
 void DrawSyncCallback(void (*func)());
@@ -573,7 +569,6 @@ void MoveImage(RECT *rect, s32 x, s32 y);
 void EGSListInit(void);
 void GsSortClear(u8 r, u8 g, u8 b, GsOT *ot);
 void EGSDeviceRender(void);
-s32 HMDInitOT(void);
 s32 EGSDisplayCameraMalloc(EGSCamera *camera, s32 packets);
 void EGSHAnimationInit(void);
 void EGSDisplaySetupTransformLocalToScreen(EGSCamera *camera, MATRIX *m);
@@ -610,7 +605,6 @@ void GsSortBoxFill(GsBOXF *box, GsOT *ot, u16 pri);
 u32 EGSDisplayFindAnimBoneVertexNearAndFacing(EGSAnim *anim, s32 bone, VECTOR *in, VECTOR *out);
 u32 EGSDisplayFindHMDBoneNormalFacing(EGSSectorInfo *hmd, s32 bone, VECTOR *in, EGSAnim *anim);
 int EGSFrameCreateWithNode(EGSFrame **out, EGSFrame *parent);
-int EGSFrameSetMatrixParent(EGSFrame *frame, MATRIX *m);
 s32 EGSFrameLinkParent(EGSFrame *frame, EGSFrame *parent);
 void EGSFastInitFaceList(void);
 void SetDrawMode(DR_MODE *p, s32 dfe, s32 dtd, u16 tpage, RECT *tw);
@@ -630,10 +624,8 @@ int GetTPage(int tp, int abr, int x, int y);
 void EGSFrameAddNode(EGSFrame *parent, EGSFrame *frame);
 void EGSDisplayFlushCamera(EGSCamera *camera);
 void EGSDisplayFadeOff(void);
-void InitImages(void);
 void InitGabeDamage(void);
 void InitDamagePolys(void);
-int EGSMath_ValueTan(s32 angle, s32 *out);
 int EGSMathFIXDiv(int a, int b);
 u16 *EGSDisplayGetSectorLightArray(s32 info);
 

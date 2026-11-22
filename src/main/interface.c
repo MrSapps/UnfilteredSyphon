@@ -4,6 +4,13 @@
 #include "gobj.h"
 #include "game.h"
 #include "scratch.h"
+#include "interface.h"
+#include "joystick.h"
+#include "npc.h"
+#include "sniper.h"
+#include "sprite.h"
+#include "strings.h"
+#include "text.h"
 
 
 /* Screen-space point, passed by value (PsyQ DVECTOR layout). */
@@ -190,8 +197,6 @@ s16 mTargetCursorPosition;
 extern IfaceWeaponInfo gWeaponInfo[];
 
 extern u8 D_8010F887;                   /* radar on */
-extern u8 gInterfaceOn;
-extern u8 gSpareTextWindow;
 extern s32 D_8010F88C;
 extern u16 D_8010F890;                  /* rounds string */
 extern u16 D_8010F892;                  /* countdown string, 0xFFFF when none */
@@ -212,8 +217,6 @@ extern s32 D_80110014;                  /* deferred countdown args */
 extern s32 D_80110018;
 extern void (*D_8011001C)();
 extern u8 D_80110020;                   /* mode transition in progress */
-extern s32 gInterfaceCurrentMode;
-extern void *gInterfaceWindow;
 
 extern VECTOR32 mBombPosition; /* pad holds the bomb's object id */
 extern IfacePoly4 mBombPoly;
@@ -225,8 +228,6 @@ extern s16 D_80117DFC[]; /* health meter clut */
 extern IfaceMulti D_80117514[]; /* weapon icons */
 extern s32 gCurrentWeapon;
 extern s32 gSystemTick;
-extern char *gStringFillerText[];
-extern char *gCountdownFmt;
 extern char D_80118104[];
 
 void EGSDisplayAddPoly(void *camera, void *poly);
@@ -243,7 +244,6 @@ void EGSDisplayInfraredOff(); /* takes only the camera (egshmd.c); one caller pa
 u8 TextAddWindow(s32 x, s32 y, s32 w, s32 h);
 void TextSetWindowMini(u8 window, s32 on);
 void TextSetWindowColor(u8 window, s32 r, s32 g, s32 b);
-void TextSetWindowJustification(u8 window, s32 just);
 void TextRemoveWindow(u8 window);
 u16 TextAddString(u8 window, char *str, s32 arg2, s32 arg3);
 u16 TextAddPersistentString(char *fmt, char *buf, s32 x, s32 y);
@@ -252,7 +252,6 @@ void SysExeTickQueueTimer(void (*fn)(), s32 ticks, void (*arg)());
 s32 GameCamCheckScriptCamDoneCallback();
 void InterfaceCountdownDisplay(void);
 void InterfaceStartCountdown(s16 seconds, s16 endSeconds, void (*done)());
-void InterfaceWeaponDisplayUpdate(void);
 void SpriteHideMulti(void *window, IfaceMulti *multi);
 void SpriteShowMulti(void *window, IfaceMulti *multi);
 void *memcpy(void *dst, void *src, s32 n);
@@ -369,15 +368,11 @@ void ApplyMatrixLV(GOBJ_MATRIX *m, VECTOR32 *in, VECTOR32 *out);
 void GTEMath_VectorNormal(VECTOR32 *in, VECTOR32 *out);
 #define FIX12(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
 extern const IfaceIconDef D_80011BA0[];
-extern u8 gInEOLState;
 extern s16 gLevelSpecificNpcID;
 extern s16 gLevelSpecificNpcID2;
 extern char *gLevelSpecificNpcName;
 extern char *gLevelSpecificNpc2Name;
 u16 TextAddMarker(u16 objId, char *str, s32 arg2, s32 arg3);
-void NPCLosCheck(void);
-void NPCAim(void);
-void SniperUpdate(void);
 void func_8003FBE4(void);
 void func_8003D76C(void);
 void WeaponUpdate(void);
@@ -861,7 +856,6 @@ extern Gobj *gObjPlayer;
 
 extern s16 POSITION;     /* screen centre x */
 extern s16 D_8012C7FA;   /* screen centre y */
-extern void *gTextCamera;
 void TextRemoveWindowNow(u8 window);
 
 extern s32 D_8010F8E0;                  /* countdown flicker digit */
@@ -914,10 +908,8 @@ extern IfaceSnifferLine D_80118354[18];
 extern s32 D_80118364; /* D_80118354[0].x0/y0 */
 extern s32 D_8011840C; /* D_80118354[7].x0/y0 */
 extern u16 D_80118308, D_80118320, D_80118334, D_80118338, D_8011834C, D_80118350; /* x halves of lines 6-9 */
-extern char *gStringSnifferLock[];
 void EGSDisplayTransformWorldPointToScreen(VECTOR32 *world, void *camera, VECTOR32 *screen);
 
-extern s32 gSniperMode;
 VECTOR32 *SniperGetTarget(s32 arg0);
 void func_8003EF48(VECTOR32 *screen, s32 fresh);
 void func_8003F3F8(VECTOR32 *screen, s32 fresh);
@@ -944,7 +936,6 @@ void WeaponSelect(Gobj *obj, s32 action, s32 arg2);
 void WeaponReload(s32 weapon);
 void CASRequestAction(s32 id, s32 action);
 s32 GameSysJoystickSetMode(s32 mode);
-s32 GameSysJoystickGetMode(void);
 void func_800408A8(void);
 void func_80040940(s32 weapon, s32 dir);
 
@@ -956,14 +947,8 @@ extern u8 D_8010F8F8;                   /* zoom text shown */
 extern u8 D_8010F8F9;                   /* body part last reported */
 typedef struct { u8 unk00[0xC]; s32 color; u8 unk10[0x14]; } IfaceZoomBar;
 extern IfaceZoomBar D_801186E4[8]; /* zoom bar polys (POLY_G4-sized), .color = rgb1 */
-extern s16 gSniperGobjHit;
-extern s32 gSniperBonesHit;
-extern char *gTargetLockMsg;
 extern char *gHeadMsg, *gWeaponMsg, *gHandMsg, *gBodyMsg, *gLimbMsg;
-extern char *gTargetFmt;
-extern char *gZoomFmt;
 int sprintf(char *buf, const char *fmt, ...);
-s32 TextIsStringShowing(u16 str);
 
 INCLUDE_RODATA("asm/main/nonmatchings/interface", D_80011B90);
 
@@ -1084,13 +1069,9 @@ void EGSDisplayBuildPoly3F(void *prim, s32 color, s32 xy0, s32 xy1, s32 xy2);
 void EGSDisplayBuildPoly3G(void *prim, s32 c0, s32 xy0, s32 xy1, s32 xy2, s32 c1, s32 c2);
 void EGSDisplayBuildPoly4G(void *prim, s32 c0, s32 xy0, s32 xy1, s32 xy2, s32 xy3, s32 c1, s32 c2, s32 c3);
 void LoadImage(IfaceRect *rect, void *pixels);
-void SniperInit(void);
-void SpriteInitTemporary(void);
 void SpriteSuperSetXY(IfaceSprite *sprites, s32 count, s32 x, s32 y);
 void TextSpriteInitialize(void *buf, s32 count);
 s32 InterfaceSetMode(s32 mode);
-void InterfaceSetRadarWorldRadius(s32 radius);
-void SysPostMessage(u8 id, u8 priority, s32 from, s32 to, s32 d0, s32 d1, s32 d2, s32 d3);
 
 #define OFFSCREEN 0x04000400
 
@@ -1756,7 +1737,6 @@ typedef struct IfaceT3 {
 
 extern IfaceSV3 D_8010F8D8;            /* radar scale matrix, last row */
 extern const IfaceT3 D_80011D3C;
-extern u8 copKilledByPCFlag;
 void MatrixNormal_0(GOBJ_MATRIX *in, GOBJ_MATRIX *out);
 GOBJ_MATRIX *TransposeMatrix(GOBJ_MATRIX *m0, GOBJ_MATRIX *m1);
 GOBJ_MATRIX *MulMatrix0(GOBJ_MATRIX *m0, GOBJ_MATRIX *m1, GOBJ_MATRIX *m2);
@@ -3181,7 +3161,6 @@ u8 func_8004146C(u8 active) {
 
 extern s32 D_8010F8B4;
 extern s16 gSniperView, D_8010F7FE, D_8010F800, D_8010F802; /* sniper view rectangle x, y, w, h */
-extern char *gStringSniperSpareText;
 extern char *D_80107818, *D_8010781C, *D_80107820;
 
 /* Sniper view frame: POLY_F4s (D_801185C4) and POLY_F3s (D_8011896C). */
@@ -4095,7 +4074,6 @@ u8 func_80043B04(u8 active) {
     return 1;
 }
 
-extern char *gStringSnifferSpareText;
 extern char *D_80107828;
 extern char *D_8010782C;
 

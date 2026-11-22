@@ -2,6 +2,7 @@
 
 #include "system.h"
 #include "egsframe.h"
+#include "egsmath.h"
 
 /* a segment/line/ray: a point and a direction */
 typedef struct {
@@ -12,7 +13,6 @@ typedef struct {
 extern MATRIX gEGSIdentityMatrix;
 
 int EGSFrameNodeUpdate(EGSFrame *frame); /* egsmath.c */
-int EGSMath_MatrixInvert(MATRIX *in, MATRIX *out);
 
 static inline void CopyRotation(MATRIX *dst, MATRIX *src)
 {
@@ -60,7 +60,6 @@ static inline int FlipY(MATRIX *mat)
     return 0;
 }
 
-int EGSMath_RotationMatrixOrthonormalizeYXZ(MATRIX *in, MATRIX *out);
 MATRIX *MatrixNormal_0(MATRIX *m0, MATRIX *m1);
 
 int EGSFrameCreate(EGSFrame **out);

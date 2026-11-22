@@ -1,6 +1,13 @@
 #include "common.h"
 #include "level.h"
 #include "system.h"
+#include "egsdisp.h"
+#include "interface.h"
+#include "joystick.h"
+#include "npc.h"
+#include "particle.h"
+#include "sound.h"
+#include "strings.h"
 
 /* Object types specific to this level */
 #define PARK_TYPE_HOSTAGE 0x01
@@ -169,8 +176,6 @@ static u8 D_80143110; BSS_PAD3(D_80143110_pad)
 static u8 D_80143114; BSS_PAD3(D_80143114_pad) /* Mei Xing hit warning played */
 static u8 D_80143118; BSS_PAD3(D_80143118_pad) /* hostage lost */
 
-extern s32 xaLevelStartIndex[];
-extern void *gCommArrayMsg;
 extern void *gHitNPCCallback;
 
 typedef struct ParkCamera {
@@ -184,21 +189,13 @@ typedef struct ParkDisplayObj {
 } ParkDisplayObj;
 
 void LevelSetDirectionPointerFlag(s32 flag);
-void LevelSetPointer(s32 id);
 void ObjectDetonateBomb(GameObjectRuntime *rt);
 void NPCCombatModeCallback(void (*cb)());
-void NPCInitHostageTaker(s32 id);
 void NPCShootHostage(s16 id);
 void SysSoundQueueXA(s32 arg0, s32 track);
-void JoystickDeactivate(void);
 void StringContactMeiXingMsg(void);
-void InterfaceCountdownReset(s32 arg0);
-s16 InterfaceCountdownGet(void);
 void InterfaceStartCountdownAfterGameCam(s16 seconds, s32 arg1, void (*done)());
-void EGSDisplayRegisterFogScrim(void *scrim);
-void ParticleStartRain(void);
 GameObjectRuntime *ObjectMatchToRefIDByCatID(s16 id, s32 cat);
-void SysSoundPlayPeriodicSong(s32 arg0, s32 song);
 
 /* Written as separate tests so cc1 doesn't merge the bit checks into one mask. */
 #define OBJECTIVE_DONE(n) (gObjectives != NULL && (gObjectives->completed & (1 << (n))))

@@ -4,6 +4,16 @@
 #include "gobj.h"
 #include "game.h"
 #include "egsmath.h"
+#include "collision.h"
+#include "egsdev.h"
+#include "gamecam.h"
+#include "interface.h"
+#include "joystick.h"
+#include "npc.h"
+#include "object.h"
+#include "particle.h"
+#include "pickup.h"
+#include "sniper.h"
 
 #define abs(x) __builtin_abs(x)
 
@@ -145,7 +155,6 @@ void EGSFrameCreate(struct EGSFrame **out);
 void CollisionDetectorCreate(s32 *out, CollisionDetectorDesc *desc, Gobj *gobj);
 s32 CollisionDetectorAddToList(s32 detector, s32 index, s32 *list);
 void CollisionGobjSetPushDetectorList(Gobj *gobj, s32 list);
-void CollisionGobjSetPushDetector(Gobj *gobj, s32 detector);
 
 /* MoveInfo fields used here */
 typedef struct PlayerMoveInfo {
@@ -249,7 +258,6 @@ static inline s32 WeaponOfGobj(Gobj *gobj) {
                               : gCurrentWeapon != WEAPON_TASER)
 
 extern s32 gCASJoystickGobjID;
-extern s32 gSniperMode;
 
 void GameCameraSetModeHang(s32 hang, s32 arg1, s32 arg2);
 u8 WeaponReload(s32 weapon);
@@ -258,7 +266,6 @@ void WeaponAdd(s32 weapon, s32 rounds);
 void PlayerCASInit(Gobj *gobj, s32 arg1);
 void WeaponSelect(Gobj *gobj, s32 weapon, s32 arg2);
 void WeaponReplace(Gobj *gobj);
-void InterfaceWeaponChange(void);
 void SavePlayerPreserve(void);
 void LevelLoadHMD(char **files, void *anims, s32 arg2);
 void EGSGeometryFIX_VectorGetAngleFromXZPlane(VECTOR32 *v, void *out);
@@ -276,17 +283,11 @@ void EGSDisplayFlashlightOn(void *light);
 void EGSDisplayFlashlightOff(void *light);
 void EGSDisplayPointSourceOn(void *ps);
 void EGSDisplayPointSourceOff(void *ps);
-void UseMsgUpdate4FlashlightChange(void);
 struct GameCamSlot;
 void GameCameraSetModeFixed(s32 on, s32 arg1, void *pos, struct GameCamSlot *slot, s32 arg4);
-u8 GameCameraCheckMode(s32 mode);
-void GameCameraRequestGetBehind(void);
 u8 SysSoundIsXAQueued(void);
 void LevelRemoveContactMeiXingMsgForRadio(void);
-void JoystickDeactivate(void);
-void JoystickDirInputDeactivate(s32 deactivate, u8 arg1);
 u8 PickupObjectIsNotMaxed(s32 objId);
-u8 PickupObjectTake(u8 arg0);
 void ObjectTeleportPlayer(s16 id, s32 sector);
 s32 ObjectInvisibleMatchToRefID(s16 id, s16 type);
 extern struct GameCamSlot D_80115624; /* camera slot used while operating an object */
@@ -300,8 +301,6 @@ void DamageExplosion(s32 id, VECTOR32 *pos, u8 grenade);
 void DamageGasCloud(s32 id, VECTOR32 *pos, s8 active);
 void MovementRemoveGobj(Gobj *gobj);
 void npcGrenadeLanded(u8 npc);
-void ParticleFuse(VECTOR32 *pos);
-extern s16 npcGrenadeThrowerID;
 
 /* Line of sight request (see los.c) */
 typedef struct LOSRequest {
@@ -346,9 +345,6 @@ void WeaponGetRounds(s32 weapon, s32 *rounds, s32 *clips);
 void WeaponSubRound(Gobj *gobj);
 s16 WeaponGetDeathAction(s32 weapon);
 void WeaponDoFiredCallback(s32 id, s32 weapon);
-s32 UseLevelSpecificObject(void);
-s32 UseKey(void);
-void SniperShoot(void);
 s32 TargetShoot(Gobj *gobj, s32 arg1, s32 arg2);
 void EGSAnimGunFlash2(GameObjectAnim *anim, s32 time, u32 color);
 u8 GameSysIsTime(s32 since, u32 ticks);
@@ -356,7 +352,6 @@ void DamageGOBJ(s16 from, s16 by, s16 to, s16 amount, s16 type);
 void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR32 *a, VECTOR32 *b, s32 *dist);
 void func_80025EA8(u8 on);
 extern void (*gHitNPCCallback)(s16 id, s32 bones);
-extern s32 particleTaserState;
 
 extern VECTOR32 grenadePos; /* NPC grenade target */
 
@@ -481,7 +476,6 @@ void func_80025A98(Gobj *gobj, struct EGSFrame **frameOut, MoveInfo *move);
 void TargetInitGobj(Gobj *gobj, TargetInfo *target, s32 kind, u8 arg3);
 void SniperSetupCamera(void);
 u16 TextAddMarker(u16 id, char *str, s32 ticks, void *sprites);
-void EGSDeviceUnhang(void);
 void SoundProcessThreat(Gobj *player);
 void EGSDisplayAnimateHMD(void *anim);
 void AnimateGobj(Gobj *gobj, u8 active, u8 mode);
@@ -489,17 +483,12 @@ void GameCameraSetModeTarget(s32 on, Gobj *primary, Gobj *target, s32 arg3);
 void GameCameraSetModeElevator(s32 on, Gobj *primary, s32 arg2);
 void GameCameraSetModeDeath(s32 on, s32 arg1, Gobj *gobj, s32 arg3, VECTOR32 *lead, VECTOR32 *watch,
                             struct GameCamSlot *slot, s32 flag);
-s32 GameCameraGetMode(void);
 Gobj *GameCameraGetPrimaryGobj(void);
 void LevelGameOver(s32 arg0);
-void JoystickActivate(void);
-void NPCPutFireOnNPCMove(s32 id);
 void NPCPutFireOnNPCShow(s32 id);
 s32 SysSoundPlayQueuedXA(s32 msg, s32 id);
 void iPlayerShoot(Gobj *gobj, s32 action);
-extern s32 HANGpc;
 extern u8 gTargetModeFlag;
-extern u8 gNotKilledByFallingObject;
 
 /* GameObjectAnim fields used here */
 typedef struct PlayerAnimView {

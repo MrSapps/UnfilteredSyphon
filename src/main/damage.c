@@ -3,6 +3,13 @@
 #include "gameobj.h"
 #include "gobj.h"
 #include "egsmath.h"
+#include "gamecam.h"
+#include "npc.h"
+#include "particle.h"
+#include "sniper.h"
+#include "strings.h"
+#include "weapon.h"
+#include "damage.h"
 
 /* damage.c's data is all defined in C (docs/data_migration.md). The two u8 at
  * 0x80110180/4 sit 4 bytes apart: the original's assembler word-aligned every .lcomm,
@@ -58,10 +65,6 @@ typedef struct DamageDisplay {
 
 extern VECTOR32 gExplosionPosition;
 static VECTOR32 D_8011E8D8; /* .bss: position of the hit being applied */
-u8 GameCameraCheckMode(s32 mode);
-void ParticleTaser(VECTOR32 *pos);
-extern s32 particleTaserState;
-void NPCPutFireOnNPCMove(s32 id);
 void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR32 *a, VECTOR32 *b, s32 *dist);
 
 static DamageCallback D_8010F980 = NULL; /* .sdata: damaged callback */
@@ -69,7 +72,6 @@ static DamageCallback D_8010F984 = NULL; /* destroyed callback */
 static u8 D_8010F988 = 1; /* bone angle limits not yet computed */
 static u8 D_80110180[4]; /* [0]: first pending damage packet, DAMAGE_PACKET_NONE for none */
 static u8 D_80110184[4]; /* [0]: next damage packet to try */
-extern void *gBodyArmorHitMsg;
 extern void *D_801077F4; /* flak jacket hit message for level 4 */
 
 /* GameObjectHealth with the fields used here */
@@ -107,8 +109,6 @@ typedef struct Grenade {
 
 #define D_80106A28 ((u8 *)&D_80106A20[2])
 extern s32 gPlayerOffset;
-extern s32 gSniperMode;
-extern u8 npcGrenadeLandedCheck;
 extern u32 D_801061E0; /* gWeaponInfo[0x14] (grenade) word 0x14: bits 6..15 = blast damage */
 
 s32 BulletTextureGet(s16 material);
@@ -130,7 +130,6 @@ typedef struct DamageNPC {
     /* 0x4C */ s8 unk4C; /* -1: dies without a death animation */
 } DamageNPC;
 
-extern u8 NPCEndActivationFlag;
 static const VECTOR32 D_80012164; /* gas cloud particle direction (rodata) */
 
 void DamageDestroyImmediately(s32 by, s32 id);
@@ -157,8 +156,6 @@ typedef struct DamagePacket {
     /* 0x1F */ u8 pad1F;
 } DamagePacket;
 
-extern s32 gCurrentWeapon;
-
 /* GameObjectInfo.flags24 low byte: NPC weapon */
 #define GOBJINFO_WEAPON(info) (*(u8 *)&(info)->flags24)
 #define GOBJINFO_WORD24(info) (*(u32 *)&(info)->flags24)
@@ -182,7 +179,6 @@ void func_800667C4(DamagePacket *packet, s32 prev); /* frees a packet */
 void ParticleGrenadeLauncher(s16 id, VECTOR32 *pos);
 void ParticleTracer(Gobj *gobj, VECTOR32 *pos, s32 arg2);
 DamagePacket *func_80066714(void); /* allocates a damage packet */
-s32 ParticleDamageDelay(s32 id, VECTOR32 *pos);
 void iDamageShowParticle(s32 id, Gobj *gobj, s32 kind, VECTOR32 *pos, VECTOR32 *normal);
 static const VECTOR32 D_80012174; /* explosion camera shake vector (rodata) */
 extern u32 D_801061C0;      /* gWeaponInfo[0x13] word 0x14: bits 6..15 = blast damage */
@@ -347,10 +343,7 @@ void iDamageShowParticleGlassSpark(void *arg0, void *arg1, void *arg2) {
 static const VECTOR32 D_80012154; /* zero vector (rodata) */
 extern u8 gTargetModeFlag;
 extern u8 gPlayerOnFireFlag;
-void NPCDamagedByPC(s32 id);
 void DamageShowObjectBulletHole(s16 id, void *pos, void *normal);
-s32 NPCDebugGetNoDamageFlag(void);
-s32 NPCKill(s32 id, VECTOR32 *dir);
 void EGSMathFIX_VectorScaleToLength(VECTOR32 *v, s32 length, VECTOR32 *out);
 void DamageDeathCAS(s16 id, s32 action);
 void AnimateGobjRequestHit(Gobj *gobj, VECTOR32 *dir, u8 mode);
@@ -380,11 +373,9 @@ typedef struct DamageBox {
     /* 0x10 */ VECTOR32 axis[3];
 } DamageBox;
 
-extern s32 gSniperBonesHit;
 extern u8 gPlayerOnFireFlag;
 s32 EGSDisplayRegisterHMDDamage(GameObjectAnim *anim, s32 bone, VECTOR32 *in, VECTOR32 *out, u8 byVertex);
 void ParticleHitGobj(s32 id, s32 gobjId, VECTOR32 *pos, VECTOR32 *normal);
-void ParticleSparkShowerTime(VECTOR32 *pos, s32 size, s32 color, s32 count);
 void ParticleWood(s32 id, VECTOR32 *pos, VECTOR32 *normal, s32 color);
 void ParticleHitFlakJacket(s32 id, s32 gobjId, VECTOR32 *pos, VECTOR32 *normal);
 void ParticleHitSnow(s32 id, VECTOR32 *pos, s32 color);

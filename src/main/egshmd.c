@@ -4,6 +4,8 @@
 #include "egsmath.h"
 #include "egsframe.h"
 #include "scratch.h"
+#include "egsdisp.h"
+#include "egshmd.h"
 
 #define ABS(x) ((x) >= 0 ? (x) : -(x))
 
@@ -351,15 +353,10 @@ typedef struct Str7 {
     char c[7];
 } Str7;
 
-extern s32 gTerrainFog; /* near distance | fog shift << 16 */
-extern s32 gFogFlag;
 extern HMDSortAnim *gHMDSortArray[];
 extern HMDPointSource gPointSourceArray[];
-extern s32 gPointSourceCount;
-extern char gErrorString[];
 extern EGSListNode *D_8012D8CC;
 extern u16 D_8012DB22;
-extern s16 gCurrentDrawBuffer;
 extern GsOT gOtbl[];
 extern u8 *GsOUT_PACKET_P;
 extern VECTOR gPCGouraudLight;
@@ -368,7 +365,6 @@ void EGSDisplaySetupGTE(void *frame);
 s32 EGSDisplayOnScreen(s32 dist, s32 arg1);
 void GsSetFlatLight(s32 id, VECTOR *light);
 void GsSortOt(GsOT *src, GsOT *dst);
-void InitImages(void);
 void EGSDisplayAnimateHMD(EGSHMD *hmd);
 
 /* GTE far (back) colour: RBK, GBK, BBK */

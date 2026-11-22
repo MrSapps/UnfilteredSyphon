@@ -9,4 +9,7 @@ void EGSDebugAssert(int, int, char *file, int line);
 #define ASSERT(cond) \
     if (!(cond)) EGSDebugAssert(1, 0, __FILE__, __LINE__)
 
+void GameSysClearMoveRequests(void);
+void GameSysProcessMoveRequests(void);
+
 #endif /* GAME_H */

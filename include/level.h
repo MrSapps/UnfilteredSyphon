@@ -113,4 +113,23 @@ void *PickupSetKeyCallback(void (*cb)()); /* returns the previous callback */
 extern s32 gPlayerOffset; /* object id of the player */
 extern u8 gDeviceDetonated;
 
+extern u8 gAddingObjectiveViaQuip;
+extern void *gLevelStartHeap;
+extern s32 gPermHogFile;
+extern u8 gStartedEOLFade;
+extern u8 mGameOverMsgFlag;
+extern s32 mLastTickAddedObjectives;
+extern u8 mMissionFailedMsgFlag;
+void LevelAddingObjectiveInstruction(void);
+void LevelDoRestart(void);
+void LevelGameOver(s32 arg0);
+u8 LevelGetDirectionPointerFlag(void);
+void LevelPlaySOLMovie(void);
+void LevelRemoveContactMeiXingMsgForAddingObjectiveMsg(void);
+void LevelRemoveContactMeiXingMsgForRadio(void);
+void LevelSetLevelSpecificNpcID(s16 id);
+void LevelSetLevelSpecificNpcID2(s16 id);
+void LevelSetPointer(s32 id);
+void LevelSetupLights(void);
+
 #endif /* LEVEL_H */

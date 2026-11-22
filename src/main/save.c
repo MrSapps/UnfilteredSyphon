@@ -2,6 +2,10 @@
 #include "game.h"
 #include "gameobj.h"
 #include "gobj.h"
+#include "interface.h"
+#include "joystick.h"
+#include "weapon.h"
+#include "save.h"
 
 /* This TU's data, defined in original order (docs/data_migration.md). .sdata: */
 static u8 D_8010FD1C = 0; /* unreferenced; this file's because the next byte is (judgement) */
@@ -115,9 +119,7 @@ extern SysInfo gSysInfo;
 extern SaveObjectives *gObjectives;
 extern GameObjectRuntime *gObjPlayer;
 extern u32 gWeaponsAvailable[];
-extern s32 gCurrentWeapon;
 extern s32 gPlayerOffset;
-extern s32 gJoyMap[8];
 extern s32 gAmbientLight;
 extern u16 POSITION;
 extern u16 D_8012C7FA;
@@ -125,15 +127,11 @@ extern u16 D_8012C7FA;
 static const s32 D_80013344[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 void InterfaceCountdownAbort(void);
-void InterfaceCountdownReset(s32 countdown);
 void EGSDisplayQueueInterrupt(void (*fn)(void), s32 arg1, s32 arg2);
 void WeaponSelect(GameObjectRuntime *obj, s32 weapon, s32 arg2);
 void WeaponReplace(GameObjectRuntime *obj);
 void PlayerCASInit(GameObjectRuntime *obj, s32 cas);
-void InterfaceWeaponChange(void);
-u8 JoystickGetFlightControls(void);
 void JoystickSetFlightControls(s32 on);
-u8 InterfaceRadarIsOn(void);
 s32 SysSoundGetMasterVolume(s32 channel);
 void SysSoundSetMasterVolume(s32 channel, s32 vol);
 void SysChangeLevel(u32 level);
@@ -283,10 +281,8 @@ extern s32 gExeTick;
 static const char D_80013354[9] = "s/save.c"; /* __FILE__ */
 
 s32 FriendlyGobjGetReferenceY(GameObjectRuntime *obj, s32 arg1);
-s16 InterfaceCountdownGet(void);
 void WeaponGetSaveInfo(u8 *out);
 void SysPostMessage(u8 id, u8 priority, s32 from, s32 to, s32 d0, s32 d1, s32 d2, s32 d3);
-void EGSDebugAssert(int, int, char *file, int line);
 void TerrainZoomAndOrient(s32 *pos, s32 *orient, s32 sector);
 void GameCameraRequestCutToBehind(void);
 void WeaponRestoreSaveInfo(u8 *in);

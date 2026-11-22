@@ -230,4 +230,13 @@ void EGSDisplayReinitCameras(void);
 void EGSMiscMemcpy(void *dst, void *src, s32 words);
 void BreakDraw(void);
 
+extern u8 gSystemStopDebugDisplay;
+s32 SysExeTickGetTimerTicks(void (*callback)(s32));
+void SysExeTickQueueInit(void);
+void SysExecute(void);
+void SysInit(u8 mode);
+void SysPlayMovie(MovieInfo *info);
+void SysSaveScreen(void);
+void SysStallCheck(void);
+
 #endif /* SYSTEM_H */

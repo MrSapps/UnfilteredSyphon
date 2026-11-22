@@ -2,6 +2,13 @@
 #include "gameobj.h"
 #include "gobj.h"
 #include "scratch.h"
+#include "collision.h"
+#include "friendly.h"
+#include "joystick.h"
+#include "level.h"
+#include "movement.h"
+#include "physics.h"
+#include "system.h"
 
 
 typedef struct MovementState {
@@ -133,7 +140,6 @@ void MovementGobjReset(Gobj *gobj, MovementResetInfo *info);
 s32 MovementGobjInitCAS(Gobj *gobj, s32 a1, s32 a2, s32 a3, s32 a4, s32 a5, s32 a6);
 void CollisionGobjBasicInit(Gobj *gobj, s32 a, s32 b, s32 c, s32 d, s32 e);
 s32 func_8004966C(Gobj *gobj);
-void FriendlyGobjUpdateAfterCollision(Gobj *gobj);
 s32 MovementCharacterRelative(s16 id, s32 arg1);
 s32 MovementWorldRelative(s16 id, s32 arg1);
 void func_8004BC70(Gobj *gobj, VECTOR32 *out);
@@ -154,7 +160,6 @@ void EGSGeometry_GetBoxPoints(VECTOR32 *box, MovementSVector *points, GOBJ_MATRI
 #define MOVE_TYPE_STILL(t) ((t) == 5 || (t) == 8 || (t) == 9)
 #define MOVE_TYPE_MOVING(t) ((t) == 6 || (t) == 7)
 s32 func_8004B058(Gobj *gobj);
-void FriendlyGobjUpdateBeforeCollision(Gobj *gobj);
 void EGSFrameUpdateHierarchy(void *frame);
 void iMovementUpdate7(void);
 void iMovementUpdate1(void);
@@ -162,15 +167,11 @@ void iMovementUpdate1_2(void);
 void iMovementUpdate3(void);
 void iMovementUpdate4(void);
 void AnimateProcess(s32 arg0);
-void *EGSMemMalloc(u32 size);
 void PhysicsGobjBasicInit(Gobj *gobj, s32 arg1, s32 arg2);
 void PhysicsGobjUpdate(Gobj *gobj);
-void CollisionGobjBasicUpdate_Human(Gobj *gobj);
-void CollisionGobjBasicUpdate_NonHuman(Gobj *gobj);
 void CollisionGobjUpdate(Gobj *gobj);
 s32 MovementRemoveGobj(Gobj *gobj);
 s32 MovementAddGobj(Gobj *gobj);
-extern s32 gPhysicsGravityAcceleration; /* gravity x; y and z follow */
 extern s32 D_800FE5E8;
 extern s32 D_800FE5EC;
 
@@ -187,10 +188,7 @@ static inline u8 MovementIsStopped(MovementInfo *move) {
 void EGSFrameLookAtPoint(EGSFrame *frame, s32 arg1, VECTOR32 *point, s32 roll);
 void EGSFrameLookAt(EGSFrame *frame, EGSFrame *target, s32 roll);
 u8 FriendlyGobjGetFoundEdge(Gobj *gobj, s32 kind);
-void CASRequestAction(s32 id, s32 action);
 s32 MovementGobjUpdatePosition(Gobj *gobj, u8 translation, u8 rotation);
-s32 MovementGobjUpdateVelocity(Gobj *gobj, u8 translation, u8 rotation);
-s32 MovementGobjUpdateMovement(Gobj *gobj, u8 translation, u8 rotation);
 
 s32 MovementGobjSetOrientation(Gobj *gobj, VECTOR32 *dir, s32 roll) {
     if (gobj == NULL) {
@@ -1385,8 +1383,6 @@ void func_8004B8E8(Gobj *gobj) {
     MOVE(gobj)->rotation.next.delta.vy += add.vy;
     MOVE(gobj)->rotation.next.delta.vz += add.vz;
 }
-
-void JoystickGobjTurn(VECTOR32 *out);
 
 /* Turn a character towards its movement direction. */
 void func_8004BC70(Gobj *gobj, VECTOR32 *out) {

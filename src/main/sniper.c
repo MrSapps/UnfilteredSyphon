@@ -1,6 +1,13 @@
 #include "common.h"
 #include "gameobj.h"
 #include "gobj.h"
+#include "gamecam.h"
+#include "interface.h"
+#include "player.h"
+#include "strings.h"
+#include "text.h"
+#include "weapon.h"
+#include "sniper.h"
 
 /* sniper.c's data, defined in original order (docs/data_migration.md). */
 static const s32 D_8001148C[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
@@ -141,7 +148,6 @@ extern s32 sWindowArray[];
 void _LOSPointAlongDirection(LOSRequest *req);
 void _LOSPointAlongAngleDirectionYXZ(LOSRequest *req);
 void AnimateGobjRequestAim(GameObjectRuntime *rt, VECTOR32 *hit, s32 arg2, s32 arg3);
-s32 TextIsStringShowing(u16 str);
 void TextRemoveString(u16 str);
 s32 func_800319FC(void);
 s32 func_80031A04(void);
@@ -189,7 +195,6 @@ extern u8 D_80105F55[][32];  /* per-weapon info, 0x20 bytes each (+0x15) */
 extern u32 D_80105F58[][8];  /* per-weapon info, 0x20 bytes each (+0x18) */
 extern u32 D_80105F60[][8];  /* per-weapon info +0x20: damage bits */
 extern u16 D_80105F62[][16]; /* per-weapon info +0x22: long-range damage */
-extern s32 gPlayerNumConsecutiveHits;
 typedef struct SniperWeaponDmg {
     /* 0x00 */ u32 accuracy : 6;
     /* 0x00 */ u32 damageNear : 10; /* within 0x3C0 */
@@ -223,7 +228,6 @@ void ParticleTracer(GameObjectRuntime *rt, VECTOR32 *pos, s32 arg2);
 void NPCSoundGobj(s32 arg0, s32 from, void *move, s32 arg3);
 s32 BulletTextureGet(s32 fx);
 void EGSDisplayRegisterDamage(VECTOR32 *pos, VECTOR32 *normal, VECTOR32 *dir, s32 tex, s32 arg4);
-extern void *gHeadShotMsg;
 typedef struct SniperSysInfo {
     s16 level;
 } SniperSysInfo;
@@ -237,14 +241,11 @@ u16 TextAddMarker(u16 id, void *msg, s32 duration, s32 arg3);
 void TextChangeStringDuration(u16 str, s32 ticks);
 extern SniperCamera gSniperCam;
 extern GameObjectRuntime *gObjPlayer;
-extern s32 gCurrentWeapon;
-extern s32 gInterfaceCurrentMode;
 extern s32 gExeTick;
 
 void GameCameraSetModeGrenade(s32 on, s32 arg1, s32 arg2);
 void GameCameraSetModeAim(s32 on, s32 arg1, s32 arg2);
 void GameCameraSetModeSniper(s32 on, s32 arg1, s32 arg2);
-u8 GameCameraCheckMode(s32 mode);
 void InterfaceSetMode(s32 mode);
 void CameraAccessMoveInfo(SniperCamera *cam, s32 arg1, s32 arg2, s32 arg3);
 void EGSDisplayAddAnim(void *display, void *anim);

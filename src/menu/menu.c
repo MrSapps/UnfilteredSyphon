@@ -3,6 +3,14 @@
 #include "level.h"
 #include "gobj.h"
 #include "weapon.h"
+#include "egsdisp.h"
+#include "interface.h"
+#include "joystick.h"
+#include "npc.h"
+#include "save.h"
+#include "stream.h"
+#include "strings.h"
+#include "text.h"
 
 /*
  * menu.ovl: the pause menu (options, controller setup, objectives and level map).
@@ -170,50 +178,31 @@ typedef struct MapLocation {
 #define MENU_STRINGS ((char **)D_8013FE78)
 
 /* main.exe */
-extern s32 gJoyMap[];
 extern s32 gAmbientLight;
 extern ScreenPos POSITION;
 extern u16 D_8012D846;
-extern void *gInterfaceWindow;
 extern MenuLine *gMenuLines;
 extern MenuQuad *gMenuPolys;
-extern u8 gInterfaceOn;
 extern u32 D_80105F80;
-extern s32 gNpcAllOnRadarFlag;
-extern u8 gSystemStopDebugDisplay;
-extern s32 gColorCollisionFaces;
-extern s32 npcPCInvisibleFlag;
 extern Briefings *gBriefings;
 void SysChangeLevel(u32 level);
 void InterfaceSetMode(s32 mode);
-void LevelDoRestart(void);
-void SaveReturnToSOL(void);
 void TextSetStringIntensity(u16 str, s32 r, s32 g, s32 b);
 u16 TextAddString(u8 window, char *str, s32 ticks, TextChar *chars);
 s32 TextStringLength(u16 str, s32 all);
 void TextRemoveString(u16 str);
 s32 TextRemoveWindow(u8 window);
 s32 TextRemoveWindowNow(u8 window);
-void TextSetWindowJustification(u8 window, s32 just);
 void InterfacePlaceQuad(MenuQuad *quad, s32 xy, s32 arg2, s32 arg3);
 void EGSDisplayAddPoly(void *window, void *poly);
 void EGSDisplayDeletePoly(void *window, void *poly);
 void EGSDisplayDeleteSprite(void *window, TextChar *sprite);
 void LoadImage(RECT *rect, u32 *p);
 void StoreImage(RECT *rect, u32 *p);
-s32 NPCDebugGetNoDamageFlag(void);
-void NPCSetShooting(s32 on);
-void NPCPutAllOnRadar(s32 on);
-s32 WeaponGetNextID(s32 weapon);
 void WeaponSelect(Gobj *obj, s32 weapon, s32 arg2);
-extern char *gUseMsgs[];
-extern char *gButtonStrings[];
-extern s32 gPacketAreaMallocSize;
-u8 JoystickGetFlightControls(void);
 u8 LevelZoom(s32 arg0);
 void TextSetWindowColor(u8 window, s32 r, s32 g, s32 b);
 void TextSetWindowMini(u8 window, s32 on);
-void FlushAllStreamRequests(void);
 s32 ratan2(s32 y, s32 x);
 void func_8013A744(s32 cursor);
 void *EGSDisplayPacketAreaMalloc(u32 size);
@@ -223,18 +212,15 @@ void TextSpriteInitialize(TextChar *chars, s32 count);
 u8 TextAddWindow(s32 x, s32 y, s32 w, s32 h);
 void TextSetStringSpeed(u16 str, s32 speed);
 void OpenHogForStreaming(char *path, s32 header);
-void EGSDisplayFadeOff(void);
 s32 EGSTextureCreate(EGSTexture *tex);
 s32 EGSTextureCreateSprite(EGSTexture *tex, TextChar *sprite, s16 x, s16 y, s16 w, u16 h);
 s32 EGSTextureLoad(EGSTexture *tex);
 void TextActivateAllWindows(s32 on);
 void EGSDisplayPacketAreaFree(void);
-void InterfaceWeaponChange(void);
 void func_8013AE8C(void);
 s32 rcos(s32 a);
 u16 TextAddPersistentString(char *str, TextChar *chars, s16 x, s16 y);
 s32 LevelDoEOL(u8 force);
-void WeaponUnlimitedAmmo(void);
 void CASReset(s16 id);
 void func_801417AC(void); /* level overlay (CATACOMB) */
 void EGSDisplayAddSprite(void *window, TextChar *sprite);
@@ -243,7 +229,6 @@ void WeaponMakeRoundsString(u16 str, s32 weapon);
 u16 TextReplaceString(u16 str, char *text);
 void TextSetStringJustification(u16 str, s32 just);
 RECT *TextStringRect(u16 str, s32 all);
-void TextUpdate(void);
 void InterfaceAnimate(void);
 void EGSDisplayBuildLineF(MenuLine *line, s32 color, s32 xy0, s32 xy1);
 void EGSDisplayBuildPoly4F(MenuQuad *quad, s32 color, s32 xy0, s32 xy1, s32 xy2, s32 xy3);
@@ -1986,7 +1971,6 @@ static inline void BitSet(void *base, s32 n) {
 }
 
 void JoystickSetFlightControls(u8 enable);
-void GameSysJoystickInit(void);
 void func_8013E324(void);
 
 /* Controller menu input: vibration and flight-control toggles, preset layouts,

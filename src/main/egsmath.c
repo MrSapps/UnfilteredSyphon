@@ -14,7 +14,6 @@ int EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *out);
 #define MAX(a, b) ((a) < (b) ? (b) : (a))
 
 static const VECTOR sZeroVector = { 0, 0, 0, 0 };
-int EGSMath_MatrixInvert(MATRIX *in, MATRIX *out);
 int EGSMathINT_Solve3LinearEquationsIn3Unknowns(s32 m[3][4], s32 *out);
 
 int EGSMath_ValueModulus(s32 value, s32 modulus, s32 *out)

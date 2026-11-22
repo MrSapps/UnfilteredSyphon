@@ -1,6 +1,8 @@
 #include "common.h"
 
 #include "game.h"
+#include "egsmem.h"
+#include "egsfile.h"
 
 /* This TU's data is defined below in original order (docs/data_migration.md):
  * .sdata D_8010FF40..D_8010FF60; .bss D_80125210. fogHeader is a common. */
@@ -41,7 +43,6 @@ char *strrchr(const char *, int);
 int strcmp(const char *, const char *);
 
 void *EGSMemMalloc(u32 size);
-void EGSMemFree(void *ptr);
 void EGSMiscMemcpy(void *dst, void *src, s32 words);
 
 #define EGS_FILE_FREE 0xCACACACA

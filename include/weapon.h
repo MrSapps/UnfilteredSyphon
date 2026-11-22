@@ -26,4 +26,15 @@ typedef struct GameWeaponInfo {
 
 extern GameWeaponInfo gWeaponInfo[];
 
+extern s32 gCurrentWeapon;
+extern s16 gTaserGobjID;
+s32 WeaponAddAmmo(s32 weapon, s32 rounds);
+s32 WeaponGetNextID(s32 weapon);
+s32 WeaponGetPreviousID(s32 weapon);
+void WeaponGetRounds(s32 weapon, s32 *rounds, s32 *clips);
+void WeaponInit(void);
+void WeaponSpecialUse(s32 weapon);
+void WeaponUnlimitedAmmo(void);
+void WeaponUpdate(void);
+
 #endif /* WEAPON_H */

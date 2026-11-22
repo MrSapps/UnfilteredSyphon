@@ -4,6 +4,9 @@
 #include "gobj.h"
 #include "scratch.h"
 #include "egsmath.h"
+#include "collision.h"
+#include "gtegeo.h"
+#include "terrain.h"
 
 /* cobj.c's data (docs/data_migration.md). The two zero words after sectorCobj in
  * .sdata are unreferenced and stay in the splat blob: their TU is unclear. */
@@ -92,7 +95,6 @@ u32 losSortedCount; /* common, $gp */
 extern LOSHit losHitArray[LOS_HIT_MAX];
 extern LOSHit *losHitsSorted[LOS_HIT_MAX];
 
-void LOSSortHits(void);
 s32 EGSMathFIXDiv(s32 a, s32 b);
 /* Terrain sector (gTerrSector[], 0x3C bytes) with its collision state */
 typedef struct CobjTerrSector {
@@ -116,7 +118,6 @@ static CobjNode D_8011EB98[COBJ_NODE_MAX]; /* node pool (entry 0 unused) */
 extern CobjTerrSector gCobjDummySector_RotBox;
 extern CobjTerrSector gCobjDummySector_Gobj;
 extern CobjTerrSector *gTerrSector;
-extern s32 gTerrSectorCount;
 
 void EGSMath_VectorModulus(void *v, s32 *out);
 s32 EGSMathFIXMul(s32 a, s32 b);
@@ -241,7 +242,6 @@ void func_80072E34(CobjPhysics *phys, CobjContact **contacts, s32 count, VECTOR3
     }
 }
 
-s32 func_80071E04(Gobj *a, Gobj *b, VECTOR32 *rel, VECTOR32 *out);
 s32 func_800721EC(Gobj *obj, CobjPhysics *det, VECTOR32 *vel, VECTOR32 *out);
 s32 func_8007112C(VECTOR32 *v, VECTOR32 *a1, VECTOR32 *axis, s32 *a3, CobjContact **hits, s32 *count);
 void func_80072AE0(VECTOR32 *v, CobjContact **hit, s32 mode, VECTOR32 *axis, VECTOR32 *out, s32 *len);

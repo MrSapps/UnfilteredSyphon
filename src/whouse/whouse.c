@@ -1,6 +1,12 @@
 #include "common.h"
 #include "level.h"
 #include "system.h"
+#include "egsdisp.h"
+#include "egshmd.h"
+#include "joystick.h"
+#include "object.h"
+#include "particle.h"
+#include "strings.h"
 
 /* Object types specific to this level */
 #define WHOUSE_TYPE_SNIFFER 0x59      /* sniffer box (interact objective) */
@@ -77,18 +83,12 @@ static u8 D_801427F0; BSS_PAD3(D_801427F0_pad)  /* special NPC hit already repor
 
 /* main.exe */
 extern u8 gElectricFenceFlag;
-extern void *gPowerSwitchMsg;
-extern u8 gExploShakeVector[];
 extern s32 gExeTick;
 void EGSDisplayInitTextureAnimation(void *a, void *b, s32 c, s32 d, s32 e);
 void InterfaceStartCountdownAfterGameCam(s32 seconds, s32 arg1, void (*done)());
 void GameCameraShakeStart(s32 a, s32 b, s32 c, void *vec, s32 e, s32 f);
-void EGSDisplaySetFlashTime(s32 t);
-void ParticleFireWaveDeath(void);
 void DamageKillAllPeople(s32 by, s32 kind);
 void SysSoundQueueXA(s32 a, s32 track);
-void JoystickDeactivate(void);
-void EGSDisplayRegisterSnifferAnim(void *anim);
 
 void InwhouseTimerEndCallback(void);
 static void func_801415F4(void);

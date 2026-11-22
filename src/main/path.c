@@ -1,6 +1,7 @@
 #include "common.h"
 #include "game.h"
 #include "gobj.h"
+#include "path.h"
 
 typedef struct PathPoint {
     s16 x, y, z, pad;

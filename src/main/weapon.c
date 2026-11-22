@@ -4,6 +4,13 @@
 #include "gobj.h"
 #include "game.h"
 #include "egsmath.h"
+#include "gamecam.h"
+#include "interface.h"
+#include "joystick.h"
+#include "npc.h"
+#include "particle.h"
+#include "pickup.h"
+#include "sniper.h"
 
 /* weapon.c's data, defined in original order (docs/data_migration.md). */
 static const s32 D_80011E8C[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
@@ -103,7 +110,6 @@ static u8 D_80110028;
 static WeaponMasterAnim *D_8011002C; /* body armour (VEST.GMD) */
 
 extern WeaponState gWeaponState[];
-extern s32 particleTaserState;
 extern s32 gPermHogFile;
 s32 EGSHogGetBlockByName(s32 hog, char *name, void **out);
 void LevelGetModel(char *name, void **out);
@@ -198,7 +204,6 @@ WeaponAnim *iWeaponAllocateAnim(s32 owner, s32 *slotOut);
 extern Gobj *D_80118FB8[]; /* [0]: first object to select a weapon, -1 until then */
 
 s32 WeaponGetPreviousID(s32 weapon);
-void InterfaceWeaponChange(void);
 u8 WeaponReload(s32 weapon);
 void CASRequestAction(s32 id, s32 action);
 
@@ -207,7 +212,6 @@ s32 SysPlaySong(s32 arg0, s32 song, void *arg2, s32 arg3);
 s32 WeaponAddAmmo(s32 weapon, s32 rounds);
 s32 WeaponGetNextID(s32 weapon);
 void WeaponSelect(Gobj *gobj, s32 weapon, s32 arg2);
-void InterfaceWeaponDisplayUpdate(void);
 void SysPlayWpnSnd(s32 arg0, s32 snd, Gobj *gobj, s32 arg3);
 void NPCSoundGobj(s32 arg0, s32 id, void *arg2, s32 snd);
 
@@ -233,11 +237,9 @@ extern WeaponTerrSector *gTerrSector;
 void EGSDisplayAddAnim(void *display, void *anim);
 void EGSDisplayDeleteAnim(void *display, void *anim);
 void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR32 *a, void *b, s32 *dist);
-void PickupSetDataIDs(u8 data, s16 *armor, s16 *weapon);
 
 extern MATRIX D_80118A58; /* hand matrix with Y flipped, for WeaponGetTip */
 void PickupObjectSet(); /* (s16 objId, u8 armor, u8 weapon, s16 amount, u8 showMsg), called unprototyped */
-u8 PickupObjectTake(u8 manual);
 void MatrixNormal_0(void *in, void *out);
 
 /* Terrain sector found by EGSDisplayGetPointSector */
@@ -853,23 +855,15 @@ typedef struct WeaponTargetInfo {
 } WeaponTargetInfo;
 
 VECTOR32 *SniperGetTarget(s32 *outId);
-void ParticleTaser(VECTOR32 *aim);
 void ParticleTaserSetTarget(Gobj *target, s32 bone);
-void ParticleTaserRetract(void);
-void NPCDamagedByPC(s32 id);
 void DamageShowFlakJacketMsg(s32 id);
 void DamageGOBJ(s16 from, s16 by, s16 to, s16 amount, s16 type);
 struct GameCamSlot;
 void GameCameraSetModeInteraction(s32 on, Gobj *primary, VECTOR32 *pos, struct GameCamSlot *slot, s32 arg4);
-void GameCameraRequestGetBehind(void);
-void JoystickDirInputDeactivate(s32 deactivate, u8 arg1);
 void SysStopSong(s32 arg0, s32 song);
 void AnimateGobjElectrocute(Gobj *gobj);
 void EGSGeometry_VectorRotateYXZ(VECTOR32 *in, VECTOR32 *angle, VECTOR32 *out);
 void NPCPutFireOnNPCShow(s32 id);
-extern s32 gSniperMode;
-extern s32 gSniperBonesHit;
-extern s32 sWindowCount;
 extern Gobj *sWindowArray[];
 extern struct GameCamSlot D_80118A78; /* camera slot for the taser close-up */
 

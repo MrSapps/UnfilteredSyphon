@@ -2,6 +2,9 @@
 #include "level.h"
 #include "system.h"
 #include "weapon.h"
+#include "interface.h"
+#include "npc.h"
+#include "particle.h"
 
 typedef struct Vec4 {
     s32 vx, vy, vz, pad;
@@ -147,8 +150,6 @@ void CobjAddBulletCollisionBoxGobj(ChopperGobj *gobj, s32 arg1, s32 arg2, s32 ar
 void CobjRemoveBulletCollisionBoxGobj(ChopperGobj *gobj);
 void SysExeTickQueueTimer(void (*callback)(s32), s32 ticks, s32 arg);
 void NPCEnableGenerator(s32 id);
-s32 NPCCheckGenerators(void);
-void NPCDisableGenerator(s32 id);
 
 /* chopper.ovl statics, still defined in the overlay's asm .data/.bss */
 /*
@@ -263,7 +264,6 @@ Vec4 chopperPos; /* common: psylink lays it out after the .bss */
 
 void func_801463A4(s32 id, s32 arg1);
 void LevelGetPathInfo(s32 id, void *info, s32 *arg2);
-s32 NPCAddGobjToRadar(s32 id);
 void TargetInitGobj(ChopperGobj *gobj, ChopperTarget *target, s32 arg2, s32 arg3);
 void MovementGobjInit(ChopperGobj *gobj, s32 arg1, Vec4 *pos, Vec4 *dir, s32 arg4);
 void MovementAddGobj(ChopperGobj *gobj);
@@ -292,8 +292,6 @@ void ParticleSmoke(s32 id, Vec4 *pos, Vec4 *dir, s32 scale, s32 arg4);
 void ParticleExplosion(s32 id, Vec4 *pos, Vec4 *dir, s32 scale, s32 arg4);
 void DamageGOBJ(s16 from, s16 by, s16 id, s16 amount, s16 type);
 
-
-void InterfaceSetRadarWorldRadius(s32 radius);
 void EGSGeometryINT_GetDistancePointToPoint(Vec4 *a, Vec4 *b, s32 *dist);
 void EGSGeometryFIX_VectorGetAngleFromXZPlane(Vec4 *dir, s32 *angles);
 s32 ratan2(s32 y, s32 x);
@@ -311,7 +309,6 @@ extern Vec4 D_801456C0;
 extern s32 D_80145638; /* searchlight field */
 
 void EGSDisplayInitTextureAnimation(void *anim, void *frames, s32 arg2, s32 arg3, s32 arg4);
-void ParticleInitBreath(void);
 
 extern Vec4 D_801455CC;    /* patrol waypoints */
 extern Vec4 D_801455DC;
@@ -323,7 +320,6 @@ typedef struct SVec3 {
     s16 vx, vy, vz;
 } SVec3;
 
-void NPCRemoveDead(void);
 void SysSetSongVolPan(s32 arg0, s32 song, ChopperGobj *gobj, s32 vol, s32 pan);
 void LevelDoEOL(s32 arg0);
 
