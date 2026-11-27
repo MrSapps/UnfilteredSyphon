@@ -1268,7 +1268,14 @@ typedef struct FootAnimView {
  * the prim and &D_80118FD0/p pseudos (longer steps life or earlier prim set at global time).
  * r14AK: prototype audit clean (return types differ only where unused). Calls do not end sched blocks,
  * so the sra can only sit after rand #2 via an anti dep on that call: sched.c adds one only when the
- * set pseudo has reg_n_calls_crossed == 0 (impossible here, it lives to the end) or a barrier. */
+ * set pseudo has reg_n_calls_crossed == 0 (impossible here, it lives to the end) or a barrier.
+ * r15AP (reg map of the original, from asm): id=s4 (reused by the first `light`, then by the later
+ * sra), target=s3 (reused by &D_80118FC0 in the player block), early &FC0/&FD0 pseudos s0/s1, then
+ * steps=s5, light9=s6, player-block &FD0=s7. light9 (s6) not taking s4 means the sra result is
+ * live together with light9 (a pseudo allocated before light9, or the same multi-set `light`);
+ * steps=s5 means s0-s4 all conflict with steps at its alloc time (ours: s0 is free because the early
+ * &FC0/&FD0 pseudos die before it). Comma-expr `vz = ..., light = light9 >> 8;` and a separate
+ * statement after the vz line (final uses via `light`) both give 77. */
 /* A tracer line from gobj's gun to target (every few NPC shots), and an ejected shell for the player. */
 void ParticleTracer(GameObjectRuntime *gobj, VECTOR32 *target) {
     void *display;
