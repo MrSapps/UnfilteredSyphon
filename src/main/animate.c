@@ -350,6 +350,14 @@ static inline void AnimMatrixAngles(AnimMatrix *m, AnimVec *ang) {
     ang->vz = ratan2(x.vy, x.vx);
 }
 
+static inline void AnimSetS32(s32 *p, s32 v) {
+    *p = v;
+}
+
+static inline void AnimUse(AnimVec *v) {
+    (void)v;
+}
+
 /* vector from a bone to the aim point */
 #define AIM_DELTA(bone, pos, delta, target)   \
     {                                         \
@@ -381,15 +389,14 @@ static inline void AnimMatrixAngles(AnimMatrix *m, AnimVec *ang) {
  *
  * NON_MATCHING: 0 masked diff lines (the volatile asm after `crouched = 0` pins the sb before
  * the first lw); only stack offsets differ (frame 0x350 vs 0x380, ~620 immediates).
- * Stack layout notes (gcc 2.7.2 function.c): block locals and inline-function frames are
- * temp slots; free_temp_slots/pop_temp_slots free them at block end, the allocator takes the
- * first exact-size free slot, else splits the smallest larger one, and merges adjacent free
- * slots; slots whose address is taken are promoted one level outward at each statement end,
- * so they outlive their block. Matched so far: everything up to the spine-block tail (the
- * first AnimRotMatrix frame r at 0x1F0 needs `side` address-taken, hence AnimDotVec). Still
- * diverging: headRest (original 0x1D0, ours 0x230) and every later block, so fwd/side
- * are not both live in the original at that point -- the spine tail is probably an inline
- * helper with a pointer parameter (its frame/locals freed on their own).
+ * Stack layout notes (gcc 2.7.2 function.c): block locals and inline-function frames are temp
+ * slots, freed at block end; the allocator takes the first exact-size free slot, else splits
+ * the smallest larger one (BLKmode only), merging adjacent free slots. A slot whose address is
+ * taken (call argument, or an inline helper's pointer argument) is promoted one block level
+ * outward, so it outlives its block (AnimUse(&cur)/AnimSetS32(&dot[1]) and the lone `(void)0;`
+ * after the nested hit block exist only to get that). Matched: everything up to the one-handed
+ * arm block (first diverging offset: its `unused`/`cur` AnimVecs, which the original puts in
+ * the freed 0x200-0x21F hole, ours at 0x238; ~430 immediates left, frame 0x350 vs 0x380).
  * Register allocation: spine/root get lower s-regs than upperArm only thanks to the empty
  * asm uses below (raises their global-alloc priority). AnimMatrixFacing has two dummy
  * locals so its inline frame is 48 bytes like the original's.
@@ -502,6 +509,8 @@ void func_80079950(AnimSlot *slot) {
         AnimVec want;
         AnimVec ang;
 
+        AnimUse(&cur);
+        AnimUse(&want);
         aim->tick[0] = gSystemTick;
         AnimMatrixAngles(&boneM, &spineAng);
         AIM_ANGLES(upperArm, bonePos, toTarget, targetAng, target);
@@ -556,10 +565,10 @@ void func_80079950(AnimSlot *slot) {
             AnimVec fwd;
             AnimVec side;
             AnimVec dir;
-            AnimMatrix hitM;
-            AnimSVec r;
-            s32 dot[2];
-
+            {
+                AnimMatrix hitM;
+                AnimSVec r;
+                s32 dot[2];
             ang.vx = aim->ang[AIM_SPINE].vx + spineOfs.vx;
             ang.vy = aim->ang[AIM_SPINE].vy + spineOfs.vy;
             ang.vz = aim->ang[AIM_SPINE].vz + spineOfs.vz;
@@ -580,7 +589,7 @@ void func_80079950(AnimSlot *slot) {
             dir = slot->hitDir;
             dot[0] = dir.vx * fwd.vx + dir.vy * fwd.vy + dir.vz * fwd.vz;
             dot[0] = SHIFT_DOWN(dot[0], 12);
-            AnimDotVec(&side, dir.vx, dir.vy, dir.vz, &dot[1]);
+            AnimSetS32(&dot[1], dir.vx * side.vx + dir.vy * side.vy + dir.vz * side.vz);
             dot[1] = SHIFT_DOWN(dot[1], 12);
             if (dot[0] <= 0) {
                 cur.vx -= 0x38;
@@ -597,6 +606,8 @@ void func_80079950(AnimSlot *slot) {
                     cur.vy += 0x71;
                 }
             }
+            }
+            (void)0;
         }
         CLAMP(cur.vx, -0x2AA, 0x2AA);
         CLAMP(cur.vy, -0x271, 0x271);
@@ -615,6 +626,9 @@ void func_80079950(AnimSlot *slot) {
         aim->ang[AIM_SPINE].vz = cur.vz - spineOfs.vz;
         ANGLE_ADD(aim->ang[AIM_SPINE], aim->ang[AIM_SPINE], rootAng);
         aim->ang[AIM_SPINE].vz = 0;
+        {
+        AnimMatrix headRest;
+
         local.vz = 0;
         local.vx = cur.vx - spineOfs.vx;
         local.vy = cur.vy - spineOfs.vy;
@@ -626,8 +640,6 @@ void func_80079950(AnimSlot *slot) {
             AnimRotMatrix(&local, &m);
         }
         {
-            AnimMatrix headRest;
-
             rest.vx = -gobj->anim->restRot[14][0];
             rest.vy = gobj->anim->restRot[14][1];
             rest.vz = -gobj->anim->restRot[14][2];
@@ -639,6 +651,7 @@ void func_80079950(AnimSlot *slot) {
         AnimMatrixFlipXZ(&m);
         EGSFrameSetRotationMatrix(spine, 0, &m);
         AnimMatrixFlipXZ(&m);
+        }
     } else {
         EGSFrameSetRotationMatrixParent(spine, &restM);
         aim->ang[AIM_SPINE] = rootAng;
