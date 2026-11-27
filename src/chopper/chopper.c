@@ -335,6 +335,8 @@ extern u8 D_801455C0;
 extern Vec4 D_801456F0; /* spotlight the chopper is heading for */
 extern Vec4 D_80145700; /* its facing */
 extern s32 D_801456F4; /* alias of D_801456F0.vy */
+extern s32 D_801456F0x; /* alias of D_801456F0.vx */
+extern s32 D_801457A4; /* alias of chopperPos.vy */
 void *memset(void *, int, unsigned int);
 void EGSGeometry_IsIntersectXZPoint2UnrotBox(Vec4 *p, Vec4 *box, s32 arg2, u8 *inside);
 void EGSGeometryINT_GetXZDistancePoint2Point(Vec4 *a, Vec4 *b, s32 *dist);
@@ -645,7 +647,7 @@ __asm__(".set D_80145578, D_80145578_s+0x0\n"
         ".set D_801456E8, D_80145638_s+0xB0\n"
         ".set D_801456F0, D_80145638_s+0xB8\n"
         ".set D_801456F4, D_80145638_s+0xBC\n"
-        ".set D_801456F4, D_80145638_s+0xBC\n"
+        ".set D_801456F0x, D_80145638_s+0xB8\n"
         ".set D_801456F8, D_80145638_s+0xC0\n"
         ".set D_80145700, D_80145638_s+0xC8\n"
         ".set D_80145704, D_80145638_s+0xCC\n"
@@ -695,7 +697,8 @@ static void func_801421D8(u8 *facingOut) {
     u8 diving;
     u8 prevLight;
     u8 light;
-    u8 wasUp;
+    register u8 wasUp __asm__("$3");
+    register s32 mode __asm__("$4");
     s32 speed;
     s32 bank;
     s32 best;
@@ -731,8 +734,8 @@ static void func_801421D8(u8 *facingOut) {
     D_801456A0.vz = FRAME_POS(D_80145558)->z;
     D_801456A0.vy = -D_801456A0.vy;
     EGSGeometry_GetFuzzyXZDistancePoint2Point(&chopperPos, &D_80145670, &d[0]);
+    far = d[0] > D_80145748;
     facing = (D_80145670.vx - chopperPos.vx) * D_80145680.vx + (D_80145670.vz - chopperPos.vz) * D_80145680.vz >= 0;
-    far = D_80145748 < d[0];
 
     if (D_8014556A != facing) {
         if (facing) {
@@ -748,7 +751,7 @@ static void func_801421D8(u8 *facingOut) {
                 D_80145788 = 0;
                 for (i = 0; i < D_80145780; i++) {
                     id = D_8014560C[i];
-                    info = OBJ_XFORM((s16)id);
+                    info = OBJ_XFORM_AT((s16)id);
                     pt.vx = info->t[0];
                     pt.vy = info->t[1];
                     pt.vz = info->t[2];
@@ -762,7 +765,7 @@ static void func_801421D8(u8 *facingOut) {
                     }
                 }
                 id = spot;
-                info = OBJ_XFORM((s16)id);
+                info = OBJ_XFORM_AT((s16)id);
                 D_801456F0.vx = info->t[0];
                 D_801456F0.vy = info->t[1];
                 D_801456F0.vz = info->t[2];
@@ -847,10 +850,7 @@ static void func_801421D8(u8 *facingOut) {
             inBoxB = 0;
             inBoxA = 0;
             D_8014575C = D_80145758;
-        } else if (approach) {
-            speed = D_8014574C;
-            D_8014575C = speed;
-        } else {
+        } else if (!approach) {
             EGSGeometry_IsIntersectXZPoint2UnrotBox(&chopperPos, &D_801455CC, 0, &inBoxA);
             if (facing) {
                 if (inBoxA) {
@@ -874,8 +874,7 @@ static void func_801421D8(u8 *facingOut) {
                         }
                         speed = D_8014575C;
                     } else {
-                        speed = D_8014574C;
-                        D_8014575C = speed;
+                        speed = D_8014575C = D_8014574C;
                     }
                 } else {
                     if (!diving) {
@@ -887,7 +886,7 @@ static void func_801421D8(u8 *facingOut) {
                         speed = D_8014574C;
                         D_8014575C = 0;
                     } else {
-                        if (D_80145744 < chopperPos.vy) {
+                        if (chopperPos.vy > D_80145744) {
                             if (!diving) {
                                 lim = D_8014574C;
                             } else {
@@ -903,9 +902,10 @@ static void func_801421D8(u8 *facingOut) {
                 }
             } else {
                 inBoxB = 0;
-                speed = D_8014574C;
-                D_8014575C = speed;
+                speed = D_8014575C = D_8014574C;
             }
+        } else {
+            speed = D_8014575C = D_8014574C;
         }
 
         if (!(D_8014561C->flags1 & 0x7F)) {
@@ -939,11 +939,16 @@ static void func_801421D8(u8 *facingOut) {
                     EGSGeometryFIX_VectorGetAngleFromXZPlane(&D_80145680, D_8014561C->xform->rot);
                     D_8014561C->xform->rot[1] = ratan2(D_80145680.vx, D_80145680.vz);
                     D_8014561C->xform->rot[2] = 0;
-                    info = OBJ_XFORM((s16)D_80145784);
-                    D_801456F0.vx = info->t[0];
+                    {
+                        s32 k = (s16)D_80145784;
+                        __asm__ volatile("");
+                        info = OBJ_XFORM_AT(k);
+                    }
+                    D_801456F0x = info->t[0];
+                    __asm__ volatile("");
                     D_801456F0.vy = info->t[1];
-                    D_801456F0.vy = D_80145734;
                     D_801456F0.vz = info->t[2];
+                    D_801456F0.vy = D_80145734;
                     func_80141538(&D_801456F0);
                 } else if (D_8014556E) {
                     if (D_8014575C != 0) {
@@ -985,7 +990,7 @@ static void func_801421D8(u8 *facingOut) {
             Vec4 rot = { 0, D_80145794 ? -0xB : 0xB, 0 };
 
             D_80145720 = 0x547;
-            D_8014561C->flags1 = (D_8014561C->flags1 & 0x80) | ((D_8014561C->flags1 - 1) & 0x7F);
+            D_8014561C->flags1 = (((D_8014561C->flags1 & 0x7F) - 1) & 0x7F) | (D_8014561C->flags1 & 0x80);
             tmp.vx = chopperPos.vx - D_80145670.vx;
             pt.vx = D_80145670.vx;
             pt.vy = D_80145738;
@@ -1010,18 +1015,19 @@ static void func_801421D8(u8 *facingOut) {
     }
 
     chopperPos.vx += move.vx;
-    chopperPos.vy += move.vy;
+    D_801457A4 += move.vy;
     chopperPos.vz += move.vz;
     EGSGeometryINT_GetXZDistancePoint2Point(&chopperPos, &D_80145670, &dist2);
 
-    if (D_80145790 == 0) {
-        chopperPos.vy = D_8014572C + dist2 / 5;
+    mode = D_80145790;
+    if (mode == 0) {
+        D_801457A4 = D_8014572C + dist2 / 5;
         rotDelta.vx = SHR_TRUNC((facing ? 0x1C71C7 : -0x71C71) - (ang.vx << 12), 4);
     } else {
         bank = 0;
         if (inBoxA) {
             if (facing) {
-                if (D_80145738 < chopperPos.vy && !D_80145565) {
+                if (D_801457A4 > D_80145738 && !D_80145565) {
                     D_80145565 = 1;
                     D_8014561C->anim->flags8 &= ~8;
                 }
@@ -1037,18 +1043,19 @@ static void func_801421D8(u8 *facingOut) {
                 }
             } else {
                 D_80145760 = 0;
-                chopperPos.vy -= 10;
+                D_801457A4 -= 10;
             }
         } else {
             prevLight = D_80145566;
+            wasUp = D_80145565;
             if (far || (!facing && !D_80145778)) {
                 D_80145760 = 0;
                 chopperPos.vy = D_80145738;
             } else if (facing && inBoxB) {
-                if (D_8014573C < chopperPos.vy) {
-                    if (D_80145744 < chopperPos.vy) {
+                if (D_801457A4 > D_8014573C) {
+                    if (D_801457A4 > D_80145744) {
                         bank = 0x71C71;
-                        if (D_80145790 != 1) {
+                        if (mode != 1) {
                             bank = 0x1C71C7;
                         }
                     }
@@ -1056,13 +1063,25 @@ static void func_801421D8(u8 *facingOut) {
                     if (D_80145760 < 2) {
                         D_80145760 = 2;
                     }
-                    chopperPos.vy += D_80145760 > 0x14 ? 0x14 : D_80145760;
+                    {
+                        s32 st = D_80145760;
+                        if (st > 0x14) {
+                            st = 0x14;
+                        }
+                        D_801457A4 += st;
+                    }
                     if (D_80145734 < chopperPos.vy) {
                         chopperPos.vy = D_80145734;
                     }
                 } else {
                     D_80145760 += 2;
-                    chopperPos.vy += D_80145760 > 0x14 ? 0x14 : D_80145760;
+                    {
+                        s32 st = D_80145760;
+                        if (st > 0x14) {
+                            st = 0x14;
+                        }
+                        chopperPos.vy += st;
+                    }
                 }
             } else {
                 chopperPos.vy -= 0x1E;
@@ -1071,8 +1090,7 @@ static void func_801421D8(u8 *facingOut) {
                     chopperPos.vy = D_80145738;
                 }
             }
-            wasUp = D_80145565;
-            D_80145565 = D_80145738 < chopperPos.vy;
+            D_80145565 = D_80145738 < D_801457A4;
             if (wasUp != D_80145565) {
                 if (D_80145778) {
                     if (D_80145565) {
@@ -1085,13 +1103,13 @@ static void func_801421D8(u8 *facingOut) {
                     D_80145565 = 0;
                     func_801418AC();
                     return;
-                } else if (chopperPos.vy == D_80145738) {
-                    chopperPos.vy++;
+                } else if (D_801457A4 == D_80145738) {
+                    D_801457A4++;
                     D_80145565 = 1;
                     D_8014561C->xform->pos = chopperPos;
                 }
             }
-            if (!D_80145565 && D_80145738 < chopperPos.vy) {
+            if (!D_80145565 && D_80145738 < D_801457A4) {
                 D_80145565 = 1;
                 D_8014561C->anim->flags8 &= ~8;
             }
@@ -1119,7 +1137,7 @@ static void func_801421D8(u8 *facingOut) {
     move.vz = chopperPos.vz - savedPos.vz;
     move.vx <<= 12;
     move.vz <<= 12;
-    move.vy = chopperPos.vy - savedPos.vy;
+    move.vy = D_801457A4 - savedPos.vy;
     move.vy <<= 12;
     D_8014561C->xform->vel[0] += move.vx;
     D_8014561C->xform->vel[1] += move.vy;
