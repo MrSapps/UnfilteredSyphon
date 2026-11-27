@@ -1221,7 +1221,7 @@ void LOSGetGobjLOSTestPoint(Gobj *gobj, VECTOR32 *out);
 s32 func_800374E8(JoyController *joy) {
     VECTOR32 cam;
     VECTOR32 flags;
-    u8 *pad;
+    u8 *pad[2];
     VECTOR32 vec;
     register JoyStickState *move __asm__("$20");
     register JoyStickState *look __asm__("$17");
@@ -1256,9 +1256,10 @@ s32 func_800374E8(JoyController *joy) {
 
     if (gSniperMode == 2 || gSniperMode == 3) {
         VECTOR32 zoom;
+        JoyCamera *sc;
 
-        EGSDeviceControllerRead(&pad, 0);
-        if (JoyBitMask(pad + 4, 4)) {
+        EGSDeviceControllerRead(pad, 0);
+        if (JoyBitMask(pad[0] + 4, 4)) {
             if (joy->sniperZoom > 0) {
                 joy->sniperZoom = 0;
             } else {
@@ -1268,7 +1269,7 @@ s32 func_800374E8(JoyController *joy) {
                 }
                 joy->sniperZoom = i;
             }
-        } else if (JoyBitMask(pad + 4, 5) && joy->sniperZoom >= 0) {
+        } else if (JoyBitMask(pad[0] + 4, 5) && joy->sniperZoom >= 0) {
             i = joy->sniperZoom + 0x2D;
             if (i > 0x2D) {
                 i = 0x2D;
@@ -1282,7 +1283,8 @@ s32 func_800374E8(JoyController *joy) {
         CameraAccessMoveInfo(SniperGetCam(), 3, 8, 1);
         CameraAccessFrameInfo(gCamera, 0, 0, 4);
         vec = gCamera->move;
-        JOY_CAM_ZOOM(SniperGetCam(), zoom);
+        sc = SniperGetCam();
+        JOY_CAM_ZOOM(sc, zoom);
         InterfaceSetSniperDoodads(vec.vx, vec.vy, zoom.vx);
     } else {
         joy->sniperZoom = 0;
