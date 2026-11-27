@@ -1246,13 +1246,13 @@ s32 func_800374E8(JoyController *joy) {
         stillTmp = 1;
     }
     still = stillTmp;
+    __asm__("" : : "r"(still));
     fpsCam = 0;
-    behindCam = 0;
     if (GameCameraCheckMode(0xE) || GameCameraCheckMode(0xF) || GameCameraCheckMode(0x10) ||
         GameCameraCheckMode(0x11)) {
         fpsCam = 1;
-        behindCam = 0;
     }
+    behindCam = 0;
     if (GameCameraCheckMode(0) || GameCameraCheckMode(1) || GameCameraCheckMode(2) || GameCameraCheckMode(3) ||
         GameCameraCheckMode(8)) {
         behindCam = 1;
