@@ -3243,7 +3243,14 @@ extern char *D_80107818, *D_8010781C, *D_80107820;
  * expanded as a reg address sym+0x130) to it -> `sw 0x130(base)`, making the base global (t3) so
  * local-alloc can't tie it into p (orig: lui/addiu straight into v1 = p, post-loop stores all
  * absolute). Tried: do{}while(0) before/inside the post-loop block, p = mSniperPolys + i*2 /
- * byte-offset forms, a dummy first store: no change. */
+ * byte-offset forms, a dummy first store: no change.
+ * (r15AP) fixed that: the zoom bars [8..13] are reached through D_801186E4 (cast to IfacePoly4 *), a
+ * different SYMBOL_REF, so cse2 can't relate them to the loop base (orig splat symbols D_801186F4... are
+ * absolute). Then pinned x/y/x2/x3/y3 to a1/a2/t1/a0/a3 (orig order x3 x y y3 y2 x2 vs ours y3 x3 y2 x2 y x
+ * by priority); y2 left free (pinning it is worse). x/y use `x = cx; if (!(i&1)) { x = cx+w; asm; x++ }` so loop.c
+ * doesn't hoist cx+w+1 (orig computes it in the branch). 125 -> 79. Left: orig recomputes `andi i,1` per test
+ * (ours cse-shares it in v1 after the y block), x2/y2&mask temps are fresh v0 in orig but in place in ours, and
+ * the rangefinder loop regs are one lower in orig (t2 giv at $9, mfhi $7). */
 /* Sniper view (mode 2): one zoom step of the scope frame, rangefinder and sprites. */
 u8 func_80041BCC(u8 active) {
     s32 *level;
