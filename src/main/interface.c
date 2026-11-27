@@ -2003,7 +2003,11 @@ static inline void iMeterEdge(IfacePoint *xy, s16 top, s16 bottom) {
  * (r14AJ) iMeterEdge takes s16 top/bottom: the orig loads the edges with lhu (HImode add).
  * Tried for the edges: block/inline `e = &xy[1]; e[0].vx = xy[0].vx + n` (absolute as before).
  * iBlendColor's `addiu v0,sp,0x20; addu v1,v0` (mix base pseudo + giv copy) not reproduced by
- * *(mix+i), p = mix, IfaceColor mix / m = &mix (105). */
+ * *(mix+i), p = mix, IfaceColor mix / m = &mix (105).
+ * r17 (85 -> 61): the health/str s0/s1 swap is fixed by setting `str` twice (`asm("" : "=r"(str) : "0"(str))`
+ * after the first load; 4 plain asm uses give 60 but force a zero-extension). Left: the armor edge [2] stores
+ * (`8($4)`/`8($6)`, a = P+0x24, b = P+4 kept in regs) are folded to absolute by cse2 whatever a/b are pinned to
+ * ($4/$6 register locals give no change); the lhu str load goes through $6 + andi (orig lhu s0 direct). */
 /* Status meters: armor/health, target health and danger, each with its caption. The bars
  * move at most 5 pixels a frame toward their value; an empty armor bar or a full danger
  * bar pulses. */
@@ -2051,6 +2055,15 @@ void func_8003E13C(void) {
     healthShown = D_801175CC[1].xy[1].vx - D_801175CC[0].xy[0].vx;
     if (msg != NULL) {
         str = D_8010F880;
+        __asm__("" : "=r"(str) : "0"(str)); /* FAKE: str set twice -> lower priority, health takes s1 */
+        __asm__("" : : "r"(str));
+        __asm__("" : : "r"(str));
+        __asm__("" : : "r"(str));
+        __asm__("" : : "r"(str));
+        __asm__("" : : "r"(str));
+        __asm__("" : : "r"(str));
+        __asm__("" : : "r"(str));
+        __asm__("" : : "r"(str));
         if (str != 0xFFFF) {
             if (armorShown > 0 && armor == 0) {
                 D_8010F880 = TextReplaceString(str, msg);
