@@ -1275,12 +1275,24 @@ typedef struct FootAnimView {
  * live together with light9 (a pseudo allocated before light9, or the same multi-set `light`);
  * steps=s5 means s0-s4 all conflict with steps at its alloc time (ours: s0 is free because the early
  * &FC0/&FD0 pseudos die before it). Comma-expr `vz = ..., light = light9 >> 8;` and a separate
- * statement after the vz line (final uses via `light`) both give 77. */
+ * statement after the vz line (final uses via `light`) both give 77.
+ * r16 (29 -> 1 line): steering global-alloc like _LOSPoint2Point. Pins: `register id __asm__("$20")` and
+ * `tg = target` pinned $19 (target is used only via tg), `light` $20 (set twice: the clamp, later
+ * `light = light9 >> 8`; the final colour uses `light`), player-block `fd = &D_80118FD0` pinned $23 set right
+ * before the first fd->vx store (else the lui hoists above the light sum). `c = r+g+b; light = c >> 1` and
+ * `rate = flags >> 11; rate &= 7;` split the temps like the original. steps stays an unpinned pseudo: four
+ * trailing `asm("" : : "r"(steps))` raise its refs above light9 (global.c priority 934 vs 869) so steps
+ * gets s5 and light9 s6 (3 uses: steps s6/light9 s5 swapped; a pinned steps loads straight into s5).
+ * Left, 1 diff: `sra c = light9 >> 10` sits before `addiu s0,s1,0x28; addu a0,s0` after the last rand
+ * (orig: after them). Not moved by: pr = p->prim var before/after c, inline c, asm uses of p/prim/c, asm
+ * chain on pr, c's position among the earlier statements (before the rand = 34). Needs sra's sched
+ * priority below the prim addiu. */
 /* A tracer line from gobj's gun to target (every few NPC shots), and an ejected shell for the player. */
 void ParticleTracer(GameObjectRuntime *gobj, VECTOR32 *target) {
     void *display;
     s32 dist;
-    s32 id = gobj->id;
+    register s32 id __asm__("$20");
+    register VECTOR32 *tg __asm__("$19");
     s32 steps;
     s32 shots;
     s32 rate;
@@ -1289,12 +1301,16 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR32 *target) {
     Particle *p;
     void *prim;
     FootAnimView *anim;
-    s32 light;
+    register s32 light __asm__("$20");
     s32 tmp;
     s32 light9;
     s32 floor;
     s32 c;
+    s32 sd;
+    register VECTOR32 *fd __asm__("$23");
 
+    id = gobj->id;
+    tg = target;
     if (gSniperMode && id == gPlayerOffset && (gCurrentWeapon == 12 || gCurrentWeapon == 13 || gCurrentWeapon == 18)) {
         return;
     }
@@ -1323,20 +1339,22 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR32 *target) {
     } else {
         return;
     }
-    D_80118FC0.vx = D_80118FD0.vx - target->vx;
-    D_80118FC0.vy = D_80118FD0.vy - target->vy;
-    D_80118FC0.vz = D_80118FD0.vz - target->vz;
+    D_80118FC0.vx = D_80118FD0.vx - tg->vx;
+    D_80118FC0.vy = D_80118FD0.vy - tg->vy;
+    D_80118FC0.vz = D_80118FD0.vz - tg->vz;
     GTEMath_VectorNormal(&D_80118FC0, &D_80118FC0);
-    EGSGeometry_GetFuzzyDistancePoint2Point(&D_80118FD0, target, &dist);
+    EGSGeometry_GetFuzzyDistancePoint2Point(&D_80118FD0, tg, &dist);
     D_80118FC0.vx = -D_80118FC0.vx >> 3;
     D_80118FC0.vy = -D_80118FC0.vy >> 3;
     D_80118FC0.vz = -D_80118FC0.vz >> 3;
     steps = (dist - 0x200) >> 9;
     if (gobj->npc != NULL) {
         shots = __builtin_abs(((NPCShotView *)gobj->npc)->shots);
-        rate = (D_80105F58[GOBJ_NPC_WEAPON(gobj)].flags >> 11) & 7;
+        rate = D_80105F58[GOBJ_NPC_WEAPON(gobj)].flags >> 11;
+        rate &= 7;
     } else {
-        rate = (D_80105F58[gCurrentWeapon].flags >> 11) & 7;
+        rate = D_80105F58[gCurrentWeapon].flags >> 11;
+        rate &= 7;
         shots = ((NPCShotView *)gobj->npc)->shots; /* NULL here */
     }
     if (steps >= 0 && id != gPlayerOffset && rate > 0 && shots % rate == 0) {
@@ -1350,9 +1368,9 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR32 *target) {
             line->vel.vz = D_80118FC0.vz;
             D_80110068 = g;
             g->unk26 = 0;
-            D_80118FD0.vx = target->vx - steps * D_80118FC0.vx;
-            D_80118FD0.vy = target->vy - steps * D_80118FC0.vy;
-            D_80118FD0.vz = target->vz - steps * D_80118FC0.vz;
+            D_80118FD0.vx = tg->vx - steps * D_80118FC0.vx;
+            D_80118FD0.vy = tg->vy - steps * D_80118FC0.vy;
+            D_80118FD0.vz = tg->vz - steps * D_80118FC0.vz;
             line->wx = D_80118FD0.vx - D_80118FC0.vx;
             line->wy = D_80118FD0.vy - D_80118FC0.vy;
             line->wz = D_80118FD0.vz - D_80118FC0.vz;
@@ -1369,17 +1387,19 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR32 *target) {
     }
     if (id == gPlayerOffset && D_8011007C + 24 < 0x78 && !(gSniperMode && gCurrentWeapon == 12)) {
         anim = (FootAnimView *)gobj->anim;
-        light = (anim->light->r + anim->light->g + anim->light->b) >> 1;
+        c = anim->light->r + anim->light->g + anim->light->b;
+        light = c >> 1;
         if (light > 0x1000) {
             light = 0x1000;
         }
         {
             GOBJ_MATRIX mat; /* the shell bone's rotation, y flipped */
 
-            D_80118FD0.vx = anim->frames[8]->pos.vx;
-            D_80118FD0.vy = ((FootAnimView *)gobj->anim)->frames[8]->pos.vy;
-            D_80118FD0.vz = ((FootAnimView *)gobj->anim)->frames[8]->pos.vz;
-            D_80118FD0.vy = -D_80118FD0.vy + 8;
+            fd = &D_80118FD0;
+            fd->vx = anim->frames[8]->pos.vx;
+            fd->vy = ((FootAnimView *)gobj->anim)->frames[8]->pos.vy;
+            fd->vz = ((FootAnimView *)gobj->anim)->frames[8]->pos.vz;
+            fd->vy = -fd->vy + 8;
             mat.m[0][0] = ((FootAnimView *)gobj->anim)->frames[8]->m[0][0];
             mat.m[0][1] = -((FootAnimView *)gobj->anim)->frames[8]->m[0][1];
             mat.m[0][2] = ((FootAnimView *)gobj->anim)->frames[8]->m[0][2];
@@ -1400,6 +1420,7 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR32 *target) {
         light9 = light * 9;
         D_80118FC0.vy = (rand() & 0x1FFF) | 0x8000;
         D_80118FC0.vz = (rand() & 0x1FFF) - (D_80118FC0.vx << 3);
+        light = light9 >> 8;
         D_80118FC0.vx = tmp + (rand() & 0x1FFF);
         g = ParticlePoolAllocate(1, D_80110064);
         if (g != NULL) {
@@ -1419,7 +1440,7 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR32 *target) {
             g->updateType = 7;
             g->unk1C = floor;
             g->drawType = 2;
-            p->pos = D_80118FD0;
+            p->pos = *fd;
             p->state = 60;
             p->vel.vx = D_80118FC0.vx >> 12;
             p->vel.vy = D_80118FC0.vy;
@@ -1428,10 +1449,12 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR32 *target) {
             p->unk64 = 0x100;
             p->unk60 = 7;
             c = light9 >> 10;
-            EGSDisplayBuildLineF(p->prim, (c << 16) + (((light9 >> 8) - c) << 8) + (light9 >> 8), 0x190, 0x190);
+            EGSDisplayBuildLineF(p->prim, (c << 16) + ((light - c) << 8) + light, 0x190, 0x190);
             EGSDisplayAddPoly(display, p->prim);
         }
+        __asm__("" : : "r"(light9));
     }
+    __asm__("" : : "r"(steps)); __asm__("" : : "r"(steps)); __asm__("" : : "r"(steps)); __asm__("" : : "r"(steps));
 }
 #else
 INCLUDE_ASM("asm/main/nonmatchings/particle", ParticleTracer);
