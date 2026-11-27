@@ -1417,13 +1417,7 @@ s32 func_800374E8(JoyController *joy) {
 
     if ((look->srcX == 1 || look->srcZ == 1 || look->srcX == 0 || look->srcZ == 0) && !still && behindCam) {
         move->turn.vz = 0;
-        if (move->dir.vx > 0) {
-            move->turn.vx = speed;
-        } else if (move->dir.vx < 0) {
-            move->turn.vx = -speed;
-        } else {
-            move->turn.vx = 0;
-        }
+        move->turn.vx = move->dir.vx > 0 ? speed : move->dir.vx < 0 ? -speed : 0;
     } else {
         if (fpsCam) {
             if ((u32)gSniperMode >= 2) {
