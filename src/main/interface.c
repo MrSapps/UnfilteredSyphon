@@ -2085,15 +2085,20 @@ void func_8003E13C(void) {
         s32 n;
         s16 top;
         s16 bottom;
-        IfacePoint *xy = D_801175CC[0].xy;
-        IfacePoint *a = &D_801175CC[1].xy[0];
-        IfacePoint *b = &D_801175CC[0].xy[1];
+        register IfacePoint *xy __asm__("$5") = D_801175CC[0].xy;
+        register IfacePoint *a __asm__("$4");
+        register IfacePoint *b __asm__("$6");
 
         IFACE_STEP(n, armor, armorShown);
+        __asm__("" : "=r"(xy) : "0"(xy));
+        a = &xy[9];
+        b = &xy[1];
+        __asm__("" : "=r"(a) : "0"(a));
+        __asm__("" : "=r"(b) : "0"(b));
         top = xy[0].vx + n;
         bottom = xy[2].vx + n;
-        a[0].vx = top;
-        b[0].vx = top;
+        xy[9].vx = top;
+        xy[1].vx = top;
         a[2].vx = bottom;
         b[2].vx = bottom;
         health = MAX(health, n);
@@ -2102,7 +2107,19 @@ void func_8003E13C(void) {
     }
     if (health != healthShown) {
         IFACE_STEP(health, health, healthShown);
-        iMeterEdge(&D_801175CC[1].xy[1], D_801175CC[0].xy[0].vx + health, D_801175CC[0].xy[2].vx + health);
+        {
+            register IfacePoint *P __asm__("$5") = D_801175CC[0].xy;
+            register IfacePoint *e __asm__("$6");
+            s16 top;
+            s16 bottom;
+            __asm__("" : "=r"(P) : "0"(P));
+            e = &D_801175CC[1].xy[1];
+            __asm__("" : "=r"(e) : "0"(e));
+            top = P[0].vx + health;
+            bottom = P[2].vx + health;
+            P[10].vx = top;
+            e[2].vx = bottom;
+        }
     }
 
     level = -1;
@@ -2138,7 +2155,19 @@ void func_8003E13C(void) {
     }
     if (level != shown) {
         IFACE_STEP(level, level, shown);
-        iMeterEdge(&D_801175CC[2].xy[1], D_801175CC[2].xy[0].vx + level, D_801175CC[2].xy[2].vx + level);
+        {
+            register IfacePoint *P __asm__("$5") = D_801175CC[2].xy;
+            register IfacePoint *e __asm__("$6");
+            s16 top;
+            s16 bottom;
+            __asm__("" : "=r"(P) : "0"(P));
+            e = &P[1];
+            __asm__("" : "=r"(e) : "0"(e));
+            top = P[0].vx + level;
+            bottom = P[2].vx + level;
+            P[1].vx = top;
+            e[2].vx = bottom;
+        }
     }
 
     level = 0;
@@ -2174,7 +2203,19 @@ void func_8003E13C(void) {
     func_8003DF74(2, level);
     if (level != shown) {
         IFACE_STEP(level, level, shown);
-        iMeterEdge(&D_801175CC[3].xy[1], D_801175CC[3].xy[0].vx + level, D_801175CC[3].xy[2].vx + level);
+        {
+            register IfacePoint *P __asm__("$5") = D_801175CC[3].xy;
+            register IfacePoint *e __asm__("$6");
+            s16 top;
+            s16 bottom;
+            __asm__("" : "=r"(P) : "0"(P));
+            e = &P[1];
+            __asm__("" : "=r"(e) : "0"(e));
+            top = P[0].vx + level;
+            bottom = P[2].vx + level;
+            P[1].vx = top;
+            e[2].vx = bottom;
+        }
     }
     D_80110004 = 0x1000;
 }
