@@ -1495,8 +1495,8 @@ s32 func_800374E8(JoyController *joy) {
     }
 
     cam.vx = move->turn.vz;
-    cam.vz = 0;
     cam.vy = move->turn.vx;
+    cam.vz = 0;
     if (JOY_ABS(cam.vx) > 0x1000) {
         cam.vx = JOY_FIX_TO_INT(cam.vx);
     } else {
