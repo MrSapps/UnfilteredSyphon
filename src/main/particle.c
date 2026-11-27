@@ -980,7 +980,13 @@ void NPCSoundGobj(s32 arg0, s32 from, void *pos, s32 arg3);
  * (line = p+40 related value); `asm("" : "=r"(line) : "0"(line))` right after the assignment hides that, so p is
  * short-lived and shares s0 with a. One asm use of amp then lifts its priority above line (amp s1, line s2).
  * Left (44 lines): D_801100D4/D_801100D0 reload registers ($7/$6 swapped), spill-slot numbering (0x98 vs 0x90 ...)
- * and sched of `addiu s2,s0,0x28` (orig before the amp/16 divide, ours after). */
+ * and sched of `addiu s2,s0,0x28` (orig before the amp/16 divide, ours after).
+ * r19 (44 -> 12 lines, 4 imm): cur.vy = by + (a + c/16) (parenthesised); `e = a + c3` own temp, twice-set; colour/depth
+ * use their own c2 and the amp*sin value c3 (local-alloc picks regs per variable); depth arms as `>= 0 ? c2 : 0`; bright
+ * else-arm first (`e <= 0`); declaration order sets the spill-slot numbering (reload allocates slots in regno order):
+ * bx,by,bz,angle,angleStep,sag after target, phaseStep before i; `line = p->prim` before the amp divide.
+ * Left: sag's spill store uses $11 (orig $2), the D_8011D190.vx load sits after the sag reload (orig before), the depth
+ * temps ($2/$4/$3 permutation), and orig has one more (unused) spill slot at 0xC0 between i and next. */
 
 /* Animates the taser wire: flies out segment by segment, then sways and crackles until retracted. */
 void ParticleUpdateTaser(ParticleGroup *unused) {
