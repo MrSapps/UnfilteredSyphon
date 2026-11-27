@@ -3428,6 +3428,7 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
     EGSAnim *att;
     EGSAnim *anim;
     EGSFrame *f;
+    EGSFrame *cf;
     FLEntry *e;
     SortGsLight *light;
     void *tmd;
@@ -3473,19 +3474,19 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
     }
     gOTStart = ot;
     if (camera->anims != NULL) {
-        f = gCameraArray[0].frame;
-        view.m[0][0] = f->matrix.m[0][0];
-        view.m[0][1] = -f->matrix.m[0][1];
-        view.m[0][2] = f->matrix.m[0][2];
-        view.m[1][0] = -f->matrix.m[1][0];
-        view.m[1][1] = f->matrix.m[1][1];
-        view.m[1][2] = -f->matrix.m[1][2];
-        view.m[2][0] = f->matrix.m[2][0];
-        view.m[2][1] = -f->matrix.m[2][1];
-        view.m[2][2] = f->matrix.m[2][2];
-        view.t[0] = f->matrix.t[0];
-        view.t[1] = -f->matrix.t[1];
-        view.t[2] = f->matrix.t[2];
+        cf = gCameraArray[0].frame;
+        view.m[0][0] = cf->matrix.m[0][0];
+        view.m[0][1] = -cf->matrix.m[0][1];
+        view.m[0][2] = cf->matrix.m[0][2];
+        view.m[1][0] = -cf->matrix.m[1][0];
+        view.m[1][1] = cf->matrix.m[1][1];
+        view.m[1][2] = -cf->matrix.m[1][2];
+        view.m[2][0] = cf->matrix.m[2][0];
+        view.m[2][1] = -cf->matrix.m[2][1];
+        view.m[2][2] = cf->matrix.m[2][2];
+        view.t[0] = cf->matrix.t[0];
+        view.t[1] = -cf->matrix.t[1];
+        view.t[2] = cf->matrix.t[2];
         dir.vx = view.m[0][0];
         dir.vy = view.m[1][0];
         dir.vz = view.m[2][0];
