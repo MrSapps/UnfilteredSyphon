@@ -380,28 +380,21 @@ static inline void AnimUse(AnimVec *v) {
         AIM_DELTA(bone, pos, delta, target);      \
         VECTOR_ANGLES(delta, ang);                \
     }
-#ifdef NON_MATCHING
-
 /*
  * Aim tracking for the simple (non-scratchpad) animation mode: turns the
  * spine, head and arms of a character towards slot->aimPoint, smoothing the
  * angles kept in gobj->runtime->aim, and reacts to recoil and hits.
  *
- * NON_MATCHING: 0 masked diff lines (the volatile asm after `crouched = 0` pins the sb before
- * the first lw); only stack offsets differ (frame 0x350 vs 0x380, ~620 immediates).
- * Stack layout notes (gcc 2.7.2 function.c): block locals and inline-function frames are temp
- * slots, freed at block end; the allocator takes the first exact-size free slot, else splits
- * the smallest larger one (BLKmode only), merging adjacent free slots. A slot whose address is
- * taken (call argument, or an inline helper's pointer argument) is promoted one block level
- * outward, so it outlives its block (AnimUse(&cur)/AnimSetS32(&dot[1]) and the lone `(void)0;`
- * after the nested hit block exist only to get that). Slot layout now matches the original
- * through the one-handed arm's forearm block; the first divergence is the hand block's
- * ToArm columns (original x/y at 0x288/0x298 = the freed forearm `pos`, ours reuses 0x268, so
- * the forearm cur/want must stay live there). ~170 immediates left, frame short of 0x380.
- * Tools: tools/nm/slottrace.py dumps cc1's temp-slot allocation order/levels.
- * Register allocation: spine/root get lower s-regs than upperArm only thanks to the empty
- * asm uses below (raises their global-alloc priority). AnimMatrixFacing has two dummy
- * locals so its inline frame is 48 bytes like the original's.
+ * The code shape is pinned by gcc 2.7.2 temp-slot behaviour (function.c): block locals and
+ * inline-function frames are temp slots freed at block end; the allocator takes the first
+ * exact-size free slot, else splits the smallest larger one, merging adjacent free slots; a
+ * slot whose address is taken is promoted one block level outward at each statement end, so
+ * it outlives its block. The AnimUse()/AnimSetS32() calls, the doubly/triply nested blocks, the
+ * pad AnimVecs and the block-local x/y/z column swaps all exist to reproduce the original
+ * 0x380 frame; use tools/nm/slottrace.py to see the allocation order. The empty asm uses of
+ * spine/root raise their global-alloc priority (they get lower s-regs than upperArm), the
+ * volatile asm after `crouched = 0` pins that store before the first lw, and AnimMatrixFacing
+ * has two dummy locals so its inline frame is 48 bytes like the original's.
  */
 void func_80079950(AnimSlot *slot) {
     AnimVec targetAng;
@@ -757,6 +750,10 @@ void func_80079950(AnimSlot *slot) {
 
             /* one-handed: upper arm, forearm and hand */
             AnimUse(&unused);
+            AnimUse(&cur);
+            AnimUse(&want);
+            AnimUse(&ofs);
+            AnimUse(&elbow);
             GET_POS_YUP(root, bonePos);
             toTarget.vx = target->vx - bonePos.vx;
             toTarget.vy = target->vy - bonePos.vy;
@@ -929,10 +926,6 @@ void func_80079950(AnimSlot *slot) {
             AnimVec cur;
             AnimVec want;
             AnimFrame *wrist;
-            AnimVec wristPos;
-            AnimVec handPos;
-            AnimVec dir;
-            AnimVec axis;
             s32 dist;
 
             /* two-handed weapon: the hand bone leads, the wrist follows */
@@ -965,36 +958,55 @@ void func_80079950(AnimSlot *slot) {
             ANGLE_ADD(aim->ang[AIM_UPPER_ARM], cur, rootAng);
             aim->ang[AIM_UPPER_ARM].vz = -0x400;
             AnimRotMatrix(&aim->ang[AIM_UPPER_ARM], &m);
-            AnimMatrixToArm(&m);
-            EGSFrameSetRotationMatrix(hand, 0, &m);
-            AnimMatrixFromArm(&m);
-
-            wrist = gobj->anim->bones[3];
-            EGSFrameUpdateNode(wrist);
-            GET_POS_YUP(&wrist->local, wristPos);
-            GET_POS_YUP(&hand->local, handPos);
-            axis.vx = m.m[0][2];
-            axis.vy = m.m[1][2];
-            axis.vz = m.m[2][2];
-            axis.vx = EGSMathFIXMul(axis.vx, 0x26);
-            axis.vy = EGSMathFIXMul(axis.vy, 0x26);
-            axis.vz = EGSMathFIXMul(axis.vz, 0x26);
-            handPos.vx += axis.vx;
-            handPos.vy += axis.vy;
-            handPos.vz += axis.vz;
-            EGSGeometry_GetFuzzyDistancePoint2Point(&wristPos, &handPos, &dist);
-            if (dist < 3) {
-                handPos.vx -= axis.vx;
-                handPos.vy -= axis.vy;
-                handPos.vz -= axis.vz;
+            {
+                AnimVec x, y, z;
+                GET_COLUMNS(&m, x, y, z);
+                NEGATE_VEC(y);
+                NEGATE_VEC(z);
+                SET_COLUMNS(&m, y, z, x);
             }
-            dir.vx = handPos.vx - wristPos.vx;
-            dir.vy = handPos.vy - wristPos.vy;
-            dir.vz = handPos.vz - wristPos.vz;
-            EGSGeometry_VectorToRotationMatrix(&dir, 0, &m);
-            AnimMatrixToHand(&m);
-            EGSFrameSetRotationMatrix(wrist, 0, &m);
-            AnimMatrixFromHand(&m);
+            EGSFrameSetRotationMatrix(hand, 0, &m);
+            {
+                AnimVec x, y, z;
+                GET_COLUMNS(&m, x, y, z);
+                NEGATE_VEC(x);
+                NEGATE_VEC(y);
+                SET_COLUMNS(&m, z, x, y);
+            }
+
+            {
+                AnimVec handPos;
+                AnimVec wristPos;
+                AnimVec dir;
+                AnimVec axis;
+
+                wrist = gobj->anim->bones[3];
+                EGSFrameUpdateNode(wrist);
+                GET_POS_YUP(&wrist->local, wristPos);
+                GET_POS_YUP(&hand->local, handPos);
+                axis.vx = m.m[0][2];
+                axis.vy = m.m[1][2];
+                axis.vz = m.m[2][2];
+                axis.vx = EGSMathFIXMul(axis.vx, 0x26);
+                axis.vy = EGSMathFIXMul(axis.vy, 0x26);
+                axis.vz = EGSMathFIXMul(axis.vz, 0x26);
+                handPos.vx += axis.vx;
+                handPos.vy += axis.vy;
+                handPos.vz += axis.vz;
+                EGSGeometry_GetFuzzyDistancePoint2Point(&wristPos, &handPos, &dist);
+                if (dist < 3) {
+                    handPos.vx -= axis.vx;
+                    handPos.vy -= axis.vy;
+                    handPos.vz -= axis.vz;
+                }
+                dir.vx = handPos.vx - wristPos.vx;
+                dir.vy = handPos.vy - wristPos.vy;
+                dir.vz = handPos.vz - wristPos.vz;
+                EGSGeometry_VectorToRotationMatrix(&dir, 0, &m);
+                AnimMatrixToHand(&m);
+                EGSFrameSetRotationMatrix(wrist, 0, &m);
+                AnimMatrixFromHand(&m);
+            }
         } else {
             rest.vx = -gobj->anim->restRot[11][0];
             rest.vy = gobj->anim->restRot[11][1];
@@ -1012,9 +1024,6 @@ void func_80079950(AnimSlot *slot) {
     }
     EGSFrameUpdateHierarchy(gobj->anim->frame);
 }
-#else
-INCLUDE_ASM("asm/main/nonmatchings/animate", func_80079950);
-#endif
 
 #define OBJ_CLASS(id) (*(u8 *)&gameObjectsInfo[id].flags24)
 #define OBJ_SEX(id) (gameObjectsInfo[id].flags24 & 0x3000)
