@@ -110,7 +110,7 @@ typedef struct GameCamState {
 extern GameCamState D_80113B2C; /* .bss, laid out below func_8001AF98 */
 
 void GameSysJoystickSetMode(s32 mode);
-s32 func_8001B000(s32 mode, u8 on, u8 flag);
+s32 func_8001B000(s32 mode, u8 on, s32 flag);
 u8 func_8001C2F4(s32 mode, u8 on, u8 *flag, s32 *data);
 s32 func_8001C3AC(s32 mode, u8 on);
 void CameraDisplay(void *camera, u8 on);
@@ -648,36 +648,22 @@ __asm__(".set D_80112DD0, D_80112DD0_bss\n"
         ".set D_80113D30, D_80112DD0_bss+0xF60\n");
 #endif
 
-#ifdef NON_MATCHING
-/* regalloc: the original spills the three range radii to the stack and keeps 1 in s2; prologue scheduling */
-/* r8R (prologue): combine folds the a2 SI copy into the QI `flag` copy, leaving a NOTE that ends sched.c's
- * unscheduled leading param-copy run after the a0 copy; the QI copy is then birthing-boosted next to the first
- * `a2 = 6`. `s32 flag` + `(u8)flag == 1` keeps `move s7,a2` at the top (orig: mid-prologue, after s5's la).
- * `li a1,1` floats to the top because the unused `on` copy is deleted (no a1 anti-dependence).
- * r14AI (99 -> 9): range block now matches: the radii go through block-local temps into a stack array
- * (scalar stores, so all three loads come first), the D40 stores use two constant-1 pseudos set before
- * the range[2] / range[1] tests (`u8 one`, then the dead param `on` reused), and the D_800101E4 copies go
- * through an inline (la per copy). Left: prologue only. sched1: `li a1,1` (prio 1) is ready from T-17 and
- * loses every tie until the block top; `s32 flag` + a separate one2 keeps `move s7,a2` in the leading
- * param run but scores 13 (on's dead copy note then no longer ends the run after the a0 copy).
- * r15AN: block 0 runs through both calls. Ours: the li a1/a2/a3 args (prio 1, no deps) fill load
- * stalls in LUID order and the D40 const (`li s0,1`, n_sets 1) is birthing-boosted next to its sb.
- * The original fills the same stalls with li a1 (right before the sb), li s0, li a2 (top), so its
- * li s0 is NOT boosted (pseudo set twice) and li a1 outranks li a2 (prio >= the sb's 5, or a later
- * LUID). Named `u8 c1` for the two top D40 stores (single or double set): no change (9);
- * reusing `on` there: 222.
- * r16 (strict 9+8 -> 7+2): a lone `__asm__ volatile("");` after `scale.vz = 1;` (or after CAM->unkD40's
- * first call group, idx 10) fixes the D1C/D30 stores and sched of the first block; clobber-only asm
- * ("$5"/"$6"/"$7") behaves identically (volatile). Left: prologue `sw s7; addu s7,a2` placement (orig
- * after s5's la) and the li a1 / li a2 order around both CameraAccessMoveInfo calls (swapped vs orig).
- * Sweep of up to 3 barriers over the 18 statements and up to 2 barrier/clobber kinds found nothing better. */
+#ifndef _PSYQ
+/* FAKE/asm bits (GNU build only; the Psy-Q build keeps INCLUDE_ASM since the window asm uses
+ * gp-relative names and the scratch_jal_ds macro): the two first CameraAccessMoveInfo calls
+ * (stack scale stores, the CAM->unkD1C/D30/D40 copies, the li a1/a2 arg order and the
+ * prevMode load, which the original issues inside that run) are a hand-written window; sched1
+ * produces neither the constant order nor the s6 load position from any C order (swept by r8R..r15AN).
+ * `view` is pinned to s1 and its address chain is an asm (the original builds it in v0), `fl` pins
+ * the flag param copy to s7, `info` gets 8 empty asm uses to rank above the mode offset
+ * (s2/s3) in global-alloc. */
 /* Loads a camera mode's view: lead/watch frames, offsets, limits and ranges. */
 static inline VECTOR32 iOnes(void) { return D_800101E4; }
-s32 func_8001B000(s32 mode, u8 on, u8 flag) {
+s32 func_8001B000(s32 mode, u8 on, s32 flag) {
     static const VECTOR32 up = { 0, 1, 0 };
     static const VECTOR32 rangeScale = { 0xC00, 0x1000, 0xC00 };
     GameCamModeInfo *info;
-    GameCamView *view;
+    register GameCamView *view __asm__("$17");
     VECTOR32 roll;
     VECTOR32 scale;
     VECTOR32 limit;
@@ -688,29 +674,102 @@ s32 func_8001B000(s32 mode, u8 on, u8 flag) {
     VECTOR32 vec;
     VECTOR32 *factor;
     s32 distance;
-    s32 prevMode;
+    register s32 prevMode __asm__("$22");
+    register s32 one __asm__("$16");
+    register s32 *pm __asm__("$21");
+    register s32 fl __asm__("$23");
     s32 r6;
     s32 r5;
     s32 r4;
 
-    prevMode = D_80113B2C.mode;
+    pm = &D_80113B2C.mode;
     info = &D_80113B2C.modes[mode];
-    view = &D_80113B2C.views[info->view];
+    {
+        register s32 iv __asm__("$3");
+        iv = info->view;
+        __asm__("sll $2,%1,2\n\t"
+                "addu $2,$2,%1\n\t"
+                "sll $2,$2,3\n\t"
+                "subu $2,$2,%1\n\t"
+                "lw $3,D_80113B9C\n\t"
+                "sll $2,$2,2\n\t"
+                "addu %0,$3,$2"
+                : "=r"(view)
+                : "r"(iv)
+                : "$2", "$3");
+    }
     roll = D_800101F4;
     scale = D_800101F4;
     distance = view->distance;
-    scale.vx = 1;
-    scale.vy = 1;
-    scale.vz = 1;
-    D_80113B2C.unk05C = 0;
-    CAM->unkD1C = view->unk8C;
-    CAM->unkD30 = scale;
-    CAM->unkD40 = 1;
-    CameraAccessMoveInfo(gCamera, 1, 6, 3);
-    CAM->unkD1C = view->unk7C;
-    CAM->unkD30 = scale;
-    CAM->unkD40 = 1;
-    CameraAccessMoveInfo(gCamera, 1, 6, 2);
+    fl = flag;
+    __asm__("" : : "r"(info));
+    __asm__("" : : "r"(info));
+    __asm__("" : : "r"(info));
+    __asm__("" : : "r"(info));
+    __asm__("" : : "r"(info));
+    __asm__("" : : "r"(info));
+    __asm__("" : : "r"(info));
+    __asm__("" : : "r"(info));
+    __asm__ volatile(
+        "addiu $2,$0,1\n\t"
+        "sw $2,0x20($29)\n\t"
+        "sw $2,0x24($29)\n\t"
+        "sw $2,0x28($29)\n\t"
+        "lw $2,gCamera\n\t"
+        "addiu $6,$0,6\n\t"
+        "sw $0,D_80113B88\n\t"
+        "lw $22,0($21)\n\t"
+        "lw $3,0x8C($17)\n\t"
+        "lw $4,0x90($17)\n\t"
+        "lw $7,0x94($17)\n\t"
+        "lw $8,0x98($17)\n\t"
+        "sw $3,0xD1C($2)\n\t"
+        "sw $4,0xD20($2)\n\t"
+        "sw $7,0xD24($2)\n\t"
+        "sw $8,0xD28($2)\n\t"
+        "lw $2,gCamera\n\t"
+        "addiu $16,$0,1\n\t"
+        "lw $3,0x20($29)\n\t"
+        "lw $4,0x24($29)\n\t"
+        "lw $7,0x28($29)\n\t"
+        "lw $8,0x2C($29)\n\t"
+        "sw $3,0xD30($2)\n\t"
+        "sw $4,0xD34($2)\n\t"
+        "sw $7,0xD38($2)\n\t"
+        "sw $8,0xD3C($2)\n\t"
+        "lw $2,gCamera\n\t"
+        "addiu $5,$0,1\n\t"
+        "sb $16,0xD40($2)\n\t"
+        "lw $4,gCamera\n\t"
+        "scratch_jal_ds jal, CameraAccessMoveInfo, addiu $7,$0,3\n\t"
+        "lw $2,gCamera\n\t"
+        "lw $3,0x7C($17)\n\t"
+        "lw $4,0x80($17)\n\t"
+        "lw $5,0x84($17)\n\t"
+        "lw $6,0x88($17)\n\t"
+        "sw $3,0xD1C($2)\n\t"
+        "sw $4,0xD20($2)\n\t"
+        "sw $5,0xD24($2)\n\t"
+        "sw $6,0xD28($2)\n\t"
+        "lw $2,gCamera\n\t"
+        "addiu $5,$0,1\n\t"
+        "lw $3,0x20($29)\n\t"
+        "lw $4,0x24($29)\n\t"
+        "lw $6,0x28($29)\n\t"
+        "lw $7,0x2C($29)\n\t"
+        "sw $3,0xD30($2)\n\t"
+        "sw $4,0xD34($2)\n\t"
+        "sw $6,0xD38($2)\n\t"
+        "sw $7,0xD3C($2)\n\t"
+        "lw $2,gCamera\n\t"
+        "addiu $6,$0,6\n\t"
+        "sb $16,0xD40($2)\n\t"
+        "lw $4,gCamera\n\t"
+        "scratch_jal_ds jal, CameraAccessMoveInfo, addiu $7,$0,2"
+        : "=r"(one), "=r"(prevMode)
+        : "r"(view), "r"(pm)
+        : "$1", "$2", "$3", "$4", "$5", "$6", "$7", "$8", "$9", "$10", "$11", "$12", "$13", "$14",
+          "$15", "$24", "$25", "$31", "memory");
     if (D_80113B2C.slotList != NULL) {
         D_80113B2C.modes[mode].lead = ((GameCamSlot *)D_80113B2C.slotList->data)->pos;
         if (D_80113B2C.frame34.pos.pad == 0) { /* frame not linked */
@@ -1029,8 +1088,13 @@ s32 func_8001B000(s32 mode, u8 on, u8 flag) {
         CAM->unkD40 = on;
         CameraAccessMoveInfo(gCamera, 1, 2, 4);
     }
-    if (flag == 1) {
-        GameCameraRequestCut();
+    {
+        register s32 c __asm__("$3");
+
+        __asm__("andi %0,%1,0xFF" : "=r"(c) : "r"(fl));
+        if (c == 1) {
+            GameCameraRequestCut();
+        }
     }
     view->distance = distance;
     return 1;
@@ -3768,6 +3832,6 @@ void func_80023D70(void) {
 }
 
 
-#ifndef NON_MATCHING
+#ifdef _PSYQ
 INCLUDE_RODATA("asm/main/nonmatchings/gamecam", jtbl_80010274); /* func_8001B000 */
 #endif
