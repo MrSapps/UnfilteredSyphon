@@ -751,11 +751,10 @@ void func_80079950(AnimSlot *slot) {
 
                 if (slot->aimArg) {
                     bend = v;
+                } else if (elbow.vx < 0 && crouched) {
+                    bend = 0xE3;
                 } else {
                     bend = 0x71;
-                    if (elbow.vx < 0 && crouched) {
-                        bend = 0xE3;
-                    }
                 }
             }
             if (elbow.vx < 0 && elbow.vy < 0) {
