@@ -1399,6 +1399,13 @@ s32 func_800374E8(JoyController *joy) {
     speed = EGSMathFIXMul(speed, fpsCam ? move->len : look->len);
     (void)&hole;
     (void)&speed;
+    {
+    VECTOR32 cur;
+    VECTOR32 rate;
+    VECTOR32 side;
+    s32 along;
+    s32 across;
+
     if ((look->srcX == 1 || look->srcZ == 1 || look->srcX == 0 || look->srcZ == 0) && !still && behindCam) {
         move->turn.vz = 0;
         if (move->dir.vx > 0) {
@@ -1409,12 +1416,6 @@ s32 func_800374E8(JoyController *joy) {
             move->turn.vx = 0;
         }
     } else {
-        VECTOR32 cur;
-        VECTOR32 rate;
-        VECTOR32 side;
-        s32 along;
-        s32 across;
-
         if (fpsCam) {
             if (gSniperMode >= 2) {
                 rate.vy = 0x126;
@@ -1517,6 +1518,7 @@ s32 func_800374E8(JoyController *joy) {
         gCamera->moveFlags = flags;
         gCamera->moveCommit = 0;
         CameraAccessMoveInfo(gCamera, 1, 6, 2);
+    }
     }
     return 1;
 }
