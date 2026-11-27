@@ -1234,6 +1234,7 @@ s32 func_800374E8(JoyController *joy) {
     register s32 maxSpeed __asm__("$19");
     s32 speed;
     s32 hole;
+    s32 t2;
     s32 t;
     JoyCamera *rc;
     s32 i;
@@ -1464,7 +1465,8 @@ s32 func_800374E8(JoyController *joy) {
         JoyDot(&cur, &vec, &along);
         JoyDot(&cur, &side, &across);
         if (along > speed) {
-            t = along - rate.vz;
+            t2 = along - rate.vz;
+            __asm__("" : "=r"(t) : "0"(t2));
             if (speed >= t) {
                 t = speed;
             }
