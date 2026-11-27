@@ -3268,14 +3268,23 @@ void EGSDisplayResetOTs(void) {
     }
 }
 
-#ifndef _PSYQ
 /*
  * The original reads dTicks with lui/lw, not gp (maybe this was its own TU, dTicks extern
  * there). maspsx gp-converts every symbol defined in this file's .sdata, so reach it through
- * an asm name it doesn't recognise ("dTicks+0+0"; GNU as expands that to lui/lw). Under ccpsx
- * this stays INCLUDE_ASM until aspsx's handling of that operand has been checked.
+ * an asm name it doesn't recognise ("dTicks+0+0"; GNU as expands that to lui/lw). Under ccpsx (aspsx
+ * gp-converts any operand naming a symbol defined in this TU) the load is an inline asm lui/lw.
  */
+#ifdef _PSYQ
+static inline s32 DTicksLuiLw(void) {
+    s32 v;
+    __asm__("lui %0, 0x8011\n\tlw %0, -0x220(%0)" : "=r"(v));
+    return v;
+}
+#define DT DTicksLuiLw()
+#else
 extern s32 dTicksNoGp[] __asm__("dTicks+0+0");
+#define DT dTicksNoGp[0]
+#endif
 #define POLY_SH(p, o) (*(s16 *)((p) + (o)))
 void BillboardAnimate(EGSAnim *anim) {
     BillboardAnim *ba = anim->unk18;
@@ -3285,8 +3294,8 @@ void BillboardAnimate(EGSAnim *anim) {
     s32 vb;
     s32 vt;
 
-    if (ba->delay != 0 && dTicksNoGp[0] >= ba->lastTick + ba->delay) {
-        ba->lastTick = dTicksNoGp[0];
+    if (ba->delay != 0 && DT >= ba->lastTick + ba->delay) {
+        ba->lastTick = DT;
         poly = (u8 *)anim->model->info;
         xy = &ba->frames[(s16)ba->frame++ * 2];
         u = xy[0] * 2;
@@ -3303,9 +3312,6 @@ void BillboardAnimate(EGSAnim *anim) {
         }
     }
 }
-#else
-INCLUDE_ASM("asm/main/nonmatchings/egsdisp", BillboardAnimate);
-#endif
 
 s32 FuzzyXZDistancePoint2Point(VECTOR *a, VECTOR *b) {
     s32 dx;
