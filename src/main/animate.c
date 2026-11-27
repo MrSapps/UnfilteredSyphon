@@ -756,6 +756,7 @@ void func_80079950(AnimSlot *slot) {
             s32 dist;
 
             /* one-handed: upper arm, forearm and hand */
+            AnimUse(&unused);
             GET_POS_YUP(root, bonePos);
             toTarget.vx = target->vx - bonePos.vx;
             toTarget.vy = target->vy - bonePos.vy;
@@ -849,12 +850,17 @@ void func_80079950(AnimSlot *slot) {
             {
                 AnimVec cur;
                 AnimVec want;
-                AnimVec pos;
 
+                AnimUse(&cur);
+                AnimUse(&want);
                 ANGLE_SUB(cur, aim->ang[AIM_FOREARM], armAng);
                 ANGLE_SUB(want, targetAng, armAng);
+                {
+                AnimVec pos;
+
                 GET_POS_YUP(&upperArm->local, pos);
                 EGSGeometry_GetFuzzyDistancePoint2Point(target, &pos, &dist);
+                }
                 if (dist < 0x61) {
                     want.vx = -bend;
                     want.vy = -0xAA;
@@ -894,17 +900,30 @@ void func_80079950(AnimSlot *slot) {
                     SET_COLUMNS(&m, z, x, y);
                 }
             }
-            EGSFrameUpdateNode(hand);
             {
-                AnimVec padH;
-                AnimVec handAng;
+                EGSFrameUpdateNode(hand);
+                {
+                    AnimVec handAng;
 
-                handAng = aim->ang[AIM_FOREARM];
-                handAng.vz = -0x400;
-                AnimRotMatrix(&handAng, &m);
-                AnimMatrixToArm(&m);
-                EGSFrameSetRotationMatrix(hand, 0, &m);
-                AnimMatrixFromArm(&m);
+                    handAng = aim->ang[AIM_FOREARM];
+                    handAng.vz = -0x400;
+                    AnimRotMatrix(&handAng, &m);
+                    {
+                        AnimVec x, y, z;
+                        GET_COLUMNS(&m, x, y, z);
+                        NEGATE_VEC(y);
+                        NEGATE_VEC(z);
+                        SET_COLUMNS(&m, y, z, x);
+                    }
+                    EGSFrameSetRotationMatrix(hand, 0, &m);
+                    {
+                        AnimVec x, y, z;
+                        GET_COLUMNS(&m, x, y, z);
+                        NEGATE_VEC(x);
+                        NEGATE_VEC(y);
+                        SET_COLUMNS(&m, z, x, y);
+                    }
+                }
             }
         } else if (aimType == 2) {
             AnimVec cur;
