@@ -3250,7 +3250,15 @@ extern char *D_80107818, *D_8010781C, *D_80107820;
  * by priority); y2 left free (pinning it is worse). x/y use `x = cx; if (!(i&1)) { x = cx+w; asm; x++ }` so loop.c
  * doesn't hoist cx+w+1 (orig computes it in the branch). 125 -> 79. Left: orig recomputes `andi i,1` per test
  * (ours cse-shares it in v1 after the y block), x2/y2&mask temps are fresh v0 in orig but in place in ours, and
- * the rangefinder loop regs are one lower in orig (t2 giv at $9, mfhi $7). */
+ * the rangefinder loop regs are one lower in orig (t2 giv at $9, mfhi $7)
+ * (r15AQ) 79 -> 34. x/y as if/else (cse skip_blocks path shared andi i,1 across the x/y blocks; an if/else
+ * ends the path); the cx+w temp t is kept live by an empty asm use so local-alloc doesn't tie it to the
+ * pinned x (orig: temp in v0, `addiu x,v0,1`). Rangefinder loop 1: explicit induction var j pinned $6 (loop.c
+ * giv landed in $7 because a local mfhi temp took $6) + block-local d; loop 2: `top` declared before `x`
+ * (puts the 0x66666667 constant back in the loop: movable no longer desirable). Arrow ay in one expression.
+ * Left: (c) corner-loop final stores (orig andi x2 into a fresh v0, `or y,v0,y`; ours ties it to pinned x2 in
+ * place; a use of x2 afterwards via empty asm acts as a sched barrier and is worse), loop-1 preheader order
+ * (orig giv init after the hoisted 0x66666667 lui), loop 2 v0/v1 swap, arrow block load/mult schedule. */
 /* Sniper view (mode 2): one zoom step of the scope frame, rangefinder and sprites. */
 u8 func_80041BCC(u8 active) {
     s32 *level;
@@ -3348,17 +3356,21 @@ u8 func_80041BCC(u8 active) {
         register s32 y3 __asm__("$7");
         IfacePoly4 *p;
 
-        x = cx;
-        if (!(i & 1)) {
-            x = cx + w;
-            __asm__ volatile("" : "=r"(x) : "0"(x));
-            x++;
+        if (i & 1) {
+            x = cx;
+        } else {
+            s32 t = cx + w;
+            __asm__ volatile("" : "=r"(t) : "0"(t));
+            x = t + 1;
+            __asm__ volatile("" : : "r"(t));
         }
-        y = cy;
-        if (!(i & 2)) {
-            y = cy + h;
-            __asm__ volatile("" : "=r"(y) : "0"(y));
-            y++;
+        if (i & 2) {
+            y = cy;
+        } else {
+            s32 t = cy + h;
+            __asm__ volatile("" : "=r"(t) : "0"(t));
+            y = t + 1;
+            __asm__ volatile("" : : "r"(t));
         }
         x2 = (i & 1) ? x + 20 : x - 20;
         y2 = (i & 2) ? y + 15 : y - 15;
@@ -3458,15 +3470,20 @@ u8 func_80041BCC(u8 active) {
     }
 
     /* rangefinder ticks */
-    for (i = 0; i < 9; i++) {
-        line = &D_80118264[4 + i];
-        line->xy0 = XY32(mSniperViewMax - 18 + lvl * ((i & 1) ? 5 : 7) / 12, (i - 4) * h / 10);
-        d = lvl / 3 + 18;
-        line->xy1 = XY32(mSniperViewMax - d, (i - 4) * h / 10);
+    {
+        register s32 j __asm__("$6");
+        s32 d;
+
+        for (i = 0, j = -4; i < 9; i++, j++) {
+            line = &D_80118264[4 + i];
+            line->xy0 = XY32(mSniperViewMax - 18 + lvl * ((i & 1) ? 5 : 7) / 12, j * h / 10);
+            d = lvl / 3 + 18;
+            line->xy1 = XY32(mSniperViewMax - d, j * h / 10);
+        }
     }
     for (i = 0, line = &D_80118264[13]; i < 9; i++, line++) {
-        s32 x = (i - 4) * w / 10;
         s32 top = D_8010F89E + D_8010F8A2;
+        s32 x = (i - 4) * w / 10;
 
         d = lvl / 4 + 15;
         line->xy0 = XY32(x, top + d);
@@ -3484,8 +3501,7 @@ u8 func_80041BCC(u8 active) {
         ax += mSniperViewMax;
         mSniperArrows[0].xy1 = XY32(ax, 3);
         mSniperArrows[0].xy2 = XY32(ax, -3);
-        ay = lvl * 7 / 12 - 15;
-        ay = top - ay;
+        ay = top - (lvl * 7 / 12 - 15);
         mSniperArrows[1].xy1 = XY32(4, ay);
         mSniperArrows[1].xy2 = XY32(-4, ay);
     }
