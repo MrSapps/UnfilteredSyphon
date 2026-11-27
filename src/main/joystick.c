@@ -1231,6 +1231,7 @@ s32 func_800374E8(JoyController *joy) {
     register u8 behindCam __asm__("$23");
     register s32 maxSpeed __asm__("$19");
     s32 speed;
+    s32 hole;
     s32 i;
 
     still = 0;
@@ -1255,7 +1256,7 @@ s32 func_800374E8(JoyController *joy) {
     }
 
     if (gSniperMode == 2 || gSniperMode == 3) {
-        VECTOR32 zoom;
+        struct { s32 vx, vy; } zoom;
         JoyCamera *sc;
 
         EGSDeviceControllerRead(pad, 0);
@@ -1284,7 +1285,11 @@ s32 func_800374E8(JoyController *joy) {
         CameraAccessFrameInfo(gCamera, 0, 0, 4);
         vec = gCamera->move;
         sc = SniperGetCam();
-        JOY_CAM_ZOOM(sc, zoom);
+        if (sc->zoomFull == 0) {
+            zoom.vx = sc->zoom.vx;
+        } else {
+            *(VECTOR32 *)&zoom = sc->zoom;
+        }
         InterfaceSetSniperDoodads(vec.vx, vec.vy, zoom.vx);
     } else {
         joy->sniperZoom = 0;
@@ -1392,6 +1397,7 @@ s32 func_800374E8(JoyController *joy) {
     }
 
     speed = EGSMathFIXMul(speed, fpsCam ? move->len : look->len);
+    (void)&hole;
     (void)&speed;
     if ((look->srcX == 1 || look->srcZ == 1 || look->srcX == 0 || look->srcZ == 0) && !still && behindCam) {
         move->turn.vz = 0;
@@ -1403,8 +1409,8 @@ s32 func_800374E8(JoyController *joy) {
             move->turn.vx = 0;
         }
     } else {
-        VECTOR32 rate;
         VECTOR32 cur;
+        VECTOR32 rate;
         VECTOR32 side;
         s32 along;
         s32 across;
