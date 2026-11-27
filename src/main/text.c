@@ -249,7 +249,17 @@ void func_80082E70(TextString *text, s32 x, s32 y) {
     }
 }
 
-#if defined(NON_MATCHING) || !defined(_PSYQ)
+#ifdef _PSYQ
+/* aspsx turns `sltu rd,rs,-1` into one sltiu; the original has li $at,-1 + sltu */
+static inline s32 LtMaxU(u32 v) {
+    s32 r;
+    __asm__(".set noat\n\tnop\n\taddiu $1, $0, -1\n\tsltu %0, %1, $1\n\t.set at" : "=r"(r) : "r"(v));
+    return r;
+}
+#define LT_MAXU(v) LtMaxU(v)
+#else
+#define LT_MAXU(v) ((v) < (u32)-1)
+#endif
 /* Only the endTick test differs: cc1 emits `sltu $2,$3,-1` for every spelling tried
  * ((u32)-1, 0xFFFFFFFFU, ~0U, <= 0xFFFFFFFE, ...) and maspsx --aspsx-version=2.77
  * (sltu_at=False for >= 2.60) passes it to GNU as as sltiu, while the original has
@@ -397,7 +407,7 @@ void func_80082F20(TextString *s, s32 index) {
         }
         at.vy += 8;
     } else {
-        if (gSystemTick - s->startTick < 600 && s->endTick < (u32)-1) {
+        if (gSystemTick - s->startTick < 600 && LT_MAXU(s->endTick)) {
             s->endTick++;
         }
         at.vy = 300;
@@ -408,9 +418,6 @@ void func_80082F20(TextString *s, s32 index) {
     }
     func_80082E70(s, at.vx, -at.vy);
 }
-#else
-INCLUDE_ASM("asm/main/nonmatchings/text", func_80082F20);
-#endif
 
 /* keep the original line numbers (ASSERT) */
 #line 151
