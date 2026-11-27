@@ -3739,16 +3739,19 @@ u8 func_80042DA4(u8 active) {
     }
 
     /* zoom bars */
-    y = 52;
     {
     IfacePoly4 *p;
+    register s32 zy __asm__("$6");
+
+    zy = 52;
     for (i = 0, p = &mSniperPolys[8]; i < 8; i++, p++) {
+        __asm__("" : "=r"(i) : "0"(i));
         h = i * 2 + 4;
-        y -= h + 2;
-        p->xy[0] = XY32(-149, y);
-        p->xy[1] = XY32(-144, y);
-        p->xy[2] = XY32(-149, y + h * lvl / 12);
-        p->xy[3] = XY32(-144, y + h * lvl / 12);
+        zy -= h + 2;
+        p->xy[0] = XY32(-149, zy);
+        p->xy[1] = XY32(-144, zy);
+        p->xy[2] = XY32(-149, zy + h * lvl / 12);
+        p->xy[3] = XY32(-144, zy + h * lvl / 12);
     }
     }
 
