@@ -1013,7 +1013,8 @@ void EGSDisplayGetSectorRotBoxList(void *model, u32 *count, u32 **boxes);
  * r14AL (47 -> 43): links[i] goes through a pointer-param inline (CobjGetTerrSectorAt(&links[i]))
  * so loop.c no longer strength-reduces it (orig: addu links,i each pass). Now links (3 refs) loses
  * global-alloc to the hoisted const 4 (9 refs, s7) and const 1 (fp) and is spilled; the original
- * has 1 in s7, links in fp and 4 rematerialised, i.e. links outranks 4 there. */
+ * has 1 in s7, links in fp and 4 rematerialised, i.e. links outranks 4 there.
+ * r2X (43 -> 38): FOUR() asm rebuilds 4 at each use, so it gets no register and links keeps fp. */
 static inline CobjTerrSector *CobjGetTerrSector(s32 sector) {
     CobjTerrSector *ts;
 
@@ -1036,6 +1037,8 @@ static inline s32 CobjIdxValid(u32 idx, u32 count) {
 /* Run a collision query over the dummy sectors (game objects, rotated boxes), the query's
  * sector and its neighbours. Kinds 0 and 4 of a terrain sector walk its rotated boxes. */
 #define LIST ((CobjNode *)ts)
+/* constant 4 rebuilt at each use: the original has no register for it (loop.c would hoist it) */
+#define FOUR(r) ({ s32 r; __asm__ volatile("addiu %0,$0,4" : "=r"(r)); r; })
 s32 CobjLoop(CobjQuery *q) {
     u8 ok;
     u32 count;
@@ -1089,7 +1092,7 @@ s32 CobjLoop(CobjQuery *q) {
             node.unk0C = 0;
             node.unk08 = 0;
             node.next = NULL;
-            if (i >= -1 && (kind == 4 || kind == 0)) {
+            if (i >= -1 && (kind == FOUR(f1) || kind == 0)) {
                 hasList = 1;
                 EGSDisplayGetSectorRotBoxList(ts->model, &count, &boxes);
                 ts = (CobjTerrSector *)&node;
@@ -1108,7 +1111,7 @@ s32 CobjLoop(CobjQuery *q) {
                                 node.unk0C = 0;
                                 goto found;
                             }
-                            if (kind == 4 && (*box & 0x10)) {
+                            if (kind == FOUR(f2) && (*box & 0x10)) {
                                 node.unk0C = (s32)HotboxCallback;
                                 LIST->unk08 = (*box >> 9) & 1;
                                 goto found;
