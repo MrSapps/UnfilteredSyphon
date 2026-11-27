@@ -249,7 +249,7 @@ void func_80082E70(TextString *text, s32 x, s32 y) {
     }
 }
 
-#ifdef NON_MATCHING
+#if defined(NON_MATCHING) || !defined(_PSYQ)
 /* Only the endTick test differs: cc1 emits `sltu $2,$3,-1` for every spelling tried
  * ((u32)-1, 0xFFFFFFFFU, ~0U, <= 0xFFFFFFFE, ...) and maspsx --aspsx-version=2.77
  * (sltu_at=False for >= 2.60) passes it to GNU as as sltiu, while the original has
