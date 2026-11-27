@@ -1101,12 +1101,12 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
             }
         }
         if (p->state != PARTICLE_FREE) {
+            line = (EGSLineG2 *)p->prim;
             if (i < 8) {
                 amp = swing / (8 - i);
             } else {
                 amp = swing;
             }
-            line = (EGSLineG2 *)p->prim;
             __asm__("" : "=r"(line) : "0"(line));
             __asm__("" : : "r"(amp));
             pos = cur;
