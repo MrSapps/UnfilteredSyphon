@@ -1245,18 +1245,16 @@ typedef struct FootAnimView {
          : gCurrentWeapon)
 
 /* callee-saved register assignment and some load scheduling differ (630 vs 634 insns) */
-/* FAKE register steering (global.c priorities + sched.c): id/target/light/fd are pinned to the
- * original's s-regs (id $20, tg $19 for target, light $20 = id's reg, fd $23); steps stays a pseudo
- * and four empty asm uses at the end lift its priority above light9 (steps s5, light9 s6); light is
- * set twice (clamp, then light9 >> 8 before the third rand) and the sum / rate temps are split.
+/* FAKE register steering (global.c priorities + sched.c): `light` is pinned to $20 (id's reg) and is set
+ * twice (clamp, then light9 >> 8 before the third rand); steps stays a pseudo and four empty asm uses
+ * at the end lift its priority above light9 (steps s5, light9 s6); the sum / rate temps are split.
  * `pa = p->prim` in $4 pins the a0 arg move: sched1 boosts a single-set birthing insn (the prim
  * addiu) to max priority, which put it after `sra c`; the original has addiu, move a0, sra. */
 /* A tracer line from gobj's gun to target (every few NPC shots), and an ejected shell for the player. */
 void ParticleTracer(GameObjectRuntime *gobj, VECTOR32 *target) {
     void *display;
     s32 dist;
-    register s32 id __asm__("$20");
-    register VECTOR32 *tg __asm__("$19");
+    s32 id;
     s32 steps;
     s32 shots;
     s32 rate;
@@ -1271,10 +1269,9 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR32 *target) {
     s32 floor;
     s32 c;
     s32 sd;
-    register VECTOR32 *fd __asm__("$23");
+    VECTOR32 *fd;
 
     id = gobj->id;
-    tg = target;
     if (gSniperMode && id == gPlayerOffset && (gCurrentWeapon == 12 || gCurrentWeapon == 13 || gCurrentWeapon == 18)) {
         return;
     }
@@ -1303,11 +1300,11 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR32 *target) {
     } else {
         return;
     }
-    D_80118FC0.vx = D_80118FD0.vx - tg->vx;
-    D_80118FC0.vy = D_80118FD0.vy - tg->vy;
-    D_80118FC0.vz = D_80118FD0.vz - tg->vz;
+    D_80118FC0.vx = D_80118FD0.vx - target->vx;
+    D_80118FC0.vy = D_80118FD0.vy - target->vy;
+    D_80118FC0.vz = D_80118FD0.vz - target->vz;
     GTEMath_VectorNormal(&D_80118FC0, &D_80118FC0);
-    EGSGeometry_GetFuzzyDistancePoint2Point(&D_80118FD0, tg, &dist);
+    EGSGeometry_GetFuzzyDistancePoint2Point(&D_80118FD0, target, &dist);
     D_80118FC0.vx = -D_80118FC0.vx >> 3;
     D_80118FC0.vy = -D_80118FC0.vy >> 3;
     D_80118FC0.vz = -D_80118FC0.vz >> 3;
@@ -1332,9 +1329,9 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR32 *target) {
             line->vel.vz = D_80118FC0.vz;
             D_80110068 = g;
             g->unk26 = 0;
-            D_80118FD0.vx = tg->vx - steps * D_80118FC0.vx;
-            D_80118FD0.vy = tg->vy - steps * D_80118FC0.vy;
-            D_80118FD0.vz = tg->vz - steps * D_80118FC0.vz;
+            D_80118FD0.vx = target->vx - steps * D_80118FC0.vx;
+            D_80118FD0.vy = target->vy - steps * D_80118FC0.vy;
+            D_80118FD0.vz = target->vz - steps * D_80118FC0.vz;
             line->wx = D_80118FD0.vx - D_80118FC0.vx;
             line->wy = D_80118FD0.vy - D_80118FC0.vy;
             line->wz = D_80118FD0.vz - D_80118FC0.vz;
@@ -1418,7 +1415,6 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR32 *target) {
             EGSDisplayBuildLineF(pa, (c << 16) + ((light - c) << 8) + light, 0x190, 0x190);
             EGSDisplayAddPoly(display, p->prim);
         }
-        __asm__("" : : "r"(light9));
     }
     __asm__("" : : "r"(steps)); __asm__("" : : "r"(steps)); __asm__("" : : "r"(steps)); __asm__("" : : "r"(steps));
 }
