@@ -2018,7 +2018,12 @@ static inline void iMeterEdge(IfacePoint *xy, s16 top, s16 bottom) {
  * `lhu s0,0x280(gp)` is direct. Tried without effect: iBlendColor via `u8 *p = mix` (folded unless p lives
  * after the loop, then it keeps a reg and the read goes through it), asm-hidden p before/inside the loop,
  * IfaceColor mix, pointer-increment loops; target `shown` statement permutations and volatile-asm barriers
- * for the late lh xy[0]; danger temp pinned/asm'd/hand-expanded. */
+ * for the late lh xy[0]; danger temp pinned/asm'd/hand-expanded.
+ * (r17, 9 -> 3 diff lines) iBlendColor: loop writes mix[i] (so cse folds the bound to sp+0x23) and
+ * `p = mix; asm("" : : "r"(p))` before it keeps a pseudo holding sp+0x20 that cse2 turns into the giv
+ * `addu` copy. IFACE_STEP in the target/danger blocks is expanded with `register s32 hi` pinned to
+ * $4 / $3 (p409 prefers a0 otherwise). Left (3): target block `lh xy[0]` is hoisted above the `sw`
+ * (orig: in the lbu delay slot); 60 + 240 statement-order permutations of A/B/str/xy1/xy0/sub: none. */
 /* Status meters: armor/health, target health and danger, each with its caption. The bars
  * move at most 5 pixels a frame toward their value; an empty armor bar or a full danger
  * bar pulses. */
