@@ -991,12 +991,12 @@ static void func_801421D8(u8 *facingOut) {
 
             D_80145720 = 0x547;
             D_8014561C->flags1 = (((D_8014561C->flags1 & 0x7F) - 1) & 0x7F) | (D_8014561C->flags1 & 0x80);
-            tmp.vx = chopperPos.vx - D_80145670.vx;
             pt.vx = D_80145670.vx;
-            pt.vy = D_80145738;
-            pt.vz = D_80145670.vz;
+            tmp.vx = chopperPos.vx - D_80145670.vx;
             tmp.vy = chopperPos.vy - D_80145738;
+            pt.vy = D_80145738;
             tmp.vz = chopperPos.vz - D_80145670.vz;
+            pt.vz = D_80145670.vz;
             tmp.vy = 0;
             GTEMath_VectorNormal(&tmp, &tmp);
             EGSGeometry_VectorRotateYXZ(&tmp, &rot, &tmp);
@@ -1135,11 +1135,11 @@ static void func_801421D8(u8 *facingOut) {
     }
 
     move.vx = chopperPos.vx - savedPos.vx;
+    move.vy = D_801457A4 - savedPos.vy;
     move.vz = chopperPos.vz - savedPos.vz;
     move.vx <<= 12;
-    move.vz <<= 12;
-    move.vy = D_801457A4 - savedPos.vy;
     move.vy <<= 12;
+    move.vz <<= 12;
     D_8014561C->xform->vel[0] += move.vx;
     D_8014561C->xform->vel[1] += move.vy;
     D_8014561C->xform->vel[2] += move.vz;
