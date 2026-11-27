@@ -394,9 +394,11 @@ static inline void AnimUse(AnimVec *v) {
  * the smallest larger one (BLKmode only), merging adjacent free slots. A slot whose address is
  * taken (call argument, or an inline helper's pointer argument) is promoted one block level
  * outward, so it outlives its block (AnimUse(&cur)/AnimSetS32(&dot[1]) and the lone `(void)0;`
- * after the nested hit block exist only to get that). Matched: everything up to the one-handed
- * arm block (first diverging offset: its `unused`/`cur` AnimVecs, which the original puts in
- * the freed 0x200-0x21F hole, ours at 0x238; ~430 immediates left, frame 0x350 vs 0x380).
+ * after the nested hit block exist only to get that). Slot layout now matches the original
+ * through the one-handed arm's forearm block; the first divergence is the hand block's
+ * ToArm columns (original x/y at 0x288/0x298 = the freed forearm `pos`, ours reuses 0x268, so
+ * the forearm cur/want must stay live there). ~170 immediates left, frame short of 0x380.
+ * Tools: tools/nm/slottrace.py dumps cc1's temp-slot allocation order/levels.
  * Register allocation: spine/root get lower s-regs than upperArm only thanks to the empty
  * asm uses below (raises their global-alloc priority). AnimMatrixFacing has two dummy
  * locals so its inline frame is 48 bytes like the original's.
@@ -750,7 +752,6 @@ void func_80079950(AnimSlot *slot) {
             AnimVec want;
             AnimVec ofs;
             AnimVec elbow;
-            AnimVec elbowDir;
             s32 bend;
             s32 dist;
 
@@ -771,11 +772,18 @@ void func_80079950(AnimSlot *slot) {
             want.vx -= ofs.vx;
             want.vy -= ofs.vy;
             want.vz -= ofs.vz;
+            {
+            {
+            {
+            AnimVec elbowDir;
+
             AIM_DELTA(upperArm, bonePos, elbowDir, target);
             elbowDir.vy -= 0x40;
             {
                 {
                     AnimVec elbowAng;
+                    AnimVec padE0;
+                    AnimVec padE1;
 
             VECTOR_ANGLES(elbowDir, elbowAng);
             ANGLE_SUB(elbow, elbowAng, aim->ang[AIM_SPINE]);
@@ -828,6 +836,9 @@ void func_80079950(AnimSlot *slot) {
             AnimMatrixToArm(&m);
             EGSFrameSetRotationMatrix(upperArm, 0, &m);
             AnimMatrixFromArm(&m);
+            }
+            }
+            }
 
             EGSFrameUpdateNode(upperArm);
             GET_MATRIX_YUP(&upperArm->local, &armM);
@@ -867,12 +878,25 @@ void func_80079950(AnimSlot *slot) {
                 ANGLE_ADD(aim->ang[AIM_FOREARM], cur, armAng);
                 aim->ang[AIM_FOREARM].vz = -0x2AA;
                 AnimRotMatrix(&aim->ang[AIM_FOREARM], &m);
-                AnimMatrixToArm(&m);
+                {
+                    AnimVec x, y, z;
+                    GET_COLUMNS(&m, x, y, z);
+                    NEGATE_VEC(y);
+                    NEGATE_VEC(z);
+                    SET_COLUMNS(&m, y, z, x);
+                }
                 EGSFrameSetRotationMatrix(foreArm, 0, &m);
-                AnimMatrixFromArm(&m);
+                {
+                    AnimVec x, y, z;
+                    GET_COLUMNS(&m, x, y, z);
+                    NEGATE_VEC(x);
+                    NEGATE_VEC(y);
+                    SET_COLUMNS(&m, z, x, y);
+                }
             }
             EGSFrameUpdateNode(hand);
             {
+                AnimVec padH;
                 AnimVec handAng;
 
                 handAng = aim->ang[AIM_FOREARM];
