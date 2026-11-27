@@ -3680,11 +3680,11 @@ u8 func_80042DA4(u8 active) {
 
         y = i ? lvl * 50 / 12 : -(lvl * 50) / 12;
         y2 = i ? y + 2 : y - 2;
-        x0 = i ? 140 : -140;
         x1 = i ? 137 : -137;
         x2 = i ? 155 : -155;
-        dx = i ? -1 : 1;
+        x0 = i ? 140 : -140;
         tx = i ? 2 : -2;
+        dx = i ? -1 : 1;
         ty = i ? lvl * 31 / 12 : -(lvl * 31) / 12;
         ty2 = i ? lvl * 50 / 12 : -(lvl * 50) / 12;
         p = &mSniperPolys[i * 4];
@@ -3694,15 +3694,14 @@ u8 func_80042DA4(u8 active) {
         p[0].xy[3] = XY32(x0, y2);
         p[2].xy[3] = XY32(x2, -y);
         p[1].xy[2] = XY32(x1, y);
-        p[1].xy[1] = XY32(x0, -y);
         p[1].xy[0] = p[2].xy[2] = XY32(x1, -y);
         p[2].xy[0] = XY32(x1, -y2);
         p[2].xy[1] = XY32(x2, -y2);
         p[3].xy[1] = XY32(dx, ty);
+        p[1].xy[1] = XY32(x0, -y);
         p[3].xy[0] = XY32(tx, ty);
         p[3].xy[3] = XY32(dx, ty2);
         p[3].xy[2] = XY32(tx, ty2);
-        __asm__("" : : : "$15");
     }
 
     /* rangefinder ticks */
