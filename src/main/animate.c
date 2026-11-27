@@ -556,10 +556,11 @@ void func_80079950(AnimSlot *slot) {
         if (recoil) {
             if (aimType == 2) {
                 cur.vx -= 0x40;
+                cur.vy += 0x63;
             } else {
                 cur.vx -= 0x38;
+                cur.vy += 0x63;
             }
-            cur.vy += 0x63;
         }
         if (!aiming) {
             want = spineOfs;
