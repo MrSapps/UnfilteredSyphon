@@ -1223,13 +1223,13 @@ s32 func_800374E8(JoyController *joy) {
     VECTOR32 flags;
     u8 *pad;
     VECTOR32 vec;
-    JoyStickState *move;
-    JoyStickState *look;
-    Gobj *gobj;
+    register JoyStickState *move __asm__("$20");
+    register JoyStickState *look __asm__("$17");
+    register Gobj *gobj __asm__("$21");
     u8 still;
-    u8 fpsCam;
-    u8 behindCam;
-    s32 maxSpeed;
+    register u8 fpsCam __asm__("$22");
+    register u8 behindCam __asm__("$23");
+    register s32 maxSpeed __asm__("$19");
     s32 speed;
     s32 i;
 
@@ -1390,6 +1390,7 @@ s32 func_800374E8(JoyController *joy) {
     }
 
     speed = EGSMathFIXMul(speed, fpsCam ? move->len : look->len);
+    (void)&speed;
     if ((look->srcX == 1 || look->srcZ == 1 || look->srcX == 0 || look->srcZ == 0) && !still && behindCam) {
         move->turn.vz = 0;
         if (move->dir.vx > 0) {
