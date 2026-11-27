@@ -665,7 +665,12 @@ __asm__(".set D_80112DD0, D_80112DD0_bss\n"
  * The original fills the same stalls with li a1 (right before the sb), li s0, li a2 (top), so its
  * li s0 is NOT boosted (pseudo set twice) and li a1 outranks li a2 (prio >= the sb's 5, or a later
  * LUID). Named `u8 c1` for the two top D40 stores (single or double set): no change (9);
- * reusing `on` there: 222. */
+ * reusing `on` there: 222.
+ * r16 (strict 9+8 -> 7+2): a lone `__asm__ volatile("");` after `scale.vz = 1;` (or after CAM->unkD40's
+ * first call group, idx 10) fixes the D1C/D30 stores and sched of the first block; clobber-only asm
+ * ("$5"/"$6"/"$7") behaves identically (volatile). Left: prologue `sw s7; addu s7,a2` placement (orig
+ * after s5's la) and the li a1 / li a2 order around both CameraAccessMoveInfo calls (swapped vs orig).
+ * Sweep of up to 3 barriers over the 18 statements and up to 2 barrier/clobber kinds found nothing better. */
 /* Loads a camera mode's view: lead/watch frames, offsets, limits and ranges. */
 static inline VECTOR32 iOnes(void) { return D_800101E4; }
 s32 func_8001B000(s32 mode, u8 on, u8 flag) {

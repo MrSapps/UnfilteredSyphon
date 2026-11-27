@@ -2286,7 +2286,11 @@ void EGSDisplaySetFlashTime(s32 ticks);
  * to right after their producers (sra after the >>16 sra, addu right after the m[1][2] base load),
  * which is what non-boosted (multi-set dest) prio-10 insns do. Needs both dests set twice.
  * r16: pos.vx = pos.vx + (vel.vx >> 2), pos.vx += m[0][2] >> 2 (re-read), += vel.vx / 4 stay 4; pos.vx = (*D)->pos.vx + (vel.vx >> 2) 41; pos.vx -= -(vel.vx >> 2) 35.
- */
+
+ * r16: `t = vel.vx >> 2; __asm__("" : "=r"(t) : "0"(t)); pos.vx += t;` fixes the sra placement (4 -> 11
+ * lines: t then lands in a3's partner reg, $3 vs $7, and the addu stays boosted); a second multi-set user
+ * var for the addu result shifts the D_8011008C pointer a2 -> a3 (28). Pinned `register s32 t __asm__("$7")`
+ * is 29. Up to two `__asm__ volatile("")` barriers between the 12 statements (with/without t): best 10. */
 void ParticleFireWaveDeath(void) {
     VECTOR32 pos;
     VECTOR32 vel;
