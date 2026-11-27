@@ -1120,6 +1120,7 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
             c3 = (amp * rsin(phase2)) >> 12;
             cur.vy = by + (a + c3 / 16);
             e = a + c3;
+            __asm__("" : "=r"(e) : "0"(e));
             phase += phaseStep * 2;
             phase2 += phaseStep;
             c2 = (bright << 16) + (bright << 8) + bright;
@@ -1147,10 +1148,10 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
                 if (screen.vz > 0) {
                     line->xy1 = (u16)screen.vx - (screen.vy << 16);
                     c2 = (screen.vz >> 2) - (screen.vz >> 4) + (D_801100DC->unk26 - 16);
-                    if (c2 < 0) {
-                        line->depth = 0;
-                    } else {
+                    if (c2 >= 0) {
                         line->depth = c2;
+                    } else {
+                        line->depth = 0;
                     }
                 } else {
                     line->xy1 = line->xy0 = 0x04000400;
