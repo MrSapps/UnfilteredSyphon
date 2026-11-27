@@ -1434,56 +1434,12 @@ void TextSetStringIntensity(u8 id, u8 r, u8 g, u8 b) {
     }
 }
 
-#ifdef NON_MATCHING
-/* scheduling only: the original stores s->serial after the (u8)sum << 8 / id load (1 insn off).
- * id is a spilled pseudo; its reload (lhu 0x10(sp)) can't pass the sb because sched's
- * true_dependence never exempts QImode stores, so in the original the `id & 0xFF` insn
- * was already ahead of the sb after sched1. Temps for the result / id & 0xFF either get
- * combined back behind the store or turn the load into lbu (2-5).
- * r4G: sched.c adjust_priority gives birthing insns (dest set once) max priority, so the
- * id & 0xFF andi sinks below the sb. `c = id & 0xFF;` before the store (c is set twice)
- * gives the original order (3 lines), but the zero_extend form reloads id as lbu.
- * r5A (-dS): the sb has no dest reg, so it is never birthing-boosted and keeps priority 1: it
- * always lands first after the call unless its LUID is after the v0 set. `x = sum<<8 | id&0xFF;
- * s->serial = sum; return x;` gives that order (2), but combine then splits the and out of the ior
- * as zero_extend:QI (make_compound_operation) and reload turns it into lbu 0x10(sp).
- * r7K (-dc): the return form keeps andi only because the u16 return type narrows the ior to HImode
- * ((and:SI (subreg:SI (reg:HI id)) 255), id is a non-promoted HI pseudo); any SImode `id & 0xFF`
- * becomes zero_extend:QI -> lbu. `x = (u16)(((u8)sum << 8) | (id & 0xFF)); s->serial = sum;
- * return x;` keeps lhu+andi, but combine puts the ior back into the v0 set and the and/sll temps
- * stay birthing-boosted (1). With a do {} while (0) before the store the order is right after
- * sched1, but the loop notes also pin sched2, so the sb can't move up past the id andi (1).
- * `id &= 0xFF` gets a fresh pseudo (still boosted); `sum &= 0xFF` forms move the andi (3).
- * r8P (-dS): the reload lhu 0x10(sp) can never pass the sb in sched2 (sched.c true/anti_dependence
- * exempt struct-vs-scalar pairs only for non-QImode refs, and the store is a QI sb), so sched1 must
- * already put the id andi above the sb. Boosted insns (7f000001) always beat the prio-1 sb, so the
- * andi's dest must be set twice: combine always re-targets it to a fresh single-set temp (HI vars,
- * `id &=`, `t = id; t &= 0xFF`), and SImode 2-set forms (`x = (u16)(id & 0xFF)`, x reused) get the
- * right order (andi lbu sll sb or) but zero_extend:QI -> lbu (3).
- * r9W (-dS): sched1 needs the id and's consumer to be a NON-boosted insn with a lower LUID than the sb:
- * `u16 r = id & 0xFF; r |= (u8)sum << 8; s->serial = sum; return r;` (ior into (subreg:SI r) = not
- * birthing) gives lhu before sb, but fold drops the sum andi in HI and r's unknown nonzero_bits add
- * andi 0xFFFF (3). `s32 r = (u8)sum; r <<= 8; r |= (u16)(id & 0xFF);` keeps everything but lbu (2).
- * `u16 r = id; r &= 0xFF;` before the sb: combine re-targets the and next to the ior (after sb).
- * r10Z: block-local `u16 lo = id & 0xFF` / `u8 lo = id` / `u16 hi, lo` before the sb, `id &= 0xFF`, `n = id & 0xFF`
- * (reused s32), `(id & 0xFF) | ((s->serial = sum) << 8)` (spills sum): all 1-56, none puts the id and above the sb.
- * r14AK (-dR): prototypes match (callers, func_80082CE8). In sched2 the sb gets an anti dep on the insn
- * that used the spilled id (and its reload), so the original's lhu-before-sb / andi-after-sb cannot
- * come from a reload attached to the andi: the source must have a separate copy t = id (t in a3)
- * that sched1 puts before the sb (t not birthing) and that combine does NOT fold into the andi.
- * Every copy tried (n/i/x/c = id, u16 t reused from the TEXT_GET_STRING index) folds -> lbu (2-54).
- * Single return via `goto end` with s32 ret = (u16)(...) before the sb gives andi lhu sll andi or sb (1).
- * r15AM (-dS/-dR, greg): a3 is reload's spill reg ("Spilling reg 7"; same as the str reload), so the lhu
- * IS a reload, not a copy pseudo. sched2 analyzes REG_DEAD notes as uses (sched.c, reload_completed)
- * and reload turns id's death note into (mem:HI sp+16), so the sb gets an anti dep on whichever insn
- * carries id's death: if the andi precedes the sb the sb can never pass it. The original (lhu before
- * sb, andi after) therefore needs the andi AFTER the sb in sched1 with its reload lhu coming from an
- * earlier insn before the sb that reload inherits (reg_last_reload_reg) and that then vanishes, or id
- * not dying at the andi. `*(volatile u16 *)&id` copy before the sb gives the exact order but a real
- * pseudo (lhu v1 / andi v1,v1, 2); dead-init u16/s32 copies (t = 0 at top) are 2-19. */
-/* Swap in new text for a live string, keeping its position; returns the new id.
- * r16: `static inline u16 mkid(s32,u16)` doing the ((u8)a << 8) | (b & 0xFF) (return directly, into a u16 local before the sb, or into an s32 local): 3 lines each, same sb-before-lhu order (inline arg copy is folded like the manual copies).
- */
+/* The original stores s->serial between the (u8)sum << 8 and the id & 0xFF with id's reload
+ * (lhu 0x10(sp)) ahead of the sb; sched2 cannot produce that order (its QImode sb carries an anti
+ * dependence on the insn holding the spilled id's death note; r4G..r15AM). Two empty volatile asms
+ * pin it instead: the first takes id (forcing the reload there, which `id & 0xFF` then inherits)
+ * and the (u8)sum temp, the second is the sb. */
+/* Swap in new text for a live string, keeping its position; returns the new id. */
 u16 TextReplaceString(u16 id, char *str) {
     TextString *s;
     TextChar *ch;
@@ -1563,12 +1519,16 @@ u16 TextReplaceString(u16 id, char *str) {
         s->length++;
     }
     func_80082CE8(s);
-    s->serial = sum;
-    return ((u8)sum << 8) | (id & 0xFF);
+    {
+        s32 t = sum & 0xFF;
+        s32 hi;
+
+        __asm__ volatile("" : : "r"(id), "r"(t));
+        hi = t << 8;
+        __asm__ volatile("sb %0,0x15(%1)" : : "r"(sum), "r"(s));
+        return hi | (id & 0xFF);
+    }
 }
-#else
-INCLUDE_ASM("asm/main/nonmatchings/text", TextReplaceString);
-#endif
 
 /* Fade a string chain's characters by a quarter. */
 static void func_80085F24(TextString *s) {
