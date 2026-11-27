@@ -378,20 +378,15 @@ static inline void AnimMatrixAngles(AnimMatrix *m, AnimVec *ang) {
  * spine, head and arms of a character towards slot->aimPoint, smoothing the
  * angles kept in gobj->runtime->aim, and reacts to recoil and hits.
  *
- * NON_MATCHING: same control flow and instruction count (+1) as the original,
- * 99.8% identical mnemonic sequence (233 masked diff lines of 3572). Remaining:
- * three s-reg swaps (base/gobj/root), some spill slots and part of the stack
- * layout. The inline-frame/temp-slot layout is now reproduced for the first
- * ~2/3 of the function (frame offsets 0x1A0-0x230: spine block cur/want/ang,
- * hit block fwd/side/dir/hitM/r/dot, AnimMatrixFacing/Angles frames of 0x30);
- * strict immediate mismatches 683 -> 495. Still wrong: the RotMatrixYXZ temp
- * `r` in the smoothing (if !turnBody / else) lands at 0x1D0 instead of 0x1F0
- * (original has 0x1D0-0x1EF still occupied there, free again for the headRest
- * block), the head block's AnimMatrixFacing frame (0x1C0), and the later
- * arm/hand sections (0x1F0-0x2D8, the three AnimVecs at 0x2D8 are the last
- * ToHand/FromHand inline frames). In the original the headRest temp matrix and
- * `m` look like they belong to an inline helper whose pointer param `m` is
- * kept in s0 across MulMatrix0/MulMatrix0/EGSFrameSetRotationMatrix.
+ * NON_MATCHING: 2 masked diff lines left, same instruction count. (1) the original
+ * schedules `crouched = 0` (sb $0) before the first lw of the function; ours puts it in the
+ * load-delay slot (moving the statement does not change it). (2) the frame is 0x30 smaller
+ * (0x350 vs 0x380): in the original cur/want (spine block) reuse the 0x1A0 temp slot of the
+ * AnimMatrixAngles inline frame, i.e. they live in inline-function frames that cc1 frees and
+ * coalesces (block locals are never freed); the block structure (inline helpers with pointer
+ * parameters over the spine/head/arm blocks) is unknown -- a naive AnimAimSpine() extraction
+ * gives 135 diff lines. Register allocation: spine/root get lower s-regs than upperArm only
+ * thanks to the empty asm uses below (raises their global-alloc priority).
  */
 void func_80079950(AnimSlot *slot) {
     AnimVec targetAng;
