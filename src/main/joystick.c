@@ -1382,15 +1382,15 @@ s32 func_800374E8(JoyController *joy) {
             } else if (!still) {
                 if (look->srcX == 1 || look->srcZ == 1 || look->srcX == 0 || look->srcZ == 0) {
                     if (joy->aimState >= 2) {
-                        if (JOY_ABS(JOY_LOOK_ANGLE_BACK(look)) - 0x11C <= 0) {
-                            speed = 0;
-                        } else {
+                        if (JOY_ABS(JOY_LOOK_ANGLE_BACK(look)) - 0x11C > 0) {
                             speed = JOY_SCALE_DEADZONE(speed, JOY_LOOK_ANGLE_BACK(look));
+                        } else {
+                            speed = 0;
                         }
-                    } else if (JOY_ABS(JOY_LOOK_ANGLE(look)) - 0x11C <= 0) {
-                        speed = 0;
-                    } else {
+                    } else if (JOY_ABS(JOY_LOOK_ANGLE(look)) - 0x11C > 0) {
                         speed = JOY_SCALE_DEADZONE(speed, JOY_LOOK_ANGLE(look));
+                    } else {
+                        speed = 0;
                     }
                 } else if (joy->aimState >= 2) {
                     speed = JOY_SCALE(speed, JOY_LOOK_ANGLE_BACK(look));
