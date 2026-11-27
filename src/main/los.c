@@ -124,37 +124,11 @@ void WindowLOSLoop(LOSContext *ctx);
 
 #define HALF(x) ((x) >= 0 ? (x) >> 1 : -(-(x) >> 1))
 
-#ifdef NON_MATCHING
-/* 11 lines left (r4H: hitInfo tail stores duplicated per arm as in _LOSPoint2PointCollide).
- * Open: the original has a dead 'addiu s0,sp,0x10' in the HALF(length) branch (bltz + j layout;
- * `length < 0 ? .. : ..` and an if/else don't change it); cam.vx goes through a1 not v0 and
- * the cam.vy/vz stores sit before the gGabeSector load; ctx.length's 0x188 load is earlier.
- * The dead s0 = sp+0x10 is &from: `LOSVector *f = &from; ... ctx.from = *f;` reproduces it in the
- * bltz slot (bltz+j layout then matches), but the ctx.from copy then reads through s0 where the
- * original reads sp+0x10 directly (12 lines); *f = *req->from variants don't keep the set.
- * r7N (11 -> 5): `do {} while (0);` after the cam block keeps the cam stores ahead of the
- * gGabeSector load (they share a sched block otherwise); `u16 s = gGabeSector; ctx.unk04 = 0;
- * ctx.sector = s;` puts the unk04 store in the lhu delay (the stack-struct store conflicts with
- * the global load in sched, so it must be emitted after it, with a lower LUID than the sh).
- * With f on top: 6 (only cam.vx a1 + the movstr through s0 left).
- * r8P: the dead `addiu s0,sp,0x10` shares s0 with the later &ctx (sp+0x60) for SCRATCH_CALL1, so
- * it is likely one pointer pseudo set twice whose first value's uses were all folded to sp+0x10 by
- * combine (I2 kept while used later, so the set survives dead). cam.vx in a1 = local-alloc saw its
- * qty overlap v0/v1 in the original's sched1 order (cam loads interleaved) - not tried yet.
- * r10AA: interleaving can't be it - the original keeps load-delay nops between the cam store and the next
- * *gCamera chain, so the store->load dependence holds in sched2 (and so in sched1). Making it independent
- * (struct-field gCamera reads + scalar `*p = ..` vx store) sinks the store in both passes: 23. GetCamPos(&cam)
- * inline = same 5. Twice-set p (=&from for the mid reads, =&ctx for SCRATCH_CALL1): 46, combine can't fold
- * p's uses across the HALF blocks; a 3-insn combine split (combine.c "two independent SETs") is the only
- * path that folds a use yet keeps a still-live set, so the dead addiu needs p's uses in the length block.
- * r14AI: prototypes checked (GTELOSLoop takes u8 flags, harmless with constants). A set with no uses in
- * block 0 is birthing-boosted in sched1 and lands right before the bltz, which is where the dead addiu
- * sits, so it is set in block 0 and only used in later blocks (cse/flow would kill it if unused).
- * r15AN: cam.vx gets a1 when its pseudo is global with v0/v1/a0 in its conflict set: one `t` for
- * half.vy and cam.vx (`t = half.vy; mid.vy = from.vy + t; ... t = ..->t[0]; cam.vx = t;`) gives
- * exactly the original's regs (4), but t (n_sets 2) loses sched1's birthing boost, so the half.vy
- * load sinks to the top of the join block; the original's half.vy load is boosted (n_sets 1), so
- * cam.vx must be global some other way. Reusing t for later ctx fields (nearest/radius/length) 14-19. */
+/* FAKE bits: `fp` is the original's dead `addiu s0,sp,0x10` in the HALF(length) bltz slot: one pseudo set
+ * twice (&from, later &ctx for SCRATCH_CALL1) whose first range's uses were folded away. The empty asm
+ * uses raise its refs so global-alloc ranks it above req (s0 vs s1); setting it before the `from` movstr
+ * keeps cse from turning it into a copy of the movstr address pseudo (combine can't merge across the call).
+ * cam.vx in a1 is pinned with a register local. */
 u8 _LOSPoint2Point(LOSRequest *req) {
     LOSVector from;
     LOSVector delta;
@@ -164,20 +138,25 @@ u8 _LOSPoint2Point(LOSRequest *req) {
     LOSContext ctx;
     s32 length;
     s32 halfLength;
+    LOSVector *fp;
 
+    fp = &from;
     from = *req->from;
     delta.vx = req->to->vx - req->from->vx;
     delta.vy = req->to->vy - req->from->vy;
     delta.vz = req->to->vz - req->from->vz;
     EGSMath_VectorModulus(&delta, &length);
     halfLength = HALF(length);
+    __asm__("" : : "r"(fp));
+    __asm__("" : : "r"(fp));
+    __asm__("" : : "r"(fp));
     half.vx = HALF(delta.vx);
     half.vy = HALF(delta.vy);
     half.vz = HALF(delta.vz);
     mid.vx = from.vx + half.vx;
     mid.vy = from.vy + half.vy;
     mid.vz = from.vz + half.vz;
-    cam.vx = (*(LOSMatrix **)*gCamera)->t[0];
+    { register s32 cx __asm__("$5"); cx = (*(LOSMatrix **)*gCamera)->t[0]; cam.vx = cx; }
     cam.vy = (*(LOSMatrix **)*gCamera)->t[1];
     cam.vz = (*(LOSMatrix **)*gCamera)->t[2];
     cam.vy = -cam.vy;
@@ -243,7 +222,8 @@ u8 _LOSPoint2Point(LOSRequest *req) {
         ctx.hitInfo.unk0C = 0;
         ctx.hitInfo.unk08 = 0;
         ctx.hitInfo.unk10 = 0;
-        SCRATCH_CALL1(WindowLOSLoop, &ctx);
+        fp = (LOSVector *)&ctx;
+        SCRATCH_CALL1(WindowLOSLoop, fp);
         *req->windowHit = losWindowCount != 0;
         dummyCobjInfo.obj = losWindowArray[0];
         dummyCobjInfo.kind = 2;
@@ -251,9 +231,6 @@ u8 _LOSPoint2Point(LOSRequest *req) {
     }
     return 0;
 }
-#else
-INCLUDE_ASM("asm/main/nonmatchings/los", _LOSPoint2Point);
-#endif
 
 /* The first product is held in a temp until the next call's arguments are loaded. */
 u8 _LOSPointAlongDirection(LOSRequest *req) {
