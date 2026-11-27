@@ -726,7 +726,10 @@ void func_80079950(AnimSlot *slot) {
             s32 dist;
 
             /* one-handed: upper arm, forearm and hand */
-            AIM_DELTA(upperArm, bonePos, toTarget, target);
+            GET_POS_YUP(root, bonePos);
+            toTarget.vx = target->vx - bonePos.vx;
+            toTarget.vy = target->vy - bonePos.vy;
+            toTarget.vz = target->vz - bonePos.vz;
             toTarget.vy -= 0xC0;
             VECTOR_ANGLES(toTarget, targetAng);
             ANGLE_SUB(unused, targetAng, rootAng);
