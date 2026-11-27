@@ -269,20 +269,6 @@ static inline void AnimRotMatrix(AnimVec *ang, AnimMatrix *m) {
     m->m[2][1] = -m->m[2][1];
 }
 
-/* same, for the smoothed aim angles */
-static inline void AnimAimRotMatrix(AnimVec *ang, AnimMatrix *m) {
-    AnimSVec r;
-
-    r.vx = -ang->vx;
-    r.vy = ang->vy;
-    r.vz = -ang->vz;
-    RotMatrixYXZ(&r, m);
-    m->m[1][0] = -m->m[1][0];
-    m->m[0][1] = -m->m[0][1];
-    m->m[2][1] = -m->m[2][1];
-    m->m[1][2] = -m->m[1][2];
-}
-
 /* rotate 180 degrees about y: negate the x and z axes */
 static inline void AnimMatrixFlipXZ(AnimMatrix *m) {
     AnimVec x, y, z;
@@ -801,7 +787,7 @@ void func_80079950(AnimSlot *slot) {
             cur.vz += step.vz;
             ANGLE_ADD(aim->ang[AIM_UPPER_ARM], cur, spineAng);
             aim->ang[AIM_UPPER_ARM].vz = -0x155;
-            AnimAimRotMatrix(&aim->ang[AIM_UPPER_ARM], &m);
+            AnimRotMatrix(&aim->ang[AIM_UPPER_ARM], &m);
             AnimMatrixToArm(&m);
             EGSFrameSetRotationMatrix(upperArm, 0, &m);
             AnimMatrixFromArm(&m);
@@ -843,7 +829,7 @@ void func_80079950(AnimSlot *slot) {
                 cur.vz += step.vz;
                 ANGLE_ADD(aim->ang[AIM_FOREARM], cur, armAng);
                 aim->ang[AIM_FOREARM].vz = -0x2AA;
-                AnimAimRotMatrix(&aim->ang[AIM_FOREARM], &m);
+                AnimRotMatrix(&aim->ang[AIM_FOREARM], &m);
                 AnimMatrixToArm(&m);
                 EGSFrameSetRotationMatrix(foreArm, 0, &m);
                 AnimMatrixFromArm(&m);
@@ -854,7 +840,7 @@ void func_80079950(AnimSlot *slot) {
 
                 handAng = aim->ang[AIM_FOREARM];
                 handAng.vz = -0x400;
-                AnimAimRotMatrix(&handAng, &m);
+                AnimRotMatrix(&handAng, &m);
                 AnimMatrixToArm(&m);
                 EGSFrameSetRotationMatrix(hand, 0, &m);
                 AnimMatrixFromArm(&m);
@@ -898,7 +884,7 @@ void func_80079950(AnimSlot *slot) {
             cur.vz += step.vz;
             ANGLE_ADD(aim->ang[AIM_UPPER_ARM], cur, rootAng);
             aim->ang[AIM_UPPER_ARM].vz = -0x400;
-            AnimAimRotMatrix(&aim->ang[AIM_UPPER_ARM], &m);
+            AnimRotMatrix(&aim->ang[AIM_UPPER_ARM], &m);
             AnimMatrixToArm(&m);
             EGSFrameSetRotationMatrix(hand, 0, &m);
             AnimMatrixFromArm(&m);
