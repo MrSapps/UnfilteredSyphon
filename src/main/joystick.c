@@ -1234,6 +1234,7 @@ s32 func_800374E8(JoyController *joy) {
     register s32 maxSpeed __asm__("$19");
     s32 speed;
     s32 hole;
+    JoyCamera *rc;
     s32 i;
 
     stillTmp = 0;
@@ -1424,7 +1425,8 @@ s32 func_800374E8(JoyController *joy) {
             if ((u32)gSniperMode >= 2) {
                 rate.vy = 0x126;
                 rate.vz = 0x1000;
-                JOY_CAM_ZOOM(SniperGetCam(), rate);
+                rc = SniperGetCam();
+                JOY_CAM_ZOOM(rc, rate);
                 rate.vy = rate.vy * rate.vx / 827;
             } else {
                 rate.vy = 0x80;
