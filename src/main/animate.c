@@ -668,6 +668,9 @@ void func_80079950(AnimSlot *slot) {
         AnimVec want;
         AnimVec ofs;
 
+        AnimUse(&cur);
+        AnimUse(&want);
+        AnimUse(&ofs);
         aim->tick[1] = gSystemTick;
         EGSFrameUpdateNode(headBone);
         AIM_ANGLES(headBone, bonePos, toTarget, targetAng, target);
@@ -720,9 +723,23 @@ void func_80079950(AnimSlot *slot) {
         ANGLE_ADD(aim->ang[AIM_HEAD], cur, spineAng);
         aim->ang[AIM_HEAD].vz = 0;
         AnimRotMatrix(&aim->ang[AIM_HEAD], &m);
-        AnimMatrixFlipXZ(&m);
+        {
+            AnimVec x, y, z;
+
+            GET_COLUMNS(&m, x, y, z);
+            NEGATE_VEC(x);
+            NEGATE_VEC(z);
+            SET_COLUMNS(&m, x, y, z);
+        }
         EGSFrameSetRotationMatrix(headBone, 0, &m);
-        AnimMatrixFlipXZ(&m);
+        {
+            AnimVec x, y, z;
+
+            GET_COLUMNS(&m, x, y, z);
+            NEGATE_VEC(x);
+            NEGATE_VEC(z);
+            SET_COLUMNS(&m, x, y, z);
+        }
     }
 
     /* arms */
@@ -734,7 +751,6 @@ void func_80079950(AnimSlot *slot) {
             AnimVec ofs;
             AnimVec elbow;
             AnimVec elbowDir;
-            AnimVec elbowAng;
             s32 bend;
             s32 dist;
 
@@ -757,10 +773,16 @@ void func_80079950(AnimSlot *slot) {
             want.vz -= ofs.vz;
             AIM_DELTA(upperArm, bonePos, elbowDir, target);
             elbowDir.vy -= 0x40;
+            {
+                {
+                    AnimVec elbowAng;
+
             VECTOR_ANGLES(elbowDir, elbowAng);
             ANGLE_SUB(elbow, elbowAng, aim->ang[AIM_SPINE]);
+                }
+            }
             {
-                s32 v = DEG_TO_ANGLE(MIN(40, MAX(20, 30 - ANGLE_TO_DEG(elbow.vy / 5))));
+                s32 v = DEG_TO_ANGLE(MIN(40, MAX(30 - ANGLE_TO_DEG(elbow.vy / 5), 20)));
 
                 if (slot->aimArg) {
                     bend = v;
