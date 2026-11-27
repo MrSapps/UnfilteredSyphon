@@ -1275,11 +1275,8 @@ s32 func_800374E8(JoyController *joy) {
                 joy->sniperZoom = z;
             }
         } else if (JoyBitMask(pad[0] + 4, 5) && joy->sniperZoom >= 0) {
-            i = joy->sniperZoom + 0x2D;
-            if (i > 0x2D) {
-                i = 0x2D;
-            }
-            joy->sniperZoom = i;
+            z = joy->sniperZoom + 0x2D;
+            joy->sniperZoom = z > 0x2D ? 0x2D : z;
         } else {
             joy->sniperZoom = 0;
         }
@@ -1303,11 +1300,12 @@ s32 func_800374E8(JoyController *joy) {
         VECTOR32 los;
         VECTOR32 eye;
         VECTOR32 *override;
+        s32 pt;
 
         vec = D_800114C8;
-        i = JOY_ABS(joy->panTicks);
+        pt = JOY_ABS(joy->panTicks);
         override = NULL;
-        if (i < 1 || i > 19) {
+        if (pt < 1 || pt > 19) {
             LOSGetGobjLOSTestPoint(gobj, &los);
             eye.vx = gCamera->display->frame->pos.vx;
             eye.vy = gCamera->display->frame->pos.vy;
@@ -1348,7 +1346,7 @@ s32 func_800374E8(JoyController *joy) {
         LOSOverride(NULL);
     }
 
-    if (gSniperMode >= 2) {
+    if ((u32)gSniperMode >= 2) {
         maxSpeed = 0x2D000;
         speed = maxSpeed;
     } else {
@@ -1421,7 +1419,7 @@ s32 func_800374E8(JoyController *joy) {
         }
     } else {
         if (fpsCam) {
-            if (gSniperMode >= 2) {
+            if ((u32)gSniperMode >= 2) {
                 rate.vy = 0x126;
                 rate.vz = 0x1000;
                 JOY_CAM_ZOOM(SniperGetCam(), rate);
