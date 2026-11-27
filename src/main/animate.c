@@ -250,10 +250,10 @@ void EGSFrameSetRotationParentYXZ(AnimFrame *frame, AnimVec *rot);
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
-/* No-op: taking a local's address keeps its stack slot allocated (gcc keeps
- * address-taken block temps alive past the block), which the original's frame
- * layout depends on. */
-static inline void AnimKeepSlot(void *p) {}
+/* *out = dot product of v with (x, y, z) */
+static inline void AnimDotVec(AnimVec *v, s32 x, s32 y, s32 z, s32 *out) {
+    *out = x * v->vx + y * v->vy + z * v->vz;
+}
 
 /* Euler (y-up) angles to a rotation matrix */
 static inline void AnimRotMatrix(AnimVec *ang, AnimMatrix *m) {
@@ -319,7 +319,8 @@ static inline void AnimMatrixFromHand(AnimMatrix *m) {
 
 /* heading/pitch of the matrix z axis */
 static inline void AnimMatrixFacing(AnimMatrix *m, AnimVec *ang) {
-    AnimVec z, y, x;
+    AnimVec z;
+    AnimVec unusedA, unusedB;
 
     z.vx = m->m[0][2];
     z.vy = m->m[1][2];
@@ -378,15 +379,20 @@ static inline void AnimMatrixAngles(AnimMatrix *m, AnimVec *ang) {
  * spine, head and arms of a character towards slot->aimPoint, smoothing the
  * angles kept in gobj->runtime->aim, and reacts to recoil and hits.
  *
- * NON_MATCHING: 2 masked diff lines left, same instruction count. (1) the original
- * schedules `crouched = 0` (sb $0) before the first lw of the function; ours puts it in the
- * load-delay slot (moving the statement does not change it). (2) the frame is 0x30 smaller
- * (0x350 vs 0x380): in the original cur/want (spine block) reuse the 0x1A0 temp slot of the
- * AnimMatrixAngles inline frame, i.e. they live in inline-function frames that cc1 frees and
- * coalesces (block locals are never freed); the block structure (inline helpers with pointer
- * parameters over the spine/head/arm blocks) is unknown -- a naive AnimAimSpine() extraction
- * gives 135 diff lines. Register allocation: spine/root get lower s-regs than upperArm only
- * thanks to the empty asm uses below (raises their global-alloc priority).
+ * NON_MATCHING: 0 masked diff lines (the volatile asm after `crouched = 0` pins the sb before
+ * the first lw); only stack offsets differ (frame 0x350 vs 0x380, ~620 immediates).
+ * Stack layout notes (gcc 2.7.2 function.c): block locals and inline-function frames are
+ * temp slots; free_temp_slots/pop_temp_slots free them at block end, the allocator takes the
+ * first exact-size free slot, else splits the smallest larger one, and merges adjacent free
+ * slots; slots whose address is taken are promoted one level outward at each statement end,
+ * so they outlive their block. Matched so far: everything up to the spine-block tail (the
+ * first AnimRotMatrix frame r at 0x1F0 needs `side` address-taken, hence AnimDotVec). Still
+ * diverging: headRest (original 0x1D0, ours 0x230) and every later block, so fwd/side
+ * are not both live in the original at that point -- the spine tail is probably an inline
+ * helper with a pointer parameter (its frame/locals freed on their own).
+ * Register allocation: spine/root get lower s-regs than upperArm only thanks to the empty
+ * asm uses below (raises their global-alloc priority). AnimMatrixFacing has two dummy
+ * locals so its inline frame is 48 bytes like the original's.
  */
 void func_80079950(AnimSlot *slot) {
     AnimVec targetAng;
@@ -427,6 +433,7 @@ void func_80079950(AnimSlot *slot) {
     AnimCharState *state;
 
     crouched = 0;
+    __asm__ volatile("");
     aiming = slot->aimRequest != 0;
     gobj = slot->gobj;
     aimType = slot->aimType;
@@ -496,7 +503,6 @@ void func_80079950(AnimSlot *slot) {
         AnimVec ang;
 
         aim->tick[0] = gSystemTick;
-        AnimKeepSlot(&want);
         AnimMatrixAngles(&boneM, &spineAng);
         AIM_ANGLES(upperArm, bonePos, toTarget, targetAng, target);
         targetAng.vx = 0;
@@ -554,7 +560,6 @@ void func_80079950(AnimSlot *slot) {
             AnimSVec r;
             s32 dot[2];
 
-            AnimKeepSlot(&dot);
             ang.vx = aim->ang[AIM_SPINE].vx + spineOfs.vx;
             ang.vy = aim->ang[AIM_SPINE].vy + spineOfs.vy;
             ang.vz = aim->ang[AIM_SPINE].vz + spineOfs.vz;
@@ -575,7 +580,7 @@ void func_80079950(AnimSlot *slot) {
             dir = slot->hitDir;
             dot[0] = dir.vx * fwd.vx + dir.vy * fwd.vy + dir.vz * fwd.vz;
             dot[0] = SHIFT_DOWN(dot[0], 12);
-            dot[1] = dir.vx * side.vx + dir.vy * side.vy + dir.vz * side.vz;
+            AnimDotVec(&side, dir.vx, dir.vy, dir.vz, &dot[1]);
             dot[1] = SHIFT_DOWN(dot[1], 12);
             if (dot[0] <= 0) {
                 cur.vx -= 0x38;
