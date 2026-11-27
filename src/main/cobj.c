@@ -992,30 +992,22 @@ s32 HotboxCallback();
 extern u8 *gLevData;
 void EGSDisplayGetSectorRotBoxList(void *model, u32 *count, u32 **boxes);
 
-#ifdef NON_MATCHING
-/* 49 lines left (r3C). Fixed: `node` is declared inside `if (ok)` (stack: ok 0x10, node 0x18,
- * count 0x30, boxes 0x34); ts and the list pointer are ONE variable (s0); the selection is a
- * 2-case switch with `default: if (i == -1) ... else ...` (3 cases get balanced); two separate
- * `if (kind == 0 && ..)` / `if (kind == 4 && ..)` hit tests that `goto found`; callback read
- * into a local. Still open: the original keeps the box scan as `j test` (exit-test copy not
- * duplicated), so the hit blocks land inside the loop and `count` is reloaded every pass;
- * ours duplicates the test and hoists count. links[i] is strength-reduced (links - 3) in ours.
- * r5B: jump.c duplicate_loop_exit_test only refuses for a CALL/CODE_LABEL/BLOCK or LOOP_CONT note in the test.
- * An explicit `goto test; next: ...; test: if (idx < count) goto next;` gives the j-test layout and the count
- * reload (44 lines) but no loop notes, so loop.c does not move the hit blocks next to the j (original does).
- * r8P: a static inline in the for condition puts BLOCK notes in the exit test, so the test is not
- * duplicated and the for keeps its loop notes (j-test layout + count reload, 49 -> 47). The hit blocks
- * still sit inside the loop: loop.c find_and_verify_loops only moves code that is OUTSIDE the loop and
- * jumps back in to the barrier after the entry jump, so the original's hit handling was probably
- * written after the box loop (break out, then set unk0C/unk08 and jump back to the found code).
- * `goto hit0/hit4` with the hit blocks after the for gives 51 (fewer bad immediates, 16 -> 9). The
- * prologue (links = gLevData+..+0x80 kept in fp, i/ts) also differs independently.
- * r14AL (47 -> 43): links[i] goes through a pointer-param inline (CobjGetTerrSectorAt(&links[i]))
- * so loop.c no longer strength-reduces it (orig: addu links,i each pass). Now links (3 refs) loses
- * global-alloc to the hoisted const 4 (9 refs, s7) and const 1 (fp) and is spilled; the original
- * has 1 in s7, links in fp and 4 rematerialised, i.e. links outranks 4 there.
- * r2X (43 -> 38): FOUR() asm rebuilds 4 at each use, so it gets no register and links keeps fp. */
+/* The box scan is written as gotos: the hit blocks sit between the entry test and the loop body
+ * (loop.c moves exit blocks to the barrier after the entry jump), and count is reloaded on each pass
+ * because those blocks store through the node pointer. The entry test is duplicated by hand so the
+ * tails cross-jump. links[i] and the sector loads go through pointer-param inlines so loop.c does not
+ * strength-reduce them; FOUR() rebuilds constant 4 at each use. */
 static inline CobjTerrSector *CobjGetTerrSector(s32 sector) {
+    CobjTerrSector *ts = NULL;
+
+    if (sector < gTerrSectorCount && sector >= 0) {
+        ts = &gTerrSector[sector];
+    }
+    return ts;
+}
+
+static inline CobjTerrSector *CobjGetTerrSectorAt(u8 *p) {
+    s32 sector = *p;
     CobjTerrSector *ts;
 
     if (sector < gTerrSectorCount && sector >= 0) {
@@ -1026,8 +1018,8 @@ static inline CobjTerrSector *CobjGetTerrSector(s32 sector) {
     return ts;
 }
 
-static inline CobjTerrSector *CobjGetTerrSectorAt(u8 *p) {
-    return CobjGetTerrSector(*p);
+static inline s32 CobjByteAt(u8 *p) {
+    return *p;
 }
 
 static inline s32 CobjIdxValid(u32 idx, u32 count) {
@@ -1044,12 +1036,11 @@ s32 CobjLoop(CobjQuery *q) {
     u32 count;
     u32 *boxes;
     s32 i = -3;
-    u8 *links = gLevData + q->sector * 15 + 0x80;
+    u8 *links = &gLevData[q->sector * 15 + 0x80];
     CobjTerrSector *ts;
     u8 hasList;
     u8 done;
     u32 idx;
-    s32 off;
     s32 kind;
     u32 *box;
     CobjNodeCallback cb;
@@ -1058,9 +1049,18 @@ s32 CobjLoop(CobjQuery *q) {
         switch (i) {
         default:
             if (i == -1) {
-                ts = CobjGetTerrSector(q->sector);
+                ts = NULL;
+                if (q->sector < gTerrSectorCount && q->sector >= 0) {
+                    ts = &gTerrSector[q->sector];
+                } else {
+                    ts = NULL;
+                }
             } else {
-                ts = CobjGetTerrSectorAt(&links[i]);
+                if (CobjByteAt(&links[i]) < gTerrSectorCount) {
+                    ts = &gTerrSector[CobjByteAt(&links[i])];
+                } else {
+                    ts = NULL;
+                }
             }
             break;
         case -2:
@@ -1078,10 +1078,11 @@ s32 CobjLoop(CobjQuery *q) {
         } else {
             ok = 1;
         }
-        hasList = 0;
-        idx = 0;
         if (ok) {
             CobjNode node;
+
+            hasList = 0;
+            idx = 0;
 
             kind = q->kind;
             node.gobj = NULL;
@@ -1100,28 +1101,39 @@ s32 CobjLoop(CobjQuery *q) {
                 ts = (CobjTerrSector *)ts->unk28[kind];
             }
             if (ts != NULL) {
-                off = idx * 0x48;
                 do {
                     done = 0;
                     if (hasList) {
-                        for (; CobjIdxValid(idx, count); idx++, off += 0x48) {
-                            box = (u32 *)((u8 *)boxes + off);
-                            node.gobj = (Gobj *)box;
-                            if (kind == 0 && (*box & 1)) {
-                                node.unk0C = 0;
-                                goto found;
-                            }
-                            if (kind == FOUR(f2) && (*box & 0x10)) {
-                                node.unk0C = (s32)HotboxCallback;
-                                LIST->unk08 = (*box >> 9) & 1;
-                                goto found;
-                            }
+                        if (idx < count) {
+                            goto body;
                         }
+                        goto none;
+                    hit0:
+                        node.unk0C = 0;
+                        goto found;
+                    hit4:
+                        node.unk0C = (s32)HotboxCallback;
+                        LIST->unk08 = (*box >> 9) & 1;
+                        goto found;
+                    body:
+                        box = (u32 *)((u8 *)boxes + idx * 0x48);
+                        node.gobj = (Gobj *)box;
+                        if (kind == 0 && (*box & 1)) {
+                            goto hit0;
+                        }
+                        if (kind == FOUR(f2) && (*box & 0x10)) {
+                            goto hit4;
+                        }
+                        idx++;
+                        if (idx < count) {
+                            goto body;
+                        }
+                    none:
                         done = 1;
-                    }
-                found:
-                    if (done) {
-                        break;
+                    found:
+                        if (done) {
+                            break;
+                        }
                     }
                     if (q->nodeFilter != NULL) {
                         ok = 0;
@@ -1137,7 +1149,6 @@ s32 CobjLoop(CobjQuery *q) {
                         }
                     }
                     if (hasList) {
-                        off += 0x48;
                         idx++;
                     } else {
                         ts = (CobjTerrSector *)LIST->next;
@@ -1148,9 +1159,6 @@ s32 CobjLoop(CobjQuery *q) {
         i++;
     }
 }
-#else
-INCLUDE_ASM("asm/main/nonmatchings/cobj", CobjLoop);
-#endif
 
 typedef struct LOSMtx {
     /* 0x00 */ s16 m[3][3];
