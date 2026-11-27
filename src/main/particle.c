@@ -968,29 +968,8 @@ typedef struct EGSLineG2 {
 
 void NPCSoundGobj(s32 arg0, s32 from, void *pos, s32 arg3);
 
-#ifdef NON_MATCHING
-/* logic complete; spill slots/callee-saved choice and the D_801100D0/D_801100D4 reloads differ */
-/* r8O (182 -> 138): angleStep after the D_8011D1A0 = pos struct copy (it flushes cse memory, so
- * D_801100CC/D_801100D0 are reloaded as in the original) and D_801100D4 read once into c (the
- * original keeps it in a3 for D_80110034 = ...). Left: s-reg permutation (bright s3, idx s4,
- * &D_8011D1A0 s5, swing fp; sag spilled at 0xA8) and the spill-slot layout.
- * r18 (138 -> 44): pseudo map from the sched1 RTL dump: p73 bright, p77 idx, p79 p, p80 line, p85 phase, p86 phase2,
- * p91 amp, p92 a, p84 swing. Orig: bright s3, idx s4, phase s6, phase2 s7, swing fp, amp s1, line s2, p and a both s0
- * (p dies right after line = p->prim). Ours kept p alive past a because cse rewrote line->depth etc. as p+0x34
- * (line = p+40 related value); `asm("" : "=r"(line) : "0"(line))` right after the assignment hides that, so p is
- * short-lived and shares s0 with a. One asm use of amp then lifts its priority above line (amp s1, line s2).
- * Left (44 lines): D_801100D4/D_801100D0 reload registers ($7/$6 swapped), spill-slot numbering (0x98 vs 0x90 ...)
- * and sched of `addiu s2,s0,0x28` (orig before the amp/16 divide, ours after).
- * r19 (44 -> 12 lines, 4 imm): cur.vy = by + (a + c/16) (parenthesised); `e = a + c3` own temp, twice-set; colour/depth
- * use their own c2 and the amp*sin value c3 (local-alloc picks regs per variable); depth arms as `>= 0 ? c2 : 0`; bright
- * else-arm first (`e <= 0`); declaration order sets the spill-slot numbering (reload allocates slots in regno order):
- * bx,by,bz,angle,angleStep,sag after target, phaseStep before i; `line = p->prim` before the amp divide.
- * r20 (12 -> 0 masked lines, 4 immediates): sag's spill store comes from a separate temp (`t2 = c * 2; asm("" : "=r"(t2) :
- * "0"(t2)); sag = t2;`, orig stores $2 then reloads), and the depth value is built as `c2 = (vz >> 2) - (vz >> 4); u =
- * unk26 - 16; c2 += u;`. Left: orig has one extra never-read spill slot at 0xC0 between i (0xB8) and next (0xC8), so
- * `next` lands at 0xC0 here (2 stack offsets); no declaration order, dummy local or asm use produced that hole. */
-
-
+/* `next` is block-local to the while body so its pseudo is numbered after the function-level ones, which puts
+ * its spill slot at 0xC8 (the original skips 0xC0). Locals are declared in the original's spill-slot order. */
 /* Animates the taser wire: flies out segment by segment, then sways and crackles until retracted. */
 void ParticleUpdateTaser(ParticleGroup *unused) {
     VECTOR32 screen;
@@ -1010,7 +989,6 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
     s32 phaseStep;
     s32 i = 0;
     s32 idx;
-    s32 next;
     Particle *p;
     EGSLineG2 *line;
     s32 swing;
@@ -1103,6 +1081,7 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
     by = cur.vy;
     bz = cur.vz;
     while (idx >= 0) {
+        s32 next;
         p = &D_80119040[idx];
         next = p->next;
         if (particleTaserState == 3) {
@@ -1169,10 +1148,10 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
                         line->depth = 0;
                     }
                 } else {
-                    line->xy1 = line->xy0 = 0x04000400;
+                    line->xy0 = line->xy1 = 0x04000400;
                 }
             } else {
-                line->xy1 = line->xy0 = 0x04000400;
+                line->xy0 = line->xy1 = 0x04000400;
             }
             prev = idx;
         }
@@ -1227,9 +1206,6 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
         }
     }
 }
-#else
-INCLUDE_ASM("asm/main/nonmatchings/particle", ParticleUpdateTaser);
-#endif
 
 
 /* Per-weapon info (0x20 bytes each); flags bits 11-13: tracer every n shots */
