@@ -1373,10 +1373,10 @@ s32 func_800374E8(JoyController *joy) {
                 speed = 0;
             } else if (joy->unk030 != 0) {
                 i = JOY_FIX_TO_INT(speed * 4);
-                if (JOY_ABS(JOY_LOOK_ANGLE(look)) > 0x400) {
-                    speed = (i / 4) << 12;
-                } else {
+                if (JOY_ABS(JOY_LOOK_ANGLE(look)) <= 0x400) {
                     speed = (i * JOY_ABS(JOY_LOOK_ANGLE(look))) / 4096 << 12;
+                } else {
+                    speed = (i / 4) << 12;
                 }
             } else if (!still) {
                 if (look->srcX == 1 || look->srcZ == 1 || look->srcX == 0 || look->srcZ == 0) {
