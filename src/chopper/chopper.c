@@ -336,7 +336,7 @@ extern Vec4 D_801456F0; /* spotlight the chopper is heading for */
 extern Vec4 D_80145700; /* its facing */
 extern s32 D_801456F4; /* alias of D_801456F0.vy */
 extern s32 D_801456F0x; /* alias of D_801456F0.vx */
-extern s32 D_801457A4; /* alias of chopperPos.vy; when func_801421D8 is enabled add `D_801457A4 = 0x801457A4;` to config/symbols/chopper.manual.txt */
+extern s32 D_801457A4; /* alias of chopperPos.vy; defined in config/symbols/chopper.manual.txt */
 void *memset(void *, int, unsigned int);
 void EGSGeometry_IsIntersectXZPoint2UnrotBox(Vec4 *p, Vec4 *box, s32 arg2, u8 *inside);
 void EGSGeometryINT_GetXZDistancePoint2Point(Vec4 *a, Vec4 *b, s32 *dist);
@@ -657,26 +657,9 @@ __asm__(".set D_80145578, D_80145578_s+0x0\n"
         ".set D_80145718, D_80145638_s+0xE0\n");
 #endif
 
-#ifdef NON_MATCHING
-/*
- * Written from the m2c output; control flow follows the original but
- * scheduling, register allocation and some cross-jumped tails still differ.
- * The original also keeps its zero-initialised Vec4s in a .rodata constant
- * (D_80141484), which this version would emit itself.
- * r13AH (252 -> 170, stack layout now matches: rot is a block-scoped initialised Vec4 in the strafe
- * block; SHR_TRUNC in `>= 0` form with the whole expression inline so the negative arm folds -(a-b)).
- * Left: (1) the spotlight block stores D_801456F0.vy = D_80145738 through a reg holding &D_801456F0.vy
- * and passes reg-4 to func_80141538 (cse related-value); ours materialises &D_801456F0 at the .vx store
- * instead (ptr-to-field temp, inline setter, do{}while(0) barrier: no help). (2) the shared speed tail
- * `lw v0,574C; addu s1,v0` is cross-jumped with the load (ours loads straight into s1; `D_8014575C =
- * speed = D_8014574C` no change). (3) far/facing mflo order, later sched/regalloc in the inBoxA arm.
- * r14AL: func_80141538's prototype is right (static, Vec4 *). Mechanism of (1): expand puts every
- * global address in a pseudo; the .vx store's `r = &D_801456F0` survives cse1 (find_best_addr keeps
- * the reg, cost 1 < symbol 2) and the call arg's lookup of the same constant finds r, so r lives to
- * the call. The original's arg = p-4 needs no reg holding &D_801456F0 at the call: with a
- * do{}while(0) before the .vy store and `s32 *p = &D_801456F0.vy`, cse1 does produce p-4, but cse2
- * (path following) refolds it to r. Needs something that also hides r from cse2.
- */
+/* Written from the m2c output; the zero-initialised Vec4s live in .rodata (D_80141484). The
+ * D_801456F0x/D_801457A4 aliases, sched barriers and register pins reproduce the original's
+ * address sharing and schedule. */
 /* Per-frame flight logic: patrol, spotlight runs and strafing passes. */
 static void func_801421D8(u8 *facingOut) {
     Vec4 savedPos;
@@ -990,13 +973,17 @@ static void func_801421D8(u8 *facingOut) {
             Vec4 rot = { 0, D_80145794 ? -0xB : 0xB, 0 };
 
             D_80145720 = 0x547;
-            D_8014561C->flags1 = (((D_8014561C->flags1 & 0x7F) - 1) & 0x7F) | (D_8014561C->flags1 & 0x80);
+            {
+                s32 lo = (D_8014561C->flags1 & 0x7F) - 1;
+                s32 hi = D_8014561C->flags1 & 0x80;
+                D_8014561C->flags1 = hi | (lo & 0x7F);
+            }
             pt.vx = D_80145670.vx;
+            pt.vy = D_80145738;
+            pt.vz = D_80145670.vz;
             tmp.vx = chopperPos.vx - D_80145670.vx;
             tmp.vy = chopperPos.vy - D_80145738;
-            pt.vy = D_80145738;
             tmp.vz = chopperPos.vz - D_80145670.vz;
-            pt.vz = D_80145670.vz;
             tmp.vy = 0;
             GTEMath_VectorNormal(&tmp, &tmp);
             EGSGeometry_VectorRotateYXZ(&tmp, &rot, &tmp);
@@ -1022,7 +1009,7 @@ static void func_801421D8(u8 *facingOut) {
     mode = D_80145790;
     if (mode == 0) {
         D_801457A4 = D_8014572C + dist2 / 5;
-        rotDelta.vx = SHR_TRUNC((facing ? 0x1C71C7 : -0x71C71) - (ang.vx << 12), 4);
+        rotDelta.vx = SHR_TRUNC((facing ? 0x1C71C7 : -0x71C71) - ang.vx * 0x1000, 4);
     } else {
         bank = 0;
         if (inBoxA) {
@@ -1148,9 +1135,6 @@ static void func_801421D8(u8 *facingOut) {
     D_801456D0 = ang;
     *facingOut = facing;
 }
-#else
-INCLUDE_ASM("asm/chopper/nonmatchings/chopper", func_801421D8);
-#endif
 
 /* Gun aim point straight ahead along D_801456C0. (As an inline, cse never reuses the
  * aim/look block copy's address pseudo for these stores.) */
