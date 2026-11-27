@@ -3587,6 +3587,7 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
                 }
             }
         }
+        __asm__("" : : "r"(sumG), "r"(sumB)); /* raise sumG/sumB alloc priority above angle (fp) */
         if (anim->unk09 & 0x80) {
             far += far >> 1;
             range = far - fogNear;
