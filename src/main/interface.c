@@ -3692,16 +3692,17 @@ u8 func_80042DA4(u8 active) {
         p[0].xy[1] = p[1].xy[3] = XY32(x0, y);
         p[0].xy[2] = XY32(i ? -1 : 1, y2);
         p[0].xy[3] = XY32(x0, y2);
+        p[2].xy[3] = XY32(x2, -y);
         p[1].xy[2] = XY32(x1, y);
         p[1].xy[1] = XY32(x0, -y);
-        p[2].xy[0] = XY32(x1, -y2);
-        p[2].xy[3] = XY32(x2, -y);
-        p[2].xy[1] = XY32(x2, -y2);
-        p[3].xy[0] = XY32(tx, ty);
-        p[3].xy[1] = XY32(dx, ty);
-        p[3].xy[3] = XY32(dx, ty2);
         p[1].xy[0] = p[2].xy[2] = XY32(x1, -y);
+        p[2].xy[0] = XY32(x1, -y2);
+        p[2].xy[1] = XY32(x2, -y2);
+        p[3].xy[1] = XY32(dx, ty);
+        p[3].xy[0] = XY32(tx, ty);
+        p[3].xy[3] = XY32(dx, ty2);
         p[3].xy[2] = XY32(tx, ty2);
+        __asm__("" : : : "$15");
     }
 
     /* rangefinder ticks */
