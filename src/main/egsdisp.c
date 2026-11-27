@@ -3453,11 +3453,11 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
     u8 fb;
 
     sniffer = 0;
+    ot = gOtbl[sortBuffer].org;
     fogNear = gTerrainFogNoGp[0] & 0xFFFF;
     fogFar = fogNear + ((0x1000 - fogNear) >> (gTerrainFogNoGp[0] >> 16));
     fogRange = fogFar - fogNear;
     flags = camera->flags;
-    ot = gOtbl[sortBuffer].org;
     index = camera->index;
     fogOn = gFogFlagNoGp[0];
     gabe = gPointSourceArray[0].anim;
