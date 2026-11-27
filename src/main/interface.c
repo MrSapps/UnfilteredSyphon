@@ -3238,6 +3238,7 @@ extern char *D_80107818, *D_8010781C, *D_80107820;
 #define mSniperArrows D_8011896C
 #define mSniperBars ((IfacePoly4 *)D_801186E4)
 #define XY32(x, y) (((x) & 0xFFFF) | ((y) << 16))
+#define XYB(x, y) (((y) << 16) | ((x) & 0xFFFF))
 
 #ifdef NON_MATCHING
 /* regalloc in the corner-bracket loop and scheduling around the rangefinder/arrow blocks; the inlined iSetupDirectionSprites copies differ as in that function */
@@ -3412,10 +3413,10 @@ u8 func_80041BCC(u8 active) {
         p = &mSniperPolys[i * 2];
         p[0].xy[0] = p[1].xy[0] = XY32(x, y);
         p[0].xy[1] = p[1].xy[2] = XY32(x3, y3);
-        p[1].xy[3] = XY32(x2, y3);
+        p[1].xy[3] = XYB(x2, y3);
         p[0].xy[2] = XY32(x, y2);
         p[0].xy[3] = XY32(x3, y2);
-        p[1].xy[1] = XY32(x2, y);
+        p[1].xy[1] = XYB(x2, y);
     }
 
     {
