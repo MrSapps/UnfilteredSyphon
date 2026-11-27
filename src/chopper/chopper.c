@@ -706,7 +706,7 @@ static void func_801421D8(u8 *facingOut) {
     s32 id;
     s32 turn;
     s32 x;
-    ObjInfoXform *info;
+    register ObjInfoXform *info __asm__("$2");
     ChopperXform *xf;
 
     D_801455C0 = 0;
