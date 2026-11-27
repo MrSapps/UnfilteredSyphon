@@ -336,7 +336,7 @@ extern Vec4 D_801456F0; /* spotlight the chopper is heading for */
 extern Vec4 D_80145700; /* its facing */
 extern s32 D_801456F4; /* alias of D_801456F0.vy */
 extern s32 D_801456F0x; /* alias of D_801456F0.vx */
-extern s32 D_801457A4; /* alias of chopperPos.vy */
+extern s32 D_801457A4; /* alias of chopperPos.vy; when func_801421D8 is enabled add `D_801457A4 = 0x801457A4;` to config/symbols/chopper.manual.txt */
 void *memset(void *, int, unsigned int);
 void EGSGeometry_IsIntersectXZPoint2UnrotBox(Vec4 *p, Vec4 *box, s32 arg2, u8 *inside);
 void EGSGeometryINT_GetXZDistancePoint2Point(Vec4 *a, Vec4 *b, s32 *dist);
@@ -697,7 +697,7 @@ static void func_801421D8(u8 *facingOut) {
     u8 diving;
     u8 prevLight;
     u8 light;
-    register u8 wasUp __asm__("$3");
+    u8 wasUp;
     register s32 mode __asm__("$4");
     s32 speed;
     s32 bank;
@@ -1064,14 +1064,15 @@ static void func_801421D8(u8 *facingOut) {
                         D_80145760 = 2;
                     }
                     {
+                        s32 *p = &chopperPos.vy;
                         s32 st = D_80145760;
                         if (st > 0x14) {
                             st = 0x14;
                         }
-                        D_801457A4 += st;
-                    }
-                    if (D_80145734 < chopperPos.vy) {
-                        chopperPos.vy = D_80145734;
+                        *p += st;
+                        if (D_80145734 < *p) {
+                            *p = D_80145734;
+                        }
                     }
                 } else {
                     D_80145760 += 2;
@@ -1080,7 +1081,7 @@ static void func_801421D8(u8 *facingOut) {
                         if (st > 0x14) {
                             st = 0x14;
                         }
-                        chopperPos.vy += st;
+                        D_801457A4 += st;
                     }
                 }
             } else {
@@ -1090,7 +1091,7 @@ static void func_801421D8(u8 *facingOut) {
                     chopperPos.vy = D_80145738;
                 }
             }
-            D_80145565 = D_80145738 < D_801457A4;
+            D_80145565 = chopperPos.vy > D_80145738;
             if (wasUp != D_80145565) {
                 if (D_80145778) {
                     if (D_80145565) {
@@ -1103,13 +1104,13 @@ static void func_801421D8(u8 *facingOut) {
                     D_80145565 = 0;
                     func_801418AC();
                     return;
-                } else if (D_801457A4 == D_80145738) {
-                    D_801457A4++;
+                } else if (chopperPos.vy == D_80145738) {
+                    chopperPos.vy++;
                     D_80145565 = 1;
                     D_8014561C->xform->pos = chopperPos;
                 }
             }
-            if (!D_80145565 && D_80145738 < D_801457A4) {
+            if (!D_80145565 && D_801457A4 > D_80145738) {
                 D_80145565 = 1;
                 D_8014561C->anim->flags8 &= ~8;
             }
