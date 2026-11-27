@@ -1716,36 +1716,16 @@ void InitAnimStruct(InitAnimSlot *slots, s32 count) {
 
 extern InitAnimSlot gCASAnimInfo[];
 
-#ifdef NON_MATCHING
-/* r13AF: 1247 -> 207. s0-relative stores = cse1 path break: after the empty do-while(0)
- * (cse1 stops at LOOP_END) cse1 leaves `reg = &gCASAnimInfo[k]` constant, then cse2 (which
- * follows the path) rewrites it as s0+k via use_related_value; while `cas[k].f` MEMs get
- * folded back to constants by cse2. So constant-address stores (.active, copy sources) come
- * out s0-relative and cas[] ones (fields, copy dests) absolute, as in the original. Before the
- * break everything is absolute (cse2 folds).
- * r14AL: 207 -> 12. The a1/a2 swap was local-alloc priority (floor_log2(n)*n/life): const 2
- * (9 refs over 112 insns, .1205) beat the split lui/ori consts 0x82000/0x882000 (3 refs; split
- * insns have n_sets 2 so no sched1 birthing boost: they float up to the last barrier and their
- * life was 14 insns, .107). A second do-while(0) after [83].active is a sched barrier that
- * shortens their life to 12 (.125), so they take a1/v1 first and 2 lands in a2 (gdb trace of
- * find_free_reg: scratchpad/AL/la.sh). Left: [83]/[84].active are s0-relative (orig absolute;
- * cas[84].active blows up cse for the following .active run, cas[83].active must then sit
- * before the barrier and lands ahead of la Pul4); sched2 sinks [75].unk14 below .unk04; and
- * la iCallbackWK/ShimR store hoisted above [111].unk04/08 in sched2.
- * r15AO: in sched2 every priority here is 1, so picks fall to rank_for_schedule's LUID tie-break,
- * i.e. the sched1 output order. Ours sched1 places `li 0x180000` after the [75].unk18 store (the li
- * gets the 7f000001 birthing boost once unk08's store is scheduled), and sched2 then lets
- * [75].unk14 sink below it; orig's li apparently was not boosted (n_sets 2?). A two-set block var
- * `v` for 0x80000/0x180000 is copy-propagated away (no change); cas[83].active before the barrier
- * is absolute but lands before the lui/ori consts (12).
- * r16: 12 -> 10. [75].unk14's absolute store comes out in the original place (right after [75].active)
- * as a one-insn asm with the shared const-1 reg hard-coded (it is a0 for the whole function):
- *   __asm__(".set noat\n\tlui $1,%%hi(gCASAnimInfo+0x974)\n\tsb $4,%%lo(gCASAnimInfo+0x974)($1)\n\t.set at"
- *           : : : "$1", "memory");   (replaces `cas[75].unk14 = 1;`)
- * The same for [83].active (+0xA60) makes it absolute but it stays ahead of la Pul4 / the 0x82000 consts
- * (orig: consts, la, sb); replacing [84].active this way blows up (800+: cse). volatile-asm barriers with
- * the consts/la as inputs: 35-240. Left: orig 689-715 (consts/la/sb83/sb84 order) and 1262-1270 (la order).
- * A window-sized hand asm with register-pinned outputs (as gamecam func_8001EF10) would close them. */
+/* r13AF..r17: gcc 2.7.2 quirks reproduced here (see git log for the trace):
+ * - cse1 stops at LOOP_END, so after each empty do-while(0) a constant-address store (gCASAnimInfo[k].f)
+ *   becomes s0-relative while a cas[k].f MEM is folded back to an absolute address by cse2; the
+ *   do-whiles are also sched barriers (the insn after the notes is scheduled first).
+ * - cas[83].active before the 2nd barrier (absolute), cas[84].active/cas[0].active after it (so the
+ *   first constant-address store of that block is cas[0], sym+0, and the later .active run stays s0-relative).
+ * - c1/c2/p4 are born before the barrier so sched2 places consts, la and sb83 in the original order; the
+ *   empty asm uses of c1/c2 raise their local-alloc priority above const 2 (a1/a3 vs a2).
+ * - cas[75].unk14 follows its own barrier (it is the barrier insn, so it schedules first).
+ * - [138].unk0C = 8 before unk1C: li 8 gets the higher sched1 LUID, so sched2 emits it before la WK. */
 /* Sets up the per-animation callbacks and timing of the CAS animation table. */
 void CASAnimInit(void) {
     InitAnimSlot *cas = gCASAnimInfo;
@@ -1831,6 +1811,8 @@ void CASAnimInit(void) {
     cas[122].unk10 = 6;
     cas[123] = gCASAnimInfo[122];
     gCASAnimInfo[75].active = 1;
+    do {
+    } while (0);
     cas[75].unk14 = 1;
     cas[75].unk04 = 0x80000;
     cas[75].unk18 = 0x80000000;
@@ -1862,21 +1844,26 @@ void CASAnimInit(void) {
     cas[132].unk04 = 0x80;
     cas[132].unk08 = 0x80;
     cas[77] = gCASAnimInfo[132];
-    gCASAnimInfo[83].active = 1;
+    {
+    s32 c1 = 0x82000, c2 = 0x882000;
+    void (*p4)() = iCallbackPul4;
+    cas[83].active = 1;
     do {
     } while (0);
-    cas[83].unk1C = iCallbackPul4;
+    cas[83].unk1C = p4;
     cas[84].unk1C = iCallbackPul8;
-    cas[83].unk04 = 0x82000;
-    cas[83].unk08 = 0x882000;
+    cas[83].unk04 = c1;
+    cas[83].unk08 = c2;
     cas[83].unk18 = 0x80000000;
     cas[83].unk14 = 1;
-    gCASAnimInfo[84].active = 1;
-    cas[84].unk04 = 0x82000;
-    cas[84].unk08 = 0x882000;
+    cas[84].active = 1;
+    cas[84].unk04 = c1;
+    cas[84].unk08 = c2;
+    __asm__("" : : "r"(c1), "r"(c2));
+    }
     cas[84].unk18 = 0x80000000;
     cas[84].unk14 = 1;
-    gCASAnimInfo[0].active = 1;
+    cas[0].active = 1;
     cas[0].unk1C = iCallbackClimbA;
     cas[0].unk0C = 2;
     cas[0].unk10 = 2;
@@ -1987,8 +1974,8 @@ void CASAnimInit(void) {
     cas[111].unk18 = 0x80000000;
     cas[111].unk14 = 1;
     gCASAnimInfo[138].active = 1;
-    cas[138].unk1C = iCallbackWK;
     cas[138].unk0C = 8;
+    cas[138].unk1C = iCallbackWK;
     cas[138].unk10 = 8;
     gCASAnimInfo[89].active = 1;
     cas[89].unk1C = iCallbackRN;
@@ -2039,6 +2026,3 @@ void CASAnimInit(void) {
     gCASAnimInfo[133].active = 1;
     cas[133].unk1C = iCallbackSurrender;
 }
-#else
-INCLUDE_ASM("asm/init/nonmatchings/init", CASAnimInit);
-#endif
