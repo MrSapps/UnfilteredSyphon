@@ -985,8 +985,11 @@ void NPCSoundGobj(s32 arg0, s32 from, void *pos, s32 arg3);
  * use their own c2 and the amp*sin value c3 (local-alloc picks regs per variable); depth arms as `>= 0 ? c2 : 0`; bright
  * else-arm first (`e <= 0`); declaration order sets the spill-slot numbering (reload allocates slots in regno order):
  * bx,by,bz,angle,angleStep,sag after target, phaseStep before i; `line = p->prim` before the amp divide.
- * Left: sag's spill store uses $11 (orig $2), the D_8011D190.vx load sits after the sag reload (orig before), the depth
- * temps ($2/$4/$3 permutation), and orig has one more (unused) spill slot at 0xC0 between i and next. */
+ * r20 (12 -> 0 masked lines, 4 immediates): sag's spill store comes from a separate temp (`t2 = c * 2; asm("" : "=r"(t2) :
+ * "0"(t2)); sag = t2;`, orig stores $2 then reloads), and the depth value is built as `c2 = (vz >> 2) - (vz >> 4); u =
+ * unk26 - 16; c2 += u;`. Left: orig has one extra never-read spill slot at 0xC0 between i (0xB8) and next (0xC8), so
+ * `next` lands at 0xC0 here (2 stack offsets); no declaration order, dummy local or asm use produced that hole. */
+
 
 /* Animates the taser wire: flies out segment by segment, then sways and crackles until retracted. */
 void ParticleUpdateTaser(ParticleGroup *unused) {
@@ -1019,6 +1022,8 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
     s32 e;
     s32 c2;
     s32 c3;
+    s32 u;
+    s32 t2;
     s32 flag;
     s32 floor;
     s32 count;
@@ -1048,7 +1053,9 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
         pos.vz = D_8011D190.vz + D_8011D1B0.vz * (D_801100CC - D_801100D0);
         angle = 0x200;
         c = D_801100D4;
-        sag = c * 2;
+        t2 = c * 2;
+        __asm__("" : "=r"(t2) : "0"(t2));
+        sag = t2;
         D_80110034 = 0;
         D_80110038 = 0;
         D_80110030 = sag;
@@ -1153,7 +1160,9 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
                 EGSDisplayTransformWorldToScreen(&cur, &screen);
                 if (screen.vz > 0) {
                     line->xy1 = (u16)screen.vx - (screen.vy << 16);
-                    c2 = (screen.vz >> 2) - (screen.vz >> 4) + (D_801100DC->unk26 - 16);
+                    c2 = (screen.vz >> 2) - (screen.vz >> 4);
+                    u = D_801100DC->unk26 - 16;
+                    c2 += u;
                     if (c2 >= 0) {
                         line->depth = c2;
                     } else {
