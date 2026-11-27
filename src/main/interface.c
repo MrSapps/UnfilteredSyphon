@@ -3225,6 +3225,7 @@ extern char *D_80107818, *D_8010781C, *D_80107820;
 /* Sniper view frame: POLY_F4s (D_801185C4) and POLY_F3s (D_8011896C). */
 #define mSniperPolys D_801185C4
 #define mSniperArrows D_8011896C
+#define mSniperBars ((IfacePoly4 *)D_801186E4)
 #define XY32(x, y) (((x) & 0xFFFF) | ((y) << 16))
 
 #ifdef NON_MATCHING
@@ -3332,12 +3333,12 @@ u8 func_80041BCC(u8 active) {
 
     /* corner brackets: two quads per corner */
     for (i = 0; i < 4; i++) {
-        s32 x;
-        s32 y;
-        s32 x2;
-        s32 y2;
-        s32 x3;
-        s32 y3;
+        register s32 x __asm__("$5");
+        register s32 y __asm__("$6");
+        register s32 x2 __asm__("$9");
+        register s32 y2 __asm__("$8");
+        register s32 x3 __asm__("$4");
+        register s32 y3 __asm__("$7");
         IfacePoly4 *p;
 
         x = (i & 1) ? cx : cx + w + 1;
@@ -3381,30 +3382,30 @@ u8 func_80041BCC(u8 active) {
         s32 top = D_8010F89E + D_8010F8A2;
         s32 m = mSniperViewMax;
 
-        mSniperPolys[8].xy[0] = XY32(cx, top + 15);
-        mSniperPolys[8].xy[1] = XY32(cx + w + 1, top + 15);
-        mSniperPolys[8].xy[2] = XY32(cx, top + 16);
-        mSniperPolys[8].xy[3] = XY32(cx + w + 1, top + 16);
-        mSniperPolys[9].xy[0] = XY32(cx, top + 9);
-        mSniperPolys[9].xy[1] = XY32(cx + 2, top + 9);
-        mSniperPolys[9].xy[2] = XY32(cx, top + 15);
-        mSniperPolys[9].xy[3] = XY32(cx + 2, top + 15);
-        mSniperPolys[10].xy[0] = XY32(cx + w - 1, top + 9);
-        mSniperPolys[10].xy[1] = XY32(cx + w + 1, top + 9);
-        mSniperPolys[10].xy[2] = XY32(cx + w - 1, top + 15);
-        mSniperPolys[10].xy[3] = XY32(cx + w + 1, top + 15);
-        mSniperPolys[11].xy[0] = XY32(m - 19, cy);
-        mSniperPolys[11].xy[1] = XY32(m - 17, cy);
-        mSniperPolys[11].xy[2] = XY32(m - 19, cy + h + 1);
-        mSniperPolys[11].xy[3] = XY32(m - 17, cy + h + 1);
-        mSniperPolys[12].xy[0] = XY32(m - 17, cy);
-        mSniperPolys[12].xy[1] = XY32(m - 10, cy);
-        mSniperPolys[12].xy[2] = XY32(m - 17, cy + 1);
-        mSniperPolys[12].xy[3] = XY32(m - 10, cy + 1);
-        mSniperPolys[13].xy[0] = XY32(m - 17, cy + h);
-        mSniperPolys[13].xy[1] = XY32(m - 10, cy + h);
-        mSniperPolys[13].xy[2] = XY32(m - 17, cy + h + 1);
-        mSniperPolys[13].xy[3] = XY32(m - 10, cy + h + 1);
+        mSniperBars[0].xy[0] = XY32(cx, top + 15);
+        mSniperBars[0].xy[1] = XY32(cx + w + 1, top + 15);
+        mSniperBars[0].xy[2] = XY32(cx, top + 16);
+        mSniperBars[0].xy[3] = XY32(cx + w + 1, top + 16);
+        mSniperBars[1].xy[0] = XY32(cx, top + 9);
+        mSniperBars[1].xy[1] = XY32(cx + 2, top + 9);
+        mSniperBars[1].xy[2] = XY32(cx, top + 15);
+        mSniperBars[1].xy[3] = XY32(cx + 2, top + 15);
+        mSniperBars[2].xy[0] = XY32(cx + w - 1, top + 9);
+        mSniperBars[2].xy[1] = XY32(cx + w + 1, top + 9);
+        mSniperBars[2].xy[2] = XY32(cx + w - 1, top + 15);
+        mSniperBars[2].xy[3] = XY32(cx + w + 1, top + 15);
+        mSniperBars[3].xy[0] = XY32(m - 19, cy);
+        mSniperBars[3].xy[1] = XY32(m - 17, cy);
+        mSniperBars[3].xy[2] = XY32(m - 19, cy + h + 1);
+        mSniperBars[3].xy[3] = XY32(m - 17, cy + h + 1);
+        mSniperBars[4].xy[0] = XY32(m - 17, cy);
+        mSniperBars[4].xy[1] = XY32(m - 10, cy);
+        mSniperBars[4].xy[2] = XY32(m - 17, cy + 1);
+        mSniperBars[4].xy[3] = XY32(m - 10, cy + 1);
+        mSniperBars[5].xy[0] = XY32(m - 17, cy + h);
+        mSniperBars[5].xy[1] = XY32(m - 10, cy + h);
+        mSniperBars[5].xy[2] = XY32(m - 17, cy + h + 1);
+        mSniperBars[5].xy[3] = XY32(m - 10, cy + h + 1);
     }
 
     /* cross hairs: long arms when the view is big enough, jittering otherwise */
