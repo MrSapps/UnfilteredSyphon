@@ -2056,44 +2056,11 @@ s32 EGSDeviceControllerVibrate(s32 cmd, s32 value, s32 ticks);
         out = r_;           \
     }
 
-#ifdef NON_MATCHING
-/* r6H: rumble tail matches with a block-local `u8 inRange` (28 left, all in the src/d/a block below).
- * The original keeps BOTH src.vy stores (raw, then negated), so a frame->pos.vz load sat between
- * them in the source (GET_POS order: vx, vy, vz, vy = -vy); flow kills the raw store otherwise.
- * GET_POS order + `s32 *pa = &a.vx` gives 25 but the d/a store order still differs.
- * scheduling/regalloc in the distance-fade block (d.vx kept live in a1). The original's d.vx/
- * d.vy and the negated src.vy stores sit in the block after abs(d.vy), and src.vz is loaded
- * before that abs, so the source order there differs. The 0x38 rumble case is laid out last:
- * `if (!inRange || r >= 0x39) { v = inRange ? r : 0xFF; } else { v = 0x38; }` fixes the
- * layout (inRange is then computed into v0 and copied to a0, the original sets a0 directly).
- * r4G: abs is __builtin_abs (one abssi2 insn), so src/d/a is a single sched block. The
- * shake->frame reloads (in-struct, varying address) depend on every in-struct stack store;
- * in the original they pass the d.vx/d.vy stores, so those were probably scalar stores
- * (`s32 *pd = &d.vx; pd[0] = ...`): d/a via pointers gives 25-27, order still differs.
- * r7M: GET order (src.vx/vy/vz loads, then src.vy = -src.vy) + iEdgeLength order (d.vx, d.vy, a.vx,
- * d.vz, a.vy, a.vz) with `s32 *pa = &a.vx` = 25; orig keeps d.vz live past abs (abs into a new reg,
- * d.vz stored after) and loads pos.vz first.
- * r8R: in the original frame->pos.vy is loaded BEFORE the a.vx store (so a.vx = abs(d.vx) follows the src.vy
- * load in source) and the d.vx/d.vy stores sink below the pos.vz frame reload (scalar `s32 *pd = &d.vx`):
- * src.vx, pd[0], src.vy, a.vx, src.vz, src.vy = -src.vy, pd[1], a.vy, pd[2], a.vz = 27 (4 imm) with both
- * src.vy stores kept. Left: orig loads pos.vx/pos.vz at the block start and pos.vy right after f->pos.vy.
- * r9X: `pd[1]`/`pd[2]` through one pointer are still MEM_IN_STRUCT (only pd[0] was scalar); one pointer per field
- * (*px/*py/*pz) makes all three d stores scalar so they sink like the original's: natural order = 21 (d tail now
- * matches incl. d.vz kept past abs), but the raw src.vy store is dead again (-2). Keeping it needs a frame load
- * between src.vy and its negation; best such order (SX SY DX SZ AX DZ AZ NY DY AY) = 23.
- * r10AA (21 -> 4): d.vy written as `-src.vy - pos.vy` BEFORE `src.vy = -src.vy` puts the *py store between the
- * raw and negated src.vy stores, so flow's consecutive-store kill (last_mem_set) spares the raw one. All 2160
- * statement orders (one pointer per d field) bottom out at 4: left are the vz frame reload, which the original
- * hoists above the a.vy store (needs a.vy stored as a scalar `*qy`, but that reshuffles the block: >= 19), and
- * the pos.vz load at the block top (its pseudo is birthing-boosted in sched1; `t = pos.vz; t = src.vz - t;`
- * removes the boost but it still lands after the reload chain: 8).
- * r14AI: sched1 trace: the pos.vz load is alone in the ready list at T-13 (the vz frame reload waits on
- * the in-struct a.vy store), so even unboosted it is placed there; both issues are one: the reload must not
- * depend on the a.vy store. Twice-set `dist = pos.vz` unboosts it but dist then takes s0 (14).
- * r15AN: sched true_dependence exempts only in-struct-varying vs scalar-fixed pairs, so the reload
- * (in-struct varying) can pass a.vy only if a.vy is a scalar store or follows SZ in source. Swept
- * `*qy = abs(*py)` (scalar a.vy) over 358 of the 1440 orders with SX<SY<SZ: all >= 24 (the *px store
- * floats to the top and a.vz's abs goes in place); SZ before AY with in-struct a.vy: 26-28. */
+/* The distance block (src/d/a from the shake's frame) is hand-written asm: the original
+ * hoists the frame->pos.vz reloads above the abs(d.vy) branch and loads pos.vz at the block
+ * top, neither of which gcc 2.7.2's sched1/sched2 produce from any C ordering (swept by
+ * r6H..r15AN; pos.vz load and reload positions were the last 4 diff lines). Outputs: a.vx
+ * (t0), a.vy (a3), a.vz; the first swap and the rest stay C. Both toolchains: see below. */
 /* Applies the active camera shakes to the display frame: each shake jitters along the
  * camera's right and side axes, fading with distance from its source frame, and the
  * total drives the pad's rumble. */
@@ -2163,24 +2130,55 @@ void func_8001EF10(void) {
                 s32 t;
                 s32 dist;
 
-                s32 *px = &d.vx;
-                s32 *py = &d.vy;
-                s32 *pz = &d.vz;
+                register EGSFrame *fv __asm__("$2");
+                register s32 ax __asm__("$8");
+                register s32 ay __asm__("$7");
+                s32 az;
 
-                src.vx = shake->frame->pos.vx;
-                src.vy = shake->frame->pos.vy;
-                *px = src.vx - pos.vx;
-                a.vx = abs(*px);
-                *py = -src.vy - pos.vy;
-                a.vy = abs(*py);
-                src.vz = shake->frame->pos.vz;
-                src.vy = -src.vy;
-                *pz = src.vz - pos.vz;
-                a.vz = abs(*pz);
-                if (a.vx < a.vy) {
-                    t = a.vx;
-                    a.vx = a.vy;
-                    a.vy = t;
+                fv = shake->frame;
+                __asm__ volatile(
+                    ".set	noreorder\n\t"
+                    "lw $5,0x14($2)\n\t"
+                    "lw $2,0x10($29)\n\t"
+                    "lw $6,0x18($29)\n\t"
+                    "sw $5,0xA0($29)\n\t"
+                    "lw $3,0x1C(%5)\n\t"
+                    "subu $5,$5,$2\n\t"
+                    "lw $4,0x18($3)\n\t"
+                    "lw $3,0x14($29)\n\t"
+                    "bgez $5,1f\n\t"
+                    "addu $8,$5,$0\n\t"
+                    "negu $8,$8\n"
+                    "1:\n\t"
+                    "sw $8,0xD0($29)\n\t"
+                    "sw $4,0xA4($29)\n\t"
+                    "negu $4,$4\n\t"
+                    "lw $2,0x1C(%5)\n\t"
+                    "subu $3,$4,$3\n\t"
+                    "lw $2,0x1C($2)\n\t"
+                    "bgez $3,2f\n\t"
+                    "addu $7,$3,$0\n\t"
+                    "negu $7,$7\n"
+                    "2:\n\t"
+                    "sw $7,0xD4($29)\n\t"
+                    "sw $4,0xA4($29)\n\t"
+                    "sw $5,0xC0($29)\n\t"
+                    "sw $3,0xC4($29)\n\t"
+                    "sw $2,0xA8($29)\n\t"
+                    "subu $2,$2,$6\n\t"
+                    "bgez $2,3f\n\t"
+                    "addu %2,$2,$0\n\t"
+                    "negu %2,%2\n"
+                    "3:\n\t"
+                    "sw $2,0xC8($29)\n\t"
+                    ".set	reorder"
+                    : "=&r"(ax), "=&r"(ay), "=&r"(az), "=r"(fv)
+                    : "3"(fv), "r"(shake)
+                    : "memory", "$4", "$5", "$6");
+                a.vz = az;
+                if (ax < ay) {
+                    a.vx = ay;
+                    a.vy = ax;
                 }
                 if (a.vx < a.vz) {
                     t = a.vx;
@@ -2270,9 +2268,6 @@ void func_8001EF10(void) {
     D_80113B2C.shakeSign[1] = -D_80113B2C.shakeSign[1];
     D_80113B2C.shakeSign[2] = -D_80113B2C.shakeSign[2];
 }
-#else
-INCLUDE_ASM("asm/main/nonmatchings/gamecam", func_8001EF10);
-#endif
 
 /* The fov fetch copies a whole vector into a single word (as the original does,
  * spilling over the saved registers above it); only the first word is used. */
