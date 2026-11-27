@@ -1474,7 +1474,9 @@ void TextSetStringIntensity(u8 id, u8 r, u8 g, u8 b) {
  * earlier insn before the sb that reload inherits (reg_last_reload_reg) and that then vanishes, or id
  * not dying at the andi. `*(volatile u16 *)&id` copy before the sb gives the exact order but a real
  * pseudo (lhu v1 / andi v1,v1, 2); dead-init u16/s32 copies (t = 0 at top) are 2-19. */
-/* Swap in new text for a live string, keeping its position; returns the new id. */
+/* Swap in new text for a live string, keeping its position; returns the new id.
+ * r16: `static inline u16 mkid(s32,u16)` doing the ((u8)a << 8) | (b & 0xFF) (return directly, into a u16 local before the sb, or into an s32 local): 3 lines each, same sb-before-lhu order (inline arg copy is folded like the manual copies).
+ */
 u16 TextReplaceString(u16 id, char *str) {
     TextString *s;
     TextChar *ch;

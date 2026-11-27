@@ -37,7 +37,9 @@ typedef struct LOSGobj {
     /* 0x22 */ u8 kind;
 } LOSGobj;
 
-/* Line of sight request */
+/* Line of sight request
+ * r16: the kept-dead `addiu s0,sp,0x10` fits combine.c added_sets_2: the 4 stores of `from = *req->from` go through one address pseudo A (frame+0x10); combine folds A into each store but keeps I2 while A still looks live. A got s0 (call-saved) from pre-combine call-crossing stats, so A must have a use after the VectorModulus call in the same block that combine also folds (not tried: a use of &from right after the call in block 0).
+ */
 typedef struct LOSRequest {
     /* 0x00 */ LOSVector *from;
     /* 0x04 */ LOSVector *to;

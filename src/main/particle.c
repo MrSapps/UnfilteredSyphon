@@ -2277,7 +2277,9 @@ void EGSDisplaySetFlashTime(s32 ticks);
  * addu (111) become ready only when the pos.vx store is scheduled and are both boosted to 7f000001
  * (single-set dests), so they cluster right before that store; the original has them floating up
  * to right after their producers (sra after the >>16 sra, addu right after the m[1][2] base load),
- * which is what non-boosted (multi-set dest) prio-10 insns do. Needs both dests set twice. */
+ * which is what non-boosted (multi-set dest) prio-10 insns do. Needs both dests set twice.
+ * r16: pos.vx = pos.vx + (vel.vx >> 2), pos.vx += m[0][2] >> 2 (re-read), += vel.vx / 4 stay 4; pos.vx = (*D)->pos.vx + (vel.vx >> 2) 41; pos.vx -= -(vel.vx >> 2) 35.
+ */
 void ParticleFireWaveDeath(void) {
     VECTOR32 pos;
     VECTOR32 vel;
