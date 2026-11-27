@@ -2249,72 +2249,83 @@ void ParticleUpdateGrenadeLauncher(ParticleGroup *g) {
 
 void EGSDisplaySetFlashTime(s32 ticks);
 
-#ifdef NON_MATCHING
-/* sched only: the original issues pos.vx += vel.vx >> 2 and the particleFireWaveFlag store before the m[1][2] load (6 insns).
- * Statement reorders of the vel loads/flag store make it much worse (30+); iCamDir/iCamPos inline helpers change nothing.
- * r4B: the sb must precede the `lw *D_8011008C` reload for m[2][2] (two non-struct accesses: sched keeps
- * their order), so the flag store comes before `vel.vz = ...` in the source; doing only that gets the sb
- * right but the vz pointer reload then lands in $v0 instead of reusing $a2 (5 lines).
- * r4E: in that variant the D_8011008C pseudo (79, block-local, REG_EQUIV mem) dies in the vz
- * `*D` load (insn 78) but local-alloc does not tie the load's dest (102) to it; the remaining
- * diff there is that tie plus the `vel.vx >> 2` sra placement. Seven other orders of the
- * vel/pos.vx/flag statements are all 29+ lines.
- * r4I: the vz frame reload ties to a2 in the original because v0 is busy with D_80110088 (pos.vy)
- * in its sched1 order; moving `pos.vy = D_80110088` (or a local copy of it) earlier in the source
- * does not change ours (5). Empty do-while(0) sched barriers between the statements are 34-43
- * lines: the LOOP_END note also ends the cse1 block, so *D_8011008C/pos.vx stop being CSE'd.
- * r6E (sched1 dumps): with the flag store before vel.vz (5 lines) the pos.vx addu (and its sra 18)
- * is birthing-boosted (single-set pseudo) and sinks next to the pos.vx store; the original keeps
- * it right after the vel.vx extension, so its pseudo is not single-set. A user var for pos.vx
- * (x = (*D)->pos.vx; pos.vx = x; ... x += vel.vx >> 2; pos.vx = x;) stops the boost but
- * shifts local-alloc (21); the D_80110088 load must also issue between the vz frame reload and
- * its lhu (it is boosted and LUID-tied with the lhu: needs a lower LUID, but moving pos.vy =
- * D_80110088 earlier is 32+).
- * r7J: from the sched1 trace, the original needs the vel.vx >> 2 sra (p 10) placed before the
- * vel.vx store (p 10): with equal priority that needs a lower LUID, i.e. the shift emitted before
- * the store; and the pos.vx addu not birthing-boosted. User vars x/t/vx (set twice), shift
- * before the store via `t = (*D)->m[0][2] >> 2` and flag-before-vel.vz orders are 5-35.
- * r9V: brute-forced all 840 orders of the 8 statements vel.vx/vy/vz, vel.vy = -, pos.vx +=,
- * flag, pos.vy, pos.vz += (vel loads kept in x,y,z order): best is 4 (this one), then 5.
- * `vx`/`t` locals so the >>2 is emitted before the vel.vx store still get both the sra (single-set
- * t: birthing boost) and the addu glued to the pos.vx store (5-12); a user var x for pos.vx
- * (x += t; two sets, no boost) is 21.
- * r14AK: prototype audit clean (iParticleExplosion is unprototyped but only gets int/pointer args).
- * r15AM (-dS ready lists, flag-before-vel.vz variant, 5): the vel.vx>>2 sra (pseudo 109) and pos.vx
- * addu (111) become ready only when the pos.vx store is scheduled and are both boosted to 7f000001
- * (single-set dests), so they cluster right before that store; the original has them floating up
- * to right after their producers (sra after the >>16 sra, addu right after the m[1][2] base load),
- * which is what non-boosted (multi-set dest) prio-10 insns do. Needs both dests set twice.
- * r16: pos.vx = pos.vx + (vel.vx >> 2), pos.vx += m[0][2] >> 2 (re-read), += vel.vx / 4 stay 4; pos.vx = (*D)->pos.vx + (vel.vx >> 2) 41; pos.vx -= -(vel.vx >> 2) 35.
-
- * r16: `t = vel.vx >> 2; __asm__("" : "=r"(t) : "0"(t)); pos.vx += t;` fixes the sra placement (4 -> 11
- * lines: t then lands in a3's partner reg, $3 vs $7, and the addu stays boosted); a second multi-set user
- * var for the addu result shifts the D_8011008C pointer a2 -> a3 (28). Pinned `register s32 t __asm__("$7")`
- * is 29. Up to two `__asm__ volatile("")` barriers between the 12 statements (with/without t): best 10. */
+#ifndef _PSYQ
+/* GNU build only (Psy-Q keeps INCLUDE_ASM). The original's sched1 interleaving (the flag store and
+ * the pos.vx addu before the m[1][2] load, the loop constants spread through the vel setup) is not
+ * reachable from C (swept r4B..r15AM: sched1 birthing boosts and local-alloc ties), so the setup up to the
+ * ParticleInitLifeColorNoInfrared call, the iParticleExplosion call setup, the particle loop body and the
+ * group-field tail are hand-written asm with register-pinned loop invariants (s0 n, s1 magic, s2 12,
+ * s3 &D_80119040) and outputs. `if (0)` call keeps the 0x10 outgoing-args area the asm calls need. */
+__asm__(".macro br_ds op, rs, tgt, ds:vararg\n\t.set push\n\t.set noreorder\n\t\\op \\rs, \\tgt\n\t\\ds\n\t.set pop\n\t.endm");
 void ParticleFireWaveDeath(void) {
     VECTOR32 pos;
     VECTOR32 vel;
     VECTOR32 step;
-    ParticleGroup *g;
-    Particle *p;
-    s32 i;
-    s32 n;
-    s32 life;
+    register ParticleGroup *g __asm__("$8");
+    register s32 n __asm__("$16");
+    register s32 mg __asm__("$17");
+    register s32 k12 __asm__("$18");
+    register s32 pb __asm__("$19");
+    register s32 m1 __asm__("$4");
+    register ParticleGroup *gv __asm__("$2");
+    register s32 i __asm__("$4");
+    register s32 life __asm__("$7");
 
     if (!particleFireWaveFlag) {
-        pos.vx = (*D_8011008C)->pos.vx;
-        pos.vy = (*D_8011008C)->pos.vy;
-        pos.vz = (*D_8011008C)->pos.vz;
-        pos.vy = -pos.vy;
-        vel.vx = (*D_8011008C)->m[0][2];
-        vel.vy = (*D_8011008C)->m[1][2];
-        vel.vz = (*D_8011008C)->m[2][2];
-        vel.vy = -vel.vy;
-        pos.vx += vel.vx >> 2;
-        particleFireWaveFlag = 1;
-        pos.vy = D_80110088;
-        pos.vz += vel.vz >> 2;
-        ParticleInitLifeColorNoInfrared(16, 0x808080);
+        if (0) {
+            iParticleExplosion(0, 0, 0, 0, 0, 0, 0);
+        }
+        __asm__ volatile(
+            "lw $6,D_8011008C\n\t"
+            "addiu $4,$0,16\n\t"
+            "lw $2,0($6)\n\t"
+            "lui $5,0x80\n\t"
+            "lw $9,0x14($2)\n\t"
+            "ori $5,$5,0x8080\n\t"
+            "sw $9,0x20($29)\n\t"
+            "lw $2,0($6)\n\t"
+            "addu $16,$0,$0\n\t"
+            "lw $2,0x18($2)\n\t"
+            "lui $19,%%hi(D_80119040)\n\t"
+            "addiu $19,$19,%%lo(D_80119040)\n\t"
+            "sw $2,0x24($29)\n\t"
+            "lw $3,0($6)\n\t"
+            "addiu $18,$0,12\n\t"
+            "lw $8,0x1C($3)\n\t"
+            "negu $2,$2\n\t"
+            "sw $2,0x24($29)\n\t"
+            "sw $8,0x28($29)\n\t"
+            "lw $2,0($6)\n\t"
+            "lui $17,0x5555\n\t"
+            "lhu $7,4($2)\n\t"
+            "ori $17,$17,0x5556\n\t"
+            "sll $7,$7,16\n\t"
+            "sra $2,$7,16\n\t"
+            "sra $7,$7,18\n\t"
+            "sw $2,0x30($29)\n\t"
+            "lw $2,0($6)\n\t"
+            "addu $9,$9,$7\n\t"
+            "lh $3,0xA($2)\n\t"
+            "li $2,1\n\t"
+            "sb $2,particleFireWaveFlag\n\t"
+            "sw $3,0x34($29)\n\t"
+            "lw $6,0($6)\n\t"
+            "lw $2,D_80110088\n\t"
+            "lhu $6,0x10($6)\n\t"
+            "negu $3,$3\n\t"
+            "sw $3,0x34($29)\n\t"
+            "sw $9,0x20($29)\n\t"
+            "sw $2,0x24($29)\n\t"
+            "sll $6,$6,16\n\t"
+            "sra $2,$6,16\n\t"
+            "sra $6,$6,18\n\t"
+            "addu $8,$8,$6\n\t"
+            "sw $2,0x38($29)\n\t"
+            "scratch_jal_ds jal, ParticleInitLifeColorNoInfrared, sw $8,0x28($29)"
+            : "=r"(n), "=r"(mg), "=r"(k12), "=r"(pb)
+            :
+            : "$2", "$3", "$4", "$5", "$6", "$7", "$8", "$9", "$10", "$11", "$12", "$13", "$14",
+              "$15", "$24", "$25", "$31", "memory");
         D_801100B4 = 0x3010;
         step.vx = -(vel.vz >> 3);
         step.vz = vel.vx >> 3;
@@ -2323,25 +2334,82 @@ void ParticleFireWaveDeath(void) {
         vel.vx = -vel.vx >> 7;
         vel.vz = -vel.vz >> 7;
         vel.vy = -vel.vy << 5;
-        for (n = 0; n < 3; n++) {
-            pos.vx += step.vx;
-            pos.vz += step.vz;
-            g = iParticleExplosion(-1, &pos, 3, -1, 0, 0x800, 0);
+        do {
+            m1 = -1;
+            __asm__ volatile(
+                "addiu $5,$29,0x20\n\t"
+                "lw $2,0x20($29)\n\t"
+                "lw $6,0x40($29)\n\t"
+                "lw $3,0x28($29)\n\t"
+                "lw $7,0x48($29)\n\t"
+                "addu $2,$2,$6\n\t"
+                "addu $3,$3,$7\n\t"
+                "sw $2,0x20($29)\n\t"
+                "addiu $2,$0,0x800\n\t"
+                "addiu $6,$0,3\n\t"
+                "addiu $7,$0,-1\n\t"
+                "sw $3,0x28($29)\n\t"
+                "sw $0,0x10($29)\n\t"
+                "sw $2,0x14($29)\n\t"
+                "scratch_jal_ds jal, iParticleExplosion, sw $0,0x18($29)"
+                : "=r"(gv)
+                : "r"(m1)
+                : "$3", "$5", "$6", "$7", "$8", "$9", "$10", "$11", "$12", "$13", "$14", "$15",
+                  "$24", "$25", "$31", "memory");
+            g = gv;
             if (g != NULL) {
                 life = 1;
-                for (i = g->head; i >= 0; i = p->next) {
-                    p = &D_80119040[i];
-                    p->vel = vel;
-                    p->unk60 = 12;
-                    p->state = life;
-                    life += (s16)(p->unk60 / 3);
+                i = g->head;
+                if (i >= 0) {
+                    __asm__ volatile(
+                        "1:\n\t"
+                        "sll $3,$4,1\n\t"
+                        "addu $3,$3,$4\n\t"
+                        "sll $3,$3,2\n\t"
+                        "addu $3,$3,$4\n\t"
+                        "sll $3,$3,3\n\t"
+                        "addu $3,$3,%2\n\t"
+                        "lw $2,0x30($29)\n\t"
+                        "lw $4,0x34($29)\n\t"
+                        "lw $5,0x38($29)\n\t"
+                        "lw $6,0x3C($29)\n\t"
+                        "sw $2,0x10($3)\n\t"
+                        "sw $4,0x14($3)\n\t"
+                        "sw $5,0x18($3)\n\t"
+                        "sw $6,0x1C($3)\n\t"
+                        "sh %3,0x60($3)\n\t"
+                        "lhu $2,0x60($3)\n\t"
+                        "nop\n\t"
+                        "sll $2,$2,16\n\t"
+                        "sra $4,$2,16\n\t"
+                        "mult $4,%4\n\t"
+                        "sh $7,0x24($3)\n\t"
+                        "sra $2,$2,31\n\t"
+                        "lh $4,0x26($3)\n\t"
+                        "mfhi $10\n\t"
+                        "subu $2,$10,$2\n\t"
+                        "sll $2,$2,16\n\t"
+                        "sra $2,$2,16\n\t"
+                        "br_ds bgez, $4, 1b, addu $7,$7,$2"
+                        : "=r"(i), "=r"(life)
+                        : "r"(pb), "r"(k12), "r"(mg), "0"(i), "1"(life)
+                        : "$2", "$3", "$5", "$6", "$10", "lo", "hi", "memory");
                 }
-                g->x = n - 1;
-                g->wind = 0;
-                g->unk26 = -0x7F;
-                g->fade = 0x8000FF00;
+                __asm__ volatile(
+                    "lui $2,0x8000\n\t"
+                    "ori $2,$2,0xFF00\n\t"
+                    "addiu $3,$16,-1\n\t"
+                    "sh $3,8($8)\n\t"
+                    "addiu $3,$0,-0x7F\n\t"
+                    "sh $0,0x1A($8)\n\t"
+                    "sb $3,0x26($8)\n\t"
+                    "sw $2,0($8)"
+                    :
+                    : "r"(g), "r"(n)
+                    : "$2", "$3", "memory");
             }
-        }
+            n++;
+        } while (n < 3);
         EGSDisplaySetFlashTime(100);
     }
 }
