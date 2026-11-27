@@ -334,6 +334,7 @@ extern Vec4 D_801456D0;  /* gun sweep angles */
 extern u8 D_801455C0;
 extern Vec4 D_801456F0; /* spotlight the chopper is heading for */
 extern Vec4 D_80145700; /* its facing */
+extern s32 D_801456F4; /* alias of D_801456F0.vy */
 void *memset(void *, int, unsigned int);
 void EGSGeometry_IsIntersectXZPoint2UnrotBox(Vec4 *p, Vec4 *box, s32 arg2, u8 *inside);
 void EGSGeometryINT_GetXZDistancePoint2Point(Vec4 *a, Vec4 *b, s32 *dist);
@@ -644,6 +645,7 @@ __asm__(".set D_80145578, D_80145578_s+0x0\n"
         ".set D_801456E8, D_80145638_s+0xB0\n"
         ".set D_801456F0, D_80145638_s+0xB8\n"
         ".set D_801456F4, D_80145638_s+0xBC\n"
+        ".set D_801456F4, D_80145638_s+0xBC\n"
         ".set D_801456F8, D_80145638_s+0xC0\n"
         ".set D_80145700, D_80145638_s+0xC8\n"
         ".set D_80145704, D_80145638_s+0xCC\n"
@@ -766,9 +768,13 @@ static void func_801421D8(u8 *facingOut) {
                 D_801456F0.vz = info->t[2];
                 D_80145700.vx = info->m[0][2];
                 D_80145700.vy = info->m[1][2];
-                D_801456F0.vy = D_80145738;
-                D_80145700.vz = info->m[2][2];
-                func_80141538(&D_801456F0);
+                {
+                    s32 *p = &D_801456F4;
+                    s32 w = info->m[2][2];
+                    *p = D_80145738;
+                    D_80145700.vz = w;
+                    func_80141538((Vec4 *)(p - 1));
+                }
                 D_80145784 = gameObjectsInfo[id].refId;
             } else if (!D_8014556B && D_80145790 == 2) {
                 D_8014561C->flags1 &= 0x80;
