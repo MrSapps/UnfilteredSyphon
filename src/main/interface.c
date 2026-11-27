@@ -2009,7 +2009,12 @@ static inline void iMeterEdge(IfacePoint *xy, s16 top, s16 bottom) {
  * pins; the danger clamp is `if (>= 3) { if (> 50) } else`. Left (9): the two iBlendColor
  * `addiu v0,sp,0x20; addu v1,v0` copies (asm-hidden p, *p++, pointer-param iBlendInto all fail), the
  * target `shown` lh xy[0] scheduled late (after the lbu) with subu in the bne delay slot, and the
- * danger IFACE_STEP temp ($3 in the orig, $4 here). */
+ * danger IFACE_STEP temp ($3 in the orig, $4 here).
+ * (r16, 11/4 -> 9/3) the FAKE twice-set asm on `str` is no longer needed (str gets s0 with the pins) so
+ * `lhu s0,0x280(gp)` is direct. Tried without effect: iBlendColor via `u8 *p = mix` (folded unless p lives
+ * after the loop, then it keeps a reg and the read goes through it), asm-hidden p before/inside the loop,
+ * IfaceColor mix, pointer-increment loops; target `shown` statement permutations and volatile-asm barriers
+ * for the late lh xy[0]; danger temp pinned/asm'd/hand-expanded. */
 /* Status meters: armor/health, target health and danger, each with its caption. The bars
  * move at most 5 pixels a frame toward their value; an empty armor bar or a full danger
  * bar pulses. */
@@ -2057,15 +2062,6 @@ void func_8003E13C(void) {
     healthShown = D_801175CC[1].xy[1].vx - D_801175CC[0].xy[0].vx;
     if (msg != NULL) {
         str = D_8010F880;
-        __asm__("" : "=r"(str) : "0"(str)); /* FAKE: str set twice -> lower priority, health takes s1 */
-        __asm__("" : : "r"(str));
-        __asm__("" : : "r"(str));
-        __asm__("" : : "r"(str));
-        __asm__("" : : "r"(str));
-        __asm__("" : : "r"(str));
-        __asm__("" : : "r"(str));
-        __asm__("" : : "r"(str));
-        __asm__("" : : "r"(str));
         if (str != 0xFFFF) {
             if (armorShown > 0 && armor == 0) {
                 D_8010F880 = TextReplaceString(str, msg);
