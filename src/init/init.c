@@ -1737,7 +1737,15 @@ extern InitAnimSlot gCASAnimInfo[];
  * gets the 7f000001 birthing boost once unk08's store is scheduled), and sched2 then lets
  * [75].unk14 sink below it; orig's li apparently was not boosted (n_sets 2?). A two-set block var
  * `v` for 0x80000/0x180000 is copy-propagated away (no change); cas[83].active before the barrier
- * is absolute but lands before the lui/ori consts (12). */
+ * is absolute but lands before the lui/ori consts (12).
+ * r16: 12 -> 10. [75].unk14's absolute store comes out in the original place (right after [75].active)
+ * as a one-insn asm with the shared const-1 reg hard-coded (it is a0 for the whole function):
+ *   __asm__(".set noat\n\tlui $1,%%hi(gCASAnimInfo+0x974)\n\tsb $4,%%lo(gCASAnimInfo+0x974)($1)\n\t.set at"
+ *           : : : "$1", "memory");   (replaces `cas[75].unk14 = 1;`)
+ * The same for [83].active (+0xA60) makes it absolute but it stays ahead of la Pul4 / the 0x82000 consts
+ * (orig: consts, la, sb); replacing [84].active this way blows up (800+: cse). volatile-asm barriers with
+ * the consts/la as inputs: 35-240. Left: orig 689-715 (consts/la/sb83/sb84 order) and 1262-1270 (la order).
+ * A window-sized hand asm with register-pinned outputs (as gamecam func_8001EF10) would close them. */
 /* Sets up the per-animation callbacks and timing of the CAS animation table. */
 void CASAnimInit(void) {
     InitAnimSlot *cas = gCASAnimInfo;

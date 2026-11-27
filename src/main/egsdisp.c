@@ -2061,7 +2061,17 @@ void EGSDisplayPacketAreaFree(void) {
  * to break the leading param-copy run is merged by cse (no change).
  * r15AO: la.sh: the sext dest is q2 (tied with the sll temp, life 24-34), overlapping only the chain
  * qty (v0); the gCameraID load (q0) dies at 22, so X gets v1. Base local + `gCameraID = id + 1` after
- * the index math: 20-26; `s16 i = index` / `id = (s16)index` / `err = (s16)index` dests: 15-21. */
+ * the index math: 20-26; `s16 i = index` / `id = (s16)index` / `err = (s16)index` dests: 15-21.
+ * r16: 7 -> 2 diff lines. The sext lands in a1 (exact bytes) with an asm that does the pair itself and
+ * clobbers v0/v1/a0 so local-alloc has only a1 left:
+ *   { s32 x; __asm__("sll $2,%1,16\n\tsra %0,$2,16" : "=r"(x) : "r"(index) : "$2", "$3", "$4");
+ *     camera = &gCameraArray[x]; }   (replaces GetCam(index); the a0 clobber is what frees a1: v1 only = 6)
+ * Left: the a0 copy `addu s7,a0` + `sw s7` sit after the lbu s6 pair; the original puts them first (before
+ * `sw s8; lw s8`). sched2 ready lists: the stack-arg loads are blocked 1 cycle after each store, so the
+ * independent a0 copy (class 3, lowest LUID) fills the gap right after `sw s2`; in the original the loads
+ * win there, i.e. insn 4 must not be ready (some successor still unscheduled). No effect: asm("" ::
+ * "r"(parent)) (perturbs alloc: 15-26), $4 clobbers at every statement, asm `addu %0,$4,$0` as the parent
+ * copy (moves it LATER), volatile/do-while barriers around id = gCameraID++ (13-18), parent pinned at $23. */
 static inline EGSCamera *GetCam(s32 i) { return &gCameraArray[(s16)i]; }
 s32 EGSCameraCreate(EGSFrame *parent, VECTOR *pos, u16 dist, void *region, u16 priority, u8 otShift, s32 unused, EGSCamera **out) {
     s32 id;
