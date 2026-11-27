@@ -973,7 +973,12 @@ void NPCSoundGobj(s32 arg0, s32 from, void *pos, s32 arg3);
 /* r8O (182 -> 138): angleStep after the D_8011D1A0 = pos struct copy (it flushes cse memory, so
  * D_801100CC/D_801100D0 are reloaded as in the original) and D_801100D4 read once into c (the
  * original keeps it in a3 for D_80110034 = ...). Left: s-reg permutation (bright s3, idx s4,
- * &D_8011D1A0 s5, swing fp; sag spilled at 0xA8) and the spill-slot layout. */
+ * &D_8011D1A0 s5, swing fp; sag spilled at 0xA8) and the spill-slot layout.
+ * r17 (138 -> 81): pseudo map from the sched1 RTL dump: p73 bright, p77 idx, p79 p, p80 line (pri 7619), p85 phase,
+ * p86 phase2, p91 amp, p84 swing. The original loop keeps amp in s1 and p/line in s0/s2 (p dies once line = p->prim), bright s3,
+ * idx s4, phase s6, phase2 s7, swing fp. Asm uses of amp and a at the end make amp low priority (bright s3, idx s4, phase
+ * s6, phase2 s7 then match; a lone end use of p instead makes p live-in at entry, conflicting with s0/s1). Left: p gets
+ * s1 (orig s0) and amp stack/fp (orig s1), plus the spill-slot layout of angle/angleStep/bx..bz. */
 /* Animates the taser wire: flies out segment by segment, then sways and crackles until retracted. */
 void ParticleUpdateTaser(ParticleGroup *unused) {
     VECTOR32 screen;
@@ -1197,6 +1202,8 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
             }
         }
     }
+    __asm__("" : : "r"(amp)); /* FAKE: lengthen amp/a so bright/idx/phase/swing land in the original regs */
+    __asm__("" : : "r"(a));
 }
 #else
 INCLUDE_ASM("asm/main/nonmatchings/particle", ParticleUpdateTaser);
