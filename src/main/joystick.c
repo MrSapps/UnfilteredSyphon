@@ -12,7 +12,7 @@
 /* joystick.c's data, defined in original order (docs/data_migration.md). */
 static const s32 D_800114B8[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 static const VECTOR32 D_800114C8 = { 0, 0, 0, 0 };
-static const s32 D_800114D8[4] = { -0xAA, 0, 0, 0 }; /* unreferenced (an asm function's?) */
+static const VECTOR32 D_800114D8 = { -0xAA, 0, 0, 0 };
 
 #define JOY_BUTTONS 16
 #define JOY_MAPPED_BUTTONS 9 /* buttons remapped through gJoyMap, the rest are cleared */
@@ -1208,16 +1208,10 @@ void LOSGetGobjLOSTestPoint(Gobj *gobj, VECTOR32 *out);
 #define JOY_SCALE_DEADZONE(speed, angle) ((JOY_FIX_TO_INT((speed) * 4) * (JOY_ABS(angle) - 0x11C)) / 2960 << 12)
 #define JOY_SCALE(speed, angle) ((JOY_FIX_TO_INT((speed) * 4) * JOY_ABS(angle)) / 4096 << 12)
 
-#ifdef NON_MATCHING
-/* draft: structure follows the asm, but speed lives in a stack slot (sp74) and the u8 flags spill; stack layout and regalloc differ
- * r12AE notes (orig slots): cam 0x10, flags 0x20, pad 0x30, vec 0x38, sniper zoom 0x48, FPS los 0x50 / eye 0x60,
- * 0x70 unused 4 bytes, speed 0x74, rate 0x78, cur 0x60, side 0x88, along 0x98, across 0x9C, none 0xA0.
- * pad before vec needs &pad expanded before any aggregate: dropping the function-level vec and putting the
- * sniper's vec/zoom in a nested block after EGSDeviceControllerRead gives pad 0x30, vec 0x38, zoom 0x48 exactly,
- * but FPS los then lands at 0x48 (orig 0x50: an extra 8-byte BLK temp in each of the sniper/FPS blocks?).
- * In the original speed is memory-resident (&speed taken somewhere, an inline?): `(void)&speed;` alone takes the
- * masked score 262 -> 226 and stops the u8 flag spills, so that is the main lever once its slot is placed at 0x74. */
-/* Look stick to camera: sniper zoom, side pans, and the camera turn rate. */
+/* Look stick to camera: sniper zoom, side pans, and the camera turn rate.
+ * Matching notes: the pinned registers, `(void)&speed`/`&hole` (memory-resident speed, 4-byte hole before it), the
+ * 2-slot pad[] (aggregate, so it is placed before vec), the 8-byte zoom (shares the los slot), the movement locals
+ * living in a scope that spans the rest of the function, and the empty asm uses are all load-bearing. */
 s32 func_800374E8(JoyController *joy) {
     VECTOR32 cam;
     VECTOR32 flags;
@@ -1456,8 +1450,8 @@ s32 func_800374E8(JoyController *joy) {
         if (vec.vx == 0 && vec.vy == 0 && vec.vz == 0 && JOY_VEC_NONZERO(cur)) {
             GTEMath_VectorNormal(&cur, &vec);
             vec.vx = -vec.vx;
-            vec.vz = -vec.vz;
             vec.vy = -vec.vy;
+            vec.vz = -vec.vz;
         }
         side.vy = 0;
         side.vx = vec.vz;
@@ -1526,7 +1520,7 @@ s32 func_800374E8(JoyController *joy) {
         GameCameraCheckMode(8)) {
         VECTOR32 none;
 
-        none = D_800114C8;
+        none = D_800114D8;
         flags.vx = 1;
         flags.vy = 0;
         flags.vz = 0;
@@ -1538,9 +1532,6 @@ s32 func_800374E8(JoyController *joy) {
     }
     return 1;
 }
-#else
-INCLUDE_ASM("asm/main/nonmatchings/joystick", func_800374E8);
-#endif
 
 
 /* Joystick-side view of MovementInfo.charMove (movement.c's CharacterMovement). */
