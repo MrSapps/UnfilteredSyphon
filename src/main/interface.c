@@ -3336,13 +3336,23 @@ u8 func_80041BCC(u8 active) {
         register s32 x __asm__("$5");
         register s32 y __asm__("$6");
         register s32 x2 __asm__("$9");
-        register s32 y2 __asm__("$8");
+        s32 y2;
         register s32 x3 __asm__("$4");
         register s32 y3 __asm__("$7");
         IfacePoly4 *p;
 
-        x = (i & 1) ? cx : cx + w + 1;
-        y = (i & 2) ? cy : cy + h + 1;
+        x = cx;
+        if (!(i & 1)) {
+            x = cx + w;
+            __asm__ volatile("" : "=r"(x) : "0"(x));
+            x++;
+        }
+        y = cy;
+        if (!(i & 2)) {
+            y = cy + h;
+            __asm__ volatile("" : "=r"(y) : "0"(y));
+            y++;
+        }
         x2 = (i & 1) ? x + 20 : x - 20;
         y2 = (i & 2) ? y + 15 : y - 15;
         x3 = (i & 1) ? x + 3 : x - 3;
