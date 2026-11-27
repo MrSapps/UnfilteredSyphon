@@ -3706,7 +3706,8 @@ u8 func_80042DA4(u8 active) {
 
     /* rangefinder ticks */
     for (i = 0; i < 9; i++) {
-        line = &D_80118264[i];
+        IfaceLine *line = &D_80118264[i];
+
         line->xy0 = XY32(139 - lvl * ((i & 1) ? 5 : 8) / 12, (i - 4) * (lvl * 10) / 12);
         line->xy1 = XY32(lvl / 3 + 139, (i - 4) * (lvl * 10) / 12);
     }
@@ -3718,6 +3719,8 @@ u8 func_80042DA4(u8 active) {
 
     /* zoom bars */
     y = 52;
+    {
+    IfacePoly4 *p;
     for (i = 0, p = &mSniperPolys[8]; i < 8; i++, p++) {
         h = i * 2 + 4;
         y -= h + 2;
@@ -3725,6 +3728,7 @@ u8 func_80042DA4(u8 active) {
         p->xy[1] = XY32(-144, y);
         p->xy[2] = XY32(-149, y + h * lvl / 12);
         p->xy[3] = XY32(-144, y + h * lvl / 12);
+    }
     }
 
     mSniperArrows[0].xy0 = XY32(140 - lvl / 4, 0);
