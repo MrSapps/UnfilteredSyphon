@@ -2004,10 +2004,12 @@ static inline void iMeterEdge(IfacePoint *xy, s16 top, s16 bottom) {
  * Tried for the edges: block/inline `e = &xy[1]; e[0].vx = xy[0].vx + n` (absolute as before).
  * iBlendColor's `addiu v0,sp,0x20; addu v1,v0` (mix base pseudo + giv copy) not reproduced by
  * *(mix+i), p = mix, IfaceColor mix / m = &mix (105).
- * r17 (85 -> 61): the health/str s0/s1 swap is fixed by setting `str` twice (`asm("" : "=r"(str) : "0"(str))`
- * after the first load; 4 plain asm uses give 60 but force a zero-extension). Left: the armor edge [2] stores
- * (`8($4)`/`8($6)`, a = P+0x24, b = P+4 kept in regs) are folded to absolute by cse2 whatever a/b are pinned to
- * ($4/$6 register locals give no change); the lhu str load goes through $6 + andi (orig lhu s0 direct). */
+ * (r15 85 -> 9) The edge blocks now match via empty `"=r"(P) : "0"(P)` asm on the base and edge
+ * pointers (cse never sees them as constants, so 8(e) stays a reg store) plus `register ... __asm__("$5"/"$6"/"$4")`
+ * pins; the danger clamp is `if (>= 3) { if (> 50) } else`. Left (9): the two iBlendColor
+ * `addiu v0,sp,0x20; addu v1,v0` copies (asm-hidden p, *p++, pointer-param iBlendInto all fail), the
+ * target `shown` lh xy[0] scheduled late (after the lbu) with subu in the bne delay slot, and the
+ * danger IFACE_STEP temp ($3 in the orig, $4 here). */
 /* Status meters: armor/health, target health and danger, each with its caption. The bars
  * move at most 5 pixels a frame toward their value; an empty armor bar or a full danger
  * bar pulses. */
