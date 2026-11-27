@@ -2085,14 +2085,15 @@ void func_8003E13C(void) {
         s32 n;
         s16 top;
         s16 bottom;
-        register IfacePoint *xy __asm__("$5") = D_801175CC[0].xy;
+        register IfacePoint *xy __asm__("$5");
         register IfacePoint *a __asm__("$4");
         register IfacePoint *b __asm__("$6");
 
         IFACE_STEP(n, armor, armorShown);
+        xy = D_801175CC[0].xy;
         __asm__("" : "=r"(xy) : "0"(xy));
-        a = &xy[9];
         b = &xy[1];
+        a = &xy[9];
         __asm__("" : "=r"(a) : "0"(a));
         __asm__("" : "=r"(b) : "0"(b));
         top = xy[0].vx + n;
@@ -2113,7 +2114,7 @@ void func_8003E13C(void) {
             s16 top;
             s16 bottom;
             __asm__("" : "=r"(P) : "0"(P));
-            e = &D_801175CC[1].xy[1];
+            e = &P[10];
             __asm__("" : "=r"(e) : "0"(e));
             top = P[0].vx + health;
             bottom = P[2].vx + health;
@@ -2124,7 +2125,7 @@ void func_8003E13C(void) {
 
     level = -1;
     if (D_80011C10[D_8010F8AC] == 0) {
-        TargetInfo *target = gObjPlayer->target;
+        register TargetInfo *target __asm__("$5") = gObjPlayer->target;
 
         if (target->targetId >= 0 && gTargetModeFlag) {
             level = target->unk58;
@@ -2134,10 +2135,10 @@ void func_8003E13C(void) {
             level /= 2;
         }
     }
-    str = D_8010F882;
     D_801175CC[2].color.w = D_80011BD8 | 0x28000000;
-    D_801175CC[2].color.c[3] |= 2;
     shown = D_801175CC[2].xy[1].vx - D_801175CC[2].xy[0].vx;
+    str = D_8010F882;
+    D_801175CC[2].color.c[3] |= 2;
     if (str == 0xFFFF) {
         if (level >= 0) {
             D_8010F882 = TextAddPersistentString(gTargetMsg, D_80117764, -0xAC, -0x48);
