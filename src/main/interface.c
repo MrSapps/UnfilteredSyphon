@@ -1287,10 +1287,13 @@ static inline s32 iBlendColor(IfaceColor *a, IfaceColor *b, s32 k) {
     u8 unused[8];
     u8 mix[4];
     s32 i;
+    s32 ik = 0x100 - k;
+    u8 *p;
 
+    __asm__("" : "=r"(p) : "0"(mix));
     mix[3] = 0;
     for (i = 0; i < 3; i++) {
-        mix[i] = (k * a->c[i] + (0x100 - k) * b->c[i]) >> 8;
+        p[i] = (k * a->c[i] + ik * b->c[i]) >> 8;
     }
     return *(s32 *)mix;
 }
