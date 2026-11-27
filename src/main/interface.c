@@ -3722,8 +3722,11 @@ u8 func_80042DA4(u8 active) {
     register s32 j __asm__("$6");
     s32 l10 = lvl * 10;
     for (j = -4, i = 0; i < 9; i++, j++) {
-        IfaceLine *line = &D_80118264[i];
+        IfaceLine *b = D_80118264;
+        IfaceLine *line;
 
+        __asm__ volatile("" : "=r"(b) : "0"(b));
+        line = &b[i];
         __asm__ volatile("" : "=r"(line) : "0"(line));
         line->xy0 = XY32(139 - lvl * ((i & 1) ? 5 : 8) / 12, j * l10 / 12);
         line->xy1 = XY32(lvl / 3 + 139, j * l10 / 12);
