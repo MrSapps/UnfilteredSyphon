@@ -720,7 +720,7 @@ void func_80079950(AnimSlot *slot) {
         cur.vz += step.vz;
         ANGLE_ADD(aim->ang[AIM_HEAD], cur, spineAng);
         aim->ang[AIM_HEAD].vz = 0;
-        AnimAimRotMatrix(&aim->ang[AIM_HEAD], &m);
+        AnimRotMatrix(&aim->ang[AIM_HEAD], &m);
         AnimMatrixFlipXZ(&m);
         EGSFrameSetRotationMatrix(headBone, 0, &m);
         AnimMatrixFlipXZ(&m);
