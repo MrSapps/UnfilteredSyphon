@@ -2157,7 +2157,10 @@ void func_8003E13C(void) {
         level = 0;
     }
     if (level != shown) {
-        IFACE_STEP(level, level, shown);
+        register s32 hi __asm__("$4");
+        level = MAX(level, shown - 5);
+        hi = shown + 5;
+        level = MIN(level, hi);
         {
             register IfacePoint *P __asm__("$5") = D_801175CC[2].xy;
             register IfacePoint *e __asm__("$6");
@@ -2207,7 +2210,10 @@ void func_8003E13C(void) {
     }
     func_8003DF74(2, level);
     if (level != shown) {
-        IFACE_STEP(level, level, shown);
+        register s32 hi __asm__("$3");
+        level = MAX(level, shown - 5);
+        hi = shown + 5;
+        level = MIN(level, hi);
         {
             register IfacePoint *P __asm__("$5") = D_801175CC[3].xy;
             register IfacePoint *e __asm__("$6");
