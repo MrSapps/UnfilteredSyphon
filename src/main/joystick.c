@@ -1227,6 +1227,8 @@ s32 func_800374E8(JoyController *joy) {
     register JoyStickState *look __asm__("$17");
     register Gobj *gobj __asm__("$21");
     u8 still;
+    s32 stillTmp;
+    s32 ty;
     register u8 fpsCam __asm__("$22");
     register u8 behindCam __asm__("$23");
     register s32 maxSpeed __asm__("$19");
@@ -1234,15 +1236,16 @@ s32 func_800374E8(JoyController *joy) {
     s32 hole;
     s32 i;
 
-    still = 0;
+    stillTmp = 0;
     move = &joy->sticks[1];
     gobj = gameObjectsInfo[gCASJoystickGobjID].runtime;
     flags = D_800114C8;
     look = &joy->sticks[2];
-    if ((gobj->cas->flags & 2) || JOY_TURNMOVE(gobj)->type == 5 || JOY_TURNMOVE(gobj)->type == 8 ||
-        JOY_TURNMOVE(gobj)->type == 9) {
-        still = 1;
+    ty = JOY_TURNMOVE(gobj)->type;
+    if ((gobj->cas->flags & 2) || ty == 5 || ty == 8 || ty == 9) {
+        stillTmp = 1;
     }
+    still = stillTmp;
     fpsCam = 0;
     behindCam = 0;
     if (GameCameraCheckMode(0xE) || GameCameraCheckMode(0xF) || GameCameraCheckMode(0x10) ||
