@@ -1244,49 +1244,13 @@ typedef struct FootAnimView {
                                                                                  : 0)           \
          : gCurrentWeapon)
 
-#ifdef NON_MATCHING
 /* callee-saved register assignment and some load scheduling differ (630 vs 634 insns) */
-/* r6E (62 -> 37): shots is `__builtin_abs(load)` (abssi2 copy-then-negate: bgez/move/negu) and
- * line->state is set after wz. Left: the original keeps light9 >> 8 in light's reg (s4, sra after
- * the 2nd rand) and light9 in s6, &D_80118FD0 in s7 (one more saved reg). `light = light9 >> 8`
- * anywhere is 85 (light set twice: no sched1 birthing boost, sra floats to the top; it also lifts
- * &D_80118FC0 above gobj); a fresh `l8 = light9 >> 8` is 34 but boosted to the block end.
- * r7J: sched1 lets a pseudo set cross calls when the pseudo already crosses one (sched.c
- * reg_n_calls_crossed), so `light = light9 >> 8` (priority 1) floats above all three rands. The
- * original keeps it right after rand #2: `do { light = light9 >> 8; } while (0);` after the vz
- * statement reproduces that (57) but the loop note ends cse1 so every D_80118FC0 store re-lui's.
- * r8O (-dS trace): sra has priority 1, rand #2 has 48, so it can only sit right after rand #2 if it
- * depends on that call. `c = rand(); __asm__ volatile(""); light = light9 >> 8;
- * D_80118FC0.vz = (c & 0x1FFF) - ...` (asm = sched barrier without ending cse) gives the exact
- * placement (37 -> 29) but is not plausible source. Left after that: steps s5 (ours s0), light9 s6,
- * &D_80118FD0 s7 (ours one lower each): nothing visible conflicts with steps in s0/s1, so global
- * pass 0 must avoid them (copy preferences of conflicting allocnos?).
- * r9V (37 -> 29): the rate index is GOBJ_NPC_WEAPON(gobj) (`&gameObjectsInfo[id]` per use, no
- * `info` local) -> the original's offset+base `addu` and temps. With the asm barrier above this is
- * 21: only steps s0 (orig s5), light9 s5 (s6), &D_80118FD0 s6 (s7) left. In ours prim (s0) and
- * steps share s0 without conflicting; in the original steps avoids s0/s1, so it must conflict with
- * the prim and &D_80118FD0/p pseudos (longer steps life or earlier prim set at global time).
- * r14AK: prototype audit clean (return types differ only where unused). Calls do not end sched blocks,
- * so the sra can only sit after rand #2 via an anti dep on that call: sched.c adds one only when the
- * set pseudo has reg_n_calls_crossed == 0 (impossible here, it lives to the end) or a barrier.
- * r15AP (reg map of the original, from asm): id=s4 (reused by the first `light`, then by the later
- * sra), target=s3 (reused by &D_80118FC0 in the player block), early &FC0/&FD0 pseudos s0/s1, then
- * steps=s5, light9=s6, player-block &FD0=s7. light9 (s6) not taking s4 means the sra result is
- * live together with light9 (a pseudo allocated before light9, or the same multi-set `light`);
- * steps=s5 means s0-s4 all conflict with steps at its alloc time (ours: s0 is free because the early
- * &FC0/&FD0 pseudos die before it). Comma-expr `vz = ..., light = light9 >> 8;` and a separate
- * statement after the vz line (final uses via `light`) both give 77.
- * r16 (29 -> 1 line): steering global-alloc like _LOSPoint2Point. Pins: `register id __asm__("$20")` and
- * `tg = target` pinned $19 (target is used only via tg), `light` $20 (set twice: the clamp, later
- * `light = light9 >> 8`; the final colour uses `light`), player-block `fd = &D_80118FD0` pinned $23 set right
- * before the first fd->vx store (else the lui hoists above the light sum). `c = r+g+b; light = c >> 1` and
- * `rate = flags >> 11; rate &= 7;` split the temps like the original. steps stays an unpinned pseudo: four
- * trailing `asm("" : : "r"(steps))` raise its refs above light9 (global.c priority 934 vs 869) so steps
- * gets s5 and light9 s6 (3 uses: steps s6/light9 s5 swapped; a pinned steps loads straight into s5).
- * Left, 1 diff: `sra c = light9 >> 10` sits before `addiu s0,s1,0x28; addu a0,s0` after the last rand
- * (orig: after them). Not moved by: pr = p->prim var before/after c, inline c, asm uses of p/prim/c, asm
- * chain on pr, c's position among the earlier statements (before the rand = 34). Needs sra's sched
- * priority below the prim addiu. */
+/* FAKE register steering (global.c priorities + sched.c): id/target/light/fd are pinned to the
+ * original's s-regs (id $20, tg $19 for target, light $20 = id's reg, fd $23); steps stays a pseudo
+ * and four empty asm uses at the end lift its priority above light9 (steps s5, light9 s6); light is
+ * set twice (clamp, then light9 >> 8 before the third rand) and the sum / rate temps are split.
+ * `pa = p->prim` in $4 pins the a0 arg move: sched1 boosts a single-set birthing insn (the prim
+ * addiu) to max priority, which put it after `sra c`; the original has addiu, move a0, sra. */
 /* A tracer line from gobj's gun to target (every few NPC shots), and an ejected shell for the player. */
 void ParticleTracer(GameObjectRuntime *gobj, VECTOR32 *target) {
     void *display;
@@ -1425,6 +1389,7 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR32 *target) {
         g = ParticlePoolAllocate(1, D_80110064);
         if (g != NULL) {
             VECTOR32 hand;
+            register void *pa __asm__("$4");
 
             p = &D_80119040[g->head];
             hand.vx = ((FootAnimView *)gobj->anim)->frames[7]->pos.vx;
@@ -1448,17 +1413,15 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR32 *target) {
             p->unk62 = rand() & 0x7FF;
             p->unk64 = 0x100;
             p->unk60 = 7;
+            pa = p->prim;
             c = light9 >> 10;
-            EGSDisplayBuildLineF(p->prim, (c << 16) + ((light - c) << 8) + light, 0x190, 0x190);
+            EGSDisplayBuildLineF(pa, (c << 16) + ((light - c) << 8) + light, 0x190, 0x190);
             EGSDisplayAddPoly(display, p->prim);
         }
         __asm__("" : : "r"(light9));
     }
     __asm__("" : : "r"(steps)); __asm__("" : : "r"(steps)); __asm__("" : : "r"(steps)); __asm__("" : : "r"(steps));
 }
-#else
-INCLUDE_ASM("asm/main/nonmatchings/particle", ParticleTracer);
-#endif
 
 static const VECTOR32 D_80012000 = { 0, 0, 0, 0 };
 
