@@ -471,6 +471,13 @@ void func_80079950(AnimSlot *slot) {
     upperArm = gobj->anim->bones[11];
     foreArm = gobj->anim->bones[9];
     hand = gobj->anim->bones[8];
+    __asm__("" : : "r"(spine));
+    __asm__("" : : "r"(spine));
+    __asm__("" : : "r"(root));
+    __asm__("" : : "r"(root));
+    __asm__("" : : "r"(root));
+    __asm__("" : : "r"(root));
+    __asm__("" : : "r"(root));
     GET_MATRIX_YUP(root, &rootM);
     AnimMatrixFacing(&rootM, &rootAng);
     rest.vx = -gobj->anim->restRot[13][0];
