@@ -1261,17 +1261,18 @@ s32 func_800374E8(JoyController *joy) {
     if (gSniperMode == 2 || gSniperMode == 3) {
         struct { s32 vx, vy; } zoom;
         JoyCamera *sc;
+        s32 z;
 
         EGSDeviceControllerRead(pad, 0);
         if (JoyBitMask(pad[0] + 4, 4)) {
             if (joy->sniperZoom > 0) {
                 joy->sniperZoom = 0;
             } else {
-                i = joy->sniperZoom - 0x2D;
-                if (i < -0x2D) {
-                    i = -0x2D;
+                z = joy->sniperZoom - 0x2D;
+                if (z < -0x2D) {
+                    z = -0x2D;
                 }
-                joy->sniperZoom = i;
+                joy->sniperZoom = z;
             }
         } else if (JoyBitMask(pad[0] + 4, 5) && joy->sniperZoom >= 0) {
             i = joy->sniperZoom + 0x2D;
