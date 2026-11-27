@@ -3486,6 +3486,7 @@ u8 func_80041BCC(u8 active) {
         s32 x = (i - 4) * w / 10;
 
         d = lvl / 4 + 15;
+        __asm__ volatile("" : "=r"(line) : "0"(line));
         line->xy0 = XY32(x, top + d);
         line->xy1 = XY32(x, top + 15 - ((i & 1) ? lvl / 3 : lvl / 2));
     }
