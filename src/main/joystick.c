@@ -1262,6 +1262,7 @@ s32 func_800374E8(JoyController *joy) {
         struct { s32 vx, vy; } zoom;
         JoyCamera *sc;
         s32 z;
+        s32 w;
 
         EGSDeviceControllerRead(pad, 0);
         if (JoyBitMask(pad[0] + 4, 4)) {
@@ -1276,7 +1277,8 @@ s32 func_800374E8(JoyController *joy) {
             }
         } else if (JoyBitMask(pad[0] + 4, 5) && joy->sniperZoom >= 0) {
             z = joy->sniperZoom + 0x2D;
-            joy->sniperZoom = z > 0x2D ? 0x2D : z;
+            w = z > 0x2D ? 0x2D : z;
+            joy->sniperZoom = w;
         } else {
             joy->sniperZoom = 0;
         }
