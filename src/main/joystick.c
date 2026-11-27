@@ -1426,7 +1426,8 @@ s32 func_800374E8(JoyController *joy) {
                 rate.vz = 0x1000;
                 rc = SniperGetCam();
                 JOY_CAM_ZOOM(rc, rate);
-                rate.vy = rate.vy * rate.vx / 827;
+                t = rate.vx;
+                rate.vy = rate.vy * t / 827;
             } else {
                 rate.vy = 0x80;
                 rate.vz = 0x266;
@@ -1469,7 +1470,11 @@ s32 func_800374E8(JoyController *joy) {
             }
             along = t;
         } else if (along >= 0) {
-            along = along + rate.vy > speed ? speed : along + rate.vy;
+            t = speed;
+            if (along + rate.vy < t) {
+                t = along + rate.vy;
+            }
+            along = t;
         } else {
             along = along + rate.vz > 0 ? 0 : along + rate.vz;
         }
