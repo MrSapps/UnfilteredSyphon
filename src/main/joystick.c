@@ -1229,8 +1229,8 @@ s32 func_800374E8(JoyController *joy) {
     u8 still;
     s32 stillTmp;
     s32 ty;
-    register u8 fpsCam __asm__("$22");
-    register u8 behindCam __asm__("$23");
+    u8 fpsCam;
+    u8 behindCam;
     register s32 maxSpeed __asm__("$19");
     s32 speed;
     s32 hole;
