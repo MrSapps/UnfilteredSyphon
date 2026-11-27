@@ -3448,7 +3448,6 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
     s16 g;
     s16 b;
     s32 c;
-    s32 cap;
     s32 t;
     u8 fb;
 
@@ -3633,6 +3632,7 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
             }
             g = (c >> 8) & 0xFF;
             b = c & 0xFF;
+            __asm__("" : "=r"(b) : "0"(b)); /* b twice-set: keeps the (s16)b sign extension */
             if (sum != 0) {
                 r = r + sum < 0x100 ? r + sum : 0xFF;
                 g = g + sumG < 0x100 ? g + sumG : 0xFF;
@@ -3645,11 +3645,7 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
             b = r;
             if (sum >= 31 && sumB < sum) {
                 t = r >> 6;
-                cap = sum < 0x100 ? sum : 0xFF;
-                if (t < cap) {
-                    t = cap;
-                }
-                r = t << 4;
+                r = (t < (sum < 0x100 ? sum : 0xFF) ? (sum < 0x100 ? sum : 0xFF) : t) << 4;
                 b = 0;
                 g = 0;
             } else {
