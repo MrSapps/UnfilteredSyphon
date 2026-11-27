@@ -2136,9 +2136,9 @@ void func_8003E13C(void) {
         }
     }
     D_801175CC[2].color.w = D_80011BD8 | 0x28000000;
-    shown = D_801175CC[2].xy[1].vx - D_801175CC[2].xy[0].vx;
-    str = D_8010F882;
     D_801175CC[2].color.c[3] |= 2;
+    str = D_8010F882;
+    shown = D_801175CC[2].xy[1].vx - D_801175CC[2].xy[0].vx;
     if (str == 0xFFFF) {
         if (level >= 0) {
             D_8010F882 = TextAddPersistentString(gTargetMsg, D_80117764, -0xAC, -0x48);
@@ -2174,10 +2174,12 @@ void func_8003E13C(void) {
     level = 0;
     if (D_80011C10[D_8010F8AC] == 0) {
         level = 50 - FIX12(D_80110004 * 50);
-        if (level < 3) {
+        if (level >= 3) {
+            if (level > 50) {
+                level = 50;
+            }
+        } else {
             level = 0;
-        } else if (level > 50) {
-            level = 50;
         }
     }
     if (level >= 49) {
