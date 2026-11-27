@@ -250,6 +250,11 @@ void EGSFrameSetRotationParentYXZ(AnimFrame *frame, AnimVec *rot);
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
+/* No-op: taking a local's address keeps its stack slot allocated (gcc keeps
+ * address-taken block temps alive past the block), which the original's frame
+ * layout depends on. */
+static inline void AnimKeepSlot(void *p) {}
+
 /* Euler (y-up) angles to a rotation matrix */
 static inline void AnimRotMatrix(AnimVec *ang, AnimMatrix *m) {
     AnimSVec r;
@@ -328,7 +333,7 @@ static inline void AnimMatrixFromHand(AnimMatrix *m) {
 
 /* heading/pitch of the matrix z axis */
 static inline void AnimMatrixFacing(AnimMatrix *m, AnimVec *ang) {
-    AnimVec z;
+    AnimVec z, y, x;
 
     z.vx = m->m[0][2];
     z.vy = m->m[1][2];
@@ -388,11 +393,19 @@ static inline void AnimMatrixAngles(AnimMatrix *m, AnimVec *ang) {
  * angles kept in gobj->runtime->aim, and reacts to recoil and hits.
  *
  * NON_MATCHING: same control flow and instruction count (+1) as the original,
- * 99.8% identical mnemonic sequence. The stack slots of the temporaries differ:
- * in the original most of the vector/matrix temporaries live in inline-function
- * frames that cc1 frees and coalesces (block locals are never freed), so their
- * offsets (and with them the spill slots at 0x308+) depend on the original's
- * exact inline/block structure. Register allocation also differs in places.
+ * 99.8% identical mnemonic sequence (233 masked diff lines of 3572). Remaining:
+ * three s-reg swaps (base/gobj/root), some spill slots and part of the stack
+ * layout. The inline-frame/temp-slot layout is now reproduced for the first
+ * ~2/3 of the function (frame offsets 0x1A0-0x230: spine block cur/want/ang,
+ * hit block fwd/side/dir/hitM/r/dot, AnimMatrixFacing/Angles frames of 0x30);
+ * strict immediate mismatches 683 -> 495. Still wrong: the RotMatrixYXZ temp
+ * `r` in the smoothing (if !turnBody / else) lands at 0x1D0 instead of 0x1F0
+ * (original has 0x1D0-0x1EF still occupied there, free again for the headRest
+ * block), the head block's AnimMatrixFacing frame (0x1C0), and the later
+ * arm/hand sections (0x1F0-0x2D8, the three AnimVecs at 0x2D8 are the last
+ * ToHand/FromHand inline frames). In the original the headRest temp matrix and
+ * `m` look like they belong to an inline helper whose pointer param `m` is
+ * kept in s0 across MulMatrix0/MulMatrix0/EGSFrameSetRotationMatrix.
  */
 void func_80079950(AnimSlot *slot) {
     AnimVec targetAng;
@@ -492,8 +505,10 @@ void func_80079950(AnimSlot *slot) {
     if (twoHanded || !aiming) {
         AnimVec cur;
         AnimVec want;
+        AnimVec ang;
 
         aim->tick[0] = gSystemTick;
+        AnimKeepSlot(&want);
         AnimMatrixAngles(&boneM, &spineAng);
         AIM_ANGLES(upperArm, bonePos, toTarget, targetAng, target);
         targetAng.vx = 0;
@@ -543,14 +558,14 @@ void func_80079950(AnimSlot *slot) {
             want = spineOfs;
         }
         if (hit) {
-            AnimVec ang;
-            AnimSVec r;
-            AnimMatrix hitM;
             AnimVec fwd;
             AnimVec side;
             AnimVec dir;
+            AnimMatrix hitM;
+            AnimSVec r;
             s32 dot[2];
 
+            AnimKeepSlot(&dot);
             ang.vx = aim->ang[AIM_SPINE].vx + spineOfs.vx;
             ang.vy = aim->ang[AIM_SPINE].vy + spineOfs.vy;
             ang.vz = aim->ang[AIM_SPINE].vz + spineOfs.vz;
