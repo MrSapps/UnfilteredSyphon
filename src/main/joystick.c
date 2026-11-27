@@ -1401,7 +1401,11 @@ s32 func_800374E8(JoyController *joy) {
         }
     }
 
-    speed = EGSMathFIXMul(speed, fpsCam ? move->len : look->len);
+    if (fpsCam) {
+        speed = EGSMathFIXMul(speed, move->len);
+    } else {
+        speed = EGSMathFIXMul(speed, look->len);
+    }
     (void)&hole;
     (void)&speed;
     {
