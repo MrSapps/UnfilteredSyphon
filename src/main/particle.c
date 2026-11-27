@@ -1010,6 +1010,9 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
     s32 amp;
     s32 a;
     s32 c;
+    s32 e;
+    s32 c2;
+    s32 c3;
     s32 flag;
     s32 floor;
     s32 count;
@@ -1114,24 +1117,24 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
             cur.vx = bx + ((amp / 16) * rsin(phase) >> 12);
             cur.vz = bz + ((amp / 16) * rcos(phase) >> 12);
             a = (sag * (rsin(angle) - rsin(0x200))) >> 12;
-            c = (amp * rsin(phase2)) >> 12;
-            cur.vy = by + a + c / 16;
-            a += c;
+            c3 = (amp * rsin(phase2)) >> 12;
+            cur.vy = by + (a + c3 / 16);
+            e = a + c3;
             phase += phaseStep * 2;
             phase2 += phaseStep;
-            c = (bright << 16) + (bright << 8) + bright;
-            if (c & 0xFF000000) {
-                line->rgbc0 = (c & 0xFFFFFF) | 0x50000000;
+            c2 = (bright << 16) + (bright << 8) + bright;
+            if (c2 & 0xFF000000) {
+                line->rgbc0 = (c2 & 0xFFFFFF) | 0x50000000;
             } else {
-                line->rgbc0 = c | 0x50000000;
+                line->rgbc0 = c2 | 0x50000000;
             }
-            if (a > 0) {
-                bright = a + 100;
+            if (e <= 0) {
+                bright = (e >> 1) + 100;
+            } else {
+                bright = e + 100;
                 if (bright > 200) {
                     bright = 255;
                 }
-            } else {
-                bright = (a >> 1) + 100;
             }
             if (bright < 0) {
                 bright = 0;
@@ -1143,11 +1146,11 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
                 EGSDisplayTransformWorldToScreen(&cur, &screen);
                 if (screen.vz > 0) {
                     line->xy1 = (u16)screen.vx - (screen.vy << 16);
-                    c = (screen.vz >> 2) - (screen.vz >> 4) + (D_801100DC->unk26 - 16);
-                    if (c < 0) {
+                    c2 = (screen.vz >> 2) - (screen.vz >> 4) + (D_801100DC->unk26 - 16);
+                    if (c2 < 0) {
                         line->depth = 0;
                     } else {
-                        line->depth = c;
+                        line->depth = c2;
                     }
                 } else {
                     line->xy1 = line->xy0 = 0x04000400;
