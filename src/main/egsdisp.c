@@ -3368,7 +3368,12 @@ s32 FuzzyXZDistancePoint2Point(VECTOR *a, VECTOR *b) {
  * anim's); angle is s32 (lh into fp, no sll/sra); the wide range test is an if/else into a block-local
  * `in` (bnez; slti 0x501 in the slot; slti 0x821; beqz); 600 - a is computed before the sh clamp.
  * Left: angle (fp in orig) still outranks sumG/sumB (s6/s7), frame is 8 bytes smaller (one spill slot
- * fewer: offset spill at 0x138, orig 0x140), entry schedule of the camera spill / sortBuffer*5. */
+ * fewer: offset spill at 0x138, orig 0x140), entry schedule of the camera spill / sortBuffer*5.
+ * r15 (178 -> 108): empty asm uses of sumG/sumB lift them above angle so angle gets fp; the camera
+ * view copy uses its own pointer cf (f's long live range had taken t0); `ot` loaded first; b twice-set
+ * keeps the (s16)b sign-extend; cap folded into a ternary. Left: orig has one more (unreferenced)
+ * stack-slot pseudo before the sortBuffer*20 spill (0x138 hole), loop-head load order of e->angle
+ * (orig lw wide first), the bias/far/range/att init store order, r/g/b temp copies in the 0x40 branch. */
 extern s32 gInfraredColorNoGp[] __asm__("gInfraredColor+0+0");
 extern s32 gInfraredColorSnifferNoGp[] __asm__("gInfraredColorSniffer+0+0");
 extern s32 gTerrainFogNoGp[] __asm__("gTerrainFog+0+0");
