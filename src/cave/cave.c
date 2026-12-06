@@ -707,8 +707,8 @@ static void SiloMovieDoneCallback(s16 id) {
     LevelObjectiveComplete(OBJ_ACCESS_COMPUTER);
 }
 
-/* Misnamed in the map: the silo's use-string callback. */
-void *iSubwayInit(s16 id, s16 kind) {
+/* The silo's use-string callback. */
+static void *SiloUseString(s16 id, s16 kind) {
     void *msg;
 
     if (kind == 4) {
@@ -763,7 +763,7 @@ void iSiloInit(void) {
     ObjectSetSpecialObjectCallback(SiloSpecialObjectCallback);
     ObjectSetMovieDoneCallback(SiloMovieDoneCallback);
     SetLockedStringCallback(SiloLockedString);
-    SetUseStringCallback(iSubwayInit);
+    SetUseStringCallback(SiloUseString);
     missileLaunched = gObjectives != NULL ? gObjectives->completed & (1 << OBJ_ACCESS_COMPUTER) : 0;
     launchMovieRunning = 0;
     rhoemerTauntPlayed = gObjectives != NULL ? gObjectives->completed & (1 << OBJ_ACCESS_COMPUTER) : 0;

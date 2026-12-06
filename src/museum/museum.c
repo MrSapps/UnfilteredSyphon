@@ -468,7 +468,7 @@ static void MuseumWeaponFiredCallback(s32 arg0, s16 weapon) {
     }
 }
 
-static void iMuseumInit(void) {
+void iMuseumInit(void) {
     int i;
     s16 type;
     s16 ref;
