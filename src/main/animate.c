@@ -51,7 +51,6 @@ static AnimSlot mAnimSlots[ANIM_SLOT_MAX];
 static const VECTOR sAnimZeroVector = { 0, 0, 0, 0 };
 
 /* egsframe.c (not in egsframe.h yet) */
-void EGSFrameUpdateHierarchy(EGSFrame *frame);
 
 void iAnimateAimTrack(struct AnimSlot *slot);
 void iAnimateAimPose(struct AnimSlot *slot);

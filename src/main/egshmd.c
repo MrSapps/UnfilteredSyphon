@@ -59,7 +59,6 @@ static char mIRErrorString[7] = "IR ERR"; /* SortHMDs (asm) still refers to it b
 /* commons */
 s32 gInfraredColor;
 
-void EGSFrameUpdateHierarchy(EGSFrame *frame);
 
 s32 Fooble(s32 a, s32 b);
 

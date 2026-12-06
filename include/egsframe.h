@@ -83,4 +83,7 @@ int EGSFrameTransformVector(VECTOR *in, EGSFrame *frame, EGSFrame *ref, VECTOR *
 /* Defined in egsmath.c */
 int EGSFrameNodeUpdate(EGSFrame *frame);
 
+/* Hand-written GTE code (asm/main/egsgte.s) */
+void EGSFrameUpdateHierarchy(EGSFrame *frame);
+
 #endif /* EGSFRAME_H */

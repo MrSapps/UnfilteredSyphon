@@ -2957,7 +2957,6 @@ extern s32 dTicksNoGp2[] __asm__("dTicks+0+0");
 void EGSDisplayTMDSetupGTE(EGSFrame *frame);
 s32 EGSDisplayTMDOnScreen(s32 dist, s32 size);
 void EGSDisplaySortGMD(void *tmd, u8 flags, u32 *ot, s8 attr);
-void EGSFrameUpdateHierarchy(EGSFrame *frame);
 s32 EGSDisplayCalculateHMDTerrainLighting(EGSListNode *node, EGSAnim *anim, SVECTOR *out);
 void BillboardAnimate(EGSAnim *anim);
 

@@ -310,4 +310,35 @@ s16 SsVoiceCheck(s32 voice, s32 vab_pro, s16 note);
 /* libspu */
 void SpuClearReverbWorkArea(s32 mode);
 
+/* libpress (linked into movie.ovl) */
+s32 DecDCTBufSize(u32 *bs);
+void DecDCTReset(s32 mode);
+void DecDCTin(u32 *buf, s32 mode);
+void DecDCTout(u32 *buf, s32 size);
+void DecDCToutCallback(void (*func)(void));
+void DecDCTvlc2(u32 *bs, u32 *buf, u32 *table);
+void DecDCTvlcBuild(u32 *table);
+
+/* libmcrd (linked into movie.ovl) */
+typedef struct DIRENTRY {
+    /* 0x00 */ char name[20];
+    /* 0x14 */ s32 attr;
+    /* 0x18 */ s32 size;
+    /* 0x1C */ struct DIRENTRY *next;
+    /* 0x20 */ s32 head;
+    /* 0x24 */ char system[4];
+} DIRENTRY; /* size 0x28 */
+
+s32 MemCardAccept(s32 chan);
+s32 MemCardCreateFile(s32 chan, char *file, s32 blocks);
+s32 MemCardExist(s32 chan);
+s32 MemCardFormat(s32 chan);
+s32 MemCardGetDirentry(s32 chan, char *name, DIRENTRY *dir, s32 *files, s32 ofs, s32 max);
+void MemCardInit(s32 shared);
+s32 MemCardReadFile(s32 chan, char *file, void *adrs, s32 ofs, s32 bytes);
+void MemCardStart(void);
+void MemCardStop(void);
+s32 MemCardSync(s32 mode, s32 *cmds, s32 *rslt);
+s32 MemCardWriteFile(s32 chan, char *file, void *adrs, s32 ofs, s32 bytes);
+
 #endif /* PSYQ_H */

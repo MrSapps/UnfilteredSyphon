@@ -109,26 +109,6 @@ static const char mEmptyString[] = "";
 /* gSystemTick below this when the title starts: just booted, play the attract movies */
 #define TITLE_BOOT_TICKS 40
 
-/* libmcrd (linked into movie.ovl) */
-typedef struct DIRENTRY {
-    /* 0x00 */ char name[20];
-    /* 0x14 */ s32 attr;
-    /* 0x18 */ s32 size;
-    /* 0x1C */ struct DIRENTRY *next;
-    /* 0x20 */ s32 head;
-    /* 0x24 */ char system[4];
-} DIRENTRY; /* size 0x28 */
-
-void MemCardStart(void);
-void MemCardStop(void);
-s32 MemCardExist(s32 chan);
-s32 MemCardAccept(s32 chan);
-s32 MemCardReadFile(s32 chan, char *file, void *adrs, s32 ofs, s32 bytes);
-s32 MemCardWriteFile(s32 chan, char *file, void *adrs, s32 ofs, s32 bytes);
-s32 MemCardGetDirentry(s32 chan, char *name, DIRENTRY *dir, s32 *files, s32 ofs, s32 max);
-s32 MemCardSync(s32 mode, s32 *cmds, s32 *rslt);
-s32 MemCardCreateFile(s32 chan, char *file, s32 blocks);
-s32 MemCardFormat(s32 chan);
 
 typedef struct TitleRGB {
     u8 r, g, b;

@@ -66,13 +66,6 @@ static RECT mMovieSliceRect;   /* slice being uploaded */
 u32 *gHuffmanTable;                 /* a common: laid out after the libraries' .bss */
 extern s32 StCdIntrFlag;
 
-void DecDCTReset(s32 mode);
-s32 DecDCTBufSize(u32 *bs);
-void DecDCTvlc2(u32 *bs, u32 *buf, u32 *table);
-void DecDCTvlcBuild(u32 *table);
-void DecDCTin(u32 *buf, s32 mode);
-void DecDCTout(u32 *buf, s32 size);
-void DecDCToutCallback(void (*func)(void));
 s32 MovieStreamRewind();
 s32 MovieStreamStart(void);
 void MovieSliceDoneCallback(void);

@@ -105,7 +105,6 @@ extern void *gGameCamScriptEndCallback;
 extern void *gHitNPCCallback;
 
 
-void EGSFrameUpdateHierarchy(void *frame);
 
 void UseObjectTeleportCameraSetup(InitRuntime *rt);
 void ObjectMakeMinimumBox(InitRuntime *rt, s32 w, s32 h, s32 d);

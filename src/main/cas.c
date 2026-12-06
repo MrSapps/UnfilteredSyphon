@@ -33,7 +33,6 @@ static CASQueue mCASFrameRequests = { 0 }; /* this frame's de-duplicated action 
 CASSequence gNullSequence = { -1, 0, 0, 0, { 0xFF, 0xFF, 0xFF }, { 0, 0, 0 }, 0xFF }; /* matches nothing */
 
 
-void EGSFrameUpdateHierarchy(void *frame);
 static void iCASFinishSlots();
 
 static void iCASRunRequests();

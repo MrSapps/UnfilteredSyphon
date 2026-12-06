@@ -58,7 +58,6 @@ void MovementGobjUpdateBounds(Gobj *gobj);
 #define MOVE_TYPE_STILL(t) ((t) == 5 || (t) == 8 || (t) == 9)
 #define MOVE_TYPE_MOVING(t) ((t) == 6 || (t) == 7)
 s32 MovementCharacterEdgeActions(Gobj *gobj);
-void EGSFrameUpdateHierarchy(void *frame);
 void iMovementUpdate7(void);
 void iMovementUpdate1(void);
 void iMovementUpdate1_2(void);

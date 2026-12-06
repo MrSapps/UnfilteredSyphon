@@ -88,7 +88,6 @@ static void EGSDeviceControllerVibrateStop(s32 motor);
 
 s32 EGSDeviceGraphicsReInit(s32 w, s32 h, u32 mode);
 
-void MemCardInit(s32 shared); /* movie.ovl */
 
 /* Hand out a free periodic-callback slot (marked with CALLBACK_FREE). */
 Callback *FindFreeCallback(void) {

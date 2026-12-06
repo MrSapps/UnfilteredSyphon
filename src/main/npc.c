@@ -353,7 +353,6 @@ void NPCPutFireOnNPCHide(s32 id);
 s32 NPCCreateGenerator(NPCGenerator *gen, s32 id, s32 path, u32 variant);
 s32 NPCFindGobjIDForGenerator(void);
 s32 NPCFindGeneratorPath(s32 idx);
-void EGSFrameUpdateHierarchy(EGSFrame *frame);
 void NPCSetLOSFirstSeen(Gobj *obj, s32 seen, s32 unused);
 void NPCListDelete(Gobj *obj);
 void npcHostageSetActivation(Gobj *obj, s32 activate);
