@@ -33,19 +33,6 @@ typedef struct Shadow {
     /* 0x00 */ ShadowPoly polys[SHADOW_POLYS];
 } Shadow; /* size 0xC0 */
 
-typedef struct ShadowBox {
-    /* 0x00 */ u8 unk00[4];
-    /* 0x04 */ s16 x;
-    /* 0x06 */ s16 y;
-    /* 0x08 */ s16 z;
-} ShadowBox;
-
-/* EGSAnim.unk1C as ShadowGetColor reads it (gameobj.h does not name it yet) */
-typedef struct ShadowAnim {
-    /* 0x00 */ u8 unk00[0x1C];
-    /* 0x1C */ ShadowBox *box;
-} ShadowAnim;
-
 EGSListNode *mShadowRequestList; /* common */
 extern Shadow mShadowPool[SHADOW_POOL_SIZE];
 extern u16 mShadowTexture[32][16]; /* 16x32 15-bit shadow blob, built by ShadowInit */
@@ -134,13 +121,13 @@ void ShadowInit(void) {
 }
 
 u8 ShadowGetColor(Gobj *obj, u8 *rgb) {
-    ShadowBox *box;
+    EGSAnimLight *light;
     s32 level;
     s32 c;
 
     if (obj->anim->master->flags & EGS_MASTER_HMD) {
-        box = ((ShadowAnim *)obj->anim)->box;
-        level = SHADOW_MAX3(box->x, box->y, box->z);
+        light = obj->anim->light;
+        level = SHADOW_MAX3(light->r, light->g, light->b);
         level /= 16;
         c = SHADOW_MAX(SHADOW_MIN(level, 255), 0);
         rgb[2] = c;

@@ -281,8 +281,8 @@ static void iCASEnterAnimSet(GameObjectRuntime *rt, CASAnimSet *set, u8 *req, s3
         rt->cas->flags |= set->setFlags;
         rt->cas->flags &= ~set->clearFlags;
     }
-    if (set->modelData != NULL) {
-        *(CASModelData *)rt->anim->master = *set->modelData;
+    if (set->box != NULL) {
+        rt->anim->master->box = *set->box;
     }
     if (req[0] == 1 && (rt->cas->flags & 0x100000)) {
         rt->cas->flags &= ~0x100000;
@@ -433,18 +433,8 @@ typedef struct CASHipMotion {
 static CASHipMotion mCASGeneratedHip[14]; /* generated hip motion (default anim), frames 1..14 */
 static u8 mCASActionQueued[CAS_NUM_ACTIONS]; /* per action: already queued this frame */
 
-typedef struct CASModelExt {
-    /* 0x000 */ u8 unk000[0x164];
-    /* 0x164 */ u8 *data;
-} CASModelExt;
-
-/* EGSMasterAnim with the field past 0x28 */
-typedef struct CASModel {
-    /* 0x00 */ u8 unk00[0x28];
-    /* 0x28 */ u32 flags;
-    /* 0x2C */ void *data; /* u8 * if flags & 0x2000000, else CASModelExt * */
-} CASModel;
-
+/* HMD animation the generated hip motion replaces (index into EGSMasterAnim.anims) */
+#define CAS_HIP_ANIM 0x59
 void CASGetCurrentAnim(s32 id, s32 *anim, s32 *frame) {
     HAnim *ha;
 
@@ -472,7 +462,7 @@ CASHipMotion *CASGetHipMotion(s32 id) {
     HAnim *ha;
     s32 frame;
     CASHipMotion *hips;
-    CASModel *model;
+    EGSMasterAnim *model;
     u8 *data;
     s32 i;
     s32 t;
@@ -484,11 +474,11 @@ CASHipMotion *CASGetHipMotion(s32 id) {
         hips = EGSDisplayHAGetHipMotionArray(ha);
         if (hips != NULL) {
             if (GOBJ_TYPE(id) != GOBJ_TYPE_BOSS) {
-                model = (CASModel *)rt->anim->master;
-                if (model->flags & 0x2000000) {
-                    data = model->data;
+                model = rt->anim->master;
+                if (model->flags & EGS_MASTER_HMD_NOSHADE) { /* one animation */
+                    data = model->anims;
                 } else {
-                    data = ((CASModelExt *)model->data)->data;
+                    data = ((u8 **)model->anims)[CAS_HIP_ANIM];
                 }
                 if (data[0] == 0xEA) {
                     data += data[1] + (data[2] << 8);
