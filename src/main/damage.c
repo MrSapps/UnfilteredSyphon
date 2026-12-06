@@ -40,20 +40,6 @@ static struct {
 int rand(void);
 int rcos(int a);
 
-/* Display list of animated models (see object.c) */
-typedef struct DamageDisplayAnim {
-    /* 0x00 */ u8 unk00[0xC];
-    /* 0x0C */ EGSFrame *frame;
-    /* 0x10 */ u8 unk10[4];
-    /* 0x14 */ u16 id; /* 0x2000: game object, gameObjectsInfo index in the low 10 bits */
-} DamageDisplayAnim;
-
-typedef struct DamageDisplayNode {
-    /* 0x00 */ DamageDisplayAnim *anim;
-    /* 0x04 */ u8 unk04[4];
-    /* 0x08 */ struct DamageDisplayNode *next;
-} DamageDisplayNode;
-
 extern VECTOR gExplosionPosition;
 static VECTOR mDamageHitPos; /* .bss: position of the hit being applied */
 void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
@@ -1080,8 +1066,8 @@ s32 DamageRadius(s16 id, VECTOR *pos, s32 damage, s32 inner, s32 outer, s32 kind
     VECTOR at;
     s32 dist;
     Gobj *gobj = gameObjectsInfo[id].runtime;
-    DamageDisplayNode *node;
-    DamageDisplayAnim *anim;
+    EGSListNode *node; /* data: the EGSAnim */
+    EGSAnim *anim;
     Gobj *other;
     s32 idx;
     u16 objId;
@@ -1098,16 +1084,16 @@ s32 DamageRadius(s16 id, VECTOR *pos, s32 damage, s32 inner, s32 outer, s32 kind
     } else {
         center = *pos;
     }
-    node = (DamageDisplayNode *)gCamera->display->anims;
+    node = gCamera->display->anims;
     while (node != NULL || !playerSeen) {
         if (node == NULL) {
-            anim = (DamageDisplayAnim *)gObjPlayer->anim;
+            anim = gObjPlayer->anim;
         } else {
-            anim = node->anim;
+            anim = node->data;
         }
-        objId = anim->id;
-        if (objId & 0x2000) {
-            idx = objId & 0x3FF;
+        objId = anim->owner;
+        if (objId & EGS_ANIM_OWNER_GOBJ) {
+            idx = objId & EGS_ANIM_OWNER_INDEX;
             other = gameObjectsInfo[idx].runtime;
             isNpc = (u32)(other->kind - 1) < 2;
             if (idx == gPlayerOffset) {

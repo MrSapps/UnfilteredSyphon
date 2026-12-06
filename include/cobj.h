@@ -105,7 +105,7 @@ typedef struct LOSHit {
 
 /* Terrain sector (gTerrSector[], 0x3C bytes) with its collision state. */
 typedef struct TerrSector {
-    /* 0x00 */ void *anim;
+    /* 0x00 */ struct EGSAnim *anim; /* the sector model's anim */
     /* 0x04 */ void *parts[4]; /* the streamed 64K segments of the sector's EMD (terrain.c) */
     /* 0x14 */ void *collisionModel;
     /* 0x18 */ u8 unk18;

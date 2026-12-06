@@ -9,6 +9,7 @@
 #include "weapon.h"
 #include "camera.h"
 #include "gamecam.h"
+#include "cobj.h"
 
 /* object.c's data, defined in original order (docs/data_migration.md). */
 
@@ -96,25 +97,6 @@ void TerrainZoom(VECTOR *pos, s32 sector);
 void DamageExplosion(s32 from, VECTOR *pos, s32 arg2);
 int rand(void);
 
-/* Animated model as listed in a display */
-typedef struct ObjectDisplayAnim {
-    /* 0x00 */ u8 unk00[0xC];
-    /* 0x0C */ EGSFrame *frame;
-    /* 0x10 */ u8 unk10[4];
-    /* 0x14 */ u16 id; /* 0x2000: game object, gameObjectsInfo index in the low 10 bits */
-} ObjectDisplayAnim;
-
-typedef struct ObjectDisplayNode {
-    /* 0x00 */ ObjectDisplayAnim *anim;
-    /* 0x04 */ u8 unk04[4];
-    /* 0x08 */ struct ObjectDisplayNode *next;
-} ObjectDisplayNode;
-
-typedef struct ObjectDisplay {
-    /* 0x00 */ u8 unk00[0x8C];
-    /* 0x8C */ ObjectDisplayNode *anims;
-} ObjectDisplay;
-
 void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
 
 void SysSetSongVolPan(s32 arg0, s32 song, Gobj *gobj, s32 vol, s32 pan);
@@ -160,26 +142,9 @@ void GameCameraSetScrimScrollRate(u8 rate);
 void EFFECTSObjInit(Gobj *gobj);
 void DamageGOBJ(s32 arg0, s16 from, s16 to, s16 amount, s32 type);
 
-typedef struct TerrSectorDisplay {
-    /* 0x00 */ u8 unk00[0x20];
-    /* 0x20 */ s32 lightSector;
-} TerrSectorDisplay;
-
-typedef struct TerrSectorModel {
-    /* 0x00 */ u8 unk00[0x10];
-    /* 0x10 */ TerrSectorDisplay *display;
-} TerrSectorModel;
-
-typedef struct TerrSector {
-    /* 0x00 */ TerrSectorModel *model;
-    /* 0x04 */ u8 unk04[0x38];
-} TerrSector; /* size 0x3C */
-
-extern TerrSector *gTerrSector;
-
 s32 EGSDisplayGetSectorLightArray(s32 sector);
 void EGSDisplaySectorLight(s32 sector, s32 id, u8 on);
-s32 EGSDisplayFindSectorWithLight(TerrSectorModel *model, s32 id);
+s32 EGSDisplayFindSectorWithLight(EGSAnim *anim, s32 id);
 void EGSAnimHideDetailDef(EGSAnim *anim);
 void EGSDisplayKillAnimatedLight(s32 sector, s32 id);
 
@@ -459,7 +424,7 @@ void ObjectSetLightState(Gobj *gobj, s32 on) {
     s32 i;
     u8 *p;
     TerrSector *ts;
-    TerrSectorModel *model;
+    EGSAnim *model; /* the sector's */
     s16 type;
 
     if (on && (gobj->flags0 & GOBJ_FLAG0_ON)) {
@@ -491,13 +456,13 @@ void ObjectSetLightState(Gobj *gobj, s32 on) {
         if (ts == NULL) {
             break;
         }
-        model = ts->model;
+        model = ts->anim;
         if (EGSDisplayFindSectorWithLight(model, ref) == 0) {
             type = GOBJ_TYPE(gobj->id);
             if (type != 0x14 && type != 0x28 && type != 0x6D && type != 0x34) {
-                EGSDisplaySectorLight(model->display->lightSector, ref, on);
+                EGSDisplaySectorLight(model->master->model.addr, ref, on);
             } else {
-                EGSDisplayKillAnimatedLight(model->display->lightSector, ref);
+                EGSDisplayKillAnimatedLight(model->master->model.addr, ref);
             }
         }
     }
@@ -516,7 +481,7 @@ s32 ObjectSetSectorLighting(s32 sector) {
     } else {
         ts = NULL;
     }
-    lightSector = ts->model->display->lightSector;
+    lightSector = ts->anim->master->model.addr;
     if (EGSDisplayGetSectorLightArray(lightSector)) {
         for (i = 0; i < gLevelGameObjCount; i++) {
             gobj = gameObjectsInfo[i].runtime;
@@ -538,9 +503,9 @@ s32 ObjectSetSectorLighting(s32 sector) {
 Gobj *iObjectFindNearbyLight(Gobj *gobj, s32 type) {
     VECTOR pos;
     VECTOR other;
-    ObjectDisplay *display;
+    EGSCamera *display;
     s32 dist;
-    ObjectDisplayNode *node;
+    EGSListNode *node; /* data: the EGSAnim */
     EGSFrame *frame;
     u16 id;
     Gobj *found;
@@ -553,10 +518,10 @@ Gobj *iObjectFindNearbyLight(Gobj *gobj, s32 type) {
     pos.vy = -pos.vy;
     CameraGetDisplay(gCamera, &display);
     for (node = display->anims; node != NULL; node = node->next) {
-        id = node->anim->id;
-        frame = node->anim->frame;
-        if (id & 0x2000) {
-            idx = id & 0x3FF;
+        id = ((EGSAnim *)node->data)->owner;
+        frame = ((EGSAnim *)node->data)->frame;
+        if (id & EGS_ANIM_OWNER_GOBJ) {
+            idx = id & EGS_ANIM_OWNER_INDEX;
             if (gobj->id != idx && GOBJ_TYPE(idx) == type) {
                 found = gameObjectsInfo[idx].runtime;
                 other.vx = frame->matrix.t[0];

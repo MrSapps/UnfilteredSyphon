@@ -72,7 +72,8 @@ typedef struct EGSAnim {
     /* 0x10 */ EGSMasterAnim *master;
     /* 0x14 */ u16 owner; /* EGS_ANIM_OWNER_GOBJ | gameObjectsInfo index, 0 for none */
     /* 0x16 */ s16 side; /* characters: 1/-1 in front of/behind the player (LOSGetSortOrder), sorted
-                          * with an OT bias; other models: 1 once collided with (GobjCollideLoop) */
+                          * with an OT bias; other models: 1 once collided with (GobjCollideLoop);
+                          * weapon.c's weapon anims: their pickup data (PickupSetDataIDs) */
     /* 0x18 */ EGSAnimData data;
     /* 0x1C */ EGSAnimLight *light; /* HMDs */
     /* 0x20 */ EGSListNode *haList; /* running hierarchical animations (HAnimation) */
