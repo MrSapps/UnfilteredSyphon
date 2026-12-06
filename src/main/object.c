@@ -24,6 +24,7 @@
 #include "egsdebug.h"
 #include "interface.h"
 #include "init.h"
+#include "egshmd.h"
 
 /* object.c's data, defined in original order (docs/data_layout.md). */
 
@@ -134,7 +135,6 @@ void ObjectRemoveAndIgnoreBulletHoles(Gobj *gobj) {
     }
 }
 
-s32 TerrainGetOriginalId(s32 sector);
 void ObjectReplaceSector(Gobj *gobj) {
     s32 sector;
     s32 j;
@@ -854,7 +854,6 @@ void iObjectClearTilt(Gobj *gobj) {
 void ANIMATEDObjDispatch(void) {
 }
 
-void GameCameraSetScrimScrollRate(u8 rate);
 void EFFECTSObjDispatch(SysMsg *msg) {
     Gobj *gobj = gameObjectsInfo[msg->to].runtime;
     s32 type = GOBJ_TYPE(gobj->id);
@@ -1202,7 +1201,6 @@ static inline u8 LightHasLanded(MoveInfo *move) {
     return 1;
 }
 
-s32 EGSDisplayGetAnimSector(EGSAnim *anim);
 
 /* Lights: flickering lamps (0x6B, 0x6F), shootable lamps, falling lamps (0x6D). */
 void LIGHTObjDispatch(SysMsg *msg) {

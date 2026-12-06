@@ -51,5 +51,6 @@ void iDoorPlayOpenSound(Gobj *obj);
 void iDoorUpdateOpenerSide(Gobj *obj, s32 openerId);
 void iKeyRestore(Gobj *obj);
 void iSwitchReactivate(Gobj *obj);
+u8 PickupObjectIsNotMaxed(s32 objId);
 
 #endif /* PICKUP_H */

@@ -700,7 +700,6 @@ static void SubwaySpecialObjectCallback(s16 id) {
     }
 }
 
-void GameCameraSetScrimScrollRate(s32 rate);
 
 /* Tunnel fog ambient object: in or out of the tunnel. */
 static void SubwaySpecialAmbientCallback(s16 id, s32 type) {

@@ -28,6 +28,7 @@ static const char mEmptyString[] = "";
 #include "pickup.h"
 #include "save.h"
 #include "museum.h"
+#include "egshmd.h"
 
 /*
  * museum.ovl holds the level code for MUSEUM and MUSEUM2 (iMuseumInit, iMuseum2Init),
@@ -676,7 +677,6 @@ void iMuseum2Init(void) {
 
 #define HALF(x) ((x) >= 0 ? (x) >> 1 : -(-(x) >> 1))
 
-s32 EGSDisplayGetAnimSector(EGSAnim *anim);
 
 /* Start the plane falling: it drops at the midpoint of the two anchor objects on either side. */
 void PlaneFallSetup(Gobj *m, s16 id) {

@@ -409,8 +409,7 @@ void iPickupObjectTakenMsg(char *msg, s32 idx) {
     }
 }
 
-u8 WeaponHasMaxAmmo(s32 weapon);
-s32 PickupObjectIsNotMaxed(s32 objId) {
+u8 PickupObjectIsNotMaxed(s32 objId) {
     char flakMsg[0x40];
     char ammoMsg[0x40];
     s16 armor;

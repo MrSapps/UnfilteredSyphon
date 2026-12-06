@@ -118,7 +118,6 @@ extern void (*gHitNPCCallback)(s16 id, s32 bones);
 #define DAMAGE_ACTION_KILL 0x58
 #define NEAR_DISTANCE 0x3C0
 
-s32 HMDLOSLoop(EGSAnim *anim);
 
 static int SniperGetAimMode(void);
 static void SniperAimModeOn(int mode);

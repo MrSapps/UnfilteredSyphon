@@ -1158,7 +1158,7 @@ s32 TerrainGetSectorIdByName(char *name) {
     return -1;
 }
 
-u8 TerrainGetOriginalId(s32 sector) {
+s32 TerrainGetOriginalId(s32 sector) {
     return gSectorMap[sector].originalId;
 }
 

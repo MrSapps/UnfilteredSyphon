@@ -276,7 +276,7 @@ void WeaponSpecialUse(s32 weapon) {
     }
 }
 
-s32 WeaponHasMaxAmmo(s32 weapon) {
+u8 WeaponHasMaxAmmo(s32 weapon) {
     WeaponState *state = &gWeaponState[weapon];
     s32 ret;
     s32 total;

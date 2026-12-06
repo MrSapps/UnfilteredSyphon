@@ -50,5 +50,6 @@ void FlushSectorFromCache(s32 sector);
 void DeactivateCurrentTerrain(void);
 void TerrainMoveToSector(s32 sector);
 void TerrainStreamCallback(StreamReq *req);
+s32 TerrainGetOriginalId(s32 sector);
 
 #endif /* TERRAIN_H */

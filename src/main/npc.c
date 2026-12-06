@@ -34,6 +34,7 @@
 #include "egsdebug.h"
 #include "egsmem.h"
 #include "object.h"
+#include "egshmd.h"
 
 /* Random XA lines, mNPCXALines[voice][kind] */
 typedef struct NPCXALines {
@@ -2163,7 +2164,6 @@ void initPointAction(NPCPathPoint *path, Gobj *obj, s32 kind) {
     }
 }
 
-u8 EGSDisplayHMDInActiveSector(EGSAnim *anim);
 void NPCRandomActions(Gobj *obj) {
     NPC *npc = (obj)->npc;
     u8 count;
@@ -3735,7 +3735,6 @@ void NPCLosUpdateOtherStuff(s32 id) {
     }
 }
 
-u8 GameSysIsTime(s16 tick, s32 period);
 void WeaponDoFiredCallback(s16 id, s32 weapon);
 void NPCTakeShot(Gobj *obj, s32 dist) {
     NPC *npc = (obj)->npc;
@@ -3867,7 +3866,6 @@ s32 NPCLosToPCProcess(s32 self, s32 pc) {
     return seen;
 }
 
-s32 HMDLOSLoop(EGSAnim *anim);
 
 /* TargetInfo.flags as bitfields (bit 4 is stored through store_bit_field: value first) */
 typedef struct TargetFlagBits {

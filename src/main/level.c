@@ -268,7 +268,7 @@ static void LevelZoom2(s32 *point) {
     TerrainZoom((VECTOR *)point, point[3]);
 }
 
-s32 LevelZoom(s32 n) {
+u8 LevelZoom(s32 n) {
     s32 *point;
 
     point = gLevData->zoomPoints[n];

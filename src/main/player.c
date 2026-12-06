@@ -852,9 +852,7 @@ void PlayerUseStart(Gobj *gobj, Gobj *used, GameCamSlot *slot, s32 camera) {
     }
 }
 
-u8 SysSoundIsXAQueued(void);
 
-u8 PickupObjectIsNotMaxed(s32 objId);
 
 /* Use action CAS callback: pick the use animation for mUseInfo.msgId, then post the use message. */
 void PlayerUseCAS(s16 id, s32 action) {
@@ -1099,7 +1097,6 @@ void PlayerShootCASAnimCB(s16 id, s32 action, s32 frame) {
 
 void WeaponDoFiredCallback(s32 id, s32 weapon);
 
-u8 GameSysIsTime(s32 since, u32 ticks);
 
 /* Player fire button: action 7 pressed, 8 released. */
 void iPlayerShoot(Gobj *gobj, s32 action) {

@@ -61,7 +61,7 @@ void SYSGameInit(void) {
     gMoveRequestCount = 0;
 }
 
-s32 GameSysInitMoveInfo(MoveInfo **out) {
+u8 GameSysInitMoveInfo(MoveInfo **out) {
     *out = EGSMemMalloc(sizeof(MoveInfo));
     if (*out == NULL) {
         return 0;
@@ -75,7 +75,7 @@ s32 GameSysInitMoveInfo(MoveInfo **out) {
     return 1;
 }
 
-s32 GameSysIsTime(s32 since, u32 ticks) {
+u8 GameSysIsTime(s32 since, u32 ticks) {
     return (u32)(gExeTick - since) >= ticks;
 }
 

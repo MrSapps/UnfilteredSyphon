@@ -166,5 +166,6 @@ extern char *gLevelNames[20];
 extern struct EGSFlashlight gPlayerFlashlight; /* node: non-NULL while on */
 
 void LevelDoEOLMovie(s32 unused);
+u8 LevelZoom(s32 n); /* cuts to gLevData->zoomPoints[n]; 0 if it is unset */
 
 #endif /* LEVEL_H */

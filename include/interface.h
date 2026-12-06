@@ -73,5 +73,6 @@ void InterfaceWeaponSelectScroll(s32 weapon, s32 dir);
 void InterfaceRadarUpdatePlayerArrow(MATRIX *m);
 void InterfaceRadarPulseThreatArrows(void);
 EGSLineF *InterfaceShowLines(EGSLineF *lines, s32 count, s32 color, s32 trans);
+void InterfaceHealthMeterTexture(struct EGSTexture *tex);
 
 #endif /* INTERFACE_H */

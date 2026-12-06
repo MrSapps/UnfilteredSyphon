@@ -112,7 +112,7 @@ EGSAnim *EGSDisplayGetHMDSector(EGSAnim *anim) {
     return EGSDisplayGetPointSector(&pos.vx);
 }
 
-s32 EGSDisplayHMDInActiveSector(EGSAnim *anim) {
+u8 EGSDisplayHMDInActiveSector(EGSAnim *anim) {
     EGSAnim *sector = EGSDisplayGetHMDSector(anim);
 
     if (sector != NULL && sector->node[0] != NULL) {
@@ -121,7 +121,7 @@ s32 EGSDisplayHMDInActiveSector(EGSAnim *anim) {
     return 0;
 }
 
-s16 EGSDisplayGetAnimSector(EGSAnim *anim) {
+s32 EGSDisplayGetAnimSector(EGSAnim *anim) {
     EGSAnim *sector = EGSDisplayGetHMDSector(anim);
 
     if (sector != NULL && sector->node[0] != NULL) {

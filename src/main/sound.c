@@ -517,7 +517,7 @@ s32 SysSoundPlayQueuedXA(s32 msg, s32 id) {
     return 1;
 }
 
-s32 SysSoundIsXAQueued(void) {
+u8 SysSoundIsXAQueued(void) {
     return mSound.xaState == XA_STATE_QUEUED;
 }
 
