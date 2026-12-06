@@ -802,17 +802,6 @@ void ParticleTaser(VECTOR *pos) {
     mTaserTargetInfo60 = gObjPlayer->target->dmgFX;
 }
 
-/* EGS display wrapper around a PsyQ LINE_G2 (Particle.prim) */
-typedef struct EGSLineG2 {
-    /* 0x00 */ void *link;
-    /* 0x04 */ s32 depth;
-    /* 0x08 */ u32 tag;
-    /* 0x0C */ s32 rgbc0; /* r0 g0 b0 code */
-    /* 0x10 */ s32 xy0;
-    /* 0x14 */ s32 rgb1;
-    /* 0x18 */ s32 xy1;
-} EGSLineG2;
-
 /* `next` is block-local to the while body so its pseudo is numbered after the function-level ones, which puts
  * its spill slot at 0xC8 (the original skips 0xC0). Locals are declared in the original's spill-slot order. */
 /* Animates the taser wire: flies out segment by segment, then sways and crackles until retracted. */
@@ -962,9 +951,9 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
             phase2 += phaseStep;
             c2 = (bright << 16) + (bright << 8) + bright;
             if (c2 & 0xFF000000) {
-                line->rgbc0 = (c2 & 0xFFFFFF) | 0x50000000;
+                line->c0 = (c2 & 0xFFFFFF) | 0x50000000;
             } else {
-                line->rgbc0 = c2 | 0x50000000;
+                line->c0 = c2 | 0x50000000;
             }
             if (e <= 0) {
                 bright = (e >> 1) + 100;
@@ -977,7 +966,7 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
             if (bright < 0) {
                 bright = 0;
             }
-            line->rgb1 = (bright << 16) + (bright << 8) + bright;
+            line->c1 = (bright << 16) + (bright << 8) + bright;
             EGSDisplayTransformWorldToScreen(&pos, &screen);
             if (screen.vz > 0) {
                 line->xy0 = (u16)screen.vx - (screen.vy << 16);
@@ -988,9 +977,9 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
                     u = mWireGroup->depthBias - 16;
                     c2 += u;
                     if (c2 >= 0) {
-                        line->depth = c2;
+                        line->pri = c2;
                     } else {
-                        line->depth = 0;
+                        line->pri = 0;
                     }
                 } else {
                     line->xy0 = line->xy1 = 0x04000400;

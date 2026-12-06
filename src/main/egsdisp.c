@@ -18,61 +18,7 @@
 
 /* egsdisp.c's data is defined before the first function */
 
-typedef struct TILE {
-    /* 0x00 */ u8 addr[3];
-    /* 0x03 */ u8 len;
-    /* 0x04 */ u8 r0, g0, b0, code;
-    /* 0x08 */ s16 x0, y0;
-    /* 0x0C */ s16 w, h;
-} TILE;
-
 /* libgs/libgpu calls on psyq.h's drawing primitives */
-
-#define POLY_W(p, o) (*(s32 *)((p) + (o)))
-#define POLY_H(p, o) (*(u16 *)((p) + (o)))
-
-/* POLY_FT4 behind the EGS prim header */
-typedef struct PrimFT4 {
-    /* 0x00 */ EGSListNode *node;
-    /* 0x04 */ u32 pri; /* OT depth */
-    /* 0x08 */ u32 tag;
-    /* 0x0C */ u32 code;
-    /* 0x10 */ u32 xy0;
-    /* 0x14 */ u8 u0, v0;
-    /* 0x16 */ u16 clut;
-    /* 0x18 */ u32 xy1;
-    /* 0x1C */ u8 u1, v1;
-    /* 0x1E */ u16 tpage;
-    /* 0x20 */ u32 xy2;
-    /* 0x24 */ u8 u2, v2;
-    /* 0x26 */ u16 pad1;
-    /* 0x28 */ u32 xy3;
-    /* 0x2C */ u8 u3, v3;
-    /* 0x2E */ u16 pad2;
-} PrimFT4;
-
-/* POLY_GT4 behind the EGS prim header */
-typedef struct PrimGT4 {
-    /* 0x00 */ EGSListNode *node;
-    /* 0x04 */ u32 pri; /* OT depth */
-    /* 0x08 */ u32 tag;
-    /* 0x0C */ u32 code;
-    /* 0x10 */ u32 xy0;
-    /* 0x14 */ u8 u0, v0;
-    /* 0x16 */ u16 clut;
-    /* 0x18 */ u32 c1;
-    /* 0x1C */ u32 xy1;
-    /* 0x20 */ u8 u1, v1;
-    /* 0x22 */ u16 tpage;
-    /* 0x24 */ u32 c2;
-    /* 0x28 */ u32 xy2;
-    /* 0x2C */ u8 u2, v2;
-    /* 0x2E */ u16 pad1;
-    /* 0x30 */ u32 c3;
-    /* 0x34 */ u32 xy3;
-    /* 0x38 */ u8 u3, v3;
-    /* 0x3A */ u16 pad2;
-} PrimGT4;
 
 /* signed halving that rounds toward zero */
 #define HALF(x) ((x) < 0 ? -(-(x) >> 1) : (x) >> 1)
@@ -401,7 +347,7 @@ void EGSDisplayBuildPoly4FTrans(EGSPrim *p, u32 color, u32 v0, u32 v1, u32 v2, u
     }
 }
 
-void EGSDisplayBuildPoly4FT(PrimFT4 *p, u32 xy0, u32 xy1, u32 xy2, u32 xy3, u32 color, EGSTexture *tex, s32 abr) {
+void EGSDisplayBuildPoly4FT(EGSPolyFT4 *p, u32 xy0, u32 xy1, u32 xy2, u32 xy3, u32 color, EGSTexture *tex, s32 abr) {
     s32 mode;
     s32 shift;
     s32 tpage;
@@ -488,7 +434,7 @@ void EGSDisplayBuildPoly4GTrans(EGSPrim *p, u32 c0, u32 v0, u32 v1, u32 v2, u32 
     }
 }
 
-void EGSDisplayBuildPoly4GT(PrimGT4 *p, u32 xy0, u32 xy1, u32 xy2, u32 xy3, u32 c0, u32 c1, u32 c2, u32 c3, EGSTexture *tex, s32 abr) {
+void EGSDisplayBuildPoly4GT(EGSPolyGT4 *p, u32 xy0, u32 xy1, u32 xy2, u32 xy3, u32 c0, u32 c1, u32 c2, u32 c3, EGSTexture *tex, s32 abr) {
     s32 mode;
     s32 shift;
     s32 tpage;
@@ -684,17 +630,11 @@ void EGSDisplayRunTextureAnimations(void) {
     }
 }
 
-/* libgpu P_TAG-style ordering-table tag: 24-bit next pointer + 8-bit word count */
-typedef struct {
-    unsigned addr : 24;
-    unsigned len : 8;
-} OTTag;
-
 /* addPrim: link prim in front of the OT entry. The volatile OT access keeps reorg from
  * putting the final store in the jr delay slot (resource_conflicts_p). */
 void a_prim(u32 *ot, void *prim) {
-    ((OTTag *)prim)->addr = ((volatile OTTag *)ot)->addr;
-    ((volatile OTTag *)ot)->addr = (u32)prim;
+    ((P_TAG *)prim)->addr = ((volatile P_TAG *)ot)->addr;
+    ((volatile P_TAG *)ot)->addr = (u32)prim;
 }
 
 /* mVideoBorderBox (the video-mode border box) */
@@ -951,7 +891,7 @@ void EGSDisplaySortFade(GsOT *ot) {
         for (i = 0; i < 2; i++) {
             m = &mFadeModes[i];
             t = &mFadeTiles[i];
-            t->len = 3;
+            setlen(t, 3);
             t->code = 0x60;
             t->x0 = -0xD0;
             t->y0 = -0x88;
@@ -983,7 +923,7 @@ void EGSDisplaySortFade(GsOT *ot) {
     tile->r0 = c;
     tile->g0 = c;
     tile->b0 = c;
-    *(u32 *)tile = (*(u32 *)tile & 0xFF000000) | (*otp & 0xFFFFFF);
+    tile->tag = (tile->tag & 0xFF000000) | (*otp & 0xFFFFFF);
     *otp = (*otp & 0xFF000000) | ((u32)tile & 0xFFFFFF);
     *(u32 *)mode = (*(u32 *)mode & 0xFF000000) | (*otp & 0xFFFFFF);
     *otp = (*otp & 0xFF000000) | ((u32)mode & 0xFFFFFF);
@@ -1022,7 +962,7 @@ void EGSDisplaySortFogScrim(GsOT *ot) {
     a_prim(ot->org, pkt);
     pkt += 0x20;
     if (gFogInfo->abr != 4) {
-        tile.len = 3;
+        setlen(&tile, 3);
         tile.code = 0x60;
         tile.x0 = -0xC0;
         tile.y0 = -0x78;

@@ -43,6 +43,15 @@ typedef struct {
     u8 r0, g0, b0, code;
 } P_TAG;
 
+#define setlen(p, _len) (((P_TAG *)(p))->len = (u8)(_len))
+
+typedef struct {
+    u32 tag;
+    u8 r0, g0, b0, code;
+    s16 x0, y0;
+    s16 w, h;
+} TILE;
+
 /* Drawing environment primitives */
 typedef struct {
     u32 tag;

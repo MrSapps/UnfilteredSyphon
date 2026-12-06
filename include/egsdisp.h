@@ -99,6 +99,17 @@ typedef struct EGSLineF {
     /* 0x14 */ u32 xy1;
 } EGSLineF;
 
+/* Gouraud line (particle shots, built in Particle.prim) */
+typedef struct EGSLineG2 {
+    /* 0x00 */ EGSListNode *node;
+    /* 0x04 */ u32 pri; /* OT depth */
+    /* 0x08 */ u32 tag; /* 4 << 24 */
+    /* 0x0C */ u32 c0;  /* 0x50 << 24 | bgr */
+    /* 0x10 */ u32 xy0; /* y << 16 | x */
+    /* 0x14 */ u32 c1;
+    /* 0x18 */ u32 xy1;
+} EGSLineG2;
+
 /* Flat triangle (EGSDisplayBuildPoly3F) */
 typedef struct EGSPolyF3 {
     /* 0x00 */ EGSListNode *node; /* in EGSCamera.polys, NULL while not displayed */
@@ -148,6 +159,49 @@ typedef struct EGSPolyG4 {
     /* 0x28 */ u32 xy3;
     /* 0x2C */ u32 abr; /* semi-transparency rate, 4: opaque */
 } EGSPolyG4;
+
+/* Textured quad (EGSDisplayBuildPoly4FT): POLY_FT4 behind the prim header */
+typedef struct EGSPolyFT4 {
+    /* 0x00 */ EGSListNode *node;
+    /* 0x04 */ u32 pri; /* OT depth */
+    /* 0x08 */ u32 tag;
+    /* 0x0C */ u32 code;
+    /* 0x10 */ u32 xy0;
+    /* 0x14 */ u8 u0, v0;
+    /* 0x16 */ u16 clut;
+    /* 0x18 */ u32 xy1;
+    /* 0x1C */ u8 u1, v1;
+    /* 0x1E */ u16 tpage;
+    /* 0x20 */ u32 xy2;
+    /* 0x24 */ u8 u2, v2;
+    /* 0x26 */ u16 pad1;
+    /* 0x28 */ u32 xy3;
+    /* 0x2C */ u8 u3, v3;
+    /* 0x2E */ u16 pad2;
+} EGSPolyFT4;
+
+/* Gouraud textured quad (EGSDisplayBuildPoly4GT): POLY_GT4 behind the prim header */
+typedef struct EGSPolyGT4 {
+    /* 0x00 */ EGSListNode *node;
+    /* 0x04 */ u32 pri; /* OT depth */
+    /* 0x08 */ u32 tag;
+    /* 0x0C */ u32 code;
+    /* 0x10 */ u32 xy0;
+    /* 0x14 */ u8 u0, v0;
+    /* 0x16 */ u16 clut;
+    /* 0x18 */ u32 c1;
+    /* 0x1C */ u32 xy1;
+    /* 0x20 */ u8 u1, v1;
+    /* 0x22 */ u16 tpage;
+    /* 0x24 */ u32 c2;
+    /* 0x28 */ u32 xy2;
+    /* 0x2C */ u8 u2, v2;
+    /* 0x2E */ u16 pad1;
+    /* 0x30 */ u32 c3;
+    /* 0x34 */ u32 xy3;
+    /* 0x38 */ u8 u3, v3;
+    /* 0x3A */ u16 pad2;
+} EGSPolyGT4;
 
 /* Texture animation: copies frames of a strip to a VRAM rectangle (0x18 bytes). */
 typedef struct EGSTexAnim {
