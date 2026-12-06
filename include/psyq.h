@@ -24,6 +24,10 @@ typedef struct {
 } SVECTOR;
 
 typedef struct {
+    s16 vx, vy;
+} DVECTOR;
+
+typedef struct {
     u8 r, g, b, cd;
 } CVECTOR;
 

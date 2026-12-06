@@ -9,9 +9,6 @@
 static VramSlot *mUsedVramSlots = NULL; /* .sdata: list of used VRAM slots */
 static s16 mVramSlotsAllocated = 0;          /* .sdata: number of slots allocated from the pool */
 static VramSlot mVramSlotPool[VRAM_SLOT_MAX]; /* .bss */
-typedef struct {
-    s16 x, y;
-} ScreenPos;
 
 
 s32 EGSTextureCreate(EGSTexture *tex) {

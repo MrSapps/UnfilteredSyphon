@@ -24,14 +24,9 @@
 #include "level.h"
 #include "title.h"
 
-/* Screen-space point, passed by value (PsyQ DVECTOR layout). */
-typedef struct IfacePoint {
-    s16 vx, vy;
-} IfacePoint;
-
 typedef union IfacePointW {
     s32 w; /* (y << 16) | x */
-    IfacePoint p;
+    DVECTOR p;
 } IfacePointW;
 
 /* Sprite group handle used with SpriteShowMulti/SpriteHideMulti (8 bytes). */
@@ -210,7 +205,7 @@ void InterfaceForceOff(void) {
     }
 }
 
-void InterfacePlaceQuad(EGSPolyF4 *poly, IfacePoint pos, s32 w, s32 h) {
+void InterfacePlaceQuad(EGSPolyF4 *poly, DVECTOR pos, s32 w, s32 h) {
     s32 left, right;
 
     if (poly->node == 0) {
@@ -267,7 +262,7 @@ static const IfaceIconDef mWeaponIconDefs[24] = {
 static const s32 mMeterColors[4] = { 0x00FF9696, 0x006464FF, 0x0064FF64, 0x006464FF }; /* meter colours */
 
 /* meter origins */
-static const IfacePoint mMeterOrigins[5] = { { -0xAE, -0x5E }, { -0xAE, -0x5E }, { -0xAE, -0x40 }, { -0xAE, -0x4F }, { 0, 0 } };
+static const DVECTOR mMeterOrigins[5] = { { -0xAE, -0x5E }, { -0xAE, -0x5E }, { -0xAE, -0x40 }, { -0xAE, -0x4F }, { 0, 0 } };
 
 /* Per-mode animation steps, called every tick while a mode change is in progress. */
 static u8 (*const mModeAnimateFuncs[])(u8) = {
@@ -492,7 +487,7 @@ void InterfaceSetup(void) {
     mTargetString = 0xFFFF;
     mDangerString = 0xFFFF;
     for (i = 0; i < 4; i++) {
-        const IfacePoint *o = &mMeterOrigins[i];
+        const DVECTOR *o = &mMeterOrigins[i];
         s32 top = (u16)o->vx | (o->vy << 16);
         s32 bottom = (u16)o->vx | ((o->vy + 4) << 16);
 
@@ -768,7 +763,7 @@ void InterfaceRadarPlaceNPC(s32 slot, VECTOR *pos) {
         }
     }
     if (mRadarNPCThreat[slot] >= 0xE66) {
-        IfacePoint p[3];
+        DVECTOR p[3];
         s32 angle;
         s32 a;
         s32 s;
@@ -1012,7 +1007,7 @@ void InterfaceRadarUpdateBombPointer(VECTOR *pos) {
             {
                 u8 unused[8]; /* frame is 0x28: 8 bytes beyond pt/center (cf. iRadarXY) */
             }
-            /* passed as the word-aligned union (one lw from the stack); with the IfacePoint
+            /* passed as the word-aligned union (one lw from the stack); with the DVECTOR
              * prototype the struct goes in as two halves. menu.c declares the parameter s32. */
             ((void (*)(EGSPolyF4 *, IfacePointW, s32, s32))InterfacePlaceQuad)(&mBombPoly, pt, f >> 1, f >> 1);
             SET_SEMI_TRANS(&mBombPoly.tag);
@@ -1218,7 +1213,7 @@ void InterfaceRadarUpdate(void) {
  * uses a base pointer and mMeterBrackets[idx] for the last store; (u16)(v + (w - 3)) with v = pt->vx in
  * a local keeps the w - 3 add (an & 0xFFFF lets fold reassociate the constant). */
 s32 InterfaceMeterBracketResize(s32 idx, u8 grow) {
-    const IfacePoint *pt = &mMeterOrigins[1 + idx];
+    const DVECTOR *pt = &mMeterOrigins[1 + idx];
     s32 w;
     s32 x;
     s32 done;
@@ -1266,13 +1261,13 @@ s32 InterfaceMeterBracketResize(s32 idx, u8 grow) {
 }
 
 /* Moves a meter quad's left or right edge (xy[0]/xy[2] or xy[1]/xy[3]). */
-static inline void iMeterEdge(IfacePoint *xy, s16 top, s16 bottom) {
+static inline void iMeterEdge(DVECTOR *xy, s16 top, s16 bottom) {
     xy[0].vx = top;
     xy[2].vx = bottom;
 }
 
 /* a meter quad's corners as screen points */
-#define METER_XY(k) ((IfacePoint *)mMeters[k].xy)
+#define METER_XY(k) ((DVECTOR *)mMeters[k].xy)
 
 #define MAX(a, b) ((a) < (b) ? (b) : (a))
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
@@ -1391,9 +1386,9 @@ void InterfaceMetersUpdate(void) {
         s32 n;
         s16 top;
         s16 bottom;
-        register IfacePoint *xy __asm__("$5");
-        register IfacePoint *a __asm__("$4");
-        register IfacePoint *b __asm__("$6");
+        register DVECTOR *xy __asm__("$5");
+        register DVECTOR *a __asm__("$4");
+        register DVECTOR *b __asm__("$6");
 
         IFACE_STEP(n, armor, armorShown);
         xy = METER_XY(0);
@@ -1415,8 +1410,8 @@ void InterfaceMetersUpdate(void) {
     if (health != healthShown) {
         IFACE_STEP(health, health, healthShown);
         {
-            register IfacePoint *P __asm__("$5") = METER_XY(0);
-            register IfacePoint *e __asm__("$6");
+            register DVECTOR *P __asm__("$5") = METER_XY(0);
+            register DVECTOR *e __asm__("$6");
             s16 top;
             s16 bottom;
             __asm__("" : "=r"(P) : "0"(P));
@@ -1466,8 +1461,8 @@ void InterfaceMetersUpdate(void) {
         hi = shown + 5;
         level = MIN(level, hi);
         {
-            register IfacePoint *P __asm__("$5") = METER_XY(2);
-            register IfacePoint *e __asm__("$6");
+            register DVECTOR *P __asm__("$5") = METER_XY(2);
+            register DVECTOR *e __asm__("$6");
             s16 top;
             s16 bottom;
             __asm__("" : "=r"(P) : "0"(P));
@@ -1519,8 +1514,8 @@ void InterfaceMetersUpdate(void) {
         hi = shown + 5;
         level = MIN(level, hi);
         {
-            register IfacePoint *P __asm__("$5") = METER_XY(3);
-            register IfacePoint *e __asm__("$6");
+            register DVECTOR *P __asm__("$5") = METER_XY(3);
+            register DVECTOR *e __asm__("$6");
             s16 top;
             s16 bottom;
             __asm__("" : "=r"(P) : "0"(P));

@@ -262,7 +262,7 @@ enum {
 #define setColorCode(p, c) (*(u32 *)&(p)->r = (c))
 
 /* The highlight rectangle words hold two s16 halves (x, y; 10.6 fixed point) */
-#define XY(v) (*(ScreenPos *)&(v))
+#define XY(v) (*(DVECTOR *)&(v))
 /* Moves cur a quarter of the way to target, snapping once within half a step */
 #define HILITE_STEP(cur, target, step)          \
     if (ABS((step) / 2) < ABS((target) - (cur))) { \
@@ -282,10 +282,6 @@ enum {
 
 /* libgpu-style semi-transparency bit in a primitive's code byte */
 #define setSemiTrans(p, abe) ((abe) ? ((p)->code |= 2) : ((p)->code &= ~2))
-
-typedef struct {
-    s16 x, y;
-} ScreenPos;
 
 /* Flat line built by EGSDisplayBuildLineF (0x18 bytes) */
 typedef struct MenuLine {
@@ -384,7 +380,6 @@ static inline void MenuHideGameView(void) {
 
     camera->flags &= ~EGS_CAMERA_DISPLAYED;
 }
-
 
 /* .bss */
 static struct {
@@ -1331,8 +1326,8 @@ void MenuGammaSelect(void) {
 }
 
 void MenuCenteringSelect(void) {
-    ((ScreenPos *)&mCursor)->x = POSITION.offx;
-    ((ScreenPos *)&mCursor)->y = POSITION.offy;
+    ((DVECTOR *)&mCursor)->vx = POSITION.offx;
+    ((DVECTOR *)&mCursor)->vy = POSITION.offy;
     MenuPop();
 }
 
@@ -1689,8 +1684,8 @@ void MenuCenteringLeave(void) {
     for (i = 0; i < MAIN_ROWS; i++) {
         TextSetStringIntensity(mMainMenuTextIds[i], RGB_ITEM);
     }
-    POSITION.offx = ((ScreenPos *)&mCursor)->x;
-    POSITION.offy = ((ScreenPos *)&mCursor)->y;
+    POSITION.offx = ((DVECTOR *)&mCursor)->vx;
+    POSITION.offy = ((DVECTOR *)&mCursor)->vy;
     MenuHideGameView();
 }
 
@@ -2511,7 +2506,7 @@ static const char mMapFileFormat[12] = "MAP%d.TIM";
 void MenuMapBuild(void) {
     char name[24];
     EGSTexture tex;
-    ScreenPos pt[2];
+    DVECTOR pt[2];
     VECTOR pos;
     s32 arrow[6];
     MenuItem *item = mListItems;
@@ -2580,8 +2575,8 @@ void MenuMapBuild(void) {
                     pos.vx += frame->matrix.m[0][2];
                     pos.vz += frame->matrix.m[2][2];
                     mMapLocators[gSysInfo.level](i, &pos, (u32 *)&pt[1]);
-                    pos.vy = pt[1].y - pt[0].y;
-                    pos.vx = pt[1].x - pt[0].x;
+                    pos.vy = pt[1].vy - pt[0].vy;
+                    pos.vx = pt[1].vx - pt[0].vx;
                     angle = ratan2(pos.vy, pos.vx);
                     angle += 0x100;
                     if (angle < 0) {
@@ -2593,10 +2588,10 @@ void MenuMapBuild(void) {
                     }
                     /* the arrow, then its outline one pixel larger */
                     for (k = 0; k < 2; k++) {
-                        *(s32 *)&quad[k].x0 = MAP_XY(pt[0].x + arrow[2] + PANEL_X, pt[0].y + arrow[3] + PANEL_Y);
-                        *(s32 *)&quad[k].x1 = MAP_XY(pt[0].x + arrow[0] + PANEL_X, pt[0].y + arrow[1] + PANEL_Y);
-                        *(s32 *)&quad[k].x2 = MAP_XY(pt[0].x + PANEL_X, pt[0].y + PANEL_Y);
-                        *(s32 *)&quad[k].x3 = MAP_XY(pt[0].x + arrow[4] + PANEL_X, pt[0].y + arrow[5] + PANEL_Y);
+                        *(s32 *)&quad[k].x0 = MAP_XY(pt[0].vx + arrow[2] + PANEL_X, pt[0].vy + arrow[3] + PANEL_Y);
+                        *(s32 *)&quad[k].x1 = MAP_XY(pt[0].vx + arrow[0] + PANEL_X, pt[0].vy + arrow[1] + PANEL_Y);
+                        *(s32 *)&quad[k].x2 = MAP_XY(pt[0].vx + PANEL_X, pt[0].vy + PANEL_Y);
+                        *(s32 *)&quad[k].x3 = MAP_XY(pt[0].vx + arrow[4] + PANEL_X, pt[0].vy + arrow[5] + PANEL_Y);
                         for (j = 0; j < 6; j++) {
                             if (arrow[j] > 0) {
                                 arrow[j]++;
@@ -2804,8 +2799,8 @@ void MenuCenteringBuild(void) {
     *(s32 *)&mBackground->x2 = MAP_XY(rect->x - 5, rect->y + rect->h + 4);
     *(s32 *)&mBackground->x3 = MAP_XY(rect->x + rect->w + 5, rect->y + rect->h + 4);
     mTextIds.status = id;
-    ((ScreenPos *)&mCursor)->x = POSITION.offx;
-    ((ScreenPos *)&mCursor)->y = POSITION.offy;
+    ((DVECTOR *)&mCursor)->vx = POSITION.offx;
+    ((DVECTOR *)&mCursor)->vy = POSITION.offy;
     MenuShowGameView();
 }
 
@@ -2907,27 +2902,27 @@ void MenuHighlightUpdate(void) {
     MenuQuad *quad;
 
     if (*(s32 *)&XY(mHighlightPosDelta) == 0 && mHighlightSizeDelta == 0) {
-        x = XY(mHighlightPos).x - XY(mHighlightCurPos).x;
-        y = XY(mHighlightPos).y - XY(mHighlightCurPos).y;
-        w = XY(mHighlightSize).x - XY(mHighlightCurSize).x;
-        h = XY(mHighlightSize).y - XY(mHighlightCurSize).y;
-        XY(mHighlightPosDelta).x = x;
-        XY(mHighlightPosDelta).y = y;
-        XY(mHighlightSizeDelta).x = w;
-        XY(mHighlightSizeDelta).y = h;
-        XY(mHighlightPosStep).x = x / 4;
-        XY(mHighlightPosStep).y = y / 4;
-        XY(mHighlightSizeStep).x = w / 4;
-        XY(mHighlightSizeStep).y = h / 4;
+        x = XY(mHighlightPos).vx - XY(mHighlightCurPos).vx;
+        y = XY(mHighlightPos).vy - XY(mHighlightCurPos).vy;
+        w = XY(mHighlightSize).vx - XY(mHighlightCurSize).vx;
+        h = XY(mHighlightSize).vy - XY(mHighlightCurSize).vy;
+        XY(mHighlightPosDelta).vx = x;
+        XY(mHighlightPosDelta).vy = y;
+        XY(mHighlightSizeDelta).vx = w;
+        XY(mHighlightSizeDelta).vy = h;
+        XY(mHighlightPosStep).vx = x / 4;
+        XY(mHighlightPosStep).vy = y / 4;
+        XY(mHighlightSizeStep).vx = w / 4;
+        XY(mHighlightSizeStep).vy = h / 4;
     }
-    HILITE_STEP(XY(mHighlightCurPos).x, XY(mHighlightPos).x, XY(mHighlightPosStep).x);
-    HILITE_STEP(((s16 *)&mHighlightCurPos)[1], XY(mHighlightPos).y, XY(mHighlightPosStep).y);
-    HILITE_STEP(XY(mHighlightCurSize).x, XY(mHighlightSize).x, XY(mHighlightSizeStep).x);
-    HILITE_STEP(((s16 *)&mHighlightCurSize)[1], XY(mHighlightSize).y, XY(mHighlightSizeStep).y);
-    x = XY(mHighlightCurPos).x >> 6;
-    y = XY(mHighlightCurPos).y >> 6;
-    w = XY(mHighlightCurSize).x >> 6;
-    h = XY(mHighlightCurSize).y >> 6;
+    HILITE_STEP(XY(mHighlightCurPos).vx, XY(mHighlightPos).vx, XY(mHighlightPosStep).vx);
+    HILITE_STEP(((s16 *)&mHighlightCurPos)[1], XY(mHighlightPos).vy, XY(mHighlightPosStep).vy);
+    HILITE_STEP(XY(mHighlightCurSize).vx, XY(mHighlightSize).vx, XY(mHighlightSizeStep).vx);
+    HILITE_STEP(((s16 *)&mHighlightCurSize)[1], XY(mHighlightSize).vy, XY(mHighlightSizeStep).vy);
+    x = XY(mHighlightCurPos).vx >> 6;
+    y = XY(mHighlightCurPos).vy >> 6;
+    w = XY(mHighlightCurSize).vx >> 6;
+    h = XY(mHighlightCurSize).vy >> 6;
     quad = &gMenuPolys[HIGHLIGHT_POLY];
     *(s32 *)&quad->x0 = MAP_XY(x, y);
     *(s32 *)&quad->x1 = MAP_XY(x + w, y);
@@ -3010,14 +3005,14 @@ void MenuOpen(void) {
     sprintf(path, mHogPathFormat, gLevelNames[gSysInfo.level]);
     OpenHogForStreaming(path, mMenuHogHeader);
     MenuMainMove(0);
-    XY(mHighlightCurPos).x = MAIN_MENU_X;
-    XY(mHighlightCurPos).y = 0x17;
+    XY(mHighlightCurPos).vx = MAIN_MENU_X;
+    XY(mHighlightCurPos).vy = 0x17;
     mHighlightSizeStep = 0;
     mHighlightPosStep = 0;
     mHighlightSizeDelta = 0;
     mHighlightPosDelta = 0;
-    XY(mHighlightCurSize).x = 0;
-    XY(mHighlightCurSize).y = 0xB;
+    XY(mHighlightCurSize).vx = 0;
+    XY(mHighlightCurSize).vy = 0xB;
     EGSDisplayFadeOff();
 }
 

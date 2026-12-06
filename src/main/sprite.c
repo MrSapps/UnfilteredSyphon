@@ -11,10 +11,6 @@ typedef struct {
     u8 r, g, b, pad;
 } SpriteColor;
 
-typedef struct {
-    s16 x, y;
-} ScreenPos;
-
 #define SPRITE_TEMP_MAX 42
 
 
@@ -95,7 +91,7 @@ u8 SpriteInitTextureRam(void *hog, char *name, EGSTexture *tex)
 
 void SpriteCreateMulti(SpriteMulti *multi, s32 n, EGSSprite *sprites)
 {
-    ScreenPos pos;
+    DVECTOR pos;
     EGSSprite *t = sprites;
     s32 k = n;
     EGSSprite *s = sprites;
@@ -107,9 +103,9 @@ void SpriteCreateMulti(SpriteMulti *multi, s32 n, EGSSprite *sprites)
         EGSListAdd(&multi->sprites, s++);
     }
     while (--k != -1) {
-        EGSTextureGetSpriteXY(t++, &pos.x);
-        multi->x += pos.x - POSITION.offx;
-        multi->y += pos.y - POSITION.offy;
+        EGSTextureGetSpriteXY(t++, &pos.vx);
+        multi->x += pos.vx - POSITION.offx;
+        multi->y += pos.vy - POSITION.offy;
     }
     multi->x /= n;
     multi->y /= n;
@@ -165,13 +161,13 @@ void SpriteRecenterMulti(SpriteMulti *multi)
 {
     EGSListNode *node = multi->sprites;
     s32 n = 0;
-    ScreenPos pos;
+    DVECTOR pos;
 
     if (node != NULL) {
         while (node != NULL) {
-            EGSTextureGetSpriteXY(node->data, &pos.x);
-            multi->x += pos.x - POSITION.offx;
-            multi->y += pos.y - POSITION.offy;
+            EGSTextureGetSpriteXY(node->data, &pos.vx);
+            multi->x += pos.vx - POSITION.offx;
+            multi->y += pos.vy - POSITION.offy;
             node = node->next;
             n++;
         }
