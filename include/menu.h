@@ -2,6 +2,14 @@
 #define MENU_H
 
 #include "common.h"
+#include "egstex.h"
+
+/* One menu line: a label plus (count - 1) option strings, each with its text id */
+typedef struct MenuItem {
+    /* 0x00 */ s32 count;
+    /* 0x04 */ char **strings;
+    /* 0x08 */ u16 *textIds;
+} MenuItem; /* size 0xC */
 
 /* Defined in menu.c */
 void MenuExecute(void);
@@ -83,5 +91,13 @@ void MenuOpen(void);
 void MenuReset(void);
 void MenuClose(void);
 void MenuBuild(void);
+
+struct MenuBox; /* menu.c */
+void MenuSetToggleColors(MenuItem *item, s32 on, s32 enabled);
+void MenuSliderBuild(struct MenuBox *box, s32 y, s32 width, s32 value);
+void MenuSliderSelect(struct MenuBox *box, s32 selected);
+void MenuSliderSetValue(struct MenuBox *box, s32 value);
+void MenuSliderRemove(struct MenuBox *box);
+void MenuSaveClut(EGSTexture *tex);
 
 #endif /* MENU_H */

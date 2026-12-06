@@ -5,6 +5,14 @@
 #include "gobj.h"
 #include "system.h"
 
+/* Path point (LevelGetPathInfo), 0xC bytes. */
+typedef struct NPCPathPoint {
+    /* 0x0 */ s16 x, y, z;
+    /* 0x6 */ u16 flags; /* bits 8-11: point action kind */
+    /* 0x8 */ s8 links[3]; /* neighbouring points, -1 for none */
+    /* 0xB */ u8 pad;
+} NPCPathPoint;
+
 /* NPC state hanging off GameObjectRuntime.npc. */
 typedef struct NPC {
     /* 0x00 */ VECTOR dir; /* direction of travel along the path */
@@ -183,5 +191,8 @@ void NPCTryToDeactivate(s32 force, s32 unused1, s32 unused2);
 void NPCDamaged(s32 id, s32 by);
 void NPCTakeShot(Gobj *obj, s32 arg1);
 void NPCLosUpdateOtherStuff(s32 id);
+
+void NPCPathDeltaToAction(NPCPathPoint *path, Gobj *obj, VECTOR *target, VECTOR *out);
+s32 getPointActionLink(NPCPathPoint *points, Gobj *obj);
 
 #endif /* NPC_H */

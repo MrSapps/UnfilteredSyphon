@@ -320,13 +320,6 @@ typedef struct MenuQuadPair {
     MenuQuad q[2];
 } MenuQuadPair;
 
-/* One menu line: a label plus (count - 1) option strings, each with its text id */
-typedef struct MenuItem {
-    /* 0x00 */ s32 count;
-    /* 0x04 */ char **strings;
-    /* 0x08 */ u16 *textIds;
-} MenuItem; /* size 0xC */
-
 /* A file extension, copied as one 4-byte block */
 typedef struct FileExt {
     char s[4];
@@ -392,13 +385,6 @@ static inline void MenuHideGameView(void) {
     camera->flags &= ~EGS_CAMERA_DISPLAYED;
 }
 
-/* this file */
-void MenuSetToggleColors(MenuItem *item, s32 on, s32 enabled);
-void MenuSliderBuild(MenuBox *box, s32 y, s32 width, s32 value);
-void MenuSliderSelect(MenuBox *box, s32 selected);
-void MenuSliderSetValue(MenuBox *box, s32 value);
-void MenuSliderRemove(MenuBox *box);
-void MenuSaveClut(EGSTexture *tex);
 
 /* .bss */
 static struct {

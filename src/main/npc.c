@@ -35,14 +35,6 @@
 #include "egsmem.h"
 #include "object.h"
 
-/* Path point (LevelGetPathInfo), 0xC bytes. */
-typedef struct PathPoint {
-    /* 0x0 */ s16 x, y, z;
-    /* 0x6 */ u16 flags; /* bits 8-11: point action kind */
-    /* 0x8 */ s8 links[3]; /* neighbouring points, -1 for none */
-    /* 0xB */ u8 pad;
-} PathPoint;
-
 /* Random XA lines, mNPCXALines[voice][kind] */
 typedef struct NPCXALines {
     /* 0x0 */ s16 *tracks;
@@ -87,7 +79,7 @@ static void (*mInteractExitedRangeCallback)(); /* interact exited range callback
 static void (*mInteractOtherCallback)(); /* interact other callback */
 static u8 mInteractInRange[NPC_SLOTS];
 static s32 mNPCUnused2;
-static PathPoint *mPath; /* current NPC's path */
+static NPCPathPoint *mPath; /* current NPC's path */
 static s16 mActiveNPCId;
 static s16 mStrafingNPCId;
 static s16 mGeneratedNPCId;
@@ -150,6 +142,7 @@ typedef struct NPCGenBits {
     u16 perm : 1;
 } NPCGenBits;
 
+extern Gobj *mGrenadeGobj[]; /* player.c; unsized, as npc.c reaches it without $gp */
 extern s16 gGabeSector;
 extern NPCGenActivation *generatorActivationList;
 
@@ -196,9 +189,7 @@ extern VECTOR grenadePos;
 extern u8 iAnimationArray[];
 extern u8 bone[][4]; /* fire bones */
 
-s32 NPCPointIQ(); /* (Gobj *obj, PathPoint *path), some callers leave out the path */
-void NPCPathDeltaToAction(PathPoint *path, Gobj *obj, VECTOR *target, VECTOR *out);
-s32 getPointActionLink(PathPoint *points, Gobj *obj);
+s32 NPCPointIQ(); /* (Gobj *obj, NPCPathPoint *path), some callers leave out the path */
 
 /* .data */
 static u16 mNPCHealthPerLevel[20] = { 100, 100, 100, 100, 100, 100, 100, 150, 150, 150, 150, 150, 150, 150, 200, 200, 200, 200, 200, 100 }; /* NPC health per level */
@@ -819,7 +810,7 @@ void NPCRegPCSound(s16 id) {
     }
 }
 
-s32 LevelGetPathInfo(s32 id, s32 *start, PathPoint **path);
+s32 LevelGetPathInfo(s32 id, s32 *start, NPCPathPoint **path);
 void NPCGobjInit(Gobj *obj) {
     NPC *npc = (obj)->npc;
     VECTOR pos;
@@ -1122,7 +1113,7 @@ void npcGrenadeLanded(s32 which) {
  * raise range/npc global-alloc priority (flow.c loop-depth ref weight) to get the s-reg order. */
 s32 NPCPointIQ(obj, path)
 Gobj *obj;
-PathPoint *path;
+NPCPathPoint *path;
 {
     VECTOR pt;
     s32 dist;
@@ -1295,7 +1286,7 @@ PathPoint *path;
     return next;
 }
 
-s32 NPCPickNextPoint(Gobj *obj, PathPoint *path, s32 cur) {
+s32 NPCPickNextPoint(Gobj *obj, NPCPathPoint *path, s32 cur) {
     NPC *npc = (obj)->npc;
     s32 next = -1;
     s32 link;
@@ -1322,7 +1313,7 @@ s32 NPCPickNextPoint(Gobj *obj, PathPoint *path, s32 cur) {
     return 0;
 }
 
-void NPCRethinkNextPoint(Gobj *obj, PathPoint *path) {
+void NPCRethinkNextPoint(Gobj *obj, NPCPathPoint *path) {
     NPC *npc = (obj)->npc;
     u8 next;
     u8 cur;
@@ -1688,7 +1679,7 @@ void NPCShoot(Gobj *obj) {
     }
 }
 
-VECTOR *getPointActionVector(PathPoint *points, Gobj *obj) {
+VECTOR *getPointActionVector(NPCPathPoint *points, Gobj *obj) {
     VECTOR *v = NULL;
     VECTOR *p;
     NPC *npc = (obj)->npc;
@@ -1720,7 +1711,7 @@ VECTOR *getPointActionVector(PathPoint *points, Gobj *obj) {
     return v;
 }
 
-s32 getPointActionLink(PathPoint *points, Gobj *obj) {
+s32 getPointActionLink(NPCPathPoint *points, Gobj *obj) {
     s32 found = -1;
     s32 link = -1;
     s32 i;
@@ -1740,7 +1731,7 @@ s32 getPointActionLink(PathPoint *points, Gobj *obj) {
     return found;
 }
 
-void NPCPathDeltaToAction(PathPoint *path, Gobj *obj, VECTOR *target, VECTOR *out) {
+void NPCPathDeltaToAction(NPCPathPoint *path, Gobj *obj, VECTOR *target, VECTOR *out) {
     VECTOR d;
     MoveInfo *move = obj->move;
 
@@ -2073,7 +2064,7 @@ typedef struct NPCInfoW {
     s32 raw;
 } NPCInfoW;
 
-void initPointAction(PathPoint *path, Gobj *obj, s32 kind) {
+void initPointAction(NPCPathPoint *path, Gobj *obj, s32 kind) {
     NPC *npc = (obj)->npc;
     s32 flags = npc->flags;
     s32 action;
@@ -2832,7 +2823,7 @@ s32 NPCGenerate(s32 genIdx) {
     s32 id;
     Gobj *obj;
     s32 path;
-    PathPoint *pt;
+    NPCPathPoint *pt;
     s32 r;
     s32 slot;
 
@@ -2842,7 +2833,7 @@ s32 NPCGenerate(s32 genIdx) {
             obj = gameObjectsInfo[id].runtime;
             path = NPCFindGeneratorPath(genIdx);
             if (path >= 0) {
-                pt = (PathPoint *)gen->paths[path];
+                pt = (NPCPathPoint *)gen->paths[path];
                 if (gSysInfo.level == LEVEL_CHOPPER) {
                     force = 1;
                     pt->y = chopperPos.vy;
@@ -3218,7 +3209,7 @@ s32 NPCKill(s32 id, VECTOR *dir) {
     s32 k;
     s32 link;
     s32 found;
-    PathPoint *cur;
+    NPCPathPoint *cur;
     s32 refId;
     Gobj *ref;
     s32 f;
@@ -3239,7 +3230,7 @@ s32 NPCKill(s32 id, VECTOR *dir) {
     }
     /* the do-while(0) doubles cur's ref weight so it outranks found in global alloc */
     do {
-        cur = (PathPoint *)(npc->curPoint * sizeof(PathPoint) + (u32)mPath);
+        cur = (NPCPathPoint *)(npc->curPoint * sizeof(NPCPathPoint) + (u32)mPath);
     } while (0);
     found = -1;
     if (((cur->flags & 0xF00) >> 8) == 7) {
@@ -3654,7 +3645,7 @@ void NPCDropPickupStuff(s32 id) {
 void NPCLosUpdateOtherStuff(s32 id) {
     VECTOR point;
     s32 start;
-    PathPoint *path;
+    NPCPathPoint *path;
     s32 dist;
     Gobj *obj;
     NPC *npc;

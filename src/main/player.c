@@ -38,6 +38,7 @@
 #include "text.h"
 #include "egsdebug.h"
 #include "egsmem.h"
+#include "player.h"
 
 #define abs(x) __builtin_abs(x)
 
@@ -63,8 +64,6 @@ static CollisionDetector *mHeadCollisionDetector; /* .sbss: head collision detec
 CollisionDetector *mPlayerFeetCollisionDetector_Left; /* commons, $gp */
 CollisionDetector *mPlayerFeetCollisionDetector_Right;
 
-s32 PlayerCollisionInit(Gobj *gobj);
-
 void *mGabeAnim;      /* common, $gp */
 Gobj *mGrenadeGobj[2]; /* common, $gp */
 extern struct EGSFrame *mGrenadeFrame[2];
@@ -78,16 +77,11 @@ extern PlayerShootState mShootInfo;
 s32 gPlayerNumConsecutiveHits; /* common, $gp */
 extern u8 gPlayerOnFireFlag;
 
-
 extern u8 gSoundFootstep[];
 s32 mFootFx; /* common, $gp */
 
-
 u8 mShootReqFlag; /* (common, $gp) 1: shot requested, 2: shot queued, 3: shot queued unrequested */
 extern u8 iAnimationArray[];
-
-
-
 
 static inline s32 WeaponOfGobj(Gobj *gobj) {
     s32 weapon;
@@ -117,16 +111,8 @@ static inline s32 WeaponOfGobj(Gobj *gobj) {
 
 extern s32 gCASJoystickGobjID;
 
-void iWeaponShootCB(void);
-void PlayerFootCB(s16 id, s32 arg1, s32 arg2, u8 right);
-void PlayerJumpFeet(Gobj *gobj, u32 action);
 static GameCamSlot mUseCameraSlot; /* camera slot used while operating an object (.bss) */
-void WeaponThrowGrenade(Gobj *gobj, Gobj *target, s32 power, VECTOR *aim);
 
-void iWeaponGrenadeCB(Gobj *grenade);
-
-
-void PlayerFlashlightSet(u8 on);
 extern void (*gHitNPCCallback)(s16 id, s32 bones);
 
 extern VECTOR grenadePos; /* NPC grenade target */
@@ -221,8 +207,6 @@ static CollisionEdgeGrab mEdgeHangProbes[1] = {
 static XARandTable mOrdersConfirmedXA = { 0, { 0xCE, 0xCF, 0xD0, 0xD1, 0xD2, 0xD3, 0xD4, 0xD5, 0xD6, 0xD7, 0xD8, -1 } };
 static XARandTable mMissionFailedXA = { 0, { 0xE3, 0xE4, 0xE5, -1 } };
 
-void PlayerCreate(Gobj *gobj, struct EGSFrame **frameOut, MoveInfo *move);
-void iPlayerShoot(Gobj *gobj, s32 action);
 extern u8 gTargetModeFlag;
 
 u16 TextAddMarker(u16 id, char *str, s32 ticks, void *sprites);
@@ -774,7 +758,6 @@ void PlayerJumpFeet(Gobj *gobj, u32 action) {
 void PlayerJumpCASAnimCB(s16 id, u32 action) {
     PlayerJumpFeet(gameObjectsInfo[id].runtime, action);
 }
-
 
 void PlayerEdgeGrabCASAnimCB(s16 id, s32 action, s32 frame) {
     Gobj *gobj = gameObjectsInfo[id].runtime;

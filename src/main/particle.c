@@ -188,9 +188,6 @@ static VECTOR mWireDir; /* wire direction */
 static VECTOR mWind; /* wind (x, z used) */
 #line 171
 
-void ParticleFree(ParticleGroup *g, Particle *p, s32 prev, s32 index);
-void ParticleStart(ParticleGroup *g, s32 count);
-void ParticleInitAngle(s32 a, s32 b, s32 c);
 void EGSDisplayTransformWorldToScreen(VECTOR *world, VECTOR *screen);
 
 void debug(void) {
