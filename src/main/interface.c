@@ -1,6 +1,7 @@
 #include "common.h"
 #include "system.h"
 #include "gameobj.h"
+#include "weapon.h"
 #include "gobj.h"
 #include "game.h"
 #include "scratch.h"
@@ -92,13 +93,6 @@ typedef struct IfaceNpc {
     /* 0x4C */ s8 radarSlot;
 } IfaceNpc;
 
-/* Weapon table (gWeaponInfo), 0x20 bytes per weapon id. */
-typedef struct IfaceWeaponInfo {
-    /* 0x00 */ u8 unk00[8];
-    /* 0x08 */ u8 sprite; /* index into mWeaponIcons */
-    /* 0x09 */ u8 unk09[0x17];
-} IfaceWeaponInfo;
-
 /* Radar scale matrix pieces. */
 typedef struct IfaceSV3 {
     s16 vx, vy, vz;
@@ -189,7 +183,6 @@ s32 gInterfaceCurrentMode;
 void *gInterfaceWindow;
 s16 mTargetCursorPosition;
 
-extern IfaceWeaponInfo gWeaponInfo[];
 
 extern VECTOR mBombPosition; /* pad holds the bomb's object id */
 extern IfacePoly4 mBombPoly;

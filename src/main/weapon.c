@@ -12,6 +12,7 @@
 #include "particle.h"
 #include "pickup.h"
 #include "sniper.h"
+#include "weapon.h"
 #include "egsdisp.h"
 #include "camera.h"
 
@@ -26,71 +27,45 @@ typedef struct WeaponMasterAnim {
     /* 0x24 */ void *dropModel;
 } WeaponMasterAnim;
 
-/* Per-weapon constant data (gWeaponInfo[], 0x20 bytes each). */
-typedef struct WeaponInfo {
-    /* 0x00 */ char *name;
-    /* 0x04 */ WeaponMasterAnim *masterAnim; /* NULL: no model */
-    /* 0x08 */ u8 unk08; /* nonzero: usable weapon */
-    /* 0x09 */ u8 clipSize;
-    /* 0x0A */ u8 unk0A;
-    /* 0x0B */ u8 unk0B;
-    /* 0x0C */ u32 clipShift : 3;
-    /* 0x0C */ u32 unk0C_3 : 13;
-    /* 0x0E */ s8 fireSong; /* SysPlaySong id, negative for none */
-    /* 0x0F */ s8 npcFireSnd; /* SysPlayWpnSnd id; -2: use fireSong */
-    /* 0x10 */ s16 npcAlertSnd;
-    /* 0x12 */ s16 deathAction;
-    /* 0x14 */ u32 unk14_0 : 6;
-    /* 0x14 */ u32 damageNear : 10;
-    /* 0x14 */ u32 damageFar : 10;
-    /* 0x14 */ u32 fireDelay : 5;
-    /* 0x14 */ u32 unk14_31 : 1;
-    /* 0x18 */ u8 unk18[2];
-    /* 0x1A */ s8 tipY; /* muzzle offset in the hand */
-    /* 0x1B */ s8 tipZ;
-    /* 0x1C */ u8 unk1C[4];
-} WeaponInfo; /* size 0x20 */
-
 /* Per-weapon ammo (gWeaponState[]). */
 typedef struct WeaponState {
     /* 0x00 */ u16 reserve; /* rounds not in the clip */
     /* 0x02 */ u16 loaded;  /* rounds in the clip */
 } WeaponState;
 
-#define WEAPON_TASER 0xE
 
 /* .sdata; the "" comes first, so it is a named array the table points at */
 static char mWeaponNoName[1] = "";
 static WeaponFiredCallback mWeaponFiredCallback = NULL; /* weapon fired callback */
 static WeaponCallback mTaserHitNpcCallback = NULL; /* taser hit NPC callback */
 /* .data (the long names go to .rdata, the short ones to .sdata) */
-WeaponInfo gWeaponInfo[0x1A] = {
-    { mWeaponNoName, NULL, 0, 0, 0, 0, 0, 0, -1, -1, 0, 0, 0xF, 0xF, 0, 0, 0, { 0, 0 }, 0, 0, { 0, 0, 0, 0 } },
-    { "GLOKSIL.GMD", NULL, 1, 0xF, 0xF, 5, 5, 0xB01, 0, -2, 0x1E0, 0xF, 0xA, 0x32, 0x19, 4, 0, { 5, 0 }, -0x27, -9, { 8, 6, 4, 0 } },
-    { "GLOCK17.GMD", NULL, 0, 0xF, 0xF, 0xA, 5, 0x301, 1, -2, 0x960, 0xF, 0xA, 0x32, 0x19, 0xC, 0, { 6, 0 }, -0x17, -9, { 0x50, 0x40, 0x30, 0 } },
-    { mWeaponNoName, NULL, 0, 0, 0, 0, 0, 0, -1, -2, 0, 0, 0xF, 0xF, 0, 0, 0, { 0, 0 }, 0, 0, { 0x50, 0x40, 0x30, 0 } },
-    { "COLT45.GMD", NULL, 2, 0xA, 0xA, 0xA, 5, 0x101, 2, -2, 0x960, 0xF, 5, 0x96, 0x4B, 8, 0, { 7, 0 }, -0x18, -8, { 0x50, 0x40, 0x30, 0 } },
-    { "GLOCK18.GMD", NULL, 3, 0x21, 0x21, 0x21, 5, 0x241, 0x25, 0x1F, 0x960, 0xF, 5, 0x32, 0x19, 1, 0, { 0xD, 0 }, -0x17, -9, { 0x50, 0x40, 0x30, 0 } },
-    { "BERELLI.GMD", NULL, 4, 0x1E, 5, 5, 0, 2, 0xC, -2, 0x960, 0x11, 0x1E, 0x12C, 0x96, 0x12, 0, { 9, 0 }, -0x4E, -0xF, { 0x50, 0x40, 0x30, 0 } },
-    { "ITHICA37.GMD", NULL, 5, 0x19, 5, 5, 0, 0x42, 0xD, -2, 0x960, 0x11, 0x1E, 0xC8, 0x4B, 0xF, 0, { 8, 0 }, -0x4E, -0xB, { 0x50, 0x40, 0x30, 0 } },
-    { "AK102.GMD", NULL, 6, 0x1E, 0x1E, 0xA, 5, 0x322, 0x2C, 0x26, 0x960, 0x10, 0, 0x32, 0x19, 2, 0, { 0xA, 0 }, -0x44, -8, { 0x50, 0x40, 0x30, 0 } },
-    { "M16.GMD", NULL, 7, 0x1E, 0x1E, 0xF, 5, 0x322, 0x25, 0x1F, 0x960, 0x10, 0, 0x32, 0x19, 2, 0, { 0xB, 0 }, -0x53, -0xA, { 0x50, 0x40, 0x30, 0 } },
-    { "BIZON2.GMD", NULL, 8, 0x42, 0x42, 0x42, 5, 0x241, 0x33, 0x2D, 0x960, 0x10, 0, 0x4B, 0x23, 2, 0, { 0xE, 0 }, -0x3B, -6, { 0x50, 0x40, 0x30, 0 } },
-    { "MP5.GMD", NULL, 9, 0x20, 0x20, 8, 5, 0x341, 0x2C, 0x26, 0x960, 0x10, 0, 0x32, 0x19, 2, 0, { 0xC, 0 }, -0x24, -0x11, { 0x50, 0x40, 0x30, 0 } },
-    { "DRAGSVD.GMD", NULL, 0xB, 0xA, 0xA, 0xA, 2, 0x902, 0, -2, 0x1E0, 0xF, 0x3C, 0xC8, 0x64, 0x14, 0, { 0x10, 0 }, -0x5A, -9, { 0x1A, 0x15, 0x10, 0 } },
-    { "SUPERG.GMD", NULL, 0xC, 0xA, 0xA, 0xA, 2, 0x902, 0, -2, 0x1E0, 0xF, 0xF, 0x32, 0x19, 4, 0, { 0x11, 0 }, -0x43, -0xC, { 0x1A, 0x15, 0x10, 0 } },
-    { "TASER.GMD", NULL, 0xD, 0, 0, 0, 0, 0x801, 0x11, -2, 0x960, 0x10, 0x23, 0x64, 0, 0, 0, { 0x15, 0 }, -0x2C, 0, { 0x50, 0x40, 0x30, 0 } },
-    { "FLAMEGDF.GMD", NULL, 0, 0x5A, 0x5A, 0x5A, 5, 0x242, 0x12, -2, 0x960, 0x10, 0, 0x32, 0x32, 2, 0, { 0x15, 0 }, -0x5F, -0x11, { 0x50, 0x40, 0x30, 0 } },
-    { "GRENLAUN.GMD", NULL, 0x10, 0xF, 5, 1, 0, 1, 0x1C, -2, 0x1E0, 0x11, 0, 0x258, 0x258, 0x14, 0, { 0x14, 0 }, 0, 0, { 0x50, 0x40, 0x30, 0 } },
-    { "G3.GMD", NULL, 0xA, 0x14, 0x14, 0x14, 5, 0x322, 0x33, 0x2D, 0x960, 0x10, 0, 0x32, 0x19, 2, 0, { 0xF, 0 }, -0x53, -0xA, { 0x50, 0x40, 0x30, 0 } },
-    { "FLASHLT.GMD", NULL, 0x13, 0, 0, 0, 0, 1, -1, -1, 0, 0, 0x28, 0, 0, 0, 0, { 0x17, 0 }, -0x22, 0, { 0, 0, 0, 0 } },
-    { "GRENADE.GMD", NULL, 0xE, 0xA, 5, 1, 0, 4, 0xA, -2, 0x1E0, 0x11, 0, 0x258, 0, 0xF, 0, { 0x12, 0 }, 0, 0, { 0x50, 0x40, 0x30, 0 } },
-    { "GRENADE.GMD", NULL, 0xF, 0xA, 5, 1, 0, 0x804, 0xA, -2, 0x1E0, 0x12, 0, 0x258, 0, 0xF, 0, { 0x13, 0 }, 0, 0, { 0x50, 0x40, 0x30, 0 } },
-    { "FLASHLT.GMD", NULL, 0x12, 0, 0, 0, 0, 1, -1, -1, 0, 0, 0x28, 0, 0, 0, 0, { 0x16, 0 }, 0x22, 0, { 0, 0, 0, 0 } },
-    { "CHNGUN.GMD", NULL, 0, 0x5A, 0x5A, 0x5A, 5, 0x122, 9, -2, 0x960, 0x10, 0, 0x64, 0x64, 2, 0, { 0x15, 0 }, -0x5F, -0x11, { 0xA0, 0x80, 0x60, 0 } },
-    { "KEYCARD.ZZZ", NULL, 0x14, 0, 0, 0, 0, 4, -1, -1, 0, 0, 0x28, 0, 0, 0, 0, { 0x19, 0 }, 0x22, 0, { 0, 0, 0, 0 } },
-    { "DEVICE.ZZZ", NULL, 0x15, 0, 0, 0, 0, 4, -1, -1, 0, 0, 0x28, 0, 0, 0, 0, { 0x1A, 0 }, 0x22, 0, { 0, 0, 0, 0 } },
-    { "SYRINGE.ZZZ", NULL, 0x16, 0, 0, 0, 0, 4, -1, -1, 0, 0, 0x28, 0, 0, 0, 0, { 0x1B, 0 }, 0x22, 0, { 0, 0, 0, 0 } },
+GameWeaponInfo gWeaponInfo[WEAPON_COUNT] = {
+    { mWeaponNoName, NULL, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -1, 0, 0, 0xF, 0xF, 0, 0, 0, 0, 0, 0, 0 },
+    { "GLOKSIL.GMD", NULL, 1, 0xF, 0xF, 5, 5, 1, 0, 0, 3, 1, 0, 0, -2, 0x1E0, 0xF, 0xA, 0x32, 0x19, 4, 0, 5, -0x27, -9, 0x040608 },
+    { "GLOCK17.GMD", NULL, 0, 0xF, 0xF, 0xA, 5, 1, 0, 0, 3, 0, 0, 1, -2, 0x960, 0xF, 0xA, 0x32, 0x19, 0xC, 0, 6, -0x17, -9, 0x304050 },
+    { mWeaponNoName, NULL, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -2, 0, 0, 0xF, 0xF, 0, 0, 0, 0, 0, 0, 0x304050 },
+    { "COLT45.GMD", NULL, 2, 0xA, 0xA, 0xA, 5, 1, 0, 0, 1, 0, 0, 2, -2, 0x960, 0xF, 5, 0x96, 0x4B, 8, 0, 7, -0x18, -8, 0x304050 },
+    { "GLOCK18.GMD", NULL, 3, 0x21, 0x21, 0x21, 5, 1, 0, 2, 2, 0, 0, 0x25, 0x1F, 0x960, 0xF, 5, 0x32, 0x19, 1, 0, 0xD, -0x17, -9, 0x304050 },
+    { "BERELLI.GMD", NULL, 4, 0x1E, 5, 5, 0, 2, 0, 0, 0, 0, 0, 0xC, -2, 0x960, 0x11, 0x1E, 0x12C, 0x96, 0x12, 0, 9, -0x4E, -0xF, 0x304050 },
+    { "ITHICA37.GMD", NULL, 5, 0x19, 5, 5, 0, 2, 0, 2, 0, 0, 0, 0xD, -2, 0x960, 0x11, 0x1E, 0xC8, 0x4B, 0xF, 0, 8, -0x4E, -0xB, 0x304050 },
+    { "AK102.GMD", NULL, 6, 0x1E, 0x1E, 0xA, 5, 2, 0, 1, 3, 0, 0, 0x2C, 0x26, 0x960, 0x10, 0, 0x32, 0x19, 2, 0, 0xA, -0x44, -8, 0x304050 },
+    { "M16.GMD", NULL, 7, 0x1E, 0x1E, 0xF, 5, 2, 0, 1, 3, 0, 0, 0x25, 0x1F, 0x960, 0x10, 0, 0x32, 0x19, 2, 0, 0xB, -0x53, -0xA, 0x304050 },
+    { "BIZON2.GMD", NULL, 8, 0x42, 0x42, 0x42, 5, 1, 0, 2, 2, 0, 0, 0x33, 0x2D, 0x960, 0x10, 0, 0x4B, 0x23, 2, 0, 0xE, -0x3B, -6, 0x304050 },
+    { "MP5.GMD", NULL, 9, 0x20, 0x20, 8, 5, 1, 0, 2, 3, 0, 0, 0x2C, 0x26, 0x960, 0x10, 0, 0x32, 0x19, 2, 0, 0xC, -0x24, -0x11, 0x304050 },
+    { "DRAGSVD.GMD", NULL, 0xB, 0xA, 0xA, 0xA, 2, 2, 0, 0, 1, 1, 0, 0, -2, 0x1E0, 0xF, 0x3C, 0xC8, 0x64, 0x14, 0, 0x10, -0x5A, -9, 0x10151A },
+    { "SUPERG.GMD", NULL, 0xC, 0xA, 0xA, 0xA, 2, 2, 0, 0, 1, 1, 0, 0, -2, 0x1E0, 0xF, 0xF, 0x32, 0x19, 4, 0, 0x11, -0x43, -0xC, 0x10151A },
+    { "TASER.GMD", NULL, 0xD, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0x11, -2, 0x960, 0x10, 0x23, 0x64, 0, 0, 0, 0x15, -0x2C, 0, 0x304050 },
+    { "FLAMEGDF.GMD", NULL, 0, 0x5A, 0x5A, 0x5A, 5, 2, 0, 2, 2, 0, 0, 0x12, -2, 0x960, 0x10, 0, 0x32, 0x32, 2, 0, 0x15, -0x5F, -0x11, 0x304050 },
+    { "GRENLAUN.GMD", NULL, 0x10, 0xF, 5, 1, 0, 1, 0, 0, 0, 0, 0, 0x1C, -2, 0x1E0, 0x11, 0, 0x258, 0x258, 0x14, 0, 0x14, 0, 0, 0x304050 },
+    { "G3.GMD", NULL, 0xA, 0x14, 0x14, 0x14, 5, 2, 0, 1, 3, 0, 0, 0x33, 0x2D, 0x960, 0x10, 0, 0x32, 0x19, 2, 0, 0xF, -0x53, -0xA, 0x304050 },
+    { "FLASHLT.GMD", NULL, 0x13, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, -1, -1, 0, 0, 0x28, 0, 0, 0, 0, 0x17, -0x22, 0, 0 },
+    { "GRENADE.GMD", NULL, 0xE, 0xA, 5, 1, 0, 4, 0, 0, 0, 0, 0, 0xA, -2, 0x1E0, 0x11, 0, 0x258, 0, 0xF, 0, 0x12, 0, 0, 0x304050 },
+    { "GRENADE.GMD", NULL, 0xF, 0xA, 5, 1, 0, 4, 0, 0, 0, 1, 0, 0xA, -2, 0x1E0, 0x12, 0, 0x258, 0, 0xF, 0, 0x13, 0, 0, 0x304050 },
+    { "FLASHLT.GMD", NULL, 0x12, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, -1, -1, 0, 0, 0x28, 0, 0, 0, 0, 0x16, 0x22, 0, 0 },
+    { "CHNGUN.GMD", NULL, 0, 0x5A, 0x5A, 0x5A, 5, 2, 0, 1, 1, 0, 0, 9, -2, 0x960, 0x10, 0, 0x64, 0x64, 2, 0, 0x15, -0x5F, -0x11, 0x6080A0 },
+    { "KEYCARD.ZZZ", NULL, 0x14, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, -1, -1, 0, 0, 0x28, 0, 0, 0, 0, 0x19, 0x22, 0, 0 },
+    { "DEVICE.ZZZ", NULL, 0x15, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, -1, -1, 0, 0, 0x28, 0, 0, 0, 0, 0x1A, 0x22, 0, 0 },
+    { "SYRINGE.ZZZ", NULL, 0x16, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, -1, -1, 0, 0, 0x28, 0, 0, 0, 0, 0x1B, 0x22, 0, 0 },
 };
 static u8 mWeaponNext[0x1C] = { /* next weapon in the selection order */
     1, 4, 0, 0, 9, 0xA, 5, 6, 7, 0xB, 0x11, 8, 0x13, 0xC, 0x15, 0, 0xE, 0xD, 0x17, 0x14, 0x10, 0x12, 0, 0x18, 0x19, 1, 0, 0,
@@ -191,10 +166,7 @@ typedef struct WeaponSaveInfo {
 void WeaponDrop(Gobj *gobj, u8 keep);
 WeaponAnim *iWeaponAllocateAnim(s32 owner, s32 *slotOut);
 
-#define WEAPON_PREVIOUS 0x1C
-#define WEAPON_NEXT 0x1B
 /* Weapons that don't use ammo (clip size 0) */
-#define WEAPON_NO_AMMO(w) (gWeaponInfo[w].clipSize * (gWeaponInfo[w].clipShift + 1) == 0)
 
 extern Gobj *mFirstWeaponSelector[]; /* [0]: first object to select a weapon, -1 until then (an unsized array: a scalar extern would be $gp) */
 
@@ -308,7 +280,7 @@ void WeaponUpdate(void) {
                 if (dist < 0xC0) {
                     PickupSetDataIDs(anim->pickupData, &armor, &weapon);
                     if (weapon != 0) {
-                        amount = gWeaponInfo[weapon].unk0B;
+                        amount = gWeaponInfo[weapon].dropAmmo;
                     } else {
                         amount = 0;
                     }
@@ -365,7 +337,7 @@ void WeaponRemove(s32 weapon) {
 void WeaponSpecialUse(s32 weapon) {
     WeaponState *state = &gWeaponState[weapon];
 
-    if (weapon != WEAPON_TASER && gWeaponInfo[weapon].clipSize * (gWeaponInfo[weapon].clipShift + 1) == 0 &&
+    if (weapon != WEAPON_TASER && gWeaponInfo[weapon].clipSize * (gWeaponInfo[weapon].spareClips + 1) == 0 &&
         state->loaded != 0) {
         state->loaded--;
         if (weapon == gCurrentWeapon) {
@@ -380,11 +352,11 @@ s32 WeaponHasMaxAmmo(s32 weapon) {
     s32 total;
 
     if (weapon == WEAPON_TASER ||
-        gWeaponInfo[weapon].clipSize * (gWeaponInfo[weapon].clipShift + 1) != 0) {
-        if (gWeaponInfo[weapon].clipShift != 0) {
+        gWeaponInfo[weapon].clipSize * (gWeaponInfo[weapon].spareClips + 1) != 0) {
+        if (gWeaponInfo[weapon].spareClips != 0) {
             total = state->loaded;
             total += state->reserve;
-            ret = total >= gWeaponInfo[weapon].clipSize * (gWeaponInfo[weapon].clipShift + 1);
+            ret = total >= gWeaponInfo[weapon].clipSize * (gWeaponInfo[weapon].spareClips + 1);
         } else {
             ret = state->loaded >= gWeaponInfo[weapon].clipSize;
         }
@@ -404,7 +376,7 @@ s32 WeaponAddAmmo(s32 weapon, s32 rounds) {
     s32 extra;
 
     if (weapon == WEAPON_TASER || !WEAPON_NO_AMMO(weapon)) {
-        shift = gWeaponInfo[weapon].clipShift;
+        shift = gWeaponInfo[weapon].spareClips;
         if (shift != 0) {
             clipSize = gWeaponInfo[weapon].clipSize;
             reserve = state->reserve;
@@ -448,7 +420,7 @@ s32 WeaponAddAmmo(s32 weapon, s32 rounds) {
 
 /* World position of the muzzle of the weapon in gobj's hand; 0 if it holds no valid weapon. */
 s32 WeaponGetTip(Gobj *gobj, VECTOR *tip) {
-    WeaponInfo *info;
+    GameWeaponInfo *info;
 
     if (GOBJ_INFO_NPC_WEAPON(&gameObjectsInfo[gobj->id]) >= 0x1A) {
         return 0;
@@ -549,7 +521,7 @@ WeaponAnim *iWeaponAllocateAnim(s32 owner, s32 *slotOut) {
 
 /* Show the object's current weapon in its hand (or hide it when it has none). */
 void WeaponReplace(Gobj *gobj) {
-    WeaponInfo *info;
+    GameWeaponInfo *info;
     WeaponAnim *anim;
     s32 i;
     struct EGSFrame **frame;
@@ -736,9 +708,9 @@ void WeaponSubRound(Gobj *gobj) {
         }
         WeaponFired(gobj->id, weapon);
         if (!(NPC_OF(gobj)->flags & 0x100000)) {
-            if (gWeaponInfo[weapon].clipShift) {
+            if (gWeaponInfo[weapon].spareClips) {
                 NPC_OF(gobj)->shots--;
-                if (gWeaponInfo[weapon].clipShift && NPC_OF(gobj)->shots == 0) {
+                if (gWeaponInfo[weapon].spareClips && NPC_OF(gobj)->shots == 0) {
                     reload = 1;
                     NPC_OF(gobj)->shots = gWeaponInfo[weapon].clipSize;
                 } else {
@@ -771,7 +743,7 @@ void WeaponSubRound(Gobj *gobj) {
             }
         }
         if (gobj->cas->active != 8 &&
-            (!gWeaponInfo[gCurrentWeapon].clipShift || (state->loaded == 0 && state->reserve != 0))) {
+            (!gWeaponInfo[gCurrentWeapon].spareClips || (state->loaded == 0 && state->reserve != 0))) {
             if ((u32)(gCurrentWeapon - 6) >= 2 && gCurrentWeapon != 0x10) {
                 if (WeaponReload(gCurrentWeapon)) {
                     CASRequestAction(gobj->id, 0x3D);
@@ -1106,7 +1078,7 @@ void WeaponUnlimitedAmmo(void) {
     WeaponState *state;
 
     for (i = 0; i < 0x1A; i++) {
-        if (gWeaponInfo[i].masterAnim != NULL && gWeaponInfo[i].unk08 != 0) {
+        if (gWeaponInfo[i].masterAnim != NULL && gWeaponInfo[i].sprite != 0) {
             WeaponAdd(i, 0);
             state = &gWeaponState[i];
             state->loaded = 0xFFFF;

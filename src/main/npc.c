@@ -1066,7 +1066,7 @@ void NPCGobjInit(Gobj *obj) {
     }
     npc->xaTimer = rand() | 0xC0;
     if (GOBJ_TYPE(obj->id) != 0x3C) {
-        PlayerCASInit(obj, WEAPON_HOLD_TYPE(NPC_WEAPON(obj->id, f)));
+        PlayerCASInit(obj, gWeaponInfo[NPC_WEAPON(obj->id, f)].holdType);
     }
     npc->casAction = 0;
     refId = gameObjectsInfo[obj->id].refId;
@@ -1833,7 +1833,7 @@ void doShootingLogic(Gobj *obj, s32 dist) {
             }
             if (shoot) {
                 mult = 3;
-                if (!WEAPON_FIRE_MODE(obj->id)) {
+                if (!gWeaponInfo[obj->id].fireMode) {
                     mult = 1;
                 }
                 npc->burstShots = mult * ((rand() & 3) + 1);
@@ -2376,7 +2376,7 @@ void NPCRandomActions(Gobj *obj) {
             if ((*(u8 *)&gameObjectsInfo[obj->id].flags24 != 0
                  || ((flags = GOBJ_INFO_WORD(&gameObjectsInfo[obj->id])) & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GRENADES || (flags & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GAS_GRENADES)
                 && (obj->target->flags & 8) && (npc->flags & 0x20001) == 0x20000) {
-                npc->burstShots = !WEAPON_FIRE_MODE(obj->id) ? 1 : 3;
+                npc->burstShots = !gWeaponInfo[obj->id].fireMode ? 1 : 3;
             }
             npc->idleTicks = 0;
         }
@@ -2977,7 +2977,7 @@ s32 NPCCreateGenerator(NPCGenerator *gen, s32 id, s32 path, u32 variant) {
     }
     NPC_OF(obj)->flags |= NPC_FLAG_GENERATED;
     sniper = NULL;
-    if (gSniperMode && (gCurrentWeapon == 12 || gCurrentWeapon == 13 || gCurrentWeapon == 18)) {
+    if (gSniperMode && (gCurrentWeapon == WEAPON_NIGHTVISION_RIFLE || gCurrentWeapon == WEAPON_SNIPER_RIFLE || gCurrentWeapon == WEAPON_VIRAL_SCANNER)) {
         sniper = gSniperCam.display;
     }
     obj->flags23 &= ~GOBJ_FLAG23_DISABLED;
@@ -3146,7 +3146,7 @@ void NPCDeactivateGenerated(Gobj *obj) {
     void *sniperDisp = NULL;
 
     CameraGetDisplay(gCamera, &disp);
-    if (gSniperMode && (gCurrentWeapon == 12 || gCurrentWeapon == 13 || gCurrentWeapon == 18)) {
+    if (gSniperMode && (gCurrentWeapon == WEAPON_NIGHTVISION_RIFLE || gCurrentWeapon == WEAPON_SNIPER_RIFLE || gCurrentWeapon == WEAPON_VIRAL_SCANNER)) {
         CameraGetDisplay(&gSniperCam, &sniperDisp);
     }
     GSDeactivateGameObject(obj, disp, sniperDisp);
@@ -3392,7 +3392,7 @@ s32 NPCKill(s32 id, VECTOR *dir) {
     CASRequestAction(obj->id, 0x2D);
     ret = 0;
     if (npc->burstShots != 0) {
-        if (!WEAPON_FIRE_MODE(NPC_WEAPON(obj->id, f)) || (rand() & 1)) {
+        if (!gWeaponInfo[NPC_WEAPON(obj->id, f)].fireMode || (rand() & 1)) {
             npc->burstShots = 0;
         } else {
             obj->target->targetId = -1;
@@ -3691,7 +3691,7 @@ void NPCPickAimer(s32 id, s32 dist) {
             }
             limit = 0x2000;
         }
-        if (WEAPON_HOLD_TYPE(NPC_WEAPON(obj->id, wflags)) == 2) {
+        if (gWeaponInfo[NPC_WEAPON(obj->id, wflags)].holdType == WEAPON_HOLD_LONG) {
             limit = 0x200;
         }
         if (dist <= limit) {
@@ -3939,7 +3939,7 @@ void NPCTakeShot(Gobj *obj, s32 dist) {
                          + (((r & 0x1F) + 20) >> mNPCShotDelayShiftPerLevel[gSysInfo.level]);
         }
         WeaponSubRound(obj);
-        if (weapon != 19 && weapon != 20) {
+        if (weapon != WEAPON_GRENADE && weapon != WEAPON_GAS_GRENADE) {
             WeaponDoFiredCallback(obj->id, weapon);
         }
         if (npc->hitTimer != 0

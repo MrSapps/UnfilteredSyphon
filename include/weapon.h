@@ -3,23 +3,56 @@
 
 #include "common.h"
 
-/*
- * Per-weapon constant data: gWeaponInfo[] at 0x80105F4C, 0x20 bytes per weapon id.
- * (weapon.c and interface.c still use their own local views of this table.)
- */
+/* Weapon/item ids: index into gWeaponInfo (model file in the comment) */
+#define WEAPON_NONE 0
+#define WEAPON_GLOCK_SILENCED 1   /* GLOKSIL: first in the selection order */
+#define WEAPON_GLOCK17 2
+#define WEAPON_COLT45 4           /* 3 is unused */
+#define WEAPON_GLOCK18 5
+#define WEAPON_SHOTGUN_BENELLI 6  /* BERELLI */
+#define WEAPON_SHOTGUN_ITHACA 7   /* ITHICA37 */
+#define WEAPON_AK102 8
+#define WEAPON_M16 9
+#define WEAPON_BIZON 0xA          /* BIZON2 */
+#define WEAPON_MP5 0xB
+#define WEAPON_NIGHTVISION_RIFLE 0xC /* DRAGSVD */
+#define WEAPON_SNIPER_RIFLE 0xD   /* SUPERG */
+#define WEAPON_TASER 0xE
+#define WEAPON_FLAMETHROWER 0xF   /* FLAMEGDF */
+#define WEAPON_M79 0x10           /* GRENLAUN: grenade launcher */
+#define WEAPON_G3 0x11
+#define WEAPON_VIRAL_SCANNER 0x12 /* FLASHLT */
+#define WEAPON_GRENADE 0x13
+#define WEAPON_GAS_GRENADE 0x14
+#define WEAPON_FLASHLIGHT 0x15
+#define WEAPON_CHAIN_GUN 0x16     /* CHNGUN */
+#define WEAPON_KEYCARD 0x17
+#define WEAPON_C4 0x18            /* DEVICE.ZZZ */
+#define WEAPON_SYRINGE 0x19       /* antigen syringe */
+#define WEAPON_COUNT 0x1A
+#define WEAPON_NEXT 0x1B          /* WeaponSelect: the next/previous one in the selection order */
+#define WEAPON_PREVIOUS 0x1C
+
+/* Per-weapon constant data: gWeaponInfo[] (weapon.c), 0x20 bytes per weapon id. */
 typedef struct GameWeaponInfo {
     /* 0x00 */ char *name;   /* model file, "NAME.GMD" */
-    /* 0x04 */ void *masterAnim; /* NULL: no model */
+    /* 0x04 */ struct WeaponMasterAnim *masterAnim; /* NULL: no model */
     /* 0x08 */ u8 sprite;    /* nonzero for usable weapons; HUD sprite index */
     /* 0x09 */ u8 clipSize;
     /* 0x0A */ u8 startAmmo;
-    /* 0x0B */ u8 unk0B;
-    /* 0x0C */ u32 flags;    /* bits 0-2: clips per pickup - 1; 3-5: hold type; 8-10: fire mode
-                              * (0 single, 1 burst, 2 auto); 11-13: tracer every n shots; 14: silenced;
-                              * 16-23: fire song, 24-31: NPC fire sound */
+    /* 0x0B */ u8 dropAmmo;  /* rounds in a dropped one */
+    /* 0x0C */ u32 spareClips : 3; /* full clips the reserve holds; 0: no clips (reload-less) */
+    /* 0x0C */ u32 holdType : 3;   /* WEAPON_HOLD_*: draw animation, aiming */
+    /* 0x0C */ u32 unk0C_6 : 2;
+    /* 0x0C */ u32 fireMode : 3;   /* WEAPON_FIRE_* */
+    /* 0x0C */ u32 tracerRate : 3; /* a tracer every n shots, 0: none */
+    /* 0x0C */ u32 silenced : 1;
+    /* 0x0C */ u32 unk0C_15 : 1;
+    /* 0x0E */ s8 fireSong;  /* SysPlaySong id, negative for none */
+    /* 0x0F */ s8 npcFireSnd; /* SysPlayWpnSnd id; -2: use fireSong */
     /* 0x10 */ s16 npcAlertSnd;
     /* 0x12 */ s16 deathAction;
-    /* 0x14 */ u32 unk14_0 : 6;
+    /* 0x14 */ u32 accuracy : 6;
     /* 0x14 */ u32 damageNear : 10; /* also the blast damage of the grenades */
     /* 0x14 */ u32 damageFar : 10;
     /* 0x14 */ u32 fireDelay : 5; /* ticks between shots */
@@ -30,9 +63,16 @@ typedef struct GameWeaponInfo {
     /* 0x1C */ u32 flashColor; /* muzzle flash 0x00BBGGRR */
 } GameWeaponInfo; /* size 0x20 */
 
-#define WEAPON_FLAG_SILENCED (1 << 14)
-#define WEAPON_HOLD_TYPE(w) ((gWeaponInfo[w].flags >> 3) & 7)
-#define WEAPON_FIRE_MODE(w) ((gWeaponInfo[w].flags >> 8) & 7)
+/* GameWeaponInfo.holdType */
+#define WEAPON_HOLD_HANDGUN 1 /* pistols, SMGs, taser */
+#define WEAPON_HOLD_LONG 2    /* rifles/shotguns: aimed with the body, narrow cone */
+
+/* GameWeaponInfo.fireMode */
+#define WEAPON_FIRE_SINGLE 0
+#define WEAPON_FIRE_RIFLE 1 /* rifles, chain gun */
+#define WEAPON_FIRE_AUTO 2  /* SMGs, flamethrower */
+
+#define WEAPON_NO_AMMO(w) (gWeaponInfo[w].clipSize * (gWeaponInfo[w].spareClips + 1) == 0)
 
 extern GameWeaponInfo gWeaponInfo[];
 

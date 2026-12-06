@@ -5,6 +5,7 @@ static const char mEmptyString[] = "";
 #include "level.h"
 #include "gobj.h"
 #include "strings.h"
+#include "weapon.h"
 
 /*
  * SUBWAY2: the collapsed terminal. Take the C4 from the explosives cache and plant it on the
@@ -20,7 +21,6 @@ static const char mEmptyString[] = "";
 #define SUBWAY2_TYPE_QUIP_TRIGGER 0x5D /* invisible trigger that plays an XA line once */
 #define SUBWAY2_TYPE_RUBBLE 0x76       /* rubble the C4 blast destroys */
 
-#define WEAPON_C4 0x18
 #define USE_MSG_C4 26 /* gUseMsgs[]: "C4 Explosives" */
 
 

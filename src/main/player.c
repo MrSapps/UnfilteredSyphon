@@ -17,6 +17,7 @@
 #include "sniper.h"
 #include "egsdisp.h"
 #include "camera.h"
+#include "weapon.h"
 
 #define abs(x) __builtin_abs(x)
 
@@ -196,29 +197,7 @@ u8 mShootReqFlag; /* (common, $gp) 1: shot requested, 2: shot queued, 3: shot qu
 extern s32 gCurrentWeapon;
 extern u8 iAnimationArray[];
 
-/* Only the field used here; see weapon.c for the full WeaponInfo. */
-typedef struct WeaponInfo {
-    /* 0x00 */ u8 unk00[0xA];
-    /* 0x0A */ u8 startAmmo;
-    /* 0x0B */ u8 unk0B;
-    /* 0x0C */ u32 clipShift : 3;
-    /* 0x0C */ u32 holdType : 3; /* selects the draw animation */
-    /* 0x0C */ u32 unk0C_6 : 2;
-    /* 0x0C */ u32 fireMode : 3; /* 0: single shot, 1: burst, 2: automatic */
-    /* 0x0C */ u32 unk0C_11 : 21;
-    /* 0x10 */ s16 unk10;
-    /* 0x12 */ s16 deathAction;
-    /* 0x14 */ u32 unk14_0 : 6;
-    /* 0x14 */ u32 damageNear : 10;
-    /* 0x14 */ u32 damageFar : 10;
-    /* 0x14 */ u32 fireDelay : 5; /* ticks between shots */
-    /* 0x14 */ u32 unk14_31 : 1;
-    /* 0x18 */ u8 unk18[4];
-    /* 0x1C */ u32 flashColor;
-} WeaponInfo; /* size 0x20 */
-extern WeaponInfo gWeaponInfo[];
 
-#define WEAPON_TASER 0xE
 
 
 static inline s32 WeaponOfGobj(Gobj *gobj) {
@@ -232,7 +211,7 @@ static inline s32 WeaponOfGobj(Gobj *gobj) {
             if (kind != 0x1000) {
                 weapon = kind == 0x2000 ? 0x14 : 0;
             } else {
-                weapon = 0x13;
+                weapon = WEAPON_GRENADE;
             }
         }
     } else {
@@ -1402,14 +1381,14 @@ void iPlayerShoot(Gobj *gobj, s32 action) {
             }
             return;
         }
-        if (weapon == 0x15 || weapon == 0x12) {
+        if (weapon == WEAPON_FLASHLIGHT || weapon == WEAPON_VIRAL_SCANNER) {
             return;
         }
         if ((u32)(weapon - 0x18) < 2) {
             UseLevelSpecificObject();
             return;
         }
-        if (weapon == 0x17) {
+        if (weapon == WEAPON_KEYCARD) {
             UseKey();
             return;
         }
@@ -1494,7 +1473,7 @@ void iPlayerShoot(Gobj *gobj, s32 action) {
         }
     } else if (action == 8) {
         mShootInfo.released = 1;
-        if (weapon == 0x15) {
+        if (weapon == WEAPON_FLASHLIGHT) {
             if (gPlayerFlashlight.on) {
                 CASRequestAction(gobj->id, 0x2C);
                 PlayerFlashlightSet(0);
@@ -1857,7 +1836,7 @@ void PlayerReloadCAS(s16 id) {
 
     if ((u32)(gSniperMode - 2) >= 2) {
         manual = 0;
-        if (weapon == 0x10 || (u32)(weapon - 6) < 2) {
+        if (weapon == WEAPON_M79 || (u32)(weapon - 6) < 2) {
             manual = 1;
         }
         if (WeaponReload(weapon) || manual) {

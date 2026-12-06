@@ -2,6 +2,7 @@
 #include "system.h"
 #include "onevector.h"
 #include "game.h"
+#include "weapon.h"
 #include "gameobj.h"
 #include "gobj.h"
 #include "scratch.h"
@@ -1202,14 +1203,6 @@ void GobjLOSLoop(void *query, s32 type, u8 arg2);
 void LOSVerifyHits(void *query);
 s32 LOSGeometry_GetIntersectLine2AnimFacePlane(void *ray, LOSAnimFaceState *face, VECTOR *point, VECTOR *normal);
 
-/* Only the field used here; see weapon.c for the full WeaponInfo. */
-typedef struct CobjWeaponInfo {
-    /* 0x00 */ char *name;
-    /* 0x04 */ void *masterAnim;
-    /* 0x08 */ u8 unk08[0x18];
-} CobjWeaponInfo; /* size 0x20 */
-
-extern CobjWeaponInfo gWeaponInfo[];
 extern LOSAnimFaceState losAnimFace;
 LOSHit *losBlocker; /* common */
 extern u8 losRay[];

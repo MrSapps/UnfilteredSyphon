@@ -211,8 +211,6 @@ enum {
 #define IFACE_MODE_MENU 4
 
 /* Weapon ids (gWeaponInfo) */
-#define WEAPON_GLOCK_SILENCED 1 /* GLOKSIL: first in the selection order */
-#define WEAPON_DEVICE 24        /* DEVICE.ZZZ */
 
 /* Display characters / sprites allocated by MenuOpen */
 #define ITEM_CHARS 300
@@ -220,7 +218,6 @@ enum {
 #define HELP_CHARS 25
 #define MENU_SPRITES 16 /* map images, or weapon icons */
 #define WORK_BUFFER_SIZE 0xF000
-#define WEAPON_COUNT 26 /* weapon ids; WEAPDESC.TXT has a description for each */
 
 /* SysHalt mode: back to the title screen */
 #define HALT_TO_TITLE 5
@@ -1795,7 +1792,7 @@ void MenuWeaponsMove(s32 cursor) {
             weapon = WeaponGetNextID(weapon);
         }
         EGSDisplayAddSprite(gInterfaceWindow, &mMap[mCursor]);
-        if (weapon == WEAPON_DEVICE || gWeaponInfo[weapon].clipSize * ((gWeaponInfo[weapon].flags & 7) + 1) != 0) {
+        if (weapon == WEAPON_C4 || gWeaponInfo[weapon].clipSize * (gWeaponInfo[weapon].spareClips + 1) != 0) {
             TextAddStringMulti(mMiniWindow, 2, mAmmoStrings, -1, &mItemChars[ITEM_CHARS - 15], ids);
             WeaponMakeRoundsString(ids[1], weapon);
         }

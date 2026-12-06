@@ -38,7 +38,6 @@ enum {
 #define XA_MISSION_FAILED -2 /* play the generic mission failed speech */
 
 #define LEVEL_MODE_RESTART 3      /* iXxxInit(mode): restarted, no intro movie */
-#define WEAPON_SYRINGE 0x19       /* antigen syringe */
 #define USE_KIND_INTERACT 3       /* SetUseStringCallback kind of the test subjects */
 #define CAS_ACTION_INOCULATED 10
 #define CAS_ACTION_SUBJECT_IDLE 0x57
@@ -47,7 +46,7 @@ enum {
 #define DMGFX_DEFAULT 11
 
 #define GOBJ_IS_TYPE(id, t) ((id) != GOBJ_ID_666 && gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == (t))
-#define WEAPON_IS_SILENCED(w) ((gWeaponInfo[w].flags >> 14) & 1)
+#define WEAPON_IS_SILENCED(w) gWeaponInfo[w].silenced
 
 /* Mission briefing shown while the level loads (init.ovl reads it through gBriefings). */
 typedef struct Briefing {

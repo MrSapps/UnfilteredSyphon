@@ -438,7 +438,7 @@ static void MuseumKeyCallback(s16 id) {
 
 /* Firing a loud weapon alerts Phagan. */
 static void MuseumWeaponFiredCallback(s32 arg0, s16 weapon) {
-    if (!gMissionFailed && !((gWeaponInfo[weapon].flags >> 14) & 1)) {
+    if (!gMissionFailed && !gWeaponInfo[weapon].silenced) {
         MuseumPlayerSpotted(0);
     }
 }

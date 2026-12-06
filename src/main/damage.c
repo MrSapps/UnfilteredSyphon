@@ -694,7 +694,7 @@ void DamageGobjCAS2(s16 id, s16 from, s16 by, s32 amount, s32 kind, s32 aimed, V
                  : gCurrentWeapon;
     if (GOBJ_HEALTH(gobj)->armor != 0 && (GOBJ_HAS_FLAK(gobj) || id == gPlayerOffset) &&
         (from != gPlayerOffset || gSniperMode == 0 || amount < 0) && (from != -1 || type == 0x4C) &&
-        (u32)(weapon - 0x10) >= 2 && weapon != 0x13 && amount != 0x7FFF) {
+        (u32)(weapon - 0x10) >= 2 && weapon != WEAPON_GRENADE && amount != 0x7FFF) {
         kind = DAMAGE_KIND_FLAK;
     } else if (gobj->kind == GOBJ_KIND_NPC && GOBJ_HAS_FLAK(gobj) && type == 0x11) {
         GOBJ_HEALTH(gobj)->armor = 0;
@@ -881,7 +881,7 @@ void DamageGobjCAS(s16 id, s32 action) {
                 dir.vz -= mDamageHitPos.vz;
             }
         }
-        if (from == gPlayerOffset && gCurrentWeapon == 0xE && particleTaserState == 0) {
+        if (from == gPlayerOffset && gCurrentWeapon == WEAPON_TASER && particleTaserState == 0) {
             ParticleTaser(&mDamageHitPos);
         } else if (from < 0) {
             DamageGobjCAS2(id, from, by, health->unk0C, GOBJ_HEALTH(gobj)->material, aimed, &mDamageHitPos, &dir);
@@ -1017,7 +1017,7 @@ void DamageGOBJ(s16 from, s16 by, s16 to, s16 amount, s16 type) {
         if (before != GOBJ_HEALTH(target)->health) {
             return;
         }
-    } else if (weapon == 0x10 && type != 0x892) {
+    } else if (weapon == WEAPON_M79 && type != 0x892) {
         if (to == attacker->target->targetId) {
             pos = &attacker->target->targetPos;
         } else {

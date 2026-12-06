@@ -71,10 +71,6 @@ static const char mEmptyString[] = "";
 #define NAME_MSG_ARAMOV 9
 #define NAME_MSG_KRAVITCH 0x5A
 
-#define WEAPON_SHOTGUN 6 /* BERELLI; 7 is the ITHICA37 */
-#define WEAPON_M79 0x10
-#define WEAPON_GRENADE 0x13
-#define WEAPON_GAS_GRENADE 0x14
 #define WEAPON_KIND_EXPLOSIVE 1 /* GameWeaponInfo.flags bits 8-10 */
 /* GameObjectInfo.flags24 of an NPC: low byte its weapon, plus what it throws */
 #define NPC_INFO_GRENADE_MASK 0x3000
@@ -721,7 +717,7 @@ static void SubwayDestroyedCallback(s16 id, s16 by, s32 arg2, s32 arg3) {
             } else {
                 weapon = gCurrentWeapon;
             }
-            if (((gWeaponInfo[(s16)weapon].flags >> 8) & 7) == WEAPON_KIND_EXPLOSIVE || (u16)(weapon - WEAPON_SHOTGUN) < 2) {
+            if (gWeaponInfo[(s16)weapon].fireMode == WEAPON_KIND_EXPLOSIVE || (u16)(weapon - WEAPON_SHOTGUN_BENELLI) < 2) {
                 SubwayShatterNearbyGlass(rt, by);
             }
         }

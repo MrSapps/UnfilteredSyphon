@@ -19,7 +19,6 @@ typedef struct WeaponSlot {
     /* 0x00 */ u8 data[4];
 } WeaponSlot;
 
-#define WEAPON_SLOTS 26
 
 /* Memory card save block (gSaveData) */
 typedef struct SaveData {
@@ -35,7 +34,7 @@ typedef struct SaveData {
     /* 0x0B */ u8 joyMap[8];
     /* 0x13 */ u8 unk13;
     /* 0x14 */ u32 weaponsAvailable;
-    /* 0x18 */ WeaponSlot weapons[WEAPON_SLOTS - 1];
+    /* 0x18 */ WeaponSlot weapons[WEAPON_COUNT - 1];
     /* 0x7C */ u16 screenX; /* POSITION: the screen adjust option */
     /* 0x7E */ u16 screenY;
     /* 0x80 */ u8 unk80[0x78];
@@ -70,7 +69,7 @@ typedef struct ContinueData {
     /* 0x006 */ s16 generatorCount;
     /* 0x008 */ s32 weapon;
     /* 0x00C */ u32 weaponsAvailable;
-    /* 0x010 */ WeaponSlot weapons[WEAPON_SLOTS];
+    /* 0x010 */ WeaponSlot weapons[WEAPON_COUNT];
     /* 0x078 */ u32 objectives[6];
     /* 0x090 */ s32 countdown;
     /* 0x094 */ s32 internalTimer;
@@ -91,7 +90,7 @@ typedef struct ContinueData {
 typedef struct PlayerSave {
     /* 0x00 */ s32 weapon;
     /* 0x04 */ u32 weaponsAvailable;
-    /* 0x08 */ WeaponSlot weapons[WEAPON_SLOTS];
+    /* 0x08 */ WeaponSlot weapons[WEAPON_COUNT];
     /* 0x70 */ u16 health;
     /* 0x72 */ u16 armor;
 } PlayerSave;
@@ -117,7 +116,7 @@ typedef struct GameObjectWeaponInfo {
 static SaveData mSaveData;     /* gSaveData */
 static ContinueData mContinueData; /* gContinueData */
 extern PlayerSave mSOLState;
-extern WeaponSlot gWeaponState[WEAPON_SLOTS];
+extern WeaponSlot gWeaponState[WEAPON_COUNT];
 extern WeaponDesc D_80105F58[];
 extern GameObjectRuntime *gObjPlayer;
 extern u32 gWeaponsAvailable[];
@@ -180,7 +179,7 @@ void SaveReturnToSOL(void) {
     mContinueData.armor = mSOLState.armor;
     mContinueData.weapon = mSOLState.weapon;
     mContinueData.weaponsAvailable = mSOLState.weaponsAvailable;
-    for (i = 0; i < WEAPON_SLOTS; i++) {
+    for (i = 0; i < WEAPON_COUNT; i++) {
         mContinueData.weapons[i] = mSOLState.weapons[i];
     }
 }
@@ -197,7 +196,7 @@ s32 SavePlayerPreserve(void) {
         mSOLState.armor = gObjPlayer->healthInfo->armor;
         mSOLState.weapon = gCurrentWeapon;
         mSOLState.weaponsAvailable = gWeaponsAvailable[0];
-        for (i = 0; i < WEAPON_SLOTS; i++) {
+        for (i = 0; i < WEAPON_COUNT; i++) {
             mSOLState.weapons[i] = gWeaponState[i];
         }
     }
@@ -205,7 +204,7 @@ s32 SavePlayerPreserve(void) {
     mContinueData.armor = gObjPlayer->healthInfo->armor;
     mContinueData.weapon = gCurrentWeapon;
     mContinueData.weaponsAvailable = gWeaponsAvailable[0];
-    for (i = 0; i < WEAPON_SLOTS; i++) {
+    for (i = 0; i < WEAPON_COUNT; i++) {
         mContinueData.weapons[i] = gWeaponState[i];
     }
     return 1;
@@ -217,7 +216,7 @@ s32 SavePlayerRestore(void) {
     gObjPlayer->healthInfo->health = mContinueData.health;
     gObjPlayer->healthInfo->armor = mContinueData.armor;
     gWeaponsAvailable[0] = mContinueData.weaponsAvailable;
-    for (i = 0; i < WEAPON_SLOTS; i++) {
+    for (i = 0; i < WEAPON_COUNT; i++) {
         gWeaponState[i] = mContinueData.weapons[i];
     }
     WeaponSelect(gObjPlayer, mContinueData.weapon, 1);
@@ -438,7 +437,7 @@ void SavePrepareMemoryCardSave(void) {
         mSaveData.joyMap[i] = gJoyMap[i];
     }
     mSaveData.weaponsAvailable = mContinueData.weaponsAvailable;
-    for (i = 0; i < WEAPON_SLOTS - 1; i++) {
+    for (i = 0; i < WEAPON_COUNT - 1; i++) {
         mSaveData.weapons[i] = mContinueData.weapons[i + 1];
     }
     mSaveData.health = mContinueData.health;
@@ -487,7 +486,7 @@ s32 SaveMemoryCardLoaded(void) {
     }
     mContinueData.weapon = mSaveData.weapon;
     mContinueData.weaponsAvailable = mSaveData.weaponsAvailable;
-    for (i = 0; i < WEAPON_SLOTS - 1; i++) {
+    for (i = 0; i < WEAPON_COUNT - 1; i++) {
         mContinueData.weapons[i + 1] = mSaveData.weapons[i];
     }
     mContinueData.health = mSaveData.health;

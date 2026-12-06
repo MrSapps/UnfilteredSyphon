@@ -527,7 +527,7 @@ void ParticleInitLifeColorNoInfrared(s32 life, s32 color) {
 
 void ParticleInitLifeColor(s32 life, s32 color) {
     mStartLife = life;
-    if (gSniperMode && gCurrentWeapon == 12) {
+    if (gSniperMode && gCurrentWeapon == WEAPON_NIGHTVISION_RIFLE) {
         /* infrared scope: grey of the same brightness */
         mStartColor = ((s32)((((u32)color >> 16) & 0xFF) + ((color & 0xFF00) >> 8) + (color & 0xFF)) >> 2) << 8;
     } else {
@@ -542,7 +542,7 @@ void ParticleInitLifeColorFade(s32 life, s32 color) {
     s32 shift = 0;
 
     mStartLife = life;
-    if (gSniperMode && gCurrentWeapon == 12) {
+    if (gSniperMode && gCurrentWeapon == WEAPON_NIGHTVISION_RIFLE) {
         color = ((s32)((((u32)color >> 16) & 0xFF) + ((color & 0xFF00) >> 8) + (color & 0xFF)) >> 2) << 8;
     }
     mStartColor = color;
@@ -704,7 +704,7 @@ void ParticleBreath(s32 id) {
     PlayerAnimView *anim;
     s32 side;
 
-    if (id == gPlayerOffset && gSniperMode && gCurrentWeapon == 13) {
+    if (id == gPlayerOffset && gSniperMode && gCurrentWeapon == WEAPON_SNIPER_RIFLE) {
         return;
     }
     pos.vx = ((AnimFramesView *)gobj->anim)->frames[0]->matrix.t[0];
@@ -763,7 +763,7 @@ s32 ParticleDamageDelay(s32 id, VECTOR *target) {
     EGSFrame *gun;
     s32 delay;
 
-    if (gSniperMode && id == gPlayerOffset && (gCurrentWeapon == 12 || gCurrentWeapon == 13 || gCurrentWeapon == 18)) {
+    if (gSniperMode && id == gPlayerOffset && (gCurrentWeapon == WEAPON_NIGHTVISION_RIFLE || gCurrentWeapon == WEAPON_SNIPER_RIFLE || gCurrentWeapon == WEAPON_VIRAL_SCANNER)) {
         return 0;
     }
     gobj = gameObjectsInfo[id].runtime;
@@ -1208,7 +1208,7 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR *target) {
     VECTOR *fd;
 
     id = gobj->id;
-    if (gSniperMode && id == gPlayerOffset && (gCurrentWeapon == 12 || gCurrentWeapon == 13 || gCurrentWeapon == 18)) {
+    if (gSniperMode && id == gPlayerOffset && (gCurrentWeapon == WEAPON_NIGHTVISION_RIFLE || gCurrentWeapon == WEAPON_SNIPER_RIFLE || gCurrentWeapon == WEAPON_VIRAL_SCANNER)) {
         return;
     }
     CameraGetDisplay(gCamera, &display);
@@ -1247,11 +1247,9 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR *target) {
     steps = (dist - 0x200) >> 9;
     if (gobj->npc != NULL) {
         shots = __builtin_abs(NPC_OF(gobj)->shots);
-        rate = gWeaponInfo[GOBJ_NPC_WEAPON(gobj)].flags >> 11;
-        rate &= 7;
+        rate = gWeaponInfo[GOBJ_NPC_WEAPON(gobj)].tracerRate;
     } else {
-        rate = gWeaponInfo[gCurrentWeapon].flags >> 11;
-        rate &= 7;
+        rate = gWeaponInfo[gCurrentWeapon].tracerRate;
         shots = NPC_OF(gobj)->shots; /* NULL here */
     }
     if (steps >= 0 && id != gPlayerOffset && rate > 0 && shots % rate == 0) {
@@ -1275,14 +1273,14 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR *target) {
             line->pos = mGunTip;
             line->color = 0x96C8;
             prim = line->prim;
-            if (gSniperMode && gCurrentWeapon == 12) {
+            if (gSniperMode && gCurrentWeapon == WEAPON_NIGHTVISION_RIFLE) {
                 line->color = 0x9600;
             }
             EGSDisplayBuildLineG(prim, 0, 0x190, 0x190, line->color);
             EGSDisplayAddPoly(display, prim);
         }
     }
-    if (id == gPlayerOffset && mParticlesInUse + 24 < 0x78 && !(gSniperMode && gCurrentWeapon == 12)) {
+    if (id == gPlayerOffset && mParticlesInUse + 24 < 0x78 && !(gSniperMode && gCurrentWeapon == WEAPON_NIGHTVISION_RIFLE)) {
         anim = (FootAnimView *)gobj->anim;
         c = anim->light->r + anim->light->g + anim->light->b;
         light = c >> 1;
@@ -3697,7 +3695,7 @@ void ParticleDisplayRain(ParticleGroup *g) {
     }
     c >>= 1;
     tail = (c << 16) + (c << 8) + c;
-    if (gSniperMode && gCurrentWeapon == 12) {
+    if (gSniperMode && gCurrentWeapon == WEAPON_NIGHTVISION_RIFLE) {
         head &= 0xFF00FF00;
         tail &= 0xFF00;
     }
@@ -4291,7 +4289,7 @@ void ParticleDisplayPolyFlat(ParticleGroup *g) {
         }
         if ((g->flags & 2) && !((gSystemTick + i) & 0xF)) {
             color = 0xFFFFFF;
-            if (gSniperMode && gCurrentWeapon == 12) {
+            if (gSniperMode && gCurrentWeapon == WEAPON_NIGHTVISION_RIFLE) {
                 color = 0xFF00;
             }
             poly->rgbc0.word = color | 0x20000000;
@@ -4563,7 +4561,7 @@ void ParticleUpdate(void) {
     mTrianglesDrawn = 0;
     mLastBouncedShell = NULL;
     if (particleBreathFlag && gObjPlayer->healthInfo->health > 0 &&
-        (!gSniperMode || (gCurrentWeapon != 12 && gCurrentWeapon != 13 && gCurrentWeapon != 18)) &&
+        (!gSniperMode || (gCurrentWeapon != WEAPON_NIGHTVISION_RIFLE && gCurrentWeapon != WEAPON_SNIPER_RIFLE && gCurrentWeapon != WEAPON_VIRAL_SCANNER)) &&
         !((gExeTick + gPlayerOffset * 4) & 0x1F)) {
         ParticleBreath(gPlayerOffset);
     }
@@ -4616,7 +4614,7 @@ void ParticleUpdate(void) {
         if (floor > -0x7D00) {
             mDefaultFloorY = floor;
         }
-        if (gCurrentWeapon == 13 && gSniperMode) {
+        if (gCurrentWeapon == WEAPON_SNIPER_RIFLE && gSniperMode) {
             camera = &gSniperCam;
         } else {
             camera = gCamera;

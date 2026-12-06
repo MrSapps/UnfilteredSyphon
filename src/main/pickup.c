@@ -380,8 +380,8 @@ void PickupObjectAddUseMsgs(Gobj *obj, u8 data) {
     }
     if (weapon) {
         PickupAddUseMsg(obj->id, gWeaponInfo[weapon].nameMsg);
-        if (weapon != 0x13 && weapon != 0x14 && weapon != 0x10) {
-            amount = gWeaponInfo[weapon].clipSize * ((gWeaponInfo[weapon].flags & 7) + 1);
+        if (weapon != WEAPON_GRENADE && weapon != WEAPON_GAS_GRENADE && weapon != WEAPON_M79) {
+            amount = gWeaponInfo[weapon].clipSize * (gWeaponInfo[weapon].spareClips + 1);
         } else {
             amount = gWeaponInfo[weapon].startAmmo;
         }
@@ -479,7 +479,7 @@ s32 PickupObjectIsNotMaxed(s32 objId) {
     }
     PickupSetDataIDs(obj->flags1, &armor, &weapon);
     ammoType = 1;
-    if (weapon != 2) {
+    if (weapon != WEAPON_GLOCK17) {
         ammoType = weapon;
     }
     if (ammoType != 0 && WeaponHasMaxAmmo(ammoType)) {
@@ -552,14 +552,14 @@ u8 PickupObjectTake(u8 manual) {
                     consumed = 1;
                 }
                 wpn = mPickupPending[i].weapon;
-                weapon = 1;
+                weapon = WEAPON_GLOCK_SILENCED;
                 if (wpn != 2) {
                     weapon = wpn;
                 }
                 if (weapon != 0) {
                     if (PickupBitTest(gWeaponsAvailable, weapon)) {
-                        notGrenade = weapon != 0x13 && weapon != 0x14;
-                        notPistol = weapon != 6 && weapon != 7;
+                        notGrenade = weapon != WEAPON_GRENADE && weapon != WEAPON_GAS_GRENADE;
+                        notPistol = weapon != WEAPON_SHOTGUN_BENELLI && weapon != WEAPON_SHOTGUN_ITHACA;
                         added = WeaponAddAmmo(weapon, mPickupPending[i].amount);
                         if (added != 0) {
                             StringTakeAmmoMsg(takenMsg, added, gWeaponInfo[wpn].nameMsg, notGrenade,
@@ -572,7 +572,7 @@ u8 PickupObjectTake(u8 manual) {
                         took = 1;
                         WeaponAdd(weapon, mPickupPending[i].amount);
                         StringTakeObjectMsg(takenMsg, mPickupPending[i].amount, gWeaponInfo[wpn].nameMsg);
-                        if (weapon == 0x12) {
+                        if (weapon == WEAPON_VIRAL_SCANNER) {
                             SysPlayXA(0xA3, 0, 1);
                         }
                     }

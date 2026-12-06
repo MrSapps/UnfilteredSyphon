@@ -75,7 +75,6 @@ static const char mEmptyString[] = "";
 #define AMBIENT_SNOW 2    /* ambient zone setting (GameObjectInfo.pathStart) */
 #define XA_SENSORS_TRIPPED 0x25
 
-#define WEAPON_C4 0x18
 #define DAMAGE_EXPLOSION 0x11 /* DamageGOBJ kind */
 #define CAS_ACTION_WATCH 0x5B /* player stands still while a cut-scene XA plays */
 
@@ -560,7 +559,7 @@ void BaseextAlert(void) {
 
 /* Weapon fired: an unsilenced shot alerts the base. */
 static void BaseextWeaponFiredCallback(s16 id, s16 weapon) {
-    if (!((gWeaponInfo[weapon].flags >> 14) & 1) /* WEAPON_FLAG_SILENCED */ && !gLevelAlerted) {
+    if (!gWeaponInfo[weapon].silenced && !gLevelAlerted) {
         if (id != gPlayerOffset) {
             if (SysSoundIsXAPlaying()) {
                 SysStopXA();

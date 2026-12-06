@@ -3,6 +3,7 @@
 #include "gameobj.h"
 #include "scratch.h"
 #include "animate.h"
+#include "weapon.h"
 
 typedef struct AnimMaster {
     /* 0x00 */ u8 unk00[0x28];
@@ -1032,10 +1033,10 @@ u8 iAnimateSlotSetAimType(AnimSlot *slot) {
             slot->aimTwoHanded = 0;
         }
     } else {
-        if (OBJ_WEAPON(slot->gobj->objId) == 0 || OBJ_WEAPON(slot->gobj->objId) == 0x13) {
+        if (OBJ_WEAPON(slot->gobj->objId) == 0 || OBJ_WEAPON(slot->gobj->objId) == WEAPON_GRENADE) {
             goto two_handed;
         }
-        if (OBJ_WEAPON(slot->gobj->objId) == 0x14) {
+        if (OBJ_WEAPON(slot->gobj->objId) == WEAPON_GAS_GRENADE) {
         two_handed:
             if (slot->gobj->state->action == 2 && !(slot->gobj->state->flags & 2)) {
                 slot->aimType = 0;

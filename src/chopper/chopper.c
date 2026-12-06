@@ -39,8 +39,6 @@ static const char mEmptyString[] = "";
 #define SONG_CHOPPER_NEAR 0x13
 #define SND_M16_SHOT 9
 
-#define WEAPON_M16 9
-#define WEAPON_CHAIN_GUN 0x16
 #define DAMAGE_TYPE_GENERIC 0xF
 
 /* Attack patterns (mAttackMode) */
@@ -511,7 +509,7 @@ static void ChopperObjInit(s32 id) {
     mLightTurretRot.vz = 0;
     mChopper->npc = &mNpc;
     mNpc.lastShotTick = gSystemTick;
-    mNpc.roundsLeft = gWeaponInfo[WEAPON_CHAIN_GUN].clipSize * ((gWeaponInfo[WEAPON_CHAIN_GUN].flags & 7) + 1);
+    mNpc.roundsLeft = gWeaponInfo[WEAPON_CHAIN_GUN].clipSize * (gWeaponInfo[WEAPON_CHAIN_GUN].spareClips + 1);
     box[0].vx = -0xE0;
     box[0].vy = -0x1A0;
     box[0].vz = -0x6E0;
@@ -1324,7 +1322,7 @@ void ChopperTargeting(s32 *mode, u8 *active) {
                 id = mChopper->id;
                 tex = BulletTextureGet(9);
                 normal = &tgt->targetNormal;
-                weapon = 9;
+                weapon = WEAPON_M16;
                 if (tex) {
                     EGSDisplayRegisterDamage(&hitPos, normal, &mHeading, tex, 0);
                 }

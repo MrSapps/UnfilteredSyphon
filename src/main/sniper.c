@@ -17,17 +17,6 @@
 
 /* sniper.c's data, defined in original order (docs/data_migration.md). */
 
-/* Weapon ids (gWeaponInfo[] index) used here; proposed for weapon.h */
-#define WEAPON_SHOTGUN_BENELLI 6
-#define WEAPON_SHOTGUN_ITHACA 7
-#define WEAPON_NIGHTVISION_RIFLE 12
-#define WEAPON_SNIPER_RIFLE 13
-#define WEAPON_TASER 14
-#define WEAPON_M79 16
-#define WEAPON_VIRAL_SCANNER 18
-#define WEAPON_GRENADE 19
-#define WEAPON_GAS_GRENADE 20
-
 #define LEVEL_PARK2 4 /* gSysInfo.level; proposed for system.h */
 
 /* GameCameraCheckMode mode of the sniper/scope view */
@@ -170,19 +159,6 @@ extern SniperLOSHit *losHitsSorted[];
 extern s32 losSortedCount;
 extern SniperLOSHit *losBlocker;
 
-/*
- * gWeaponInfo[] (weapon.c's WeaponInfo, 0x20 bytes per weapon) with the bitfields read
- * here; weapon.h's GameWeaponInfo lacks them so far.
- */
-typedef struct SniperWeaponInfo {
-    /* 0x00 */ u8 unk00[0x14];
-    /* 0x14 */ u32 accuracy : 6;
-    /* 0x14 */ u32 damageNear : 10; /* within 0x3C0 */
-    /* 0x14 */ u32 damageFar : 10;
-    /* 0x14 */ u32 unk14_26 : 6;
-    /* 0x18 */ u8 unk18[8];
-} SniperWeaponInfo;
-#define WEAPON_INFO(w) (((SniperWeaponInfo *)gWeaponInfo)[w])
 extern s16 gDefaultLevelDmgFX;
 extern void (*gHitNPCCallback)(s16 id, s32 bones);
 
@@ -444,7 +420,7 @@ void SniperCheckHits(s32 weapon) {
             if (!(bones & BONE_HEAD) || obj->healthInfo->health <= 0 || gSniperMode != SNIPER_MODE_AIM) {
                 return;
             }
-            if (weapon != WEAPON_TASER && gWeaponInfo[weapon].clipSize * ((gWeaponInfo[weapon].flags & 7) + 1) == 0) {
+            if (weapon != WEAPON_TASER && gWeaponInfo[weapon].clipSize * (gWeaponInfo[weapon].spareClips + 1) == 0) {
                 return;
             }
             if (gSysInfo.level == LEVEL_PARK2) {
@@ -615,9 +591,9 @@ void SniperShoot(void) {
                             }
                             bones = gSniperBonesHit;
                             if (bones & BONE_HEAD) {
-                                damage = WEAPON_INFO(weapon).damageNear * 32;
+                                damage = gWeaponInfo[weapon].damageNear * 32;
                             } else if (bones & BONES_HANDS) {
-                                damage = WEAPON_INFO(weapon).damageNear;
+                                damage = gWeaponInfo[weapon].damageNear;
                                 if (rt->id == gPlayerOffset || (GOBJ_INFO_WORD(&gameObjectsInfo[rt->id]) & GOBJ_INFO_FLAK_JACKET)) {
                                     damage = -damage;
                                 }
@@ -625,7 +601,7 @@ void SniperShoot(void) {
                                 damage = 0;
                                 ParticleHitWall(gPlayerOffset, &mTargetPos, &mTargetNormal, 0xC0FFFF);
                             } else {
-                                damage = WEAPON_INFO(weapon).damageFar;
+                                damage = gWeaponInfo[weapon].damageFar;
                             }
                         } else {
                             damage = 0;
@@ -640,15 +616,15 @@ void SniperShoot(void) {
                     at.vy = -at.vy;
                     EGSGeometry_GetFuzzyDistancePoint2Point(&from, &at, &dist);
                     if (dist <= NEAR_DISTANCE) {
-                        damage = WEAPON_INFO(weapon).damageNear;
+                        damage = gWeaponInfo[weapon].damageNear;
                     } else {
-                        damage = WEAPON_INFO(weapon).damageFar;
+                        damage = gWeaponInfo[weapon].damageFar;
                     }
                 }
                 if (damage == 0) {
                     return;
                 }
-                if (WEAPON_INFO(weapon).damageNear < damage) {
+                if (gWeaponInfo[weapon].damageNear < damage) {
                     DamageGOBJ(gPlayerOffset, gPlayerOffset, rt->id, 0x7FFF, DAMAGE_ACTION_KILL);
                 } else {
                     DamageGOBJ(gPlayerOffset, gPlayerOffset, rt->id, damage, WeaponGetDeathAction(weapon));
@@ -680,9 +656,9 @@ void SniperShoot(void) {
 
                 EGSGeometry_GetFuzzyDistancePoint2Point(&from, &at, &dist2);
                 if (dist2 <= NEAR_DISTANCE) {
-                    radius = WEAPON_INFO(w).damageNear;
+                    radius = gWeaponInfo[w].damageNear;
                 } else {
-                    radius = WEAPON_INFO(w).damageFar;
+                    radius = gWeaponInfo[w].damageFar;
                 }
                 DamageRadius(gPlayerOffset, &mTargetPos, radius, 0x60, 0x20, 0x11, 0);
             }
