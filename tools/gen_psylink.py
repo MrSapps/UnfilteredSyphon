@@ -191,6 +191,38 @@ def read_lib_bytes(b):
     return parse_obj(b)
 
 
+def ovl_commons_obj(section, commons):
+    """An OBJ defining the commons {name: size} in `section`, in siphon.map address
+    order, each aligned by its size as psylink aligns commons."""
+    addr = map_addresses()
+    w = elf2psyq.Writer()
+    w.section(1, section)
+    off = 0
+    defs = []
+    for n in sorted(commons, key=lambda n: addr.get(n, 0)):
+        size = commons[n]
+        al = 8 if size >= 8 else 4 if size >= 4 else 2 if size >= 2 else 1
+        off = (off + al - 1) & -al
+        defs.append((n, off))
+        off += size
+    w.switch(1)
+    w.zeroes(off)
+    for i, (n, o) in enumerate(defs):
+        w.xdef(i + 2, 1, o, n)  # numbers 1.. are shared with the section ids
+    w.end()
+    return bytes(w.out)
+
+
+def map_addresses():
+    """{name: address} of every symbol in orig/siphon.map."""
+    out = {}
+    for l in open(os.path.join(ROOT, "orig/siphon.map")):
+        m = re.match(r"\s([0-9A-F]{8})\s\s(\w+)$", l)
+        if m:
+            out.setdefault(m.group(2), int(m.group(1), 16))
+    return out
+
+
 def common_names():
     """[(section, address, name)] of the commons in siphon.map, by address."""
     names = []
@@ -377,6 +409,7 @@ def main():
     os.makedirs(out, exist_ok=True)
     swap = dict(x.split("=", 1) for x in a.obj)
     swapped = set()
+    ovl_commons = {}
 
     gnudir = os.path.join(ROOT, a.gnu_dir)
 
@@ -416,6 +449,10 @@ def main():
                 os.makedirs(os.path.join(ROOT, os.path.dirname(dst)), exist_ok=True)
                 data = open(swap[tu], "rb").read()
                 if mod != "main":
+                    # an overlay's commons are defined by ovl_commons_obj() below
+                    ovl_commons.setdefault(mod, {}).update(
+                        {c[3]: c[2] for c in read_lib_bytes(data).commons})
+                    data = elf2psyq.commons_to_xrefs(data)
                     data = elf2psyq.rename_obj(data, sections=ren)
                 elif a.libs:
                     data = elf2psyq.commons_to_xrefs(data)
@@ -435,6 +472,19 @@ def main():
             for d in defs:
                 alldefs.setdefault(d, []).append((mod, o))
             refs += [(mod, n) for n in undef]
+
+    # In the original every overlay's commons sit at the end of its own .bss (after
+    # the library .bss of movie.ovl, too), so they are part of the .ovl file.  Our
+    # objects keep them as references; one generated object per overlay, linked
+    # last in it, defines them in their siphon.map order.
+    for mod, commons in ovl_commons.items():
+        dst = os.path.join(a.out, "obj", "commons", mod + ".obj")
+        os.makedirs(os.path.dirname(os.path.join(ROOT, dst)), exist_ok=True)
+        open(os.path.join(ROOT, dst), "wb").write(ovl_commons_obj(mod + ".bss", commons))
+        last = max(i for i, x in enumerate(plan) if x[0] == mod)
+        plan.insert(last + 1, (mod, None, dst, {}, {}))
+        for n in commons:
+            alldefs.setdefault(n, []).append((mod, dst))
 
     if a.libs:
         # psylink allocates a common right after the section contribution of the
