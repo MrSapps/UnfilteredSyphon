@@ -437,7 +437,11 @@ s32 GameSysJoystickSetMode(s32 mode);
 void InterfaceWeaponSelectDestroyIcons(void);
 void InterfaceWeaponSelectScroll(s32 weapon, s32 dir);
 
-extern char *gHeadMsg, *gWeaponMsg, *gHandMsg, *gBodyMsg, *gLimbMsg;
+extern char *gHeadMsg;
+extern char *gWeaponMsg;
+extern char *gHandMsg;
+extern char *gBodyMsg;
+extern char *gLimbMsg;
 int sprintf(char *buf, const char *fmt, ...);
 
 INCLUDE_RODATA("asm/main/nonmatchings/interface", sIfaceRdataOnes);
@@ -1432,7 +1436,10 @@ s32 InterfaceMeterBracketResize(s32 idx, u8 grow) {
 }
 
 extern const u8 mModeKeepsCursor[];
-extern char *gHealthMsg, *gArmorMsg, *gTargetMsg, *gDangerMsg;
+extern char *gHealthMsg;
+extern char *gArmorMsg;
+extern char *gTargetMsg;
+extern char *gDangerMsg;
 
 /* Moves a meter quad's left or right edge (xy[0]/xy[2] or xy[1]/xy[3]). */
 static inline void iMeterEdge(IfacePoint *xy, s16 top, s16 bottom) {

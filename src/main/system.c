@@ -17,14 +17,28 @@
 #include "egsdisp.h"
 #include "camera.h"
 
-void PLAYERObjDispatch(SysMsg *msg), NPCObjDispatch(SysMsg *msg), COMPUTERObjDispatch(SysMsg *msg);
-void DOORObjDispatch(SysMsg *msg), CAMERAObjDispatch(SysMsg *msg), ELEVATORObjDispatch(SysMsg *msg);
-void SPECIALObjDispatch(SysMsg *msg), FIREObjDispatch(SysMsg *msg), GENObjDispatch(SysMsg *msg);
-void LASERObjDispatch(SysMsg *msg), LIGHTObjDispatch(SysMsg *msg), INTERACTObjDispatch(SysMsg *msg);
-void SWITCHObjDispatch(SysMsg *msg), GLASSObjDispatch(SysMsg *msg), TGTObjDispatch(SysMsg *msg);
-void ANIMATEDObjDispatch(SysMsg *msg), NPCGenDispatch(SysMsg *msg), BOMBObjDispatch(SysMsg *msg);
-void EFFECTS2ObjDispatch(SysMsg *msg), EFFECTSObjDispatch(SysMsg *msg);
-void ROTATINGObjDispatch(SysMsg *msg), PICKUPObjDispatch(SysMsg *msg);
+void PLAYERObjDispatch(SysMsg *msg);
+void NPCObjDispatch(SysMsg *msg);
+void COMPUTERObjDispatch(SysMsg *msg);
+void DOORObjDispatch(SysMsg *msg);
+void CAMERAObjDispatch(SysMsg *msg);
+void ELEVATORObjDispatch(SysMsg *msg);
+void SPECIALObjDispatch(SysMsg *msg);
+void FIREObjDispatch(SysMsg *msg);
+void GENObjDispatch(SysMsg *msg);
+void LASERObjDispatch(SysMsg *msg);
+void LIGHTObjDispatch(SysMsg *msg);
+void INTERACTObjDispatch(SysMsg *msg);
+void SWITCHObjDispatch(SysMsg *msg);
+void GLASSObjDispatch(SysMsg *msg);
+void TGTObjDispatch(SysMsg *msg);
+void ANIMATEDObjDispatch(SysMsg *msg);
+void NPCGenDispatch(SysMsg *msg);
+void BOMBObjDispatch(SysMsg *msg);
+void EFFECTS2ObjDispatch(SysMsg *msg);
+void EFFECTSObjDispatch(SysMsg *msg);
+void ROTATINGObjDispatch(SysMsg *msg);
+void PICKUPObjDispatch(SysMsg *msg);
 static void SysMsgEnterOverlay(SysMsg *msg);
 void ENTEROverlay(SysMsg *msg); /* init.ovl */
 /* level overlays' object handlers */

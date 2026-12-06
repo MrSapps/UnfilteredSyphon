@@ -280,7 +280,8 @@ static s32 mUnused;              /* never referenced, but the original .bss has 
  * cse reuses a register holding &mSpotPos (ChopperFly) and the code changes; the original
  * shape of those two accesses is not found yet.
  */
-extern s32 mSpotPosX, mSpotPosY;
+extern s32 mSpotPosX;
+extern s32 mSpotPosY;
 VECTOR chopperPos; /* common: psylink lays it out after the .bss */
 
 /* main.exe */

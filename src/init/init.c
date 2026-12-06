@@ -178,10 +178,25 @@ static char *mLevelOverlayNames[LEVEL_COUNT] = {
 };
 
 /* Level briefings, defined by the level overlays */
-extern Briefing subwayBriefings, subway2Briefings, subway3Briefings, parkBriefings, park2Briefings;
-extern Briefing museumBriefings, museum2Briefings, baseextBriefings, bunkerBriefings, baseext2Briefings;
-extern Briefing chopperPreSwitchBriefings, churchBriefings, church2Briefings, catacombsBriefings;
-extern Briefing whouseBriefings, inwhouseBriefings, caveBriefings, cave2Briefings, siloBriefings;
+extern Briefing subwayBriefings;
+extern Briefing subway2Briefings;
+extern Briefing subway3Briefings;
+extern Briefing parkBriefings;
+extern Briefing park2Briefings;
+extern Briefing museumBriefings;
+extern Briefing museum2Briefings;
+extern Briefing baseextBriefings;
+extern Briefing bunkerBriefings;
+extern Briefing baseext2Briefings;
+extern Briefing chopperPreSwitchBriefings;
+extern Briefing churchBriefings;
+extern Briefing church2Briefings;
+extern Briefing catacombsBriefings;
+extern Briefing whouseBriefings;
+extern Briefing inwhouseBriefings;
+extern Briefing caveBriefings;
+extern Briefing cave2Briefings;
+extern Briefing siloBriefings;
 
 /* briefing per level */
 static Briefing *mLevelBriefings[LEVEL_COUNT] = {
@@ -196,11 +211,24 @@ u16 gLoadingString = 0xFFFF;
 static s32 mInLoadCallback = 0; /* in LevelLoadCallback */
 
 /* Level init hooks (LevelSpecificInit), defined by the level overlays */
-void iSubwayInit(s32 mode), iSubway2Init(s32 mode), iSubway3Init(s32 mode), iParkInit(s32 mode);
-void iPark2Init(s32 mode), iMuseumInit(s32 mode), iMuseum2Init(s32 mode), iBaseextInit(s32 mode);
-void iBunkerInit(s32 mode), iChopperLevelInit(s32 mode), iBaseext2Init(s32 mode), iChurchInit(s32 mode);
-void iCatacombsInit(s32 mode), iWhouseInit(s32 mode), iInwhouseInit(s32 mode), iCaveInit(s32 mode);
-void iCave2Init(s32 mode), iSiloInit(s32 mode);
+void iSubwayInit(s32 mode);
+void iSubway2Init(s32 mode);
+void iSubway3Init(s32 mode);
+void iParkInit(s32 mode);
+void iPark2Init(s32 mode);
+void iMuseumInit(s32 mode);
+void iMuseum2Init(s32 mode);
+void iBaseextInit(s32 mode);
+void iBunkerInit(s32 mode);
+void iChopperLevelInit(s32 mode);
+void iBaseext2Init(s32 mode);
+void iChurchInit(s32 mode);
+void iCatacombsInit(s32 mode);
+void iWhouseInit(s32 mode);
+void iInwhouseInit(s32 mode);
+void iCaveInit(s32 mode);
+void iCave2Init(s32 mode);
+void iSiloInit(s32 mode);
 
 /* level init hook per level */
 static void (*const mLevelInitFuncs[LEVEL_COUNT])(s32 mode) = {

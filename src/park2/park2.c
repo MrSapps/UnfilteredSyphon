@@ -156,7 +156,9 @@ void NPCDeactivate(s32 id);
 void NPCGobjInit(GameObjectRuntime *rt);
 void EGSDisplayHMDCache(GameObjectAnim *anim, s32 arg1);
 void LevelGetGameObjectMatrix(s16 id, MATRIX *mat);
-void DamageDeathCAS(), DamageGobjCAS(), MovementGobjMoveCAS();
+void DamageDeathCAS();
+void DamageGobjCAS();
+void MovementGobjMoveCAS();
 
 static void Park2DamagedCallback(s16 id, s16 by);
 static s32 HansUpdateFlameBurst(void);
