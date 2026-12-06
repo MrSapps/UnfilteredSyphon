@@ -84,13 +84,13 @@ def infer_module(old):
     sys.exit(f"{old}: can't infer module (candidates {hits}); pass -m")
 
 
-def rename(old, new, module):
+def rename(old, new, module, force=False):
     if not re.match(r"^[A-Za-z_]\w*$", new):
         sys.exit(f"bad name {new}")
     files = files_for(module)
     pat_new = word(new)
     for p in files:
-        if pat_new.search(p.read_text(errors="replace")):
+        if not force and pat_new.search(p.read_text(errors="replace")):
             sys.exit(f"{new} already used in {p.relative_to(ROOT)}")
     pat = word(old)
     changed = 0
@@ -111,7 +111,7 @@ def rename(old, new, module):
         f.write_text("\n".join(lines) + "\n")
     else:
         m = AUTO.match(old)
-        if m:
+        if m and not find_in_symfiles(new, module)[0]:
             addr = int(m.group(1), 16)
             kind = " // type:func" if old.startswith("func_") else ""
             f = ROOT / f"config/symbols/{module}.txt"
@@ -146,6 +146,8 @@ def main():
     ap.add_argument("-m", "--module")
     ap.add_argument("-f", "--file")
     ap.add_argument("--replay", metavar="LOG", help="re-apply a RENAME_LOG to the given files")
+    ap.add_argument("--force", action="store_true",
+                    help="merging: allow NEW to exist already (files taken from the renaming branch)")
     ap.add_argument("names", nargs="*")
     a = ap.parse_args()
     if a.replay:
@@ -161,7 +163,7 @@ def main():
         sys.exit("names come in OLD NEW pairs")
     pairs += list(zip(a.names[::2], a.names[1::2]))
     for old, new in pairs:
-        rename(old, new, a.module or infer_module(old))
+        rename(old, new, a.module or infer_module(old), a.force)
 
 
 if __name__ == "__main__":
