@@ -122,13 +122,6 @@ typedef struct TitleRGB {
 
 #define XY(x, y) (((x) & 0xFFFF) | ((y) << 16))
 
-/* EGSDisplay primitive (0x28 bytes, siphon.map). Kept opaque: nothing in the game builds it, so which
- * EGSPoly* kind it was cannot be told (no shared EGS prim type is 0x28 bytes). */
-typedef struct TitleBackground {
-    /* 0x00 */ EGSListNode *node; /* in EGSCamera.polys, NULL while not displayed */
-    /* 0x04 */ u8 packet[0x24]; /* OT depth and GPU packet (never built by this overlay) */
-} TitleBackground;
-
 /* Both halves of a rect at once */
 #define RECT_XY(r) (*(s32 *)&(r).x)
 #define RECT_WH(r) (*(s32 *)&(r).w)
@@ -177,7 +170,11 @@ s32 mNewMenu;
 SyphonHeader mSyphonHeader;
 EGSSprite mTitleScreenSprite[2];
 EGSSprite *mTitleSprites;
-TitleBackground bkgd; /* never set up by this overlay */
+/* A display prim of the interface window that TitleClose deletes if linked; nothing builds it (no
+ * other access in the C, the asm or any overlay; at runtime it stays zero through the title, only
+ * SysLoadOverlay's copy of the overlay image writes it). 0x28 bytes (siphon.map): an EGSPolyFT3,
+ * the only EGS prim of that size. */
+EGSPolyFT3 bkgd;
 TitleModeStackEntry mTitleModeStack[10];
 
 static void TitleMainConfirm(void);
