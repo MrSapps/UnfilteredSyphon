@@ -704,15 +704,15 @@ void WeaponSubRound(Gobj *gobj) {
         if (gWeaponInfo[weapon].npcFireSnd == -2) {
             SysPlaySong(1, gWeaponInfo[weapon].fireSong, gobj, 0);
         } else if (gWeaponInfo[weapon].npcFireSnd >= 0) {
-            SysPlayWpnSnd(1, gWeaponInfo[weapon].npcFireSnd, gobj, NPC_OF(gobj)->slot);
+            SysPlayWpnSnd(1, gWeaponInfo[weapon].npcFireSnd, gobj, (gobj)->npc->slot);
         }
         WeaponFired(gobj->id, weapon);
-        if (!(NPC_OF(gobj)->flags & 0x100000)) {
+        if (!((gobj)->npc->flags & 0x100000)) {
             if (gWeaponInfo[weapon].spareClips) {
-                NPC_OF(gobj)->shots--;
-                if (gWeaponInfo[weapon].spareClips && NPC_OF(gobj)->shots == 0) {
+                (gobj)->npc->shots--;
+                if (gWeaponInfo[weapon].spareClips && (gobj)->npc->shots == 0) {
                     reload = 1;
-                    NPC_OF(gobj)->shots = gWeaponInfo[weapon].clipSize;
+                    (gobj)->npc->shots = gWeaponInfo[weapon].clipSize;
                 } else {
                     reload = 0;
                 }
@@ -721,11 +721,11 @@ void WeaponSubRound(Gobj *gobj) {
             }
             if (gobj->cas != NULL && reload) {
                 if ((u32)(weapon - 6) >= 2 && weapon != 0x10) {
-                    NPC_OF(gobj)->casAction = 0x3D;
+                    (gobj)->npc->casAction = 0x3D;
                 } else {
-                    NPC_OF(gobj)->casAction = 0x54;
+                    (gobj)->npc->casAction = 0x54;
                 }
-                CASRequestAction(gobj->id, NPC_OF(gobj)->casAction);
+                CASRequestAction(gobj->id, (gobj)->npc->casAction);
             }
         }
     } else {
@@ -835,7 +835,7 @@ void WeaponTaser(Gobj *gobj, u8 fire) {
                     ((target->id != gPlayerOffset && !(GOBJ_INFO_WORD(&gameObjectsInfo[target->id]) & GOBJ_INFO_FLAK_JACKET)) ||
                      !(gSniperBonesHit & 0x6000)) &&
                     !(target->cas->flags & 0x400) &&
-                    (target->npc == NULL || !(NPC_OF(target)->flags & 2)) && GOBJ_TYPE(hitId) != 2 &&
+                    (target->npc == NULL || !((target)->npc->flags & 2)) && GOBJ_TYPE(hitId) != 2 &&
                     target->healthInfo->health > 0) {
                     bone = -1;
                     gTaserGobjID = hitId;
@@ -874,7 +874,7 @@ void WeaponTaser(Gobj *gobj, u8 fire) {
                 if (gobj->target->targetId >= 0 && gTaserGobjID == -1) {
                     hit = gameObjectsInfo[gobj->target->targetId].runtime;
                     if ((u32)(hit->kind - 1) < 2 && !(hit->cas->flags & 0x400) &&
-                        (hit->npc == NULL || !(NPC_OF(hit)->flags & 2)) && hit->target->targetId >= 0 &&
+                        (hit->npc == NULL || !((hit)->npc->flags & 2)) && hit->target->targetId >= 0 &&
                         GOBJ_TYPE(hit->target->targetId) != 2) {
                         if (hit->id != gPlayerOffset && !(GOBJ_INFO_WORD(&gameObjectsInfo[hit->id]) & GOBJ_INFO_FLAK_JACKET)) {
                             target = hit;

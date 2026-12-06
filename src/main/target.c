@@ -119,15 +119,6 @@ extern u16 gActivationDistance;
 extern s32 npcList[6];
 int NPCPickNPCTarget(s16 id);
 
-/* NPCInfo fields past the shared definition */
-typedef struct TargetNPC {
-    /* 0x00 */ u8 unk00[0x20];
-    /* 0x20 */ u32 flags;
-    /* 0x24 */ u8 unk24[4];
-    /* 0x28 */ s16 playerDist; /* distance to the player */
-} TargetNPC;
-#define TARGET_NPC(rt) ((TargetNPC *)(rt)->npc)
-#define NPC_FLAG_ENGAGE_MOVING 0x100
 #define NPC_FLAG_GUARDS_REF 0x20000000 /* shoots at what its gameObjectsInfo refId attacks */
 
 /* MoveInfo +0x20: head position */
@@ -188,9 +179,9 @@ void TargetScoreRange(GameObjectRuntime *rt) {
     s32 dist;
 
     if (rt->kind == GOBJ_KIND_NPC && other->id == gPlayerOffset) {
-        dist = TARGET_NPC(rt)->playerDist;
+        dist = rt->npc->pcDist;
     } else if (other->kind == GOBJ_KIND_NPC && rt->id == gPlayerOffset) {
-        dist = TARGET_NPC(other)->playerDist;
+        dist = other->npc->pcDist;
     } else {
         EGSGeometry_GetFuzzyXZDistancePoint2Point(rt->move, other->move, &dist);
     }
@@ -220,7 +211,7 @@ void TargetScoreEngage(GameObjectRuntime *rt) {
 
     if (rt->id == gPlayerOffset) {
         engaged = TargetEngaged(target) != 0;
-    } else if ((target->flags & TARGET_FLAG_ENGAGED) && (TARGET_NPC(rt)->flags & NPC_FLAG_ENGAGE_MOVING)) {
+    } else if ((target->flags & TARGET_FLAG_ENGAGED) && (rt->npc->flags & NPC_FLAG_SEES_PC)) {
         engaged = 1;
     }
     if (engaged) {
@@ -453,7 +444,7 @@ void TargetSetThreatLevel(s32 id) {
         target->threat = 0;
         target->flags &= ~TARGET_FLAG_ENGAGED;
         target->unkB0 = target->unkAC;
-    } else if (rt->kind != GOBJ_KIND_NPC || rt->npc->unk48 == 2) {
+    } else if (rt->kind != GOBJ_KIND_NPC || rt->npc->awareness == 2) {
         if (target->threat < 0xAB8) {
             target->unkB8 = 0;
         }
@@ -641,14 +632,14 @@ int TargetFindNearest(rt)
                         vis = 2;
                     }
                     if (vis == 1) {
-                        if (TARGET_NPC(other)->playerDist < (s16)bestDist) {
+                        if (other->npc->pcDist < (s16)bestDist) {
                             best = other->id;
-                            bestDist = TARGET_NPC(other)->playerDist;
+                            bestDist = other->npc->pcDist;
                         }
                     } else if (gTargetModeFlag && vis != 0) {
-                        if (TARGET_NPC(other)->playerDist < (s16)altDist) {
+                        if (other->npc->pcDist < (s16)altDist) {
                             alt = other->id;
-                            altDist = TARGET_NPC(other)->playerDist;
+                            altDist = other->npc->pcDist;
                         }
                     }
                 }

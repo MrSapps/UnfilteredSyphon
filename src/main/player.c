@@ -1433,7 +1433,7 @@ void iPlayerShoot(Gobj *gobj, s32 action) {
                         s32 dist;
 
                         if (target->npc != NULL) {
-                            dist = NPC_OF(target)->pcDist;
+                            dist = (target)->npc->pcDist;
                         } else {
                             pos.vx = target->anim->frame->matrix.t[0];
                             pos.vy = target->anim->frame->matrix.t[1];

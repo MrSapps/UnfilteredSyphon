@@ -1,5 +1,6 @@
 /* Church, church 2 and catacombs (Uzhhorod): the level hooks of levspec.ovl. */
 #include "common.h"
+#include "npc.h"
 /* overlay .rdata starts with this "" and then onevector.h's mOneVector */
 static const char mEmptyString[] = "";
 #include "onevector.h"
@@ -320,7 +321,7 @@ void iCatacombsInit(s32 mode) {
             phagan->flags23 |= GOBJ_FLAG23_DISABLED;
         }
         phagan->npc->flags |= 1;
-        phagan->npc->unk48 = 2;
+        phagan->npc->awareness = 2;
     }
     if (gLevelSpecificNpcID2 != -1) {
         mei = gameObjectsInfo[gLevelSpecificNpcID2].runtime;
@@ -332,7 +333,7 @@ void iCatacombsInit(s32 mode) {
             NPCSetCopDeactivateCallback(CatacombsNPCDeactivateCallback);
         }
         mei->npc->flags |= 1;
-        mei->npc->unk48 = 2;
+        mei->npc->awareness = 2;
         CASRequestAction(mei->id, CAS_ACTION_MEI_XING_IDLE);
     }
     gDefaultLevelDmgFX = DMGFX_DEFAULT;

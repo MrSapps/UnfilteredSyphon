@@ -1,4 +1,5 @@
 #include "common.h"
+#include "npc.h"
 /* overlay .rdata starts with this "" and then onevector.h's mOneVector */
 static const char mEmptyString[] = "";
 #include "onevector.h"

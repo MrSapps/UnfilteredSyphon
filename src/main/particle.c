@@ -1246,11 +1246,11 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR *target) {
     mShotDir.vz = -mShotDir.vz >> 3;
     steps = (dist - 0x200) >> 9;
     if (gobj->npc != NULL) {
-        shots = __builtin_abs(NPC_OF(gobj)->shots);
+        shots = __builtin_abs((gobj)->npc->shots);
         rate = gWeaponInfo[GOBJ_NPC_WEAPON(gobj)].tracerRate;
     } else {
         rate = gWeaponInfo[gCurrentWeapon].tracerRate;
-        shots = NPC_OF(gobj)->shots; /* NULL here */
+        shots = (gobj)->npc->shots; /* NULL here */
     }
     if (steps >= 0 && id != gPlayerOffset && rate > 0 && shots % rate == 0) {
         g = ParticlePoolAllocate(1, mLastTracerGroup);

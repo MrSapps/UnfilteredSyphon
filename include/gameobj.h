@@ -68,7 +68,7 @@ typedef struct GameObjectRuntime {
     /* 0x10 */ struct CASState *cas; /* character animation system; flags first */
     /* 0x14 */ struct TargetInfo *target;
     /* 0x18 */ GameObjectHealth *healthInfo;
-    /* 0x1C */ struct NPCInfo *npc;
+    /* 0x1C */ struct NPC *npc; /* npc.h */
     /* 0x20 */ u8 flags20; /* GOBJ_FLAG20_* */
     /* 0x21 */ u8 activationRange; /* in 32 unit steps, 0: gActivationDistance */
     /* 0x22 */ u8 kind; /* GOBJ_KIND_* */

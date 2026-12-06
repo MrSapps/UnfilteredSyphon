@@ -1,4 +1,5 @@
 #include "common.h"
+#include "npc.h"
 #include "onevector.h"
 #include "system.h"
 #include "gameobj.h"

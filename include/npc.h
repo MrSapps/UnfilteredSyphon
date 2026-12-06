@@ -4,7 +4,7 @@
 #include "common.h"
 #include "gobj.h"
 
-/* NPC state hanging off GameObjectRuntime.npc (level.h's NPCInfo, filled in). */
+/* NPC state hanging off GameObjectRuntime.npc. */
 typedef struct NPC {
     /* 0x00 */ VECTOR dir; /* direction of travel along the path */
     /* 0x10 */ VECTOR lastSeenPos; /* where the player was last seen */
@@ -42,7 +42,6 @@ typedef struct NPC {
     /* 0x52 */ u8 pad52[2];
 } NPC; /* size 0x54 */
 
-#define NPC_OF(obj) ((NPC *)(obj)->npc)
 
 /* NPC.flags */
 #define NPC_FLAG_HOSTAGE_TAKER 0x10      /* targets its hostage (NPCPickHostageTarget) */

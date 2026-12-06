@@ -64,16 +64,6 @@ extern s16 gDefaultLevelDmgFX;
 extern void (*gSysMovieDoneCallback)(void);
 
 /* NPC state hanging off GameObjectRuntime.npc */
-typedef struct NPCInfo {
-    /* 0x00 */ u8 unk00[0x20];
-    /* 0x20 */ s32 flags;
-    /* 0x24 */ u8 unk24[0x18];
-    /* 0x3C */ s32 casAction; /* CAS action in progress, 0 when done */
-    /* 0x40 */ u8 unk40[7];
-    /* 0x47 */ u8 nameMsgId;
-    /* 0x48 */ u8 unk48;
-} NPCInfo;
-
 extern s16 gLevelSpecificNpcID;
 extern s16 gLevelSpecificNpcID2;
 extern void *gLevelSpecificNpcName;
