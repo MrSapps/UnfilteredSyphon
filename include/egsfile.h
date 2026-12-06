@@ -63,4 +63,6 @@ int EGSFileRewind(EGSFile *file);
 int EGSFileStreamPause(u8 stop);
 int EGSFileStreamPlay(EGSFile *file, u8 mode, void (*done)(void));
 
+EGSFile *FindFreeFile(void);
+
 #endif /* EGSFILE_H */

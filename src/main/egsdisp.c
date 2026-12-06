@@ -157,29 +157,8 @@ extern s32 gFlashlightIntensity;
 extern s32 gFlashlightShift;
 extern s32 gEmergencyRA;
 
-s32 EGSDisplayClear();
-void iEGSDisplayFromLetterbox(void (*done)());
-void iEGSDisplayToLetterbox(void (*done)());
-void EGSFaceListInit(EGSFaceNode *faces, s16 count);
 void EGSDisplaySetupGTE();
-void EGSHAnimationInit(void);
 void EGSDisplayOnScreen();
-void EndFlash(EGSAnim *anim);
-void EGSDisplayCheckInterruptQueue(u8 vsync);
-void EGSDisplayRunTextureAnimations(void);
-void DCallback(void);
-void EGSDisplaySortFade(GsOT *ot);
-void EGSDisplaySortFogScrim(GsOT *ot);
-s32 iEGSDisplaySort(EGSCamera *camera, u8 sortHMDs, s32 tick);
-void InitPointSources(void *anim);
-void FinalizePointSources(void);
-s32 EGSFrameLinkParent(EGSFrame *frame, EGSFrame *parent);
-void EGSFastInitFaceList(void);
-void a_prim(u32 *ot, void *prim);
-HAnimation *FindFreeHAnimation(void);
-void EGSDisplayFlushCamera(EGSCamera *camera);
-void InitGabeDamage(void);
-void InitDamagePolys(void);
 u16 *EGSDisplayGetSectorLightArray(s32 info);
 
 extern EGSFaceNode gFaceList[EGS_FACE_POOL_SIZE]; /* face cache */
@@ -247,7 +226,6 @@ static DR_AREA mOTDrawAreas[10]; /* per OT draw areas */
 
 /* .data */
 VECTOR gFoo = { 0, -0xFFF, 0, 0 };
-
 
 #ifdef NON_MATCHING
 /* Hand-written debug trap: `break 0`, then return to the caller with $ra replaced by gEmergencyRA

@@ -52,9 +52,6 @@ static s32 mFriendlyUnusedHead = 0;       /* .sdata: unreferenced; between text.
 static s32 mNegatedVertexCount = 0;      /* .sdata: number of vertices in mNegatedVertices */
 static SVECTOR *mNegatedVertices[400]; /* .bss: vertices whose y is currently negated */
 
-void CollisionInitFakeFaces(void);
-void CollisionClearFakeFaces(void);
-
 /* The camera's anim block, wrapped in a temporary gobj to reuse the face-list code. */
 extern EGSAnim gCameraAnim;
 
@@ -121,9 +118,6 @@ static s32 iFriendlyGobjFindGroundFace(Gobj *gobj, u8 *found, struct CollisionFa
 static void iFriendlyGobjUpdateGround(Gobj *gobj);
 static void iFriendlyGobjCollectEdges(Gobj *gobj);
 static void iFriendlyGobjSortFoundFaces(Gobj *gobj);
-void FriendlyGobjNegateFaceListYs(Gobj *gobj);
-void FriendlyGobjUnNegateFaceListYs(Gobj *gobj);
-void FriendlyGobjCollectGameObjectBoxFaces(Gobj *gobj);
 
 extern u16 gGabeSector;
 void CobjHandleHotBoxXZ();

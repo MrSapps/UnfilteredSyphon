@@ -50,7 +50,6 @@ typedef struct NPCXALines {
     /* 0x5 */ u8 pad[3];
 } NPCXALines;
 
-
 #define FIX_TO_INT(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
 
 /* Path point actions (mPointActions[], indexed by the point's action kind). */
@@ -197,36 +196,9 @@ extern VECTOR grenadePos;
 extern u8 iAnimationArray[];
 extern u8 bone[][4]; /* fire bones */
 
-s32 npcRequestKneel(Gobj *obj);
-s32 npcRequestKneelRelease(Gobj *obj);
-void doShootingLogic(Gobj *obj, s32 arg1);
-void NPCInitSlot(Gobj *obj, s32 slot);
-void *NPCSetInteractEnteredRangeCallback(void (*cb)());
-void *NPCSetInteractExitedRangeCallback(void (*cb)());
-void *NPCSetInteractOtherCallback(void (*cb)());
-void NPCSoundFromPC(s32 kind, s32 radius);
-void NPCSound(s32 kind, VECTOR *pos, s32 radius, s32 id);
 s32 NPCPointIQ(); /* (Gobj *obj, PathPoint *path), some callers leave out the path */
-void NPCKneel(Gobj *obj);
-void NPCStand(Gobj *obj);
-void NPCNavigateActionPath(Gobj *obj);
 void NPCPathDeltaToAction(PathPoint *path, Gobj *obj, VECTOR *target, VECTOR *out);
 s32 getPointActionLink(PathPoint *points, Gobj *obj);
-s32 NPCGetGrenadeLink(Gobj *obj);
-void NPCHazmatKill(s32 id, s32 by);
-u8 NPCGetMoveMode(Gobj *obj);
-
-void NPCShoot(Gobj *obj);
-void NPCSwitch(Gobj *obj);
-void NPCOpenDoor(Gobj *obj);
-void NPCOpenDoorMessage(Gobj *obj);
-void NPCHazmatDone(Gobj *obj);
-void NPCThrowGrenade(Gobj *obj);
-void NPCRollTowardPath(Gobj *obj);
-void NPCRollAwayFromPath(Gobj *obj);
-void NPCWalkToPoint(Gobj *obj);
-void NPCStrafeTowardPath(Gobj *obj);
-void NPCStrafeAwayFromPath(Gobj *obj);
 
 /* .data */
 static u16 mNPCHealthPerLevel[20] = { 100, 100, 100, 100, 100, 100, 100, 150, 150, 150, 150, 150, 150, 150, 200, 200, 200, 200, 200, 100 }; /* NPC health per level */
@@ -339,33 +311,8 @@ u8 bone[4][4] = { { 11, 9, 11, 13 }, { 5, 3, 5, 13 }, { 12, 10, 12, 14 }, { 6, 4
             (npc)->flags |= 0x4000000;                                                     \
         }                                                                                  \
     }
-void doPointAction(Gobj *obj, s32 kind);
-void NPCIQ(Gobj *obj);
-void NPCDeadContactTheLiving(Gobj *dead);
-s32 NPCViewConeCheck(Gobj *obj);
 extern s32 gActivationDistance;
-void NPCRestore(s32 id, u8 awareness, s32 flags, u8 point);
 extern void (*gObjectInteractionCallback)();
-s32 NPCPickHostageTarget(s32 id, s32 release);
-void NPCListAdd(Gobj *obj);
-s32 NPCGenerate(s32 genIdx);
-void NPCPutFireOnNPCHide(s32 id);
-s32 NPCCreateGenerator(NPCGenerator *gen, s32 id, s32 path, u32 variant);
-s32 NPCFindGobjIDForGenerator(void);
-s32 NPCFindGeneratorPath(s32 idx);
-void NPCSetLOSFirstSeen(Gobj *obj, s32 seen, s32 unused);
-void NPCListDelete(Gobj *obj);
-void npcHostageSetActivation(Gobj *obj, s32 activate);
-void NPCGetNumActive(void);
-void NPCIQEveryFrame(Gobj *obj);
-void NPCAimAll(Gobj *obj);
-void NPCInteractRangeCheck(Gobj *obj);
-void NPCDeactivateGenerated(Gobj *obj);
-void NPCRecordPlayerSighting(Gobj *obj);
-void NPCPlayRandXA(Gobj *obj, s32 kind);
-void NPCTryToDeactivate(s32 force, s32 unused1, s32 unused2);
-void NPCDamaged(s32 id, s32 by);
-void NPCTakeShot(Gobj *obj, s32 arg1);
 
 /*
  * Walk the active NPCs:
@@ -3938,7 +3885,6 @@ s32 NPCLosToPCProcess(s32 self, s32 pc) {
 }
 
 s32 HMDLOSLoop(EGSAnim *anim);
-void NPCLosUpdateOtherStuff(s32 id);
 
 /* TargetInfo.flags as bitfields (bit 4 is stored through store_bit_field: value first) */
 typedef struct TargetFlagBits {
@@ -4788,4 +4734,3 @@ void NPCInteractRangeCheck(Gobj *obj) {
         }
     }
 }
-

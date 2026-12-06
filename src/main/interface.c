@@ -131,25 +131,8 @@ s32 gInterfaceCurrentMode;
 void *gInterfaceWindow;
 SVECTOR mTargetCursorPosition; /* .pad: target cursor lines shown (0, 1, 2) */
 
-
 extern VECTOR mBombPosition; /* pad holds the bomb's object id */
 extern EGSPolyF4 mBombPoly;
-
-void iInterfaceRadarRemove(void);
-void iInterfaceRadarAdd(void);
-void iDeleteTargetCursor(void);
-void InterfaceMetersUpdate(void);
-void InterfaceCountdownDisplay(void);
-
-u8 InterfaceModeNormalAnimate(u8 active);
-u8 InterfaceModeScopeAnimate(u8 active);
-u8 InterfaceModeNightvisionAnimate(u8 active);
-u8 InterfaceModeMenuAnimate(u8 active);
-u8 InterfaceModeScannerAnimate(u8 active);
-u8 InterfaceModeBriefingAnimate(u8 active);
-u8 InterfaceModeMemCardAnimate(u8 active);
-
-void InterfaceWeaponSelectCreateIcons(s32 weapon);
 
 /* Weapon icon sprite ranges, indexed by IfaceWeaponInfo.sprite. */
 typedef struct IfaceIconDef {
@@ -191,11 +174,6 @@ static IfaceMulti mWeaponSelectIcons[7];   /* weapon select icons, [3] is the cu
 
 #define FIX12(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
 static const IfaceIconDef mWeaponIconDefs[24];
-void InterfaceTargetCursorUpdate(void);
-void InterfaceRadarUpdate(void);
-void iInterfaceDoSniffer(void);
-void InterfaceScopeNoiseUpdate(void);
-void InterfaceScannerFillerText(void);
 
 static const s32 mMenuVertices[62]; /* menu background vertices, (y << 16) | x */
 static const u8 mMenuQuads[7][4];    /* menu background quads (indices into mMenuVertices) */
@@ -247,9 +225,6 @@ void InterfacePlaceQuad(EGSPolyF4 *poly, IfacePoint pos, s32 w, s32 h) {
     poly->xy[3] = right | ((pos.vy + h) << 16);
 }
 
-
-
-
 /* A colour word with byte access (r, g, b, code). */
 typedef union IfaceColor {
     s32 w;
@@ -278,17 +253,7 @@ typedef struct IfaceSnifferLine {
     /* 0x14 */ s16 x1, y1;
 } IfaceSnifferLine;
 
-
-void InterfaceTargetCursorDrawLarge(VECTOR *screen, s32 fresh);
-void InterfaceTargetCursorDrawSmall(VECTOR *screen, s32 fresh);
-void InterfaceTargetGetAimPoint(VECTOR *out);
-void InterfaceTargetCursorClampMove(VECTOR *pos);
-
 #define XY(x, y) ((u16)(x) | ((u16)(y) << 16))
-
-void InterfaceWeaponSelectDestroyIcons(void);
-void InterfaceWeaponSelectScroll(s32 weapon, s32 dir);
-
 
 #include "onevector.h"
 
@@ -718,7 +683,6 @@ typedef struct IfaceT3 {
 
 static const IfaceT3 mRadarScaleTrans = { { 0, 0, 0 } };
 
-
 /* Radar blip for NPC slot at radar-space pos (vx, vy): corner box, target box, threat arrow. */
 void InterfaceRadarPlaceNPC(s32 slot, VECTOR *pos) {
     s32 w;
@@ -1082,9 +1046,6 @@ typedef struct IfaceRows {
     IfaceSV3 r[3];
 } IfaceRows;
 
-void InterfaceRadarUpdatePlayerArrow(MATRIX *m);
-void InterfaceRadarPulseThreatArrows(void);
-
 /* The radar's scale matrix (x by mRadarScaleX, z by mRadarScaleZ). */
 static inline void iRadarScale(MATRIX *out) {
     MATRIX tmp;
@@ -1304,7 +1265,6 @@ s32 InterfaceMeterBracketResize(s32 idx, u8 grow) {
         return 1;
     }
 }
-
 
 /* Moves a meter quad's left or right edge (xy[0]/xy[2] or xy[1]/xy[3]). */
 static inline void iMeterEdge(IfacePoint *xy, s16 top, s16 bottom) {
@@ -2461,7 +2421,6 @@ EGSLineF *InterfaceShowLines(EGSLineF *lines, s32 count, s32 color, s32 trans) {
     return lines;
 }
 
-
 /* n * lvl / 12; inlined, so a constant n stays a mult. */
 static inline s32 iLevelScale(s32 n, s32 lvl) {
     return n * lvl / 12;
@@ -2567,7 +2526,6 @@ u8 InterfaceModeNormalAnimate(u8 active) {
     }
     return 1;
 }
-
 
 /* Sniper view frame: POLY_F4s (mScopePolys) and POLY_F3s (mScopeArrows). */
 #define mSniperPolys mScopePolys
@@ -3506,7 +3464,6 @@ u8 InterfaceModeMenuAnimate(u8 active) {
     return 1;
 }
 
-
 static inline s32 iMax(s32 a, s32 b) {
     return a < b ? b : a;
 }
@@ -3964,4 +3921,3 @@ void iInterfaceDoSniffer(void) {
         SNIFFER_LINES[9].x1 -= dist;
     }
 }
-

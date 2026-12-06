@@ -66,15 +66,6 @@ static RECT mMovieSliceRect;   /* slice being uploaded */
 u32 *gHuffmanTable;                 /* a common: laid out after the libraries' .bss */
 extern s32 StCdIntrFlag;
 
-s32 MovieStreamRewind();
-s32 MovieStreamStart(void);
-void MovieSliceDoneCallback(void);
-s32 MovieDecodeFrame();
-s32 MovieStartSlices();
-s32 MovieWaitTillFinishDrawFrame(void);
-s32 MovieRewind(void);
-s32 MoviePause(void);
-
 /* Rewind the stream to the first frame. */
 s32 MovieStreamRewind() {
     s32 err = EGSFileRewind(mMovieFile);

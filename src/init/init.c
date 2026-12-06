@@ -92,15 +92,11 @@ typedef struct InitRuntime {
 #define ENTER_LEVEL 2     /* load the level */
 #define ENTER_RESTART 3   /* restart the loaded level */
 
-
-
 extern LevelData levdata;
 extern u8 target[];
 extern u8 gElectricFenceFlag;
 extern void *gGameCamScriptEndCallback;
 extern void *gHitNPCCallback;
-
-
 
 void UseObjectTeleportCameraSetup(InitRuntime *rt);
 void ObjectMakeMinimumBox(InitRuntime *rt, s32 w, s32 h, s32 d);
@@ -340,7 +336,6 @@ void LevelCreateGOBJ(s16 id, s32 hmd) {
     rt->healthInfo = &gameObjectsInfo[rt->id].health;
 }
 
-
 /* Finds each model in the permanent hog: tries <name>.GMD, then .HMD, then .EMD. */
 #define FIND_MODEL(name, model)                                                              \
     mi = MODEL_AT(i);                                                                        \
@@ -549,7 +544,6 @@ extern EGSHog gFakeHanHog;
 extern EGSHog hanLvlHogFile;
 extern EGSHog permHogFile;
 extern s16 gGabeSector;
-void CASAnimInit(void);
 
 u16 TextAddPersistentString(char *str, TextChar *sprites, s32 x, s32 y);
 
@@ -1429,7 +1423,6 @@ void SWITCHObjInit(InitRuntime *rt, s32 type) {
         rt->typeData = -1;
     }
 }
-
 
 /* Re-creates rt's frame as a child of parent, keeping its matrix (y flipped). */
 #define INIT_ATTACH_FRAME(rt, parent)                                              \

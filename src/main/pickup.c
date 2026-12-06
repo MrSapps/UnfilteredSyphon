@@ -84,34 +84,19 @@ s32 gLevelKeycards;
 s32 gLevelKeycardsTaken;
 u32 gNextTickAllowMsgLongText;
 
-
-
-void iPickupObjectTakenMsg(char *msg, s32 idx);
-void iElevatorUpdate(Gobj *door, s32 type);
 void PICKUPObjInit(Gobj *obj, SysMsg *msg); /* init.ovl */
 void SWITCHObjInit(Gobj *obj, s16 type); /* init.ovl */
 void BOMBObjInit(Gobj *obj); /* init.ovl */
 void DOORObjInit(Gobj *obj, s32 type); /* init.ovl */
-void iDoorUpdate(Gobj *door, s32 type);
-void PickUpInventory(s16 objId);
-void iDoorPlayOpenSound(Gobj *obj);
-void iDoorUpdateOpenerSide(Gobj *obj, s32 openerId);
 void ELEVATORObjInit(Gobj *obj, s32 type); /* init.ovl */
 void SiloMissileAction(Gobj *obj); /* cave.ovl (silo level) */
 void INTERACTObjInit(Gobj *obj, s16 type); /* init.ovl */
 void AUTOPICKUPObjInit(Gobj *obj); /* init.ovl */
-void iKeyRestore(Gobj *obj);
 
 typedef struct SVECTOR16 {
     s16 vx, vy, vz;
 } SVECTOR16;
 void COMPUTERObjInit(Gobj *obj, s16 type); /* init.ovl */
-
-void iSwitchReactivate(Gobj *obj);
-
-
-
-
 
 /* flags1 bits 0-6: countdown timer */
 #define GOBJ_TIMER(obj) ((obj)->flags1 & 0x7F)
@@ -2183,4 +2168,3 @@ void SWITCHObjDispatch(SysMsg *msg) {
         break;
     }
 }
-

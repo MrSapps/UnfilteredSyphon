@@ -134,38 +134,13 @@ extern EGSAnim gCameraAnim;
 extern s32 gCASJoystickGobjID;
 
 /* this file */
-s32 GameCameraApplyMode(s32 mode, u8 on, s32 cut);
-u8 GameCameraUpdateModeMask(s32 mode, u8 on, u8 *cut, s32 *top);
-s32 GameCameraUpdateJoystickMode(s32 mode, u8 on);
 void GameCameraActivate();
-u8 GameCameraSlotUpdate(u8 *on, s32 mode, VECTOR *pos, GameCamSlot *slot);
-void GameCameraSetMode(s32 mode, s32 scriptType, Gobj *primary, Gobj *target, VECTOR *lead, VECTOR *watch, GameCamSlot *slot, u8 on, u8 cut);
-void GameCameraModeSetDefaultDistance(s32 mode, s32 distance);
-void GameCameraModeSetDefaultPitchAngle(s32 mode, s32 pitch);
-EGSListNode *GameCameraSlotFind(s32 mode, VECTOR *pos, GameCamSlot *slot);
-void iScrimRemoveVRAMScroll(void);
-u8 GameCameraSlotAdd(s32 mode, VECTOR *pos, GameCamSlot *slot);
-u8 GameCameraSlotRemove(s32 mode, VECTOR *pos, GameCamSlot *slot);
-s32 GameCameraSetModeDefault(u8 on, Gobj *primary, u8 cut);
-void GameCameraModeGetDefaultLeadOffset(s32 mode, VECTOR *out);
-void GameCameraModeGetDefaultWatchOffset(s32 mode, VECTOR *out);
 void GameCamProbeHitPlane(CollisionProbe *probe);
 u8 GameCamPointInPoly(VECTOR *pos, CollisionFace *poly, s32 tolerance);
 void GameCamProbeRespond(CollisionProbe *probe);
-u8 GameCamCollide(VECTOR *cur, VECTOR *d, VECTOR *dir, VECTOR *pos);
 u8 GameCameraModeInit(Camera *cam);
 s32 GameCameraModePreUpdate(Camera *cam);
 s32 GameCameraModeUpdate(Camera *cam);
-void GameCameraCut(void);
-s32 GameCameraUpdateAngle(void);
-void GameCameraUpdateStub(void);
-void GameCameraUpdateLeadOffset(void);
-s32 GameCameraUpdatePosition(s32 unused);
-s32 GameCameraUpdateWatch(VECTOR *out);
-s32 GameCameraUpdateCollision(void);
-void GameCameraApplyShakes(void);
-void GameCameraScrimUpdate(void);
-void GameCameraRequestCut(void);
 
 /* .rdata */
 static const VECTOR mGameCamZero = { 0, 0, 0, 0 };
@@ -435,7 +410,6 @@ void GameCameraUpdateLeadOffset(void) {
     CAMERA_MOVE_CURRENT(cam->move[CAMERA_MOVE_LEAD_OFFSET], v);
     GameCameraRelativeToWorld(&v, &mGameCam.leadOffset, cam);
 }
-
 
 static inline void iVecSet(VECTOR *out, s32 x, s32 y, s32 z) {
     out->vx = x;
@@ -2837,8 +2811,6 @@ u8 GameCameraSlotRemove(s32 mode, VECTOR *pos, GameCamSlot *slot) {
 }
 
 extern void (*gGameCamScriptEndCallback)(void);
-void GameCameraSetModeScripted(u8 on, Gobj *primary, Gobj *target, u8 cut);
-
 
 /* Moves the last point of a path to pos. */
 static inline void iSetPathEnd(GameCamPath *path, VECTOR *pos) {

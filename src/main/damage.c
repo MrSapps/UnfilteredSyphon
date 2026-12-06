@@ -54,7 +54,6 @@ static u8 mHitLimitsDirty = 1; /* bone angle limits not yet computed */
 static u8 mDamagePacketHead; /* first pending damage packet, DAMAGE_PACKET_NONE for none */
 static u8 mDamagePacketLast; /* last damage packet allocated */
 
-
 /* A thrown grenade (passed to its fuse timer callback). */
 typedef struct Grenade {
     /* 0x00 */ VECTOR pos;
@@ -62,7 +61,6 @@ typedef struct Grenade {
     /* 0x14 */ s32 fuse;
     /* 0x18 */ u8 active;
 } Grenade;
-
 
 void iDamageGasCloudTick(Grenade *g);
 
@@ -98,12 +96,10 @@ typedef struct DamagePacket {
 static DamagePacket mDamagePackets[DAMAGE_PACKET_MAX];
 static Grenade mGasCloud;  /* the gas cloud's damage ticker */
 
-void DamageGobjCAS2(s16 target, s16 from, s16 by, s32 amount, s32 kind, s32 aimed, VECTOR *pos, VECTOR *normal);
 void DamagePacketFree(DamagePacket *packet, s32 prev); /* frees a packet */
 DamagePacket *DamagePacketAlloc(void); /* allocates a damage packet */
 void iDamageShowParticle(s32 id, Gobj *gobj, s32 kind, VECTOR *pos, VECTOR *normal);
 static const VECTOR sExplosionShakeVector; /* explosion camera shake vector (rodata) */
-
 
 /* Damage packets: delayed bullet impacts in a free-list of mDamagePackets. */
 DamagePacket *DamagePacketAlloc(void) {
@@ -258,7 +254,6 @@ void iDamageShowParticleGlassSpark(void *arg0, void *arg1, void *arg2) {
 static const VECTOR sDamageZeroVector; /* zero vector (rodata) */
 extern u8 gTargetModeFlag;
 extern u8 gPlayerOnFireFlag;
-void DamageShowObjectBulletHole(s16 id, void *pos, void *normal);
 
 static const VECTOR sDamageZeroVector = { 0, 0, 0, 0 };
 static const VECTOR sGasCloudDir = { 0, 0x1000, 0, 0 };
@@ -277,7 +272,6 @@ typedef struct DamageBox {
 } DamageBox;
 
 extern u8 gPlayerOnFireFlag;
-
 
 /* Glass that can still break: alive, not broken yet and hit hard enough. */
 #define DAMAGE_GLASS_BREAKS(g)                                                                     \

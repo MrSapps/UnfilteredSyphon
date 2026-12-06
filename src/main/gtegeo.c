@@ -25,7 +25,6 @@ extern MATRIX losRevMatrix;
 extern CollisionFace losAnimFace; /* the face being tested */
 
 s32 LOSRotBoxV(CobjBxv *box, s16 endZ, LOSHit *hit, LOSRay *ray);
-u8 iLOSGeometry_IsIntersectPoint2CoplanarAnimFace(VECTOR *point, CollisionFace *face, s32 tolerance);
 
 #ifndef ABS
 #define ABS(x) ((x) < 0 ? -(x) : (x))

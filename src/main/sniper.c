@@ -25,7 +25,6 @@
 
 /* sniper.c's data, defined in original order (docs/data_layout.md). */
 
-
 /* GameCameraCheckMode mode of the sniper/scope view */
 #define GAMECAM_MODE_SNIPER 16
 
@@ -73,9 +72,6 @@ static VECTOR mTargetPos;
 static VECTOR mTargetNormal;
 static LOSHit mTargetHit;
 static CobjInfo mLOSWindowInfo; /* sector info of the window the LOS hit */
-s32 SniperCamModeInit(Camera *cam);
-s32 SniperCamModePreUpdate(Camera *cam);
-s32 SniperCamModeUpdate(Camera *cam);
 
 /* .data */
 static CameraModeFuncs mCameraModeFuncs = {
@@ -122,10 +118,8 @@ extern void (*gHitNPCCallback)(s16 id, s32 bones);
 #define DAMAGE_ACTION_KILL 0x58
 #define NEAR_DISTANCE 0x3C0
 
-
 s32 HMDLOSLoop(EGSAnim *anim);
 
-void SniperCheckLOS(GameObjectRuntime *rt);
 static int SniperGetAimMode(void);
 static void SniperAimModeOn(int mode);
 static void SniperAimModeOff(void);

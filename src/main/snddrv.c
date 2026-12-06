@@ -186,41 +186,15 @@ static u8 mMarkOperand[32] = { 0 };  /* per-SEQ mark state: operand */
 
 /* libsnd / libspu / libcd / libapi */
 
-SoundBlock *FindSoundBlockByID(s32 id);
-SoundBlock *SoundRegisterVABPartly(SoundBlock *vh, u8 *vb, s32 size);
-void ReleaseAllSoundBlocks(void);
-void ClearMIDIMuteStatus(void);
-s32 SoundSeqCallback(s16 acc, s16 seq, s16 data);
 static void iXAQueueClear(void);
 static void iXASeek(s32 com, s32 pos);
-CdlLOC *CDLongToPos(u32 pos, CdlLOC *loc);
 static void iXACdReadyCB(s32 status);
 extern u8 gSeqTable[];
-s16 AddPan(s16 pan, s16 add);
-s32 GetXAPos(void);
-MIDIDesc *FindMIDIDesc(s32 id);
-SoundBlock *FindSoundBlockByNum(s32 num);
-void ReverbSet(s16 type, s16 depth);
-void SetLoopingVolume(SoundEntry *s, s16 vol, s16 pan);
-s16 GetPanChange(s16 flags, s16 from, s16 to);
 SoundEvent *GetUnusedEvent(void);
-void ResetMIDICallback(void);
 extern u8 gMusicPID[]; /* SEPs paused by PauseMusicUnderscore */
-void PlayXA(s32 pos, s32 chan, s32 force, s32 arg3);
-void PrepareXA(void);
-void AdjustRunningMusicVol(void);
-s32 FindMIDIByID(s16 id);
-s32 NextFreeMIDI(void);
-void GetVolumesFromPan(s16 vol, s16 pan, s16 *left, s16 *right, s16 which);
-void SetMIDIVolPan(s16 vol, s16 pan);
-XABlock *FindXAByID(s32 id);
-s32 NextFreeXA(void);
-void KillAllEventsForSound(SoundBlock *block, s16 snd);
 SoundEvent *FindSoundEvent(s16 kind, SoundBlock *block, s16 id);
 SoundEvent *NewSoundEvent(s16 kind, SoundBlock *block, s16 id);
 SoundEvent *RemoveSoundEvent(SoundEvent *ev);
-void GetVoiceVolume(SoundBlock *block, s16 prog, s16 tone, s16 vol, s16 pan, s16 *left, s16 *right);
-s16 GetVoiceFromField(s32 field, s16 n);
 
 void SetStereoMode(s16 mode);
 s32 SetupSound(s32 hasCD) {
@@ -2887,4 +2861,3 @@ static void iXASeek(s32 com, s32 pos) {
     mXAPaused = 0;
     mXAPlaying = 1;
 }
-

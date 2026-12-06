@@ -13,4 +13,6 @@ s32 LOSGeometry_GetIntersectLine2AnimFacePlane(LOSRay *ray, CollisionFace *face,
 void LOSVerifyHits(CobjQuery *query);
 void WindowLOSLoop(CobjQuery *query);
 
+u8 iLOSGeometry_IsIntersectPoint2CoplanarAnimFace(VECTOR *point, CollisionFace *face, s32 tolerance);
+
 #endif /* GTEGEO_H */

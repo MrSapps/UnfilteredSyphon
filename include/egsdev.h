@@ -130,4 +130,9 @@ void EGSDeviceGraphicsSetResolution(s32 w, s32 h);
 void EGSDeviceRender(void);
 void EGSDeviceSetVideoType(s16 mode);
 
+void ServiceCallbacks(void);
+Callback *FindFreeCallback(void);
+s32 EGSDeviceGraphicsClearScreen(u8 *rgb);
+s32 EGSDeviceGraphicsReInit(s32 w, s32 h, u32 mode);
+
 #endif /* EGSDEV_H */

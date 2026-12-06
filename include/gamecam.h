@@ -94,4 +94,31 @@ void GameCameraShakeModifyMagnitude(GameCamShake *shake, VECTOR *axis);
 void GameCameraShakeStart(GameCamShake *shake, s32 magnitude, s32 rate, VECTOR *axis, EGSFrame *frame, VECTOR *pos);
 void GameCameraShakeStop(GameCamShake *shake);
 
+s32 GameCameraApplyMode(s32 mode, u8 on, s32 cut);
+u8 GameCameraUpdateModeMask(s32 mode, u8 on, u8 *cut, s32 *top);
+s32 GameCameraUpdateJoystickMode(s32 mode, u8 on);
+u8 GameCameraSlotUpdate(u8 *on, s32 mode, VECTOR *pos, GameCamSlot *slot);
+void GameCameraSetMode(s32 mode, s32 scriptType, Gobj *primary, Gobj *target, VECTOR *lead, VECTOR *watch, GameCamSlot *slot, u8 on, u8 cut);
+void GameCameraModeSetDefaultDistance(s32 mode, s32 distance);
+void GameCameraModeSetDefaultPitchAngle(s32 mode, s32 pitch);
+EGSListNode *GameCameraSlotFind(s32 mode, VECTOR *pos, GameCamSlot *slot);
+void iScrimRemoveVRAMScroll(void);
+u8 GameCameraSlotAdd(s32 mode, VECTOR *pos, GameCamSlot *slot);
+u8 GameCameraSlotRemove(s32 mode, VECTOR *pos, GameCamSlot *slot);
+s32 GameCameraSetModeDefault(u8 on, Gobj *primary, u8 cut);
+void GameCameraModeGetDefaultLeadOffset(s32 mode, VECTOR *out);
+void GameCameraModeGetDefaultWatchOffset(s32 mode, VECTOR *out);
+u8 GameCamCollide(VECTOR *cur, VECTOR *d, VECTOR *dir, VECTOR *pos);
+void GameCameraCut(void);
+s32 GameCameraUpdateAngle(void);
+void GameCameraUpdateStub(void);
+void GameCameraUpdateLeadOffset(void);
+s32 GameCameraUpdatePosition(s32 unused);
+s32 GameCameraUpdateWatch(VECTOR *out);
+s32 GameCameraUpdateCollision(void);
+void GameCameraApplyShakes(void);
+void GameCameraScrimUpdate(void);
+void GameCameraRequestCut(void);
+void GameCameraSetModeScripted(u8 on, Gobj *primary, Gobj *target, u8 cut);
+
 #endif /* GAMECAM_H */

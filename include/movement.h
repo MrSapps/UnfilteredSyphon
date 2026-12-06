@@ -61,4 +61,18 @@ s32 MovementUpdateAfterDisplay(void);
 s32 MovementUpdateBeforeDisplay(void);
 void SYSMovementInit(void);
 
+s32 MovementGobjLookAtFrame(Gobj *gobj, EGSFrame *target, s32 roll);
+s32 MovementCharacterUpdateBounds(Gobj *gobj);
+s32 MovementCharacterRelative(s16 id, s32 arg1);
+s32 MovementWorldRelative(s16 id, s32 arg1);
+void MovementCharacterTurn(Gobj *gobj, VECTOR *out);
+void MovementGobjUpdateBounds(Gobj *gobj);
+s32 MovementCharacterEdgeActions(Gobj *gobj);
+void iMovementUpdate7(void);
+void iMovementUpdate1(void);
+void iMovementUpdate1_2(void);
+void iMovementUpdate3(void);
+void iMovementUpdate4(void);
+void MovementGobjBank(Gobj *gobj);
+
 #endif /* MOVEMENT_H */

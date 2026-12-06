@@ -14,7 +14,6 @@
 
 /* This TU's .data/.sdata are defined below in original order (docs/data_layout.md). */
 
-
 extern GsOT hmdOtbl[24];
 
 /* .data */
@@ -61,7 +60,6 @@ static const char mEGSHMDSourceFile[] = "s/egshmd.c";
 
 /* commons */
 s32 gInfraredColor;
-
 
 /* The original keeps a dead ret=0 in s2 but returns a literal 0 on both paths: s2 needs a use that survives
  * flow/global-alloc but emits no code. Tried (r5A..r9W): REG_EQUIV single-set ret, dead counters, in-loop
@@ -157,8 +155,6 @@ void EGSDisplayHAInterpolate(EGSAnim *anim, HAnimation *ha, s32 steps) {
 void EGSDisplayHADoneCallback(void (*callback)()) {
     gHADoneCallback = callback;
 }
-
-s32 Fooble(s32 a, s32 b);
 
 s32 HMDInitOT(void)
 {
@@ -822,4 +818,3 @@ void EGSDisplayHAnimate(EGSAnim *anim, HAnimation *ha, u8 apply)
         }
     }
 }
-

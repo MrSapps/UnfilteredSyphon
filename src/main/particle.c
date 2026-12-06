@@ -131,20 +131,6 @@ static const VECTOR mUpVector; /* {0, 0x1000, 0} */
 static const VECTOR mSmallMask;   /* defined below, where cc1 emitted it */
 static const VECTOR mWeatherMask;
 
-void ParticleUpdateFragmentMeterFrictionFloor(ParticleGroup *g);
-void ParticleUpdateExplosion(ParticleGroup *g);
-void ParticleDisplayRain(ParticleGroup *g);
-void ParticleUpdateSnow(ParticleGroup *g);
-void ParticleUpdateGlass(ParticleGroup *g);
-void ParticleUpdateTracer(ParticleGroup *g);
-void ParticleUpdateTaser(ParticleGroup *g);
-void ParticleUpdateShell(ParticleGroup *g);
-void ParticleUpdateLineMeter(ParticleGroup *g);
-void ParticleUpdateGrenadeLauncher(ParticleGroup *g);
-void ParticleDisplayPolyFlat(ParticleGroup *g);
-void ParticleDisplayPolyWorld(ParticleGroup *g);
-void ParticleDisplayPolyFlat4(ParticleGroup *g);
-
 /* .data (0x801062C4..0x80106438) */
 /* per level: number of levelFloorY entries */
 static u8 mLevelFloorCount[16] = { 7, 2, 5, 1, 3, 3, 3, 1, 1, 1, 1, 2, 2, 1, 6, 1 };
@@ -202,29 +188,10 @@ static VECTOR mWireDir; /* wire direction */
 static VECTOR mWind; /* wind (x, z used) */
 #line 171
 
-
-
-
 void ParticleFree(ParticleGroup *g, Particle *p, s32 prev, s32 index);
-void ParticleGroupFree(ParticleGroup *g);
-ParticleGroup *ParticleFindGroup(s32 id);
-ParticleGroup *ParticlePoolAllocate(s32 count, ParticleGroup *g);
 void ParticleStart(ParticleGroup *g, s32 count);
-s32 ParticleFindFloor(s32 y);
-void ParticleInitLifeColorFade(s32 life, s32 color);
-void ParticleInitEmitterPoint(VECTOR *pos);
-void ParticleInitEmitterMask(VECTOR *pos, VECTOR *mask);
 void ParticleInitAngle(s32 a, s32 b, s32 c);
-void ParticleInitDirection(VECTOR *dir, s32 range, s32 speed);
-void ParticleInitNegativeDirection(VECTOR *dir, s32 range, s32 speed);
-void particleGroupDelete(ParticleGroup *g);
-void particleGroupAdd(ParticleGroup *g);
-void ParticleGroupUpdateWind(ParticleGroup *g);
-void ParticleInitLifeColorNoInfrared(s32 life, s32 color);
-void ParticleInitLifeColor(s32 life, s32 color);
-ParticleGroup *iParticleExplosion();
 void EGSDisplayTransformWorldToScreen(VECTOR *world, VECTOR *screen);
-s32 ParticleRangeMask(s32 x);
 
 void debug(void) {
 }
@@ -688,7 +655,6 @@ void ParticleBreath(s32 id) {
     }
 }
 
-
 #define GOBJ_WEAPON_IS(g, w)                                                                         \
     ((g)->id != gPlayerOffset ? (GOBJ_INFO_WEAPON(&gameObjectsInfo[(g)->id]) != 0 &&                   \
                                  GOBJ_INFO_WEAPON(&gameObjectsInfo[(g)->id]) == (w))                   \
@@ -773,7 +739,6 @@ void ParticleTaserGetDestination(GameObjectRuntime *target, VECTOR *out) {
     }
 }
 
-
 /* Fires the taser wire from the player's gun at the taser target (or at pos when there is none). */
 void ParticleTaser(VECTOR *pos) {
     VECTOR dir;
@@ -849,7 +814,6 @@ typedef struct EGSLineG2 {
     /* 0x14 */ s32 rgb1;
     /* 0x18 */ s32 xy1;
 } EGSLineG2;
-
 
 /* `next` is block-local to the while body so its pseudo is numbered after the function-level ones, which puts
  * its spill slot at 0xC8 (the original skips 0xC0). Locals are declared in the original's spill-slot order. */
@@ -1749,7 +1713,6 @@ typedef struct PathData {
     /* 0x04 */ PathPoint *points;
 } PathData;
 
-
 u8 LevelGetPathInfo(s32 id, s32 *velocity, PathData **path);
 void ParticleFireShow(s16 id, VECTOR *pos, s32 size, s32 type) {
     s32 velocity;
@@ -1957,7 +1920,6 @@ s32 ParticleNPCFireMove(u16 id, VECTOR *pos, s32 unused) {
     return notFound;
 }
 
-
 void ParticleGrenadeLauncher(s32 id, VECTOR *target) {
     VECTOR dir;
     VECTOR tip;
@@ -2028,7 +1990,6 @@ void ParticleUpdateGrenadeLauncher(ParticleGroup *g) {
     EGSDisplayPointSourceParams(&mPointLights[0].source, 100, color);
     EGSFrameSetPosition(mPointLights[0].frame, 0, &v);
 }
-
 
 #ifdef NON_MATCHING
 /* Fire wave death, once until ParticleInit clears particleFireWaveFlag: three fire bursts side by
@@ -2563,7 +2524,6 @@ typedef struct GlassShard {
     /* 0x62 */ s16 spin;
 } GlassShard;
 
-
 void ParticleBuildGlass(GlassShard *shard, VECTOR *a, VECTOR *b, VECTOR *c, s32 plane, s32 textured) {
     s32 tx, ty, tz;
     s32 cx, cy, cz;
@@ -2636,9 +2596,6 @@ s32 ParticleRangeMask(s32 x) {
     }
     return ret;
 }
-
-void ParticleInitEmitterXZPlane(VECTOR *min, VECTOR *max, VECTOR *size);
-
 
 ParticleGroup *ParticleGlassPaneWall(s32 shooter, s32 id, VECTOR *min, VECTOR *max, VECTOR *dir) {
     VECTOR center;
@@ -3372,8 +3329,6 @@ typedef struct ParticleSprite {
     /* 0x24 */ s32 z;
 } ParticleSprite;
 
-
-
 #define CAMERA_MATRIX (&gCamera->display->frame->matrix)
 #define SPRITE(p) ((ParticleSprite *)(p)->prim)
 
@@ -4049,7 +4004,6 @@ void ParticleDisplayPolyWorld(ParticleGroup *g) {
     }
 }
 
-
 /* Shared particle step; returns 0 when the particle died */
 s32 ParticleUpdateMovement(ParticleGroup *g, Particle *p) {
     u32 flags = g->flags;
@@ -4490,12 +4444,6 @@ void ParticleUpdateFireLight(void) {
 
 #include "scratch.h"
 
-
-void ParticleUpdateGrenadeLauncher(ParticleGroup *g);
-void ssUpdateAndDisplay(ParticleGroup *g);
-void ParticleUpdateFireLight(void);
-
-
 void ParticleUpdate(void) {
     VECTOR pos;
     VECTOR base;
@@ -4589,4 +4537,3 @@ void ParticleUpdate(void) {
     }
     SysPostMessage(MSG_PARTICLE_UPDATE, 4, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
 }
-

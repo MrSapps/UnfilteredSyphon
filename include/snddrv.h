@@ -85,4 +85,31 @@ XABlock *SoundRegisterXA(XABlock *xa);
 void StopAllSoundsInBlock(SoundBlock *block);
 void StopSound(SoundBlock *block, s16 snd);
 
+SoundBlock *FindSoundBlockByID(s32 id);
+SoundBlock *SoundRegisterVABPartly(SoundBlock *vh, u8 *vb, s32 size);
+void ReleaseAllSoundBlocks(void);
+void ClearMIDIMuteStatus(void);
+s32 SoundSeqCallback(s16 acc, s16 seq, s16 data);
+CdlLOC *CDLongToPos(u32 pos, CdlLOC *loc);
+s16 AddPan(s16 pan, s16 add);
+s32 GetXAPos(void);
+MIDIDesc *FindMIDIDesc(s32 id);
+SoundBlock *FindSoundBlockByNum(s32 num);
+void ReverbSet(s16 type, s16 depth);
+void SetLoopingVolume(SoundEntry *s, s16 vol, s16 pan);
+s16 GetPanChange(s16 flags, s16 from, s16 to);
+void ResetMIDICallback(void);
+void PlayXA(s32 pos, s32 chan, s32 force, s32 arg3);
+void PrepareXA(void);
+void AdjustRunningMusicVol(void);
+s32 FindMIDIByID(s16 id);
+s32 NextFreeMIDI(void);
+void GetVolumesFromPan(s16 vol, s16 pan, s16 *left, s16 *right, s16 which);
+void SetMIDIVolPan(s16 vol, s16 pan);
+XABlock *FindXAByID(s32 id);
+s32 NextFreeXA(void);
+void KillAllEventsForSound(SoundBlock *block, s16 snd);
+void GetVoiceVolume(SoundBlock *block, s16 prog, s16 tone, s16 vol, s16 pan, s16 *left, s16 *right);
+s16 GetVoiceFromField(s32 field, s16 n);
+
 #endif /* SNDDRV_H */

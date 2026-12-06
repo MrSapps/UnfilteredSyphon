@@ -34,4 +34,13 @@ void JoystickDeactivateMenu(u8 deactivate);
 u8 JoystickGobjIsInFullRetreat();
 void JoystickSetFlightControls(u8 enable);
 
+u8 JoystickIsDirInputDeactivated(void);
+u8 JoystickGobjIsInFastWalkBack(Gobj *gobj);
+void iJoyInitButtonsMode0(void);
+void iJoyInitButtonsMode1(void);
+void iJoyInitButtonsMode3(void);
+void iJoyInitButtonsMode2(void);
+void iJoyInitButtonsMode6(void);
+void iJoyInitButtonsMode7(void);
+
 #endif /* JOYSTICK_H */

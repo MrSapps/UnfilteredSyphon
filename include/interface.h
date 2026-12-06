@@ -45,4 +45,31 @@ void InterfaceUpdate(void);
 void InterfaceWeaponChange(void);
 void InterfaceWeaponDisplayUpdate(void);
 
+void iInterfaceRadarRemove(void);
+void iInterfaceRadarAdd(void);
+void iDeleteTargetCursor(void);
+void InterfaceMetersUpdate(void);
+void InterfaceCountdownDisplay(void);
+u8 InterfaceModeNormalAnimate(u8 active);
+u8 InterfaceModeScopeAnimate(u8 active);
+u8 InterfaceModeNightvisionAnimate(u8 active);
+u8 InterfaceModeMenuAnimate(u8 active);
+u8 InterfaceModeScannerAnimate(u8 active);
+u8 InterfaceModeBriefingAnimate(u8 active);
+u8 InterfaceModeMemCardAnimate(u8 active);
+void InterfaceWeaponSelectCreateIcons(s32 weapon);
+void InterfaceTargetCursorUpdate(void);
+void InterfaceRadarUpdate(void);
+void iInterfaceDoSniffer(void);
+void InterfaceScopeNoiseUpdate(void);
+void InterfaceScannerFillerText(void);
+void InterfaceTargetCursorDrawLarge(VECTOR *screen, s32 fresh);
+void InterfaceTargetCursorDrawSmall(VECTOR *screen, s32 fresh);
+void InterfaceTargetGetAimPoint(VECTOR *out);
+void InterfaceTargetCursorClampMove(VECTOR *pos);
+void InterfaceWeaponSelectDestroyIcons(void);
+void InterfaceWeaponSelectScroll(s32 weapon, s32 dir);
+void InterfaceRadarUpdatePlayerArrow(MATRIX *m);
+void InterfaceRadarPulseThreatArrows(void);
+
 #endif /* INTERFACE_H */

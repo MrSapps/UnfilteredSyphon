@@ -45,8 +45,6 @@ extern u16 mShadowTexture[32][16]; /* 16x32 15-bit shadow blob, built by ShadowI
 #define SHADOW_FIX(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
 
 void EGSDisplayTransformWorldToScreen(VECTOR *in, VECTOR *out);
-u8 ShadowGetFootprint(Gobj *obj, VECTOR *center, VECTOR *points, s32 count);
-u8 ShadowGetColor(Gobj *obj, u8 *rgb);
 static void iShadowBuildPoly(Shadow *shadow, VECTOR *center, VECTOR *points, s32 count, u8 *rgb);
 
 /* Texture description handed to EGSDisplayBuildPoly4FT: the first 0x20 bytes of an EGSTexture
@@ -76,7 +74,6 @@ typedef struct ShadowPlane {
 #define setVector(v, x, y, z) ((v)->vx = (x), (v)->vy = (y), (v)->vz = (z))
 
 static const VECTOR sShadowUpVector; /* {0, 0x1000, 0}: up, shared with ShadowGetFootprint */
-
 
 #define SHADOW_HALF(x) ((x) >= 0 ? (x) >> 1 : -(-(x) >> 1))
 /* Mirror a footprint corner through the centre (y kept) */

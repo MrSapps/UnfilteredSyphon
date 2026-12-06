@@ -34,4 +34,9 @@ Camera *SniperGetCam(void);
 VECTOR *SniperGetTarget(s32 *outId);
 s32 SniperSetupCamera(void);
 
+s32 SniperCamModeInit(Camera *cam);
+s32 SniperCamModePreUpdate(Camera *cam);
+s32 SniperCamModeUpdate(Camera *cam);
+void SniperCheckLOS(GameObjectRuntime *rt);
+
 #endif /* SNIPER_H */

@@ -29,8 +29,6 @@ typedef struct MovementResetInfo {
     /* 0xC */ s32 roll; /* type 3: EGSFrameSetOrientation roll around dir */
 } MovementResetInfo;
 
-
-
 /* Nearly zero, for the "has it stopped" checks. */
 #define IN_RANGE(x) ((u32)((x) + 0x2000) <= 0x4000)
 
@@ -46,23 +44,10 @@ static Gobj *mMovementList = NULL; /* objects with movement */
 static s32 mMovementUnused = 0; /* unreferenced; that it is movement.c's is a guess */
 extern s32 gCASJoystickGobjID;
 
-s32 MovementGobjLookAtFrame(Gobj *gobj, EGSFrame *target, s32 roll);
 void MovementGobjReset(Gobj *gobj, MovementResetInfo *info);
-s32 MovementCharacterUpdateBounds(Gobj *gobj);
-s32 MovementCharacterRelative(s16 id, s32 arg1);
-s32 MovementWorldRelative(s16 id, s32 arg1);
-void MovementCharacterTurn(Gobj *gobj, VECTOR *out);
-
-void MovementGobjUpdateBounds(Gobj *gobj);
 
 #define MOVE_TYPE_STILL(t) ((t) == 5 || (t) == 8 || (t) == 9)
 #define MOVE_TYPE_MOVING(t) ((t) == 6 || (t) == 7)
-s32 MovementCharacterEdgeActions(Gobj *gobj);
-void iMovementUpdate7(void);
-void iMovementUpdate1(void);
-void iMovementUpdate1_2(void);
-void iMovementUpdate3(void);
-void iMovementUpdate4(void);
 
 /* Movement has (nearly) stopped. Same test as museum.c's PathIsStopped. */
 static inline u8 MovementIsStopped(MoveInfo *move) {
@@ -1040,12 +1025,10 @@ s32 MovementGobjInitCAS(Gobj *gobj, s32 a1, s32 a2, s32 a3, s32 a4, s32 a5, s32 
     return 1;
 }
 
-
 static inline void MovementValueArctan(s32 y, s32 x, s32 *out) {
     *out = ratan2(y, x);
 }
 
-void MovementGobjBank(Gobj *gobj);
 /* Character movement: edge/fall reactions, banking, joystick facing. */
 /* Turn the yaw towards a direction (snappier while in active state 8). */
 static inline void MovementTurnTowards(Gobj *gobj, VECTOR *v, u8 mode) {
@@ -1211,7 +1194,6 @@ s32 MovementCharacterRelative(s16 id, s32 arg1) {
     }
     return 1;
 }
-
 
 static inline void MovementClampAbs(s32 *v, s32 max) {
     s32 x = *v;

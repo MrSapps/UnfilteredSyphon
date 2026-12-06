@@ -59,13 +59,7 @@ typedef struct ActivationList {
     /* 0x04 */ GameObjectInfo **infos;
 } ActivationList;
 
-
 void ROTATINGObjInit(Gobj *gobj);
-void ObjectSetLightState(Gobj *gobj, s32 state);
-
-
-
-
 
 void EFFECTS2ObjInit(Gobj *gobj, SysMsg *msg);
 
@@ -76,8 +70,6 @@ extern u8 gPlayerOnFireFlag;
 void FIREObjInit(Gobj *gobj, s16 type);
 
 void GLASSObjInit(Gobj *gobj, s16 type);
-
-void ObjectUpdateAmbientSndObjectSetting(s32 id, s32 type);
 
 static inline u8 ObjectIsInactive(s32 id) {
     Gobj *gobj = gameObjectsInfo[(s16)id].runtime;
@@ -92,9 +84,7 @@ static inline u8 ObjectIsInactive(s32 id) {
 /* Gobj.typeData as unsigned (damage state of multi-part objects) */
 #define GOBJ_STATE(g) (*(u32 *)&(g)->typeData)
 
-
 void EFFECTSObjInit(Gobj *gobj);
-
 
 s32 EGSDisplayGetSectorLightArray(s32 sector);
 

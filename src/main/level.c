@@ -20,7 +20,6 @@
 #include "terrain.h"
 #include "egsdebug.h"
 
-
 /* .sdata */
 static u8 (*mEOLCallback)() = NULL; /* level overlay hook: nonzero allows the end of level */
 static void *(*mObjectiveInstructionsCallback)(void) = NULL; /* returns the instruction text */
@@ -56,7 +55,6 @@ u32 mNextTickAllowMsgIncompleteObjectives;
 u32 mNextTickAllowMsgMissionFailed;
 LevelLoadHeader *levelLoadHeader; /* common, $gp */
 
-void LevelDoEOLMovie(s32 unused);
 static void LevelGameOverNow(s32 how);
 static void LevelEOLFadeDone(void);
 

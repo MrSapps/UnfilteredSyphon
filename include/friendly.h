@@ -21,4 +21,10 @@ void FriendlyRevertPlayerAndCameraFaceListsAfterUse(void);
 s32 FriendlyGobjGetReferenceY(Gobj *gobj, u8 useMove);
 void FriendlyPreparePlayerAndCameraFaceListsBeforeUse(u8 collect);
 
+void CollisionInitFakeFaces(void);
+void CollisionClearFakeFaces(void);
+void FriendlyGobjNegateFaceListYs(Gobj *gobj);
+void FriendlyGobjUnNegateFaceListYs(Gobj *gobj);
+void FriendlyGobjCollectGameObjectBoxFaces(Gobj *gobj);
+
 #endif /* FRIENDLY_H */

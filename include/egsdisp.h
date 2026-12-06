@@ -418,4 +418,26 @@ void SortEMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer);
 void EGSDisplayKillAnimatedLight(s32 sector, s32 id);
 void EGSDisplaySectorLight(s32 sector, s32 id, u8 on);
 
+s32 EGSDisplayClear();
+void iEGSDisplayFromLetterbox(void (*done)());
+void iEGSDisplayToLetterbox(void (*done)());
+void EGSFaceListInit(EGSFaceNode *faces, s16 count);
+void EGSHAnimationInit(void);
+void EndFlash(EGSAnim *anim);
+void EGSDisplayCheckInterruptQueue(u8 vsync);
+void EGSDisplayRunTextureAnimations(void);
+void DCallback(void);
+void EGSDisplaySortFade(GsOT *ot);
+void EGSDisplaySortFogScrim(GsOT *ot);
+s32 iEGSDisplaySort(EGSCamera *camera, u8 sortHMDs, s32 tick);
+void InitPointSources(void *anim);
+void FinalizePointSources(void);
+s32 EGSFrameLinkParent(EGSFrame *frame, EGSFrame *parent);
+void EGSFastInitFaceList(void);
+void a_prim(u32 *ot, void *prim);
+HAnimation *FindFreeHAnimation(void);
+void EGSDisplayFlushCamera(EGSCamera *camera);
+void InitGabeDamage(void);
+void InitDamagePolys(void);
+
 #endif /* EGSDISP_H */

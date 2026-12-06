@@ -73,7 +73,6 @@ typedef struct VramMapEntry {
 
 #define VRAM_MAP_PAGES 33
 
-
 typedef struct Vec3 {
     s32 x, y, z;
 } Vec3;
@@ -106,15 +105,6 @@ extern s16 gGabeSector;
 extern VramMapEntry gVRAMMap[2][33];
 extern char gVramFileName[];
 void EGSDisplayGetSectorBox(EMDHeader *emd, EGSMasterAnim *master);
-void SectorActivated(s32 sector);
-
-void SHReq(s32 id, u8 activate);
-u8 FindSectorInNewMap(s16 sector, u8 *map, u8 includeFar);
-void DeactivateSector(s32 sector);
-void ActivateSector(s32 sector, u8 arg1);
-void FlushSectorFromCache(s32 sector);
-void DeactivateCurrentTerrain(void);
-void TerrainMoveToSector(s32 sector);
 
 void VramSwap(StreamReq *req) {
     RECT rect = mTexturePageRect;
@@ -214,7 +204,6 @@ void InitStreaming(void) {
 
 extern char gTerrainFileName[];
 extern s32 gActivationDistance;
-void TerrainStreamCallback(StreamReq *req);
 
 /* Build the sector map from the level's WLDEMD.HOG and set up the stream cache. */
 void SetupTerrain(s32 sectorsPerBlock, u8 preload) {
@@ -609,11 +598,6 @@ u8 FindSectorInNewMap(s16 sector, u8 *map, u8 includeFar) {
         map++;
     }
 }
-
-
-
-
-
 
 /* s32 return: the u8 `in` is then extended once into the return value, and the caller's u8
  * in1/in2 are re-extended at each use (a u8 return let CSE reuse in2's extension at its def) */

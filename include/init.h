@@ -11,4 +11,6 @@ void LevelCreateGOBJ(s16 id, s32 hmd);
 void ObjectSetupCar(s16 id);
 extern u16 gLoadingString;
 
+void CASAnimInit(void);
+
 #endif /* INIT_H */

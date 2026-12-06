@@ -47,4 +47,6 @@ s32 SavePlayerRestore(void);
 s32 SaveRestoreContinue(void);
 extern u8 gContinueLevel;
 
+void SaveStoreContinue(void);
+
 #endif /* SAVE_H */

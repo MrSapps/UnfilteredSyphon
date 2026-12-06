@@ -59,38 +59,10 @@ static CameraSpringVec mCameraSpringVec;
 
 /* .rdata */
 
-u8 CameraMoveSetGoalScalar(CameraMoveInfo *move, CameraAccess *access);
-u8 CameraMoveSetGoalVector(CameraMoveInfo *move, CameraAccess *access);
-u8 CameraMoveSetGoalAngle(CameraMoveInfo *move, CameraAccess *access);
-u8 CameraAccessGetVector(VECTOR *src, VECTOR *unused, u32 type, CameraAccess *access);
-u8 CameraMoveSetGoalAngleFromDirection(CameraMoveInfo *move, CameraAccess *access);
-u8 CameraMoveHoldGoal(CameraMoveInfo *move, s32 *mask);
-void CameraWrapAngle(s32 angle, s32 *out);
-void CameraUnwrapAngleNear(s32 angle, s32 ref, s32 *out);
-u8 CameraMoveInfoAccess(s32 op, CameraMoveInfo *move, u32 field, CameraAccess *access);
-u8 CameraAccessVector(s32 op, VECTOR *p, VECTOR *next, u32 type, CameraAccess *access);
-u8 CameraMoveAccessGoal(s32 op, CameraMoveInfo *move, CameraAccess *access);
-u8 CameraAccessReadOnlyVector(s32 op, s32 *src, VECTOR *next, u32 type, CameraAccess *access);
-u8 CameraFrameInfoAccess(s32 op, CameraFrameInfo *info, u32 field, CameraAccess *access);
-u8 CameraAccessFramePointer(s32 op, EGSFrame **p, u8 writable, CameraAccess *access);
-u8 CameraAccessFrameVector(s32 op, VECTOR *p, u8 writable, CameraAccess *access);
-u8 CameraAccessSetVector(VECTOR *dst, VECTOR *next, u32 type, CameraAccess *access);
-u8 CameraMoveSetGoal(CameraMoveInfo *move, CameraAccess *access);
-u8 CameraMoveSetGoalDirection(CameraMoveInfo *move, CameraAccess *access);
-u8 CameraMoveAddGoal(CameraMoveInfo *move, CameraAccess *access);
-u8 CameraMoveAddGoalScalar(CameraMoveInfo *move, CameraAccess *access);
-u8 CameraMoveAddGoalVector(CameraMoveInfo *move, CameraAccess *access);
-u8 CameraMoveAddGoalAngle(CameraMoveInfo *move, CameraAccess *access);
-void CameraUpdateLeadFrame(Camera *cam);
-void CameraUpdateWatchFrame(Camera *cam);
-void CameraMotionUpdate(CameraMotion *m, VECTOR *value, u8 full);
-
 void EGSCameraCreate(EGSFrame *parent, VECTOR *pos, u16 dist, void *region, u8 priority, s32 otShift, s32 unused, EGSCamera **out);
 extern MATRIX gCameraOriginalMatrices[CAMERA_COUNT];
 extern s32 gCameraOriginalProjections[CAMERA_COUNT];
 
-u8 CameraScaleForDisplay(Camera *cam);
-void CameraUpdate(Camera *cam);
 u8 CameraMoveStep(CameraMoveInfo *move);
 
 void SYSCameraInit(void) {
@@ -1192,7 +1164,6 @@ void CameraSpringStep(CameraSpring *s) {
         s32 unused[2]; /* the original frame has 8 more bytes above accel/vel */
     }
 }
-
 
 /* 20.12 fixed point to integer, rounding away from zero. */
 static inline s32 CameraFixRound(s32 x) {

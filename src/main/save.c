@@ -25,7 +25,6 @@
 static u8 mUnused8010FD1C = 0; /* unreferenced (save.c's because the next byte is) */
 u8 gContinueLevel = 0;         /* nonzero once a continue point has been stored */
 
-
 /* Per-object state stored with a continue point */
 typedef struct ContinueObject {
     /* 0x00 */ s16 id;
@@ -35,7 +34,6 @@ typedef struct ContinueObject {
 
 #define CONTINUE_OBJECTS_MAX 0x82
 #define SAVE_NO_COUNTDOWN 0x7FFFFFFF
-
 
 /* Continue point (gContinueData) */
 typedef struct ContinueData {
@@ -87,7 +85,6 @@ static ContinueData mContinueData; /* gContinueData */
 extern PlayerSave mSOLState;
 extern WeaponSlot gWeaponState[WEAPON_COUNT];
 extern s32 gAmbientLight;
-
 
 void SaveObjectivesNTimersClear(void) {
     mContinueData.objectives[0] = 0;
@@ -189,13 +186,9 @@ s32 SavePlayerRestore(void) {
 #define SAVE_OBJECT_MAX 0x280
 #define SAVE_GENERATOR_MAX 100
 
-
 extern s16 gGabeSector;
 extern s32 gNPCGeneratorCount;
 extern s32 gSaveLevelData[1];
-
-
-void SaveStoreContinue(void);
 
 s32 SaveCreateContinue(void) {
     EGSDisplayQueueInterrupt(SaveStoreContinue, 2, 0xE0C00000);
@@ -408,4 +401,3 @@ s32 SaveGetHighestLevel(void) {
 u8 SaveIsPlayerVirginal(void) {
     return mContinueData.weapon == 0;
 }
-

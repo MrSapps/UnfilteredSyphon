@@ -122,7 +122,6 @@ typedef struct JoyDirDefault {
 } JoyDirDefault;
 #define JOY_DIR_SETS 5
 
-
 /* Bit n of a bit array that may start at an unaligned address. */
 static inline u8 JoyTestBit(u8 *bits, s32 n) {
     u32 misalign = (u32)bits & 3;
@@ -211,9 +210,6 @@ static JoyDirDefault mJoyDirDefaults[JOY_DIR_SETS * JOY_DIR_COUNT] = {
     { 2, 2 }, { 2, 2 }, { 0, 0 }, { 0, 0 },
 };
 extern s32 gCASJoystickGobjID;
-
-u8 JoystickIsDirInputDeactivated(void);
-u8 JoystickGobjIsInFastWalkBack(Gobj *gobj);
 
 typedef struct ReactionEntry {
     /* 0x0 */ u8 key;
@@ -318,13 +314,6 @@ void iJoyInitButtonsMode7(void) {
         mJoyBtnInfo[7][i] = mJoyBtnInfo[0][i];
     }
 }
-
-void iJoyInitButtonsMode0(void);
-void iJoyInitButtonsMode1(void);
-void iJoyInitButtonsMode3(void);
-void iJoyInitButtonsMode2(void);
-void iJoyInitButtonsMode6(void);
-void iJoyInitButtonsMode7(void);
 
 /* GameSysJoystickInit reaches mJoy.sticks[].turn from &mJoy.walkDown (TODO: a better
  * spelling; mJoy.sticks[i].turn and pointers into JoyStickState do not match). */
@@ -672,7 +661,6 @@ void iJoyUpdateStrafe(JoyController *joy, u32 *pad) {
     }
 }
 
-
 #define JOY_SIGN(x, mag) ((x) > 0 ? (mag) : (x) < 0 ? -(mag) : 0)
 
 /* Stick vector to an XZ direction: analog with a dead zone, or 8-way digital. */
@@ -778,9 +766,6 @@ void iJoyUpdateStub(JoyController *joy) {
 void iJoyClearTurnOverride(JoyController *joy) {
     joy->turnOverride = 0;
 }
-
-
-
 
 #define JOY_FIX_TO_INT(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
 
@@ -891,7 +876,6 @@ void iJoyLocalToWorld(VECTOR *local, VECTOR *world, u8 toWorld) {
                     EGSMathFIXMul(world->vz, z.vz);
     }
 }
-
 
 typedef struct JoyCollInfo {
     /* 0x00 */ s32 mode; /* 1: grabbing */
@@ -1059,7 +1043,6 @@ s32 iJoyMoveStick(JoyController *joy) {
     }
     return 1;
 }
-
 
 /* Angle of the look stick; behind the player when aiming. */
 #define JOY_LOOK_ANGLE(look) ratan2((look)->unit.vx, (look)->unit.vz)

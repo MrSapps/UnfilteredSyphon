@@ -121,13 +121,10 @@ static EGSLineF mTextMarkerLines[TEXT_MARKER_LINES];
         w = &mTextWindows[id];       \
     }
 
-void iTextScheduleUpdate(void);
 void iTextJustify(TextString *s);
-u16 iTextLayout();
 u32 iTextUpdateList(TextWindow *w);
 void EGSCameraCreate(s32 arg0, void *arg1, s32 arg2, void *arg3, s32 arg4, s32 arg5, s32 arg6, void **out);
 void iTextGetWindowOffsets(TextWindow *w, s16 *x, s16 *y);
-void iTextMove();
 void iTextExpire(TextString *s); /* also called from hotbox.c */
 static void iTextFree(TextString *s);
 static void iTextFadeOut(TextString *s);
@@ -135,7 +132,6 @@ static void iTextFadeToColor(TextString *s);
 s32 iTextReveal(TextString *s);
 void iTextPlaceMarker(TextString *s, s32 index);
 u8 iTextRemoveWindow(TextWindow *w);
-u8 iTextSetGlyph(u8 c, TextChar *ch, u8 mini);
 
 /* .rdata: font glyphs (u, v, width) */
 /* (mGlyphPadMisc[1], [2]: unused) */
@@ -152,7 +148,6 @@ static const u8 mGlyphPadMisc[4][3] = { { 0x52, 0x81, 0x15 }, { 0x00, 0x01, 0x00
 typedef struct {
     s32 vx, vy, vz;
 } TextVector;
-
 
 #define HALF(x) ((x) >= 0 ? (x) >> 1 : -(-(x) >> 1))
 

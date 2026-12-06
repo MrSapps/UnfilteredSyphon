@@ -162,4 +162,6 @@ extern char *gLevelNames[20];
 /* Defined in player.c (bss); the type is egsdisp.h's */
 extern struct EGSFlashlight gPlayerFlashlight; /* node: non-NULL while on */
 
+void LevelDoEOLMovie(s32 unused);
+
 #endif /* LEVEL_H */

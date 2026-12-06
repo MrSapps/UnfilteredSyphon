@@ -23,7 +23,6 @@ typedef struct CollPoly2D {
     /* 0x04 */ VECTOR v[5];
 } CollPoly2D;
 
-
 /* The camera frame. */
 #define CAM_FRAME gCamera->display->frame
 /* 12.12 fixed point dot product. */
@@ -71,21 +70,9 @@ static s32 mSolveParams[6];
 
 static const VECTOR sCollisionZeroVector = { 0, 0, 0, 0 }; /* this TU's whole .rdata */
 
-void CollisionProbeTestPlane(CollisionProbe *p);
 static u8 CollPolyContainsPoint(VECTOR *pt, CollisionFace *poly, s32 tol);
-void CollisionProbeGetResponse(CollisionProbe *p);
-s32 CollisionGobjUpdateDetectorPositions(Gobj *obj);
-s32 CollisionGobjUpdateHoldDetector(Gobj *obj, u8 attach);
-void CollisionDetectorCollideFaces(Gobj *obj, CollisionDetector *det, s32 slideLimit, CollisionContact **contacts, s32 *count);
 static s32 CollisionGobjUpdateModeGrab(Gobj *obj);
 static s32 CollisionGobjUpdateModePhysics(Gobj *obj);
-s32 CollisionGobjUpdateFallFlags(Gobj *obj);
-void CollisionGobjApplyAngularFriction(Gobj *obj);
-s32 CollisionDetectorInitParams(CollisionDetector *det, CollisionDetectorParams *params, Gobj *ref);
-s32 CollisionDetectorRemoveFromList(CollisionDetector *det, CollisionDetector **list);
-s32 CollisionGobjSetModeGrab(Gobj *obj, CollisionGrab *grab);
-s32 CollisionGobjSetMode(Gobj *obj, s32 *mode);
-u8 CollisionGobjGetInfo(Gobj *obj, CollisionInfo **out);
 
 /* Tests mask in the aligned word holding the (possibly unaligned) halfword at p. */
 static inline s32 FlagWordTest(void *p, u32 mask) {
@@ -2297,4 +2284,3 @@ void CollisionProjectOnContacts(VECTOR *v, CollisionContact **hit, s32 planes, V
         }
     }
 }
-

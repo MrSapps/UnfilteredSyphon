@@ -51,4 +51,9 @@ void TextSpriteInitialize(TextChar *sprites, s32 count);
 u16 TextStatusMessage(char *msg, s32 ticks);
 RECT *TextStringRect(u16 id, s32 all);
 
+void iTextScheduleUpdate(void);
+u16 iTextLayout();
+void iTextMove();
+u8 iTextSetGlyph(u8 c, TextChar *ch, u8 mini);
+
 #endif /* TEXT_H */

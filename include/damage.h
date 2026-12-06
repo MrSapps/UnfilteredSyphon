@@ -27,4 +27,7 @@ DamageCallback DamageSetDestroyedCallback(DamageCallback cb);
 void DamageShowFlakJacketMsg();
 void DamageTerrain(s32 id, VECTOR *pos, s32 unused, VECTOR *normal, s32 kind);
 
+void DamageGobjCAS2(s16 target, s16 from, s16 by, s32 amount, s32 kind, s32 aimed, VECTOR *pos, VECTOR *normal);
+void DamageShowObjectBulletHole(s16 id, void *pos, void *normal);
+
 #endif /* DAMAGE_H */

@@ -75,8 +75,6 @@ typedef struct TargetTimer {
 } TargetTimer;
 extern TargetTimer mTargetTimerList[8];
 
-
-
 /* Weapon a gobj carries: its placement's weapon, else a grenade kind, the player's current one */
 #define GOBJ_WEAPON(id)                                                                         \
     ((id) != gPlayerOffset                                                                      \
@@ -89,9 +87,7 @@ extern TargetTimer mTargetTimerList[8];
                               : 0)))                                                            \
          : gCurrentWeapon)
 
-
 extern s32 gCASJoystickGobjID;
-
 
 #define CAMERA_DISPLAY gCamera->display
 
@@ -120,16 +116,7 @@ typedef struct TargetPolyNode {
 
 #define GOBJ_POLYS(rt) ((TargetPolyNode *)(rt)->anim->faceList)
 
-void TargetScoreRange(GameObjectRuntime *rt);
-void TargetScorePose(GameObjectRuntime *rt);
-void TargetScoreEngage(GameObjectRuntime *rt);
-void TargetScoreHoldStance(GameObjectRuntime *rt);
-void TargetScoreAngle(GameObjectRuntime *rt);
-void TargetScoreAim(GameObjectRuntime *rt);
 int TargetFindNearest();
-u8 TargetCanSee(GameObjectRuntime *rt, s32 targetId, u8 wide);
-int TargetFindNext(GameObjectRuntime *rt);
-void TargetResetScores(TargetInfo *target);
 static u8 TargetRandomPointOnGobj(GameObjectRuntime *rt, VECTOR *eye, VECTOR *point, VECTOR *normal);
 
 /*
@@ -1305,4 +1292,3 @@ s32 TargetViewConeCheck(s32 id, VECTOR *from, VECTOR *dir, s32 range, s32 fov, V
     }
     return result;
 }
-

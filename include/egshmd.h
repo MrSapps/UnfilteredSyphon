@@ -96,4 +96,6 @@ s32 EGSDisplaySortHMD(EGSHMDModel *hmd, s32 arg1, s32 arg2, EGSAnim *anim);
 s32 EGSDisplaySortSmallHMD(EGSHMDModel *hmd, s32 arg1, s32 arg2, EGSAnim *anim);
 void EGSRotMatYXZ(SVECTOR *rot, MATRIX *mat);
 
+s32 Fooble(s32 a, s32 b);
+
 #endif /* EGSHMD_H */

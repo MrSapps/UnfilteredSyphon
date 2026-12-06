@@ -7,9 +7,6 @@
 #include "egsmisc.h"
 #include "egsdebug.h"
 
-
-
-
 #define EGS_FILE_MAX 5
 #define FOG_ENTRY_MAX 16
 #define CD_TRIES 10
@@ -49,7 +46,6 @@ static void EGSFileStreamTick(void);
 static void EGSFileStreamCheckEnd(void);
 static void EGSFileError(int err);
 static int EGSFileSeek(EGSFile *file);
-EGSFile *FindFreeFile(void);
 
 CdlFILE *EGSFileSearchCD(CdlFILE *fp, char *name)
 {
@@ -461,4 +457,3 @@ int EGSFileStreamPause(u8 stop)
     mStreamFile = NULL;
     return EGS_OK;
 }
-

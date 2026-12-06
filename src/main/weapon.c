@@ -29,13 +29,11 @@
 
 /* weapon.c's data, defined in original order (docs/data_layout.md). */
 
-
 /* Per-weapon ammo (gWeaponState[]). */
 typedef struct WeaponState {
     /* 0x00 */ u16 reserve; /* rounds not in the clip */
     /* 0x02 */ u16 loaded;  /* rounds in the clip */
 } WeaponState;
-
 
 /* .sdata; the "" comes first, so it is a named array the table points at */
 static char mWeaponNoName[1] = "";
@@ -104,7 +102,6 @@ extern WeaponState gWeaponState[];
         }                                          \
     }
 
-
 /* Weapon an object holds (no player special case); a single expression, so the
  * compiler folds scaling/conversion into each arm. */
 
@@ -143,15 +140,7 @@ static EGSFrame mWeaponFrames[WEAPON_ANIM_MAX];
 static s32 mWeaponAnimOwner[WEAPON_ANIM_MAX + 2]; /* owner per slot: -1 free, negative = dropped */
 #define WEAPON_FIRST_SELECTOR WEAPON_ANIM_MAX /* mWeaponAnimOwner[]: first object to select a weapon, -1 until then */
 
-EGSAnim *iWeaponAllocateAnim(s32 owner, s32 *slotOut);
-
 /* Weapons that don't use ammo (clip size 0) */
-
-
-
-
-
-
 
 void WeaponInit(void) {
     char name[16];
@@ -734,8 +723,6 @@ WeaponCallback WeaponSetTaserHitNpcCallback(WeaponCallback cb) {
     mTaserHitNpcCallback = cb;
     return old;
 }
-
-
 
 /* Taser trigger: fire (shoot the darts, then keep shocking) or release. */
 void WeaponTaser(Gobj *gobj, u8 fire) {

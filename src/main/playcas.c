@@ -19,7 +19,6 @@
  * animation callback lists and action sequences, and gActionInfo (the player's
  * CASAnimSet table) pointing at them.
  */
-void NPCActionDoneCAS(s16 id, s32 action);
 extern CASSequence seq_auto_target[];
 extern CASSequence seq_target_cycle[];
 extern CASSequence seq_stand[];

@@ -197,4 +197,17 @@ s32 CollisionInit(void);
 s32 CollisionPhysicsGobj_DetectorMotion(Gobj *obj, Gobj *other, CollisionDetector *det, CollisionContact **hits,
                                         s32 count, u8 *sliding);
 
+void CollisionProbeTestPlane(CollisionProbe *p);
+void CollisionProbeGetResponse(CollisionProbe *p);
+s32 CollisionGobjUpdateDetectorPositions(Gobj *obj);
+s32 CollisionGobjUpdateHoldDetector(Gobj *obj, u8 attach);
+void CollisionDetectorCollideFaces(Gobj *obj, CollisionDetector *det, s32 slideLimit, CollisionContact **contacts, s32 *count);
+s32 CollisionGobjUpdateFallFlags(Gobj *obj);
+void CollisionGobjApplyAngularFriction(Gobj *obj);
+s32 CollisionDetectorInitParams(CollisionDetector *det, CollisionDetectorParams *params, Gobj *ref);
+s32 CollisionDetectorRemoveFromList(CollisionDetector *det, CollisionDetector **list);
+s32 CollisionGobjSetModeGrab(Gobj *obj, CollisionGrab *grab);
+s32 CollisionGobjSetMode(Gobj *obj, s32 *mode);
+u8 CollisionGobjGetInfo(Gobj *obj, CollisionInfo **out);
+
 #endif /* COLLISION_H */
