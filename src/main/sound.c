@@ -359,7 +359,6 @@ void iSndCalcVolPan(s32 type, s32 song, GameObjectRuntime *src, VECTOR *pos, s16
 }
 
 s32 PlaySoundVolPan(s32 block, s16 id, s16 vol, s16 pan);
-void PlayMusicUnderscoreVolPan(s32 block, s16 id, s32 vol, s32 pan);
 s16 SysPlaySong(s32 type, s32 song, s32 arg2, s32 arg3) {
     s32 handle = -1;
     s16 vol;

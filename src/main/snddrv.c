@@ -176,7 +176,10 @@ static void iXACdReadyCB(s32 status);
 extern u8 gSeqTable[];
 extern u8 gMusicPID[]; /* SEPs paused by PauseMusicUnderscore */
 
+/* Not in snddrv.h: sound.c calls this and PlaySoundVolPan with int arguments (no s16
+ * truncation at its call sites), so it must not see these prototypes. */
 void SetStereoMode(s16 mode);
+
 s32 SetupSound(s32 hasCD) {
     s16 i;
 
@@ -562,7 +565,6 @@ void ShutdownSound(void) {
     SsQuit();
 }
 
-s16 PlaySoundVolPan(SoundBlock *block, s16 snd, s16 vol, s16 pan);
 s16 PlaySoundVolPan(SoundBlock *block, s16 snd, s16 vol, s16 pan) {
     SoundEntry *sounds = block->sounds;
     s16 left, right;
@@ -766,7 +768,6 @@ s32 PlayXADirectByIDwCB(s32 id, s16 vol, s16 pan, s16 a3, s16 arg4, s32 arg5, vo
     return 0;
 }
 
-void PlayMusicUnderscoreVolPan(SoundBlock *block, s16 snd, s16 vol, s16 pan);
 void PlayMusicUnderscoreVolPan(SoundBlock *block, s16 snd, s16 vol, s16 pan) {
     SoundEntry *sounds;
 

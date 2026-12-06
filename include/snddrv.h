@@ -132,5 +132,6 @@ SoundEvent *GetUnusedEvent(void);
 SoundEvent *FindSoundEvent(s16 kind, SoundBlock *block, s16 id);
 SoundEvent *NewSoundEvent(s16 kind, SoundBlock *block, s16 id);
 SoundEvent *RemoveSoundEvent(SoundEvent *ev);
+void PlayMusicUnderscoreVolPan(SoundBlock *block, s16 snd, s16 vol, s16 pan);
 
 #endif /* SNDDRV_H */
