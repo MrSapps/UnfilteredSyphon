@@ -107,7 +107,7 @@ static s32 mDeferredSeconds;                  /* deferred countdown args */
 static s32 mDeferredEndSeconds;
 static void (*mDeferredDone)();
 static u8 mModeChanging;                   /* mode transition in progress */
-/* 0x80110024: psylink 8-aligns weapon's .sbss; the 4-byte gap is a splat piece */
+/* 0x80110024: psylink 8-aligns weapon's .sbss; the 4-byte gap is that padding */
 
 /* .bss: laid out by hand (after InterfaceForceOff), see the end of the block below */
 

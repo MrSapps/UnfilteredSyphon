@@ -1,5 +1,0 @@
-mFileBuffer = 0x80145098;
-mSlotMenu = 0x80144884; // size:0x54
-mTitleMenuLines = 0x801448DC; // size:0x18
-mTitleSelection = 0x80145080; // size:0x18
-mTitleScreenSprite = 0x80145330; // size:0x58

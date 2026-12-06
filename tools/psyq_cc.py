@@ -80,7 +80,7 @@ MEMOP = r"(?:lb|lbu|lh|lhu|lw|lwl|lwr|sb|sh|sw|swl|swr|lwc2|swc2)"
 
 
 def hilo_for_256(lines):
-    """aspsx 2.56 has no %hi/%lo operators.  The splat asm of INCLUDE_ASM functions
+    """aspsx 2.56 has no %hi/%lo operators.  The asm of the INCLUDE_ASM functions
     spells out what aspsx made of cc1's macros, so fold the pairs back into them:
         lui r,%hi(s) / op r,%lo(s)(r)             ->  op r,s      (load)
         lui $1,%hi(s) / op x,%lo(s)($1)           ->  op x,s

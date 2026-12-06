@@ -6,18 +6,17 @@ Under ccpsx (_PSYQ) include/common.h turns INCLUDE_ASM into marker statements:
     __asm__(".psyq_include 1 \"asm/.../NAME.s\"")                 file scope (rodata)
     void __psyq_include_asm_NAME() { __asm__(".psyq_include 2 ...") }   code, jump tables
 
-so cc1psx puts each part exactly where the modern build's GAS includes land (see
-tools/split_parts.py).  This filter sits between cc1psx and aspsx, like maspsx in the
-modern build:
+so cc1psx puts each part where it belongs in the object (the .s files are split into
+`.if INC_PART` blocks; see include/common.h).  This filter sits between cc1psx and aspsx:
 
-  * each marker is replaced by the matching INC_PART block of the splat .s, rewritten
+  * each marker is replaced by the matching INC_PART block of the asm/ .s file, rewritten
     in aspsx syntax;
   * the dummy function around a part-2 marker (label, .ent/.frame/.end, `j $31`, its
     .globl) is removed, so only the included code remains;
   * after a part-1 block the section cc1 was in is restored.
 
 Rewriting: any instruction without a relocation is emitted as `.word <original
-encoding>` (taken from the splat comment), so aspsx cannot reinterpret it.  Only
+encoding>` (taken from the /* offset vram encoding */ comment), so aspsx cannot reinterpret it.  Only
 instructions carrying %hi/%lo/%gp_rel operands and j/jal to labels stay symbolic,
 with numeric registers.  `%gp_rel(sym)($gp)` becomes aspsx's macro form `op $r, sym`,
 which aspsx assembles gp-relative only when sym is small data defined in this file;
@@ -103,7 +102,7 @@ def bytes_lines(b):
 
 
 def convert_line(line, force=False):
-    """aspsx lines for one line of a splat .s body.  force: emit an instruction
+    """aspsx lines for one line of an INCLUDE_ASM .s body.  force: emit an instruction
     symbolically even without a relocation."""
     s = line.strip()
     if not s or s.startswith("#"):
@@ -169,7 +168,7 @@ def convert_line(line, force=False):
 
 
 def inc_part(path, part):
-    """aspsx lines for INC_PART == part of a split_parts-tagged splat file."""
+    """aspsx lines for INC_PART == part of an INCLUDE_ASM .s file (untagged: all in part 2)."""
     lines = open(path).read().splitlines()
     tagged = any(l.strip().startswith(".if INC_PART") for l in lines)
     out, active = [], not tagged or part == 2

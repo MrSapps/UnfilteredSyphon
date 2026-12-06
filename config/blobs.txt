@@ -1,0 +1,11 @@
+# Bytes the build copies out of the original files (tools/extract.py): game data and
+# Sony library code that are not committed.  The .s files that .incbin them say what
+# they are.
+#
+# output (under build/assets/)  source (under orig/)  offset    size
+main/pchan_hog.bin              scus_942.40           0x0833EC  0x027700  # gPCHan (asm/main/pchan_hog.s)
+main/INTRFACEHog.bin            scus_942.40           0x140800  0x0281C0  # asm/main/hogs.s
+main/SPFXHog.bin                scus_942.40           0x1689C0  0x03EA7C  # asm/main/hogs.s
+movie/libs.rodata.bin           bin/movie.ovl         0x000010  0x0001F0  # asm/movie/psyq_libs.s
+movie/libs.text.bin             bin/movie.ovl         0x001390  0x003010  # asm/movie/psyq_libs.s
+movie/libs.data.bin             bin/movie.ovl         0x0043F4  0x000FD0  # asm/movie/psyq_libs.s

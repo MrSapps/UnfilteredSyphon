@@ -96,11 +96,19 @@ section by user.
 
 ## What is still not from C
 
-`config/scus_942.40.yaml` and `config/ovl/*.yaml` still have splat blobs for:
+Every game data section is C. What is not:
 
-* the library parts of `.rodata/.data/.sbss/.bss` (gen_psylink cuts them at
-  `LIB_DATA`; the real Psy-Q libraries supply them) and movie's library data;
-* the hand-written assembly: the GTE/sort routines (egsgte, egshmdgte, egssort*, losgte)
-  and the `INCLUDE_ASM` functions that have no matching C yet (most have a
-  `NON_MATCHING` C version next to them);
-* the embedded hogs and assets.
+* the hand-written assembly, committed under `asm/main/`: the GTE/sort routines
+  (`egsgte.s`, `egshmdgte.s`, `egssort.s`, `losgte.s`) with the words they keep in
+  `.text` (gLOSFace, gSortInfo, lowColor, gAmbientLight, ...) and egssort's three
+  `.sdata` items (gIndoorsOffset, gSectorOffset, mSortOddFrame), plus gEmergencyRA
+  (`gEmergencyRA.s`), a word in `.text` before egsdisp.c;
+* the `INCLUDE_ASM` functions that have no matching C yet, committed under
+  `asm/main/nonmatchings/<tu>/` (most have a `NON_MATCHING` C version next to them);
+* each overlay's id word (`asm/<ovl>/header.s`);
+* bytes copied out of `orig/` at build time (`config/blobs.txt`, `tools/extract.py`):
+  gPCHan, the INTRFACEHog/SPFXHog hogs, and movie.ovl's library code and data;
+* the main exe's library code and data, linked from the real Psy-Q 4.3 libraries
+  (`config/psyq_libs.txt`).
+
+`config/sections.txt` lists where every object's sections are in the original.
