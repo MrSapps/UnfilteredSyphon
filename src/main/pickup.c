@@ -35,35 +35,35 @@ typedef struct PickupPending {
 #define PICKUP_TAKEN_MSG_COUNT 27 /* one per weapon/item id, 0x1A is the flak jacket */
 
 /* .data */
-static VECTOR32 D_80107840 = { 0, 0, 0, 0 };
+static VECTOR32 mDoorPanelZeroVelocity = { 0, 0, 0, 0 };
 
 /* .sdata */
-static char D_8010FCEC[1] = "";
-static s16 D_8010FCF0[4] = { -1, 0x18, 0x19, 0 }; /* armor pickup message ids */
-static char *(*D_8010FCF8)() = NULL;  /* locked-door string callback */
-static char *(*D_8010FCFC)() = NULL;  /* use string callback */
-static void (*D_8010FD00)() = NULL;   /* key callback */
-static void (*D_8010FD04)() = NULL;   /* bomb callback */
-static s32 (*D_8010FD08)() = NULL;    /* computer callback */
-static s32 (*D_8010FD0C)() = NULL;    /* switch callback */
-static s32 D_8010FD10 = 0xAA;         /* unreferenced */
-static s32 D_8010FD14 = 0x44;         /* unreferenced */
+static char mEmptyUseString[1] = "";
+static s16 mArmorUseMsgIds[4] = { -1, 0x18, 0x19, 0 }; /* armor pickup message ids */
+static char *(*mLockedStringCallback)() = NULL;  /* locked-door string callback */
+static char *(*mUseStringCallback)() = NULL;  /* use string callback */
+static void (*mKeyCallback)() = NULL;   /* key callback */
+static void (*mBombCallback)() = NULL;   /* bomb callback */
+static s32 (*mComputerCallback)() = NULL;    /* computer callback */
+static s32 (*mSwitchCallback)() = NULL;    /* switch callback */
+static s32 mDoorSwingStep = 0xAA;         /* unreferenced */
+static s32 mWideDoorSwingStep = 0x44;         /* unreferenced */
 void (*gObjectInteractionCallback)() = NULL; /* level specific object callback */
 
 /* .sbss: the original assembler gave every .lcomm 4 bytes (see particle.c) */
-static s32 D_801101B8;
-static s32 D_801101BC;                /* UseMsg count */
-static s32 D_801101C0;                /* PickupPending count */
-static u8 D_801101C4;
-static u8 D_801101C8;
+static s32 mNextLockedMsgTick;
+static s32 mUseMsgCount;                /* UseMsg count */
+static s32 mPickupPendingCount;                /* PickupPending count */
+static u8 mBombDamagedXAPlayed;
+static u8 mBombDeathHandled;
 
 /* .bss */
-static UseMsg D_80121978[USE_MSG_MAX];
-static PickupPending D_80121990[PICKUP_PENDING_MAX];
-static u16 D_801219B0[PICKUP_TAKEN_MSG_COUNT]; /* taken-message text ids */
-static u8 D_801219E8[PICKUP_TAKEN_MSG_COUNT];  /* checksums of those messages */
+static UseMsg mUseMsgs[USE_MSG_MAX];
+static PickupPending mPickupPending[PICKUP_PENDING_MAX];
+static u16 mTakenMsgTextIds[PICKUP_TAKEN_MSG_COUNT]; /* taken-message text ids */
+static u8 mTakenMsgChecksums[PICKUP_TAKEN_MSG_COUNT];  /* checksums of those messages */
 
-/* commons this TU reaches through $gp */
+/* commons */
 u8 gDeviceDetonated;
 s32 gLevelKeycards;
 s32 gLevelKeycardsTaken;
@@ -88,34 +88,34 @@ void iPickupObjectTakenMsg(char *msg, s32 idx);
 void MatrixNormal_0(GOBJ_MATRIX *in, GOBJ_MATRIX *out);
 void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR32 *pos);
 s32 LevelDoEOL(u8 force);
-void func_8008E418(Gobj *door, s32 type);
+void iElevatorUpdate(Gobj *door, s32 type);
 void CobjAddBulletCollisionBoxGobj(Gobj *obj, s32 arg1, s32 arg2, s32 arg3);
 void CobjAddCollisionBoxGobj(Gobj *obj, s32 arg1, s32 arg2, s32 arg3, s32 arg4);
 void CobjRemoveBulletCollisionBoxGobj(Gobj *obj);
 void CobjRemoveCollisionBoxGobj(Gobj *obj);
-void func_80149118(Gobj *obj, SysMsg *msg); /* in an overlay */
-void func_8014930C(Gobj *obj, s16 type);    /* in an overlay */
-void func_8014819C(Gobj *obj);              /* in an overlay */
-void func_80148440(Gobj *obj, s32 type);    /* in an overlay */
-void func_8008D548(Gobj *door, s32 type);
+void PICKUPObjInit(Gobj *obj, SysMsg *msg); /* init.ovl */
+void SWITCHObjInit(Gobj *obj, s16 type); /* init.ovl */
+void BOMBObjInit(Gobj *obj); /* init.ovl */
+void DOORObjInit(Gobj *obj, s32 type); /* init.ovl */
+void iDoorUpdate(Gobj *door, s32 type);
 void PickUpInventory(s16 objId);
 s32 IsWideDoor(Gobj *obj);
 void EGSFrameRotateLocalYXZ(EGSFrame *frame, VECTOR32 *rot);
 void MovementRemoveGobj(Gobj *obj);
-void func_8008C194(Gobj *obj);
-void func_8008C058(Gobj *obj, s32 openerId);
+void iDoorPlayOpenSound(Gobj *obj);
+void iDoorUpdateOpenerSide(Gobj *obj, s32 openerId);
 void MovementAddGobj(Gobj *obj);
 void PathSetPositionToPoint(Gobj *obj, s32 point);
 void EGSFrameSetRotationYXZ(EGSFrame *frame, s32 arg1, VECTOR32 *rot);
-void func_801487D4(Gobj *obj, s32 type);    /* in an overlay */
+void ELEVATORObjInit(Gobj *obj, s32 type); /* init.ovl */
 u8 PathObjectIsAtClosestPoint(Gobj *obj, Gobj *other, s32 arg2, s32 arg3, s32 arg4);
-void func_80143424(Gobj *obj);              /* in an overlay */
-void func_8014236C(Gobj *obj);              /* in an overlay */
-void func_801422A0(s16 id);                 /* in an overlay */
-void func_80148CB4(Gobj *obj, s16 type);    /* in an overlay */
+void BunkerMissileAction(Gobj *obj); /* baseext.ovl */
+void SiloMissileAction(Gobj *obj); /* cave.ovl (silo level) */
+void SiloMissileStart(s16 id); /* cave.ovl (silo level) */
+void INTERACTObjInit(Gobj *obj, s16 type); /* init.ovl */
 s32 PathGetNumPoints(Gobj *obj);
 u8 PathObjectIsAtPoint(Gobj *obj, s32 point);
-void func_80148120(Gobj *obj);              /* in an overlay */
+void AUTOPICKUPObjInit(Gobj *obj); /* init.ovl */
 Gobj *ObjectMatchToRefIDByCatID(s16 id, s32 cat);
 void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR32 *a, VECTOR32 *b, s32 *dist);
 void EGSFrameSetOrientation(EGSFrame *frame, s32 arg1, VECTOR32 *dir, s32 arg3);
@@ -124,7 +124,7 @@ void iKeyRestore(Gobj *obj);
 typedef struct SVECTOR16 {
     s16 vx, vy, vz;
 } SVECTOR16;
-void func_80148234(Gobj *obj, s16 type);    /* in an overlay */
+void COMPUTERObjInit(Gobj *obj, s16 type); /* init.ovl */
 void ObjectElectronicDestruction(Gobj *obj, s32 by);
 
 extern void (*gObjectMovieDoneCallback)();
@@ -141,12 +141,6 @@ void SysSetSongVolPan(s32 arg0, s32 song, Gobj *obj, s32 vol, s32 pan);
 extern VECTOR32 gObjPathScaleVector;
 u8 WeaponHasMaxAmmo(s32 weapon);
 
-/* Weapon table, 0x20 bytes per weapon id; fields are addressed through these symbols. */
-#define WEAPON_FIELD(sym, type, w) (*(type *)((u8 *)(sym) + ((w) << 5)))
-extern u8 D_80105F55[]; /* rounds per clip */
-extern u8 D_80105F56[]; /* pickup amount for single-item weapons */
-extern u8 D_80105F58[]; /* flags; bits 0-2: clips per pickup - 1 */
-extern u8 D_80105F64[]; /* s16 name message id */
 
 extern s32 gExploDir;
 
@@ -163,27 +157,27 @@ void PickupInitData(void) {
     s32 i;
 
     for (i = 0; i < USE_MSG_MAX; i++) {
-        D_80121978[i].textId = 0xFFFF;
-        D_80121978[i].msgId = -1;
-        D_80121978[i].objId = -1;
-        D_80121990[i].objId = -1;
-        D_80121990[i].armor = 0;
-        D_80121990[i].weapon = 0;
-        D_80121990[i].amount = 0;
-        D_80121990[i].showMsg = 0;
+        mUseMsgs[i].textId = 0xFFFF;
+        mUseMsgs[i].msgId = -1;
+        mUseMsgs[i].objId = -1;
+        mPickupPending[i].objId = -1;
+        mPickupPending[i].armor = 0;
+        mPickupPending[i].weapon = 0;
+        mPickupPending[i].amount = 0;
+        mPickupPending[i].showMsg = 0;
     }
-    D_801101BC = 0;
-    D_801101C0 = 0;
+    mUseMsgCount = 0;
+    mPickupPendingCount = 0;
     gLevelKeycards = 0;
     gLevelKeycardsTaken = 0;
     gNextTickAllowMsgLongText = gExeTick;
     for (i = 0; i < PICKUP_TAKEN_MSG_COUNT; i++) {
-        D_801219B0[i] = 0xFFFF;
-        D_801219E8[i] = 0;
+        mTakenMsgTextIds[i] = 0xFFFF;
+        mTakenMsgChecksums[i] = 0;
     }
-    D_801101B8 = 0;
-    D_801101C4 = 0;
-    D_801101C8 = 0;
+    mNextLockedMsgTick = 0;
+    mBombDamagedXAPlayed = 0;
+    mBombDeathHandled = 0;
     gDeviceDetonated = 0;
     SetLockedStringCallback(NULL);
     SetUseStringCallback(NULL);
@@ -202,14 +196,14 @@ void SetNextTickAllowMsgLongText(u32 tick) {
 }
 
 void *SetLockedStringCallback(void (*cb)()) {
-    void *old = D_8010FCF8;
-    D_8010FCF8 = cb;
+    void *old = mLockedStringCallback;
+    mLockedStringCallback = cb;
     return old;
 }
 
 void *SetUseStringCallback(void (*cb)()) {
-    void *old = D_8010FCFC;
-    D_8010FCFC = cb;
+    void *old = mUseStringCallback;
+    mUseStringCallback = cb;
     return old;
 }
 
@@ -219,52 +213,52 @@ s32 UseObjectAlreadyInList(s16 objId) {
     if (objId == -1) {
         return 0;
     }
-    for (i = 0; i < D_801101BC; i++) {
-        if (objId == D_80121978[i].objId) {
+    for (i = 0; i < mUseMsgCount; i++) {
+        if (objId == mUseMsgs[i].objId) {
             return 1;
         }
     }
     return 0;
 }
 
-static void func_8008A550(s32 idx) {
+static void iUseMsgRemoveAt(s32 idx) {
     s32 i;
     s32 j;
 
-    for (D_801101BC--, j = idx, i = idx + 1; j < D_801101BC; j++, i++) {
-        D_80121978[j].textId = D_80121978[i].textId;
-        D_80121978[j].msgId = D_80121978[i].msgId;
-        D_80121978[j].objId = D_80121978[i].objId;
+    for (mUseMsgCount--, j = idx, i = idx + 1; j < mUseMsgCount; j++, i++) {
+        mUseMsgs[j].textId = mUseMsgs[i].textId;
+        mUseMsgs[j].msgId = mUseMsgs[i].msgId;
+        mUseMsgs[j].objId = mUseMsgs[i].objId;
     }
-    D_80121978[D_801101BC].textId = 0xFFFF;
-    D_80121978[D_801101BC].msgId = -1;
-    D_80121978[D_801101BC].objId = -1;
+    mUseMsgs[mUseMsgCount].textId = 0xFFFF;
+    mUseMsgs[mUseMsgCount].msgId = -1;
+    mUseMsgs[mUseMsgCount].objId = -1;
 }
 
 /* global until DOORObjDispatch and ELEVATORObjDispatch are C */
-void func_8008A62C(s32 idx) {
+void iPickupPendingRemoveAt(s32 idx) {
     s32 i;
     s32 j;
 
-    D_801101C0--;
-    if (idx < D_801101C0) {
+    mPickupPendingCount--;
+    if (idx < mPickupPendingCount) {
         j = idx;
         i = idx + 1;
         do {
-            D_80121990[j].objId = D_80121990[i].objId;
-            D_80121990[j].armor = D_80121990[i].armor;
-            D_80121990[j].weapon = D_80121990[i].weapon;
-            D_80121990[j].amount = D_80121990[i].amount;
-            D_80121990[j].showMsg = D_80121990[i].showMsg;
+            mPickupPending[j].objId = mPickupPending[i].objId;
+            mPickupPending[j].armor = mPickupPending[i].armor;
+            mPickupPending[j].weapon = mPickupPending[i].weapon;
+            mPickupPending[j].amount = mPickupPending[i].amount;
+            mPickupPending[j].showMsg = mPickupPending[i].showMsg;
             j++;
             i++;
-        } while (j < D_801101C0);
+        } while (j < mPickupPendingCount);
     }
-    D_80121990[D_801101C0].objId = -1;
-    D_80121990[D_801101C0].armor = 0;
-    D_80121990[D_801101C0].weapon = 0;
-    D_80121990[D_801101C0].amount = 0;
-    D_80121990[D_801101C0].showMsg = 0;
+    mPickupPending[mPickupPendingCount].objId = -1;
+    mPickupPending[mPickupPendingCount].armor = 0;
+    mPickupPending[mPickupPendingCount].weapon = 0;
+    mPickupPending[mPickupPendingCount].amount = 0;
+    mPickupPending[mPickupPendingCount].showMsg = 0;
 }
 
 void PickupAddUseMsg(s16 objId, s16 msgId) {
@@ -274,14 +268,14 @@ void PickupAddUseMsg(s16 objId, s16 msgId) {
     s32 type;
     u8 state;
 
-    for (i = 0; i < D_801101BC; i++) {
-        if (objId == D_80121978[i].objId) {
+    for (i = 0; i < mUseMsgCount; i++) {
+        if (objId == mUseMsgs[i].objId) {
             return;
         }
     }
-    if (D_801101BC < USE_MSG_MAX) {
-        D_80121978[D_801101BC].objId = objId;
-        D_80121978[D_801101BC].msgId = msgId;
+    if (mUseMsgCount < USE_MSG_MAX) {
+        mUseMsgs[mUseMsgCount].objId = objId;
+        mUseMsgs[mUseMsgCount].msgId = msgId;
         obj = gameObjectsInfo[objId].runtime;
         type = GOBJ_TYPE(objId);
         state = obj->npcState;
@@ -290,23 +284,23 @@ void PickupAddUseMsg(s16 objId, s16 msgId) {
                 (gPlayerFlashlight ||
                  (type != 0x78 && type != 0x57 && type != 0x79 && type != 0x7A && type != 0x7B && type != 0x7C))) {
                 if (state != 9 || !(obj->flags0 & 0x10)) {
-                    if (D_8010FCFC != NULL) {
-                        str = D_8010FCFC(objId, msgId, obj);
+                    if (mUseStringCallback != NULL) {
+                        str = mUseStringCallback(objId, msgId, obj);
                     }
-                } else if (D_8010FCF8 != NULL) {
-                    str = D_8010FCF8(objId, GOBJ_TYPE(objId), obj);
+                } else if (mLockedStringCallback != NULL) {
+                    str = mLockedStringCallback(objId, GOBJ_TYPE(objId), obj);
                 }
             } else {
-                str = D_8010FCEC;
+                str = mEmptyUseString;
             }
         } else if (!gPlayerFlashlight && type == 0x4F) {
-            str = D_8010FCEC;
+            str = mEmptyUseString;
         }
         if (str == NULL) {
             str = StringSetUseMsg(msgId);
         }
-        D_80121978[D_801101BC].textId = strlen(str) ? TextAddMarker(objId, str, -1, 0) : 0xFFFF;
-        D_801101BC++;
+        mUseMsgs[mUseMsgCount].textId = strlen(str) ? TextAddMarker(objId, str, -1, 0) : 0xFFFF;
+        mUseMsgCount++;
     }
 }
 
@@ -314,20 +308,20 @@ void PickupRemoveUseMsg(s16 objId) {
     s32 i;
     s16 type;
 
-    for (i = 0; i < D_801101BC; i++) {
-        if (objId == D_80121978[i].objId) {
-            if (D_80121978[i].textId != 0xFFFF) {
-                TextRemoveString(D_80121978[i].textId);
+    for (i = 0; i < mUseMsgCount; i++) {
+        if (objId == mUseMsgs[i].objId) {
+            if (mUseMsgs[i].textId != 0xFFFF) {
+                TextRemoveString(mUseMsgs[i].textId);
             }
-            func_8008A550(i);
+            iUseMsgRemoveAt(i);
             break;
         }
     }
     type = GOBJ_TYPE(objId);
     if (type == 0x4F || type == 0x50 || type == 0x2C) {
-        for (i = 0; i < D_801101C0; i++) {
-            if (objId == D_80121990[i].objId) {
-                func_8008A62C(i);
+        for (i = 0; i < mPickupPendingCount; i++) {
+            if (objId == mPickupPending[i].objId) {
+                iPickupPendingRemoveAt(i);
                 return;
             }
         }
@@ -338,12 +332,12 @@ void UseMsgUpdate4FlashlightChange(void) {
     s32 i;
     s32 type;
 
-    for (i = 0; i < D_801101BC; i++) {
-        type = GOBJ_TYPE(D_80121978[i].objId);
+    for (i = 0; i < mUseMsgCount; i++) {
+        type = GOBJ_TYPE(mUseMsgs[i].objId);
         if (type == 0x4F || type == 0x78 || type == 0x57 || type == 0x79 || type == 0x7A || type == 0x7B ||
             type == 0x7C) {
-            s32 objId = D_80121978[i].objId;
-            s32 msgId = D_80121978[i].msgId;
+            s32 objId = mUseMsgs[i].objId;
+            s32 msgId = mUseMsgs[i].msgId;
             PickupRemoveUseMsg(objId);
             PickupAddUseMsg(objId, msgId);
         }
@@ -384,14 +378,14 @@ void PickupObjectAddUseMsgs(Gobj *obj, u8 data) {
     PickupSetDataIDs(data, &armor, &weapon);
     amount = 0;
     if (armor) {
-        PickupAddUseMsg(obj->id, D_8010FCF0[armor]);
+        PickupAddUseMsg(obj->id, mArmorUseMsgIds[armor]);
     }
     if (weapon) {
-        PickupAddUseMsg(obj->id, WEAPON_FIELD(D_80105F64, s16, weapon));
+        PickupAddUseMsg(obj->id, gWeaponInfo[weapon].nameMsg);
         if (weapon != 0x13 && weapon != 0x14 && weapon != 0x10) {
-            amount = WEAPON_FIELD(D_80105F55, u8, weapon) * ((WEAPON_FIELD(D_80105F58, s32, weapon) & 7) + 1);
+            amount = gWeaponInfo[weapon].clipSize * ((gWeaponInfo[weapon].flags & 7) + 1);
         } else {
-            amount = WEAPON_FIELD(D_80105F56, u8, weapon);
+            amount = gWeaponInfo[weapon].unk0A;
         }
     }
     PickupObjectSet(obj->id, armor, weapon, amount, 1);
@@ -401,15 +395,15 @@ void UseObject(s16 objId) {
     u8 found = 0;
     s32 i;
 
-    for (i = D_801101BC - 1; i >= 0; i--) {
-        if (objId == D_80121978[i].objId) {
+    for (i = mUseMsgCount - 1; i >= 0; i--) {
+        if (objId == mUseMsgs[i].objId) {
             found = 1;
             break;
         }
     }
     if (found) {
-        for (i = D_801101BC - 1; i >= 0; i--) {
-            s32 to = D_80121978[i].objId;
+        for (i = mUseMsgCount - 1; i >= 0; i--) {
+            s32 to = mUseMsgs[i].objId;
             u8 msg = 0x27;
             s32 from;
             u8 prio;
@@ -443,33 +437,33 @@ void PickUpInventory(s16 objId) {
 }
 
 void PickupObjectSet(s16 objId, u8 armor, u8 weapon, s16 amount, u8 showMsg) {
-    if (gObjPlayer->healthInfo->health > 0 && D_801101C0 < PICKUP_PENDING_MAX) {
-        D_80121990[D_801101C0].objId = objId;
-        D_80121990[D_801101C0].armor = armor;
-        D_80121990[D_801101C0].weapon = weapon;
-        D_80121990[D_801101C0].amount = amount;
-        D_80121990[D_801101C0].showMsg = showMsg;
-        D_801101C0++;
+    if (gObjPlayer->healthInfo->health > 0 && mPickupPendingCount < PICKUP_PENDING_MAX) {
+        mPickupPending[mPickupPendingCount].objId = objId;
+        mPickupPending[mPickupPendingCount].armor = armor;
+        mPickupPending[mPickupPendingCount].weapon = weapon;
+        mPickupPending[mPickupPendingCount].amount = amount;
+        mPickupPending[mPickupPendingCount].showMsg = showMsg;
+        mPickupPendingCount++;
     }
 }
 
 void iPickupObjectTakenMsg(char *msg, s32 idx) {
     u8 show;
 
-    if (TextIsStringShowing(D_801219B0[idx])) {
-        if (D_801219E8[idx] == TextComputeChecksum(msg)) {
-            TextChangeStringDuration(D_801219B0[idx], strlen(msg) * 2 + 0x18);
+    if (TextIsStringShowing(mTakenMsgTextIds[idx])) {
+        if (mTakenMsgChecksums[idx] == TextComputeChecksum(msg)) {
+            TextChangeStringDuration(mTakenMsgTextIds[idx], strlen(msg) * 2 + 0x18);
             show = 0;
         } else {
-            TextRemoveString(D_801219B0[idx]);
+            TextRemoveString(mTakenMsgTextIds[idx]);
             show = 1;
         }
     } else {
         show = 1;
     }
     if (show) {
-        D_801219B0[idx] = TextStatusMessage(msg, 0);
-        D_801219E8[idx] = TextComputeChecksum(msg);
+        mTakenMsgTextIds[idx] = TextStatusMessage(msg, 0);
+        mTakenMsgChecksums[idx] = TextComputeChecksum(msg);
     }
 }
 
@@ -508,7 +502,7 @@ s32 PickupObjectIsNotMaxed(s32 objId) {
         ammoType = weapon;
     }
     if (ammoType != 0 && WeaponHasMaxAmmo(ammoType)) {
-        StringMaxedAmmoMsg(ammoMsg, WEAPON_FIELD(D_80105F64, s16, weapon), ammoType != 0x13 && ammoType != 0x14,
+        StringMaxedAmmoMsg(ammoMsg, gWeaponInfo[weapon].nameMsg, ammoType != 0x13 && ammoType != 0x14,
                            ammoType != 6 && ammoType != 7);
         notMaxed = 0;
         iPickupObjectTakenMsg(ammoMsg, weapon);
@@ -521,8 +515,7 @@ s32 PickupObjectIsNotMaxed(s32 objId) {
     return notMaxed;
 }
 
-/* {1,1,1,0}; must precede the "s/pickup.c" literal PickupObjectTake's ASSERTs emit */
-INCLUDE_RODATA("asm/main/nonmatchings/pickup", D_80012DE0);
+static const s32 D_80012DE0[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 /* Bit n of a bit array that may start at any byte. */
 static inline u32 PickupBitTest(void *base, s32 n) {
@@ -565,12 +558,12 @@ u8 PickupObjectTake(u8 manual) {
     if (gObjPlayer->healthInfo->health <= 0) {
         return 0;
     }
-    i = D_801101C0 - 1;
+    i = mPickupPendingCount - 1;
     if (i >= 0) {
         msg = flakMsg;
-        p = &D_80121990[i];
+        p = &mPickupPending[i];
         do {
-            if (!manual ? !D_80121990[i].showMsg
+            if (!manual ? !mPickupPending[i].showMsg
                         : (p->objId == -1 || !(gameObjectsInfo[p->objId].runtime->flags0 & 0x20))) {
                 armorTaken = 0;
                 took = 0;
@@ -579,7 +572,7 @@ u8 PickupObjectTake(u8 manual) {
                 if (type == -1 || gameObjectsInfo[p->objId].runtime->npcState == 2 || type == 0x63) {
                     consumed = 1;
                 }
-                wpn = D_80121990[i].weapon;
+                wpn = mPickupPending[i].weapon;
                 weapon = 1;
                 if (wpn != 2) {
                     weapon = wpn;
@@ -588,26 +581,26 @@ u8 PickupObjectTake(u8 manual) {
                     if (PickupBitTest(gWeaponsAvailable, weapon)) {
                         notGrenade = weapon != 0x13 && weapon != 0x14;
                         notPistol = weapon != 6 && weapon != 7;
-                        added = WeaponAddAmmo(weapon, D_80121990[i].amount);
+                        added = WeaponAddAmmo(weapon, mPickupPending[i].amount);
                         if (added != 0) {
-                            StringTakeAmmoMsg(takenMsg, added, WEAPON_FIELD(D_80105F64, s16, wpn), notGrenade,
+                            StringTakeAmmoMsg(takenMsg, added, gWeaponInfo[wpn].nameMsg, notGrenade,
                                               notPistol);
                             took = 1;
                         } else {
-                            StringMaxedAmmoMsg(takenMsg, WEAPON_FIELD(D_80105F64, s16, wpn), notGrenade, notPistol);
+                            StringMaxedAmmoMsg(takenMsg, gWeaponInfo[wpn].nameMsg, notGrenade, notPistol);
                         }
                     } else {
                         took = 1;
-                        WeaponAdd(weapon, D_80121990[i].amount);
-                        StringTakeObjectMsg(takenMsg, D_80121990[i].amount, WEAPON_FIELD(D_80105F64, s16, wpn));
+                        WeaponAdd(weapon, mPickupPending[i].amount);
+                        StringTakeObjectMsg(takenMsg, mPickupPending[i].amount, gWeaponInfo[wpn].nameMsg);
                         if (weapon == 0x12) {
                             SysPlayXA(0xA3, 0, 1);
                         }
                     }
                     iPickupObjectTakenMsg(takenMsg, wpn);
                 }
-                if (D_80121990[i].armor != 0) {
-                    switch (D_80121990[i].armor) {
+                if (mPickupPending[i].armor != 0) {
+                    switch (mPickupPending[i].armor) {
                     case 1:
                         if (gObjPlayer->healthInfo->armor < 600) {
                             armorTaken = 1;
@@ -632,15 +625,15 @@ u8 PickupObjectTake(u8 manual) {
                         break;
                     case 2:
 #line 825
-                        ASSERT(D_80121990[i].objId != -1);
-                        key = gameObjectsInfo[gameObjectsInfo[D_80121990[i].objId].runtime->id].refId;
+                        ASSERT(mPickupPending[i].objId != -1);
+                        key = gameObjectsInfo[gameObjectsInfo[mPickupPending[i].objId].runtime->id].refId;
 #line 828
                         ASSERT(key != -1);
                         armorTaken = 1;
                         StringTakeObjectMsg(msg, 1, 0x19);
                         WeaponAdd(0x17, 0);
                         if (key != -1) {
-                            SysPostMessage(0x1B, 5, D_80121990[i].objId, key, 0, 0, 0, 0);
+                            SysPostMessage(0x1B, 5, mPickupPending[i].objId, key, 0, 0, 0, 0);
                         }
                         TextStatusMessage(msg, 0);
                         break;
@@ -653,7 +646,7 @@ u8 PickupObjectTake(u8 manual) {
                     any = 1;
                 }
                 if (consumed) {
-                    func_8008A62C(i);
+                    iPickupPendingRemoveAt(i);
                 }
             }
             p--;
@@ -670,8 +663,8 @@ u8 PickupObjectTake(u8 manual) {
 }
 
 void *PickupSetKeyCallback(void (*cb)()) {
-    void *old = D_8010FD00;
-    D_8010FD00 = cb;
+    void *old = mKeyCallback;
+    mKeyCallback = cb;
     return old;
 }
 
@@ -679,9 +672,9 @@ void *PickupSetKeyCallback(void (*cb)()) {
 s32 UseKey(void) {
     s32 i;
 
-    for (i = 0; i < D_801101BC; i++) {
-        if (D_80121978[i].msgId == 4 &&
-            ObjectMatchToRefID(D_80121978[i].objId, 0x63)->id != D_80121978[i].objId) {
+    for (i = 0; i < mUseMsgCount; i++) {
+        if (mUseMsgs[i].msgId == 4 &&
+            ObjectMatchToRefID(mUseMsgs[i].objId, 0x63)->id != mUseMsgs[i].objId) {
             PlayerUseCAS((s16)gPlayerOffset, 0x22);
             return 1;
         }
@@ -749,10 +742,10 @@ void UseBeaconUpdate(Gobj *obj) {
 }
 
 void ObjectBombDamagedCallback(s16 id, s16 by) {
-    if (!D_801101C4) {
+    if (!mBombDamagedXAPlayed) {
         if (!(gameObjectsInfo[id].runtime->flags1 & 0x80) && id != GOBJ_ID_666 &&
             gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == GOBJ_TYPE_BOMB) {
-            D_801101C4 = 1;
+            mBombDamagedXAPlayed = 1;
             SysPlayXA(0x81, 0, 1);
         }
     }
@@ -763,8 +756,8 @@ void ObjectBombDeath(s32 reason, s32 xa, s32 secondary, s32 id) {
     s32 r = reason;
     s32 sec = secondary;
 
-    if (!D_801101C8) {
-        D_801101C8 = 1;
+    if (!mBombDeathHandled) {
+        mBombDeathHandled = 1;
         if (SysSoundIsXAPlaying()) {
             SysStopXA();
         }
@@ -798,14 +791,14 @@ void ObjectDetonateBomb(Gobj *obj) {
 }
 
 void *UseSetBombCallback(void (*cb)()) {
-    void *old = D_8010FD04;
-    D_8010FD04 = cb;
+    void *old = mBombCallback;
+    mBombCallback = cb;
     return old;
 }
 
 void *UseSetComputerCallback(void (*cb)()) {
-    void *old = D_8010FD08;
-    D_8010FD08 = cb;
+    void *old = mComputerCallback;
+    mComputerCallback = cb;
     return old;
 }
 
@@ -822,7 +815,7 @@ s32 IsWideDoor(Gobj *obj) {
 }
 
 /* Door: set flags0 bit 1 when the player (or the opening NPC) is behind it. */
-void func_8008C058(Gobj *obj, s32 openerId) {
+void iDoorUpdateOpenerSide(Gobj *obj, s32 openerId) {
     VECTOR32 dir;
     VECTOR32 pos;
     VECTOR32 opener;
@@ -849,7 +842,7 @@ void func_8008C058(Gobj *obj, s32 openerId) {
     }
 }
 
-void func_8008C194(Gobj *obj) {
+void iDoorPlayOpenSound(Gobj *obj) {
     VECTOR32 pos;
     s32 type = GOBJ_TYPE(obj->id);
 
@@ -872,7 +865,7 @@ void func_8008C194(Gobj *obj) {
     }
 }
 
-void func_8008C2FC(Gobj *obj) {
+void iDoorStopMoveSound(Gobj *obj) {
     s32 type = GOBJ_TYPE(obj->id);
 
     if (type == 7 || type == 0x3B || (*(u32 *)obj & 0x8040) == 0x40) {
@@ -881,7 +874,7 @@ void func_8008C2FC(Gobj *obj) {
 }
 
 /* Elevator: walk the linked objects for the next floor's object (type 0xE ends the level). */
-s32 func_8008C3A4(Gobj *obj) {
+s32 iElevatorCheckLevelExit(Gobj *obj) {
     s16 floors = 1;
     u16 ref = obj->id;
     Gobj *rt;
@@ -911,7 +904,7 @@ start:
 }
 
 /* Door opens: the position computed here is never used. */
-void func_8008C534(Gobj *obj, s32 type) {
+void iElevatorStart(Gobj *obj, s32 type) {
     VECTOR32 pos;
 
     pos.vx = obj->anim->frame->pos.vx;
@@ -921,7 +914,7 @@ void func_8008C534(Gobj *obj, s32 type) {
     SysPlaySong(0, 0x15, (s32)obj, 0);
     SysPlaySong(0, 0x11, (s32)obj, 0);
     obj->flags0 |= 8;
-    func_8008E418(obj, type);
+    iElevatorUpdate(obj, type);
 }
 
 s32 UseLevelSpecificObject(void) {
@@ -950,9 +943,9 @@ s32 UseLevelSpecificObject(void) {
     } else {
         data = gCurrentWeapon;
     }
-    for (i = 0; i < D_801101BC; i++) {
-        if (D_80121978[i].msgId == 3) {
-            type = GOBJ_TYPE(D_80121978[i].objId);
+    for (i = 0; i < mUseMsgCount; i++) {
+        if (mUseMsgs[i].msgId == 3) {
+            type = GOBJ_TYPE(mUseMsgs[i].objId);
             if ((data == 0x19 && type == 0x5C) || (data == 0x18 && type == 0x58)) {
                 PlayerUseCAS((s16)gPlayerOffset, 0x22, data);
                 return 1;
@@ -969,8 +962,8 @@ void *UseSetLevSpecObjCallback(void (*cb)()) {
 }
 
 void *UseSetSwitchCallback(void (*cb)()) {
-    void *old = D_8010FD0C;
-    D_8010FD0C = cb;
+    void *old = mSwitchCallback;
+    mSwitchCallback = cb;
     return old;
 }
 
@@ -1011,8 +1004,8 @@ void AUTOPICKUPObjDispatch(SysMsg *msg) {
                 PickupObjectSet(key->id, 2, 0, 0, 0);
                 PickupObjectTake(0);
                 gLevelKeycardsTaken++;
-                if (D_8010FD00 != NULL) {
-                    D_8010FD00(key->id);
+                if (mKeyCallback != NULL) {
+                    mKeyCallback(key->id);
                 }
             } else {
                 SysPostMessage(0xA, 4, key->id, key->id, 0, 0, 0, 0);
@@ -1081,7 +1074,7 @@ void AUTOPICKUPObjDispatch(SysMsg *msg) {
         key->flags0 &= ~0x40;
         break;
     case 2:
-        func_80148120(key);
+        AUTOPICKUPObjInit(key);
         break;
     }
 }
@@ -1162,8 +1155,8 @@ void BOMBObjDispatch(SysMsg *msg) {
             pos.vz = bomb->anim->frame->pos.vz;
             pos.vy = -pos.vy;
             SysPlaySong(1, 0x14, 0, (s32)&pos);
-            if (bomb->healthInfo->health > 0 && D_8010FD04 != NULL) {
-                D_8010FD04(bomb->id, (s16)msg->from);
+            if (bomb->healthInfo->health > 0 && mBombCallback != NULL) {
+                mBombCallback(bomb->id, (s16)msg->from);
             }
         }
         break;
@@ -1182,7 +1175,7 @@ void BOMBObjDispatch(SysMsg *msg) {
         }
         break;
     case 2:
-        func_8014819C(bomb);
+        BOMBObjInit(bomb);
         break;
     }
 }
@@ -1252,8 +1245,8 @@ void COMPUTERObjDispatch(SysMsg *msg) {
             if (!(pc->flags0 & 0x20)) {
                 pc->flags0 |= 0x20;
                 result = 1;
-                if (D_8010FD08 != NULL) {
-                    result = D_8010FD08(pc->id, type);
+                if (mComputerCallback != NULL) {
+                    result = mComputerCallback(pc->id, type);
                 }
                 pos.vx = pc->anim->frame->pos.vx;
                 pos.vy = pc->anim->frame->pos.vy;
@@ -1265,8 +1258,8 @@ void COMPUTERObjDispatch(SysMsg *msg) {
                 }
                 UseObject(pc->id);
             }
-        } else if (D_8010FCF8 != NULL) {
-            str = D_8010FCF8(pc->id, type);
+        } else if (mLockedStringCallback != NULL) {
+            str = mLockedStringCallback(pc->id, type);
             if (str != NULL) {
                 TextStatusMessage(str, 0);
             }
@@ -1278,13 +1271,13 @@ void COMPUTERObjDispatch(SysMsg *msg) {
         }
         break;
     case 2:
-        func_80148234(pc, type);
+        COMPUTERObjInit(pc, type);
         break;
     }
 }
 
 /* Per-tick door movement: sliding/path doors, lifts, and the swinging panel (type 0x3E). */
-void func_8008D548(Gobj *door, s32 type) {
+void iDoorUpdate(Gobj *door, s32 type) {
     switch (type) {
     case 0x60:
     case 0x71:
@@ -1303,8 +1296,8 @@ void func_8008D548(Gobj *door, s32 type) {
             if (!(door->flags1 & 0x80)) {
                 door->unk20[0] |= 0x80;
             }
-            func_8008C2FC(door);
-            func_8008C3A4(door);
+            iDoorStopMoveSound(door);
+            iElevatorCheckLevelExit(door);
             return;
         } else {
             VECTOR32 rot = { 0, !(door->flags0 & 2) ? -0xAA : 0xAA, 0 };
@@ -1330,8 +1323,8 @@ void func_8008D548(Gobj *door, s32 type) {
         if (!(door->flags1 & 0x80)) {
             door->unk20[0] |= 0x80;
         }
-        func_8008C2FC(door);
-        func_8008C3A4(door);
+        iDoorStopMoveSound(door);
+        iElevatorCheckLevelExit(door);
         return;
     case 0x7:
     case 0x3B:
@@ -1352,9 +1345,9 @@ void func_8008D548(Gobj *door, s32 type) {
                     if (!(door->flags1 & 0x80)) {
                         door->unk20[0] |= 0x80;
                     }
-                    func_8008C3A4(door);
+                    iElevatorCheckLevelExit(door);
                 }
-                func_8008C2FC(door);
+                iDoorStopMoveSound(door);
             } else {
                 {
                     s32 t = GOBJ_TIMER(door) - 1;
@@ -1362,7 +1355,7 @@ void func_8008D548(Gobj *door, s32 type) {
                     GOBJ_SET_TIMER(door, t);
                 }
                 if (!GOBJ_TIMER(door)) {
-                    func_8008C194(door);
+                    iDoorPlayOpenSound(door);
                 }
                 done = 0;
             }
@@ -1387,7 +1380,7 @@ void func_8008D548(Gobj *door, s32 type) {
                 rot.vz = 0;
                 rot.vx = -0x44444;
                 door->move->unk13C = 0xA66;
-                door->move->unkE0 = D_80107840;
+                door->move->unkE0 = mDoorPanelZeroVelocity;
                 door->flags1 = (door->flags1 & ~7) | 3;
             }
             door->move->unkF0.vx += rot.vx;
@@ -1412,7 +1405,7 @@ void func_8008D548(Gobj *door, s32 type) {
                 door->flags0 ^= 1;
                 MovementRemoveGobj(door);
                 done = 1;
-                func_8008C3A4(door);
+                iElevatorCheckLevelExit(door);
             }
         }
         if (done) {
@@ -1438,7 +1431,7 @@ void DOORObjDispatch(SysMsg *msg) {
     switch (msg->id) {
     case 10:
         if (!(door->flags0 & 0x10)) {
-            func_8008D548(door, type);
+            iDoorUpdate(door, type);
         }
         break;
     case 6:
@@ -1505,15 +1498,15 @@ void DOORObjDispatch(SysMsg *msg) {
             ObjectRemoveAndIgnoreBulletHoles(door);
         }
         if (type != 0x3E) {
-            func_8008C194(door);
-            func_8008D548(door, type);
+            iDoorPlayOpenSound(door);
+            iDoorUpdate(door, type);
             break;
         }
     case 24:
         if (door->flags0 & 0x10) {
             break;
         }
-        func_8008C194(door);
+        iDoorPlayOpenSound(door);
         switch (type) {
         case 0x49:
         case 0x71:
@@ -1521,13 +1514,13 @@ void DOORObjDispatch(SysMsg *msg) {
         case 0x60:
         case 0xA:
         case 0x6:
-            func_8008C058(door, msg->from);
+            iDoorUpdateOpenerSide(door, msg->from);
             ref = door->id;
             while ((ref = gameObjectsInfo[ref].refId) != -1) {
                 linked = gameObjectsInfo[ref].runtime;
                 if (linked != NULL && linked->npcState == 9) {
                     linked->flags0 |= 0x28;
-                    func_8008C058(linked, msg->from);
+                    iDoorUpdateOpenerSide(linked, msg->from);
                     if (!(linked->flags1 & 0x80)) {
                         ObjectRemoveAndIgnoreBulletHoles(linked);
                     }
@@ -1560,7 +1553,7 @@ void DOORObjDispatch(SysMsg *msg) {
         if (msg->id == 0x18) {
             SysPostMessage(0x19, 3, door->id, gPlayerOffset, 0, 0, 0, 0);
         }
-        func_8008D548(door, type);
+        iDoorUpdate(door, type);
         break;
     case 27:
         if (door->flags0 & 0x10) {
@@ -1614,13 +1607,13 @@ void DOORObjDispatch(SysMsg *msg) {
         }
         break;
     case 2:
-        func_80148440(door, type);
+        DOORObjInit(door, type);
         break;
     }
 }
 
 /* Door update: run the open/close path and post the open/close messages. */
-void func_8008E418(Gobj *door, s32 type) {
+void iElevatorUpdate(Gobj *door, s32 type) {
     u8 done;
     u8 ok;
     u8 recent; /* used again within a tick of the last use */
@@ -1698,7 +1691,7 @@ void ELEVATORObjDispatch(SysMsg *msg) {
     switch (msg->id) {
     case 10:
         if (lift->move != NULL && gObjPlayer->healthInfo->health > 0) {
-            func_8008E418(lift, type);
+            iElevatorUpdate(lift, type);
         }
         break;
     case 6:
@@ -1758,10 +1751,10 @@ void ELEVATORObjDispatch(SysMsg *msg) {
             }
             if (!(lift->flags0 & 8) &&
                 !PathObjectIsAtClosestPoint(lift, gameObjectsInfo[msg->from].runtime, 0, 1, 0)) {
-                func_8008C534(lift, type);
+                iElevatorStart(lift, type);
             }
         } else if (!(*(u32 *)lift & 0xC)) {
-            func_8008C534(lift, 0xD);
+            iElevatorStart(lift, 0xD);
         }
         break;
     case 35:
@@ -1781,19 +1774,19 @@ void ELEVATORObjDispatch(SysMsg *msg) {
                     }
                     SysPostMessage(0x25, 5, lift->id, gPlayerOffset, 0, 0, 0, 0);
                     lift->flags0 |= 2;
-                    func_8008C534(lift, type);
+                    iElevatorStart(lift, type);
                 } else {
-                    func_8008C534(lift, type);
+                    iElevatorStart(lift, type);
                 }
             }
-        } else if (D_8010FCF8 != NULL && (u32)gExeTick > (u32)D_801101B8) {
-            str = D_8010FCF8(lift->id, type);
+        } else if (mLockedStringCallback != NULL && (u32)gExeTick > (u32)mNextLockedMsgTick) {
+            str = mLockedStringCallback(lift->id, type);
             if (str != NULL) {
                 ticks = strlen(str) * 2 + 0x18;
                 TextStatusMessage(str, ticks);
                 ticks += gExeTick;
-                if ((u32)D_801101B8 < (u32)ticks) {
-                    D_801101B8 = ticks;
+                if ((u32)mNextLockedMsgTick < (u32)ticks) {
+                    mNextLockedMsgTick = ticks;
                 }
             }
         }
@@ -1824,7 +1817,7 @@ void ELEVATORObjDispatch(SysMsg *msg) {
         }
         break;
     case 2:
-        func_801487D4(lift, type);
+        ELEVATORObjInit(lift, type);
         break;
     }
 }
@@ -1842,9 +1835,9 @@ void INTERACTObjDispatch(SysMsg *msg) {
     case 10:
         if (obj->move != NULL) {
             if (type == 0x64) {
-                func_80143424(obj);
+                BunkerMissileAction(obj);
             } else {
-                func_8014236C(obj);
+                SiloMissileAction(obj);
             }
         }
         break;
@@ -1876,8 +1869,8 @@ void INTERACTObjDispatch(SysMsg *msg) {
                 other = gObjPlayer->move->unk10C;
                 SysPostMessage((pos.vy < other.vy + 0x69 && type != 0x6C) ? 0x24 : 0x14, 4, obj->id, gPlayerOffset,
                                0, 0, 0, 0);
-            } else if (D_8010FCF8 != NULL && type == 0x58) {
-                str = D_8010FCF8(obj->id, 0x58);
+            } else if (mLockedStringCallback != NULL && type == 0x58) {
+                str = mLockedStringCallback(obj->id, 0x58);
                 if (str != NULL) {
                     TextStatusMessage(str, 0);
                 }
@@ -1944,7 +1937,7 @@ void INTERACTObjDispatch(SysMsg *msg) {
                 }
             } else if (type == 0x6C) {
                 if (flags & 8) {
-                    func_801422A0(obj->id);
+                    SiloMissileStart(obj->id);
                 } else if (obj->unk04 <= other.vy) { /* reads other before it is set */
                     obj->flags23 = (obj->flags23 & ~4) | 2;
                 }
@@ -1969,7 +1962,7 @@ void INTERACTObjDispatch(SysMsg *msg) {
         }
         break;
     case 2:
-        func_80148CB4(obj, type);
+        INTERACTObjInit(obj, type);
         break;
     }
 }
@@ -2037,7 +2030,7 @@ void PICKUPObjDispatch(SysMsg *msg) {
         break;
     }
     case 2:
-        func_80149118(obj, msg);
+        PICKUPObjInit(obj, msg);
         break;
     }
 }
@@ -2171,8 +2164,8 @@ void SWITCHObjDispatch(SysMsg *msg) {
                 if (type != 0x1D && type != 0x6A) {
                     result = 3;
                 }
-                if (D_8010FD0C != NULL) {
-                    result = D_8010FD0C(sw->id);
+                if (mSwitchCallback != NULL) {
+                    result = mSwitchCallback(sw->id);
                 }
                 if (sw->flags0 & 0x40) {
                     UseObject(sw->id);
@@ -2194,14 +2187,14 @@ void SWITCHObjDispatch(SysMsg *msg) {
                 }
                 break;
             }
-        } else if (D_8010FCF8 != NULL && (u32)gExeTick > (u32)D_801101B8) {
-            str = D_8010FCF8(sw->id, type);
+        } else if (mLockedStringCallback != NULL && (u32)gExeTick > (u32)mNextLockedMsgTick) {
+            str = mLockedStringCallback(sw->id, type);
             if (str != NULL) {
                 ticks = strlen(str) * 2 + 0x18;
                 TextStatusMessage(str, ticks);
                 ticks += gExeTick;
-                if ((u32)D_801101B8 < (u32)ticks) {
-                    D_801101B8 = ticks;
+                if ((u32)mNextLockedMsgTick < (u32)ticks) {
+                    mNextLockedMsgTick = ticks;
                 }
             }
         }
@@ -2240,13 +2233,8 @@ void SWITCHObjDispatch(SysMsg *msg) {
         }
         break;
     case 2:
-        func_8014930C(sw, type);
+        SWITCHObjInit(sw, type);
         break;
     }
 }
 
-/* $gp commons: let maspsx use $gp for them (kept after the last function, in .text) */
-SDATA_LOCAL(gDeviceDetonated)
-SDATA_LOCAL(gLevelKeycards)
-SDATA_LOCAL(gLevelKeycardsTaken)
-SDATA_LOCAL(gNextTickAllowMsgLongText)

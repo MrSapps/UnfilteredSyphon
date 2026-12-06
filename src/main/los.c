@@ -1,5 +1,6 @@
 #include "common.h"
 #include "scratch.h"
+#include "cobj.h"
 
 typedef struct LOSVector {
     /* 0x00 */ s32 vx;
@@ -51,9 +52,9 @@ typedef struct LOSRequest {
     /* 0x1C */ u8 *noHit;
     /* 0x20 */ LOSVector *hitPos;
     /* 0x24 */ LOSVector *hitNormal;
-    /* 0x28 */ struct LOSHitInfo *hitInfo;
+    /* 0x28 */ CobjInfo *hitInfo;
     /* 0x2C */ u8 *windowHit;
-    /* 0x30 */ struct LOSHitInfo *windowInfo;
+    /* 0x30 */ CobjInfo *windowInfo;
 } LOSRequest;
 
 s32 EGSMathFIXMul(s32 a, s32 b);
@@ -61,7 +62,7 @@ void EGSGeometry_VectorRotateYXZ(LOSVector *in, void *angles, LOSVector *out);
 u8 _LOSPoint2Point(LOSRequest *req);
 
 /* Straight ahead, rotated by the request's angles */
-static const LOSVector D_80011B80 = { 0, 0, 0x1000, 0 };
+static const LOSVector sLOSForward = { 0, 0, 0x1000, 0 };
 
 void LOSGetGobjLOSTestPoint(LOSGobj *gobj, LOSVector *out) {
     if ((gobj->kind == 1 || gobj->kind == 2) && (gobj->anim->model->flags & 0x400000) &&
@@ -77,18 +78,6 @@ void LOSGetGobjLOSTestPoint(LOSGobj *gobj, LOSVector *out) {
         out->vy = -out->vy;
     }
 }
-
-/* What a line-of-sight test hit (0x14 bytes) */
-typedef struct LOSHitInfo {
-    /* 0x00 */ void *obj;
-    /* 0x04 */ u8 kind; /* 2: window */
-    /* 0x05 */ u8 unk05;
-    /* 0x06 */ u8 unk06;
-    /* 0x07 */ u8 unk07;
-    /* 0x08 */ u8 unk08;
-    /* 0x0C */ s32 unk0C;
-    /* 0x10 */ s32 unk10;
-} LOSHitInfo;
 
 /* State of one GTELOSLoop / WindowLOSLoop walk */
 typedef struct LOSContext {
@@ -109,14 +98,14 @@ typedef struct LOSContext {
     /* 0xEC */ u8 hit;
     /* 0xF0 */ LOSVector hitPos;
     /* 0x100 */ LOSVector hitNormal;
-    /* 0x110 */ LOSHitInfo hitInfo;
+    /* 0x110 */ CobjInfo hitInfo;
 } LOSContext; /* size 0x124 */
 
 extern u16 gGabeSector;
 extern void **gCamera;
 extern s32 losWindowCount;
 extern void *losWindowArray[];
-extern LOSHitInfo dummyCobjInfo;
+extern CobjInfo dummyCobjInfo;
 
 s32 EGSMath_VectorModulus(LOSVector *v, s32 *out);
 void GTELOSLoop(LOSContext *ctx, s32 arg1, s32 arg2);
@@ -256,7 +245,7 @@ u8 _LOSPointAlongDirection(LOSRequest *req) {
 /* The first product is held in a temp until the next call's arguments are loaded. */
 u8 _LOSPointAlongAngleDirectionYXZ(LOSRequest *req) {
     LOSVector to;
-    LOSVector dir = D_80011B80;
+    LOSVector dir = sLOSForward;
     s32 x;
     s32 dist;
 
@@ -330,7 +319,7 @@ u8 _LOSGobjAlongDirection(LOSRequest *req) {
 u8 _LOSGobjAlongAngleDirectionYXZ(LOSRequest *req) {
     LOSVector from;
     LOSVector to;
-    LOSVector dir = D_80011B80;
+    LOSVector dir = sLOSForward;
     s32 x;
     s32 dist;
 

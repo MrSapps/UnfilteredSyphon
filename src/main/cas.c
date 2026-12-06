@@ -9,18 +9,18 @@
 static const s32 D_80010F50[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 /* .sdata */
-static EGSListNode *D_8010F7B8 = NULL; /* gobjs with pending CAS requests */
-static char D_8010F7BC[8] = "s/cas.c"; /* __FILE__; first used by CASInit */
-static u8 D_8010F7C4 = 1;              /* the generated hip table still needs building */
-static s32 D_8010F7C8 = 0;             /* unreferenced; taken as cas.c's (object.c's .sdata follows) */
+static EGSListNode *mCASPendingList = NULL; /* gobjs with pending CAS requests */
+static char mCASFileName[8] = "s/cas.c"; /* __FILE__; first used by CASInit */
+static u8 mCASHipTableDirty = 1;              /* the generated hip table still needs building */
+static s32 mCASUnused = 0;             /* unreferenced; taken as cas.c's (object.c's .sdata follows) */
 
 /* .sbss */
-static s16 D_8010FF88; /* gobj whose requests are being delayed */
-static s32 D_8010FF8C; /* delay length in ticks (0: none) */
-static s32 D_8010FF90; /* delay start tick */
+static s16 mCASDelayId; /* gobj whose requests are being delayed */
+static s32 mCASDelayTicks; /* delay length in ticks (0: none) */
+static s32 mCASDelayStart; /* delay start tick */
 
 /* .data */
-static CASQueue D_8010521C = { 0 }; /* this frame's de-duplicated action list */
+static CASQueue mCASFrameRequests = { 0 }; /* this frame's de-duplicated action list */
 u8 gNullSequence[0x18] = { 0xFF, 0xFF, 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0xFF };
 
 extern s32 gSystemTick;
@@ -36,7 +36,7 @@ void EGSDisplayHAStop(void *anim, s16 anim1);
 void EGSDisplayHAStart3(void *anim, s16 anim1, s32 frame, s32 layer, s32 blend);
 struct CASHipMotion *EGSDisplayHAGetHipMotionArray(void *ha);
 int rcos(int a);
-static void func_8002AC1C();
+static void iCASFinishSlots();
 
 typedef struct CASSequence {
     /* 0x00 */ s16 action; /* <= 0 terminates */
@@ -124,12 +124,12 @@ typedef struct CASAction {
 } CASAction; /* size 0x20 */
 
 
-static void func_8002AD98();
-static void func_80029B78();
-static u8 func_80029794();
-static u8 func_80029838();
-static void func_8002A4A0();
-static void func_80029298();
+static void iCASRunRequests();
+static void iCASChangeAction();
+static u8 iCASSequenceAllowed();
+static u8 iCASRuleAllows();
+static void iCASStartAnimSet();
+static void iCASAnimEventHandler();
 extern void **gCamera;
 
 /* View of a camera handle */
@@ -141,16 +141,16 @@ typedef struct CASCamera {
 
 
 void SYSCasInit(void) {
-    D_8010521C.items = NULL;
-    D_8010F7B8 = NULL;
-    D_8010FF88 = -1;
-    D_8010FF8C = 0;
-    D_8010FF90 = 0;
+    mCASFrameRequests.items = NULL;
+    mCASPendingList = NULL;
+    mCASDelayId = -1;
+    mCASDelayTicks = 0;
+    mCASDelayStart = 0;
 }
 
 /* Animation event handler: run the action's event callbacks, finish its slot, queue the
  * sequence-start callbacks. */
-static void func_80029298(s32 unused, u32 event, CASAnimEvent *info) {
+static void iCASAnimEventHandler(s32 unused, u32 event, CASAnimEvent *info) {
     s32 slot;
     GameObjectRuntime *rt;
     HAnim *ha;
@@ -178,7 +178,7 @@ static void func_80029298(s32 unused, u32 event, CASAnimEvent *info) {
     events = action->events;
     if (action->hasEvents) {
         if (event == 0x80000000) {
-            func_80029B78(rt, info->action, -1);
+            iCASChangeAction(rt, info->action, -1);
         }
         if (events != NULL) {
             i = 0;
@@ -270,7 +270,7 @@ CASSequence *CASGetAnimSequence(CASAnimSet *set, s32 action, s32 sub) {
     }
 }
 
-static u8 func_80029794(GameObjectRuntime *rt, CASAnimSet *set, u8 *req, s32 sub) {
+static u8 iCASSequenceAllowed(GameObjectRuntime *rt, CASAnimSet *set, u8 *req, s32 sub) {
     struct CASSlots *slots;
     CASSequence *seq;
     u32 flags2;
@@ -290,7 +290,7 @@ static u8 func_80029794(GameObjectRuntime *rt, CASAnimSet *set, u8 *req, s32 sub
 }
 
 /* May a request in state *req run under this rule? */
-static u8 func_80029838(GameObjectRuntime *rt, CASRule *rule, u8 *req) {
+static u8 iCASRuleAllows(GameObjectRuntime *rt, CASRule *rule, u8 *req) {
     s32 no;
     struct CASSlots *slots;
     u32 flags;
@@ -322,7 +322,7 @@ static u8 func_80029838(GameObjectRuntime *rt, CASRule *rule, u8 *req) {
 }
 
 /* Enter anim set `set`: apply its sequence's actions (or the set's own flags), model data. */
-static void func_80029920(GameObjectRuntime *rt, CASAnimSet *set, u8 *req, s32 sub) {
+static void iCASEnterAnimSet(GameObjectRuntime *rt, CASAnimSet *set, u8 *req, s32 sub) {
     struct CASSlots *slots;
     CASSequence *seq;
     CASAction *a;
@@ -365,8 +365,8 @@ static void func_80029920(GameObjectRuntime *rt, CASAnimSet *set, u8 *req, s32 s
 }
 
 /* Leave action `from` and enter action `to`, updating the CAS flag words. */
-/* old-style definition: func_8002A4A0 calls it with three arguments */
-static void func_80029B78(rt, from, to, event)
+/* old-style definition: iCASStartAnimSet calls it with three arguments */
+static void iCASChangeAction(rt, from, to, event)
     GameObjectRuntime *rt;
     s32 from;
     s32 to;
@@ -388,7 +388,7 @@ static void func_80029B78(rt, from, to, event)
 }
 
 /* Pick the best-priority non-empty sequence of `set` enabled by the gobj's CAS flags. */
-static s32 func_80029C04(GameObjectRuntime *rt, CASAnimSet *set, u8 *req) {
+static s32 iCASPickSequence(GameObjectRuntime *rt, CASAnimSet *set, u8 *req) {
     u8 best;
     s32 found;
     s32 n;
@@ -440,15 +440,15 @@ count:
     }
     cas = EGSMemMalloc(sizeof(CASState));
     if (cas == NULL) {
-        EGSDebugAssert(1, 0, D_8010F7BC, 671);
+        EGSDebugAssert(1, 0, mCASFileName, 671);
     }
     queue = EGSMemMalloc(0xAC);
     if (queue == NULL) {
-        EGSDebugAssert(1, 0, D_8010F7BC, 675);
+        EGSDebugAssert(1, 0, mCASFileName, 675);
     }
     queue->items = EGSMemMalloc(max * 4);
     if (queue->items == NULL) {
-        EGSDebugAssert(1, 0, D_8010F7BC, 678);
+        EGSDebugAssert(1, 0, mCASFileName, 678);
     }
     queue->count = 0;
     queue->max = max;
@@ -466,12 +466,12 @@ count:
     rt->cas = cas;
     cas->flags = 0;
     rt->cas->flags2 = 0;
-    if (D_8010521C.items == NULL) {
-        D_8010521C.count = 0;
-        D_8010521C.max = 20;
-        D_8010521C.items = EGSMemMalloc(0xAC);
-        if (D_8010521C.items == NULL) {
-            EGSDebugAssert(1, 0, D_8010F7BC, 719);
+    if (mCASFrameRequests.items == NULL) {
+        mCASFrameRequests.count = 0;
+        mCASFrameRequests.max = 20;
+        mCASFrameRequests.items = EGSMemMalloc(0xAC);
+        if (mCASFrameRequests.items == NULL) {
+            EGSDebugAssert(1, 0, mCASFileName, 719);
         }
     }
 }
@@ -504,15 +504,11 @@ typedef struct CASHipMotion {
     s8 x, y, z, pad;
 } CASHipMotion;
 
-/* .bss: one object, since aspsx would 16-align a separate .lcomm for the flags at +0x38.
- * It starts at 0x80115638 (psylink starts each .bss contribution 8-aligned; 0x80115634
- * is the previous object's padding, reached as hip[frame - 1] with frame >= 1). */
-typedef struct CASHipTable {
-    CASHipMotion hip[14]; /* generated hip motion (default anim), frames 1..14 */
-    u8 queued[0x68];      /* per-action "already queued this frame" flags */
-} CASHipTable;
-static CASHipTable D_80115638;
-#define D_80115670 (D_80115638.queued)
+#define CAS_NUM_ACTIONS 0x68
+
+/* .bss */
+static CASHipMotion mCASGeneratedHip[14]; /* generated hip motion (default anim), frames 1..14 */
+static u8 mCASActionQueued[CAS_NUM_ACTIONS]; /* per action: already queued this frame */
 
 typedef struct CASModelExt {
     /* 0x000 */ u8 unk000[0x164];
@@ -575,16 +571,16 @@ CASHipMotion *CASGetHipMotion(s32 id) {
                     data += data[1] + (data[2] << 8);
                 }
                 if (ha->data == data) {
-                    if (D_8010F7C4 != 0) {
+                    if (mCASHipTableDirty != 0) {
                         for (i = 0; i < 14; i++) {
                             t = (i + 1) * 4096;
-                            D_80115638.hip[i].x = rcos(t / 14) / 4096;
-                            D_80115638.hip[i].y = 0x62 - rcos(t / 7) / 2048;
-                            D_80115638.hip[i].z = 0x19 - rcos(t / 7) / 1024;
+                            mCASGeneratedHip[i].x = rcos(t / 14) / 4096;
+                            mCASGeneratedHip[i].y = 0x62 - rcos(t / 7) / 2048;
+                            mCASGeneratedHip[i].z = 0x19 - rcos(t / 7) / 1024;
                         }
-                        D_8010F7C4 = 0;
+                        mCASHipTableDirty = 0;
                     }
-                    return &D_80115638.hip[frame - 1];
+                    return &mCASGeneratedHip[frame - 1];
                 }
             }
             if (frame == 1 && ha->unk2C == 0) {
@@ -596,7 +592,7 @@ CASHipMotion *CASGetHipMotion(s32 id) {
     return NULL;
 }
 
-static u8 func_8002A35C(CASQueue *queue, s32 action) {
+static u8 iCASQueueAdd(CASQueue *queue, s32 action) {
     u8 n;
 
     n = queue->count;
@@ -616,27 +612,27 @@ void CASRequestAction(s32 id, s32 action) {
     if (action == 0) {
         return;
     }
-    if (D_8010FF8C != 0 && D_8010FF88 == rt->id) {
-        if ((u32)D_8010FF8C < (u32)(gSystemTick - D_8010FF90)) {
-            D_8010FF8C = 0;
-            D_8010FF90 = 0;
+    if (mCASDelayTicks != 0 && mCASDelayId == rt->id) {
+        if ((u32)mCASDelayTicks < (u32)(gSystemTick - mCASDelayStart)) {
+            mCASDelayTicks = 0;
+            mCASDelayStart = 0;
         }
-    } else if (func_8002A35C(queue, action) && !EGSListFind(&D_8010F7B8, 0, rt)) {
-        EGSListAdd(&D_8010F7B8, rt);
+    } else if (iCASQueueAdd(queue, action) && !EGSListFind(&mCASPendingList, 0, rt)) {
+        EGSListAdd(&mCASPendingList, rt);
     }
 }
 
 void CASRequestDelay(s16 id, s32 ticks) {
-    D_8010FF88 = id;
-    D_8010FF8C = ticks;
-    D_8010FF90 = gSystemTick;
+    mCASDelayId = id;
+    mCASDelayTicks = ticks;
+    mCASDelayStart = gSystemTick;
 }
 
 /* started = 1 goes after the HAStart3 call: sched1 hoists it (started already crosses calls)
  * right in front of the jal, after the arg loads, so reorg puts its spill store in the slot. */
 /* Start anim set `set`'s sequence on each body layer (full body 0, upper 0x4000, lower
  * 0x8000), taking the CAS action slots and hooking up the event handler. */
-static void func_8002A4A0(GameObjectRuntime *rt, CASAnimSet *set, u8 *req, s32 sub) {
+static void iCASStartAnimSet(GameObjectRuntime *rt, CASAnimSet *set, u8 *req, s32 sub) {
     u8 r[2];
     s16 idx;
     s16 lower;
@@ -685,7 +681,7 @@ static void func_8002A4A0(GameObjectRuntime *rt, CASAnimSet *set, u8 *req, s32 s
             t->deferred[i].set = set;
             queue->slots.numDeferred++;
         }
-    } else if (table != NULL && func_80029794(rt, set, r, sub)
+    } else if (table != NULL && iCASSequenceAllowed(rt, set, r, sub)
                && (((void **)rt->anim)[((CASCamera *)*gCamera)->index] != NULL || rt->id == gPlayerOffset)) {
         layer = 0;
         do {
@@ -753,7 +749,7 @@ static void func_8002A4A0(GameObjectRuntime *rt, CASAnimSet *set, u8 *req, s32 s
                             }
                         }
                         if (table[action].hasEvents) {
-                            func_80029B78(rt, -1, action);
+                            iCASChangeAction(rt, -1, action);
                             if (table[action].done.event != 0) {
                                 if (t->current == -1) {
                                     s32 j;
@@ -783,7 +779,7 @@ static void func_8002A4A0(GameObjectRuntime *rt, CASAnimSet *set, u8 *req, s32 s
                             t->events[idx].sub = sub;
                         }
                         ha = EGSDisplayGetHAWithType(rt->anim, layer);
-                        ha->handler = func_80029298;
+                        ha->handler = iCASAnimEventHandler;
                         ha->eventMask = mask;
                         ha->handlerArg = &t->events[idx];
                     }
@@ -811,7 +807,7 @@ static void func_8002A4A0(GameObjectRuntime *rt, CASAnimSet *set, u8 *req, s32 s
 }
 
 /* Finish every slot whose action completed: run its callback/message and free it. */
-static void func_8002AC1C(GameObjectRuntime *rt, CASQueue *queue) {
+static void iCASFinishSlots(GameObjectRuntime *rt, CASQueue *queue) {
     struct CASSlots *t;
     CASAnimSet *set;
     CASAction *action;
@@ -827,7 +823,7 @@ static void func_8002AC1C(GameObjectRuntime *rt, CASQueue *queue) {
             set = &rt->cas->animSets[idx];
             action = &((CASAction *)rt->cas->actionTable)[t->action[i]];
             t->current = i;
-            func_80029920(rt, set, t->req[i], arg);
+            iCASEnterAnimSet(rt, set, t->req[i], arg);
             if (action->done.call && set->onDone != NULL) {
                 set->onDone(rt->id, idx);
             }
@@ -845,7 +841,7 @@ static void func_8002AC1C(GameObjectRuntime *rt, CASQueue *queue) {
 }
 
 /* Run the frame's de-duplicated requests against a gobj until none is accepted. */
-static void func_8002AD98(GameObjectRuntime *rt, CASQueue *list) {
+static void iCASRunRequests(GameObjectRuntime *rt, CASQueue *list) {
     s32 i;
     CASAction *table;
     u8 again;
@@ -873,9 +869,9 @@ static void func_8002AD98(GameObjectRuntime *rt, CASQueue *list) {
                 sub = 0;
                 set = &rt->cas->animSets[action];
                 req = &rt->cas->active;
-                D_80115670[action] = 0;
+                mCASActionQueued[action] = 0;
                 if (set->sequences != NULL) {
-                    sub = func_80029C04(rt, set, req);
+                    sub = iCASPickSequence(rt, set, req);
                 }
                 t->current = -1;
                 for (j = 0; j < 3; j++) {
@@ -887,9 +883,9 @@ static void func_8002AD98(GameObjectRuntime *rt, CASQueue *list) {
                         break;
                     }
                 }
-                if (func_80029838(rt, set, req)) {
-                    func_8002A4A0(rt, set, req, sub);
-                    func_80029920(rt, set, req, sub);
+                if (iCASRuleAllows(rt, set, req)) {
+                    iCASStartAnimSet(rt, set, req, sub);
+                    iCASEnterAnimSet(rt, set, req, sub);
                     /* three copies (merged by cross-jumping) give post enough refs to win fp over i */
                     if (table == NULL) {
                         call = 1;
@@ -930,18 +926,18 @@ static void func_8002AD98(GameObjectRuntime *rt, CASQueue *list) {
 }
 
 /* Copy a gobj's requests into the frame list, dropping actions already queued this frame. */
-static void func_8002B138(CASQueue *queue) {
+static void iCASCollectRequests(CASQueue *queue) {
     int i;
     u8 *seen;
 
-    D_8010521C.count = queue->count;
+    mCASFrameRequests.count = queue->count;
     for (i = 0; i < queue->count; i++) {
-        seen = &D_80115670[queue->items[i]];
+        seen = &mCASActionQueued[queue->items[i]];
         if (*seen == 0) {
             *seen = 1;
-            D_8010521C.items[i] = queue->items[i];
+            mCASFrameRequests.items[i] = queue->items[i];
         } else {
-            D_8010521C.items[i] = 0;
+            mCASFrameRequests.items[i] = 0;
         }
         queue->items[i] = 0;
     }
@@ -954,17 +950,17 @@ void CASProcess(void) {
     GameObjectRuntime *rt;
     CASQueue *queue;
 
-    node = D_8010F7B8;
+    node = mCASPendingList;
     while (node != NULL) {
         rt = node->data;
         queue = rt->cas->queue;
         next = node->next;
-        EGSListRemove(&D_8010F7B8, node);
+        EGSListRemove(&mCASPendingList, node);
         node = next;
         if (rt->id == gPlayerOffset || (rt->npc->flags & 0x200)) {
-            func_8002AC1C(rt, queue);
-            func_8002B138(queue);
-            func_8002AD98(rt, &D_8010521C);
+            iCASFinishSlots(rt, queue);
+            iCASCollectRequests(queue);
+            iCASRunRequests(rt, &mCASFrameRequests);
         }
     }
 }

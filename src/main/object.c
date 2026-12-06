@@ -5,6 +5,7 @@
 #include "damage.h"
 #include "egsdisp.h"
 #include "terrain.h"
+#include "weapon.h"
 
 /* object.c's data, defined in original order (docs/data_migration.md). */
 static const s32 D_80010F60[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
@@ -12,25 +13,25 @@ static const s32 D_80010F60[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdat
 typedef void (*ObjectCallback)();
 
 /* .sdata */
-static ObjectCallback D_8010F7CC = NULL; /* quip object callback */
-static ObjectCallback D_8010F7D0 = NULL; /* special object callback */
-static ObjectCallback D_8010F7D4 = NULL; /* special ambient callback */
-static ObjectCallback D_8010F7D8 = NULL; /* ambient sound index callback */
+static ObjectCallback mQuipObjectCallback = NULL; /* quip object callback */
+static ObjectCallback mSpecialObjectCallback = NULL; /* special object callback */
+static ObjectCallback mSpecialAmbientCallback = NULL; /* special ambient callback */
+static ObjectCallback mAmbientSndIdxCallback = NULL; /* ambient sound index callback */
 ObjectCallback gObjectMovieDoneCallback = NULL;
 u8 gNotKilledByFallingObject = 0;
 
 /* .sbss */
-static s32 D_8010FF98;
-static s32 D_8010FF9C;
-static s32 D_8010FFA0;
-static s32 D_8010FFA4;
-static s32 D_8010FFA8;
-static s32 D_8010FFAC;
-static s32 D_8010FFB0;
-static s32 D_8010FFB4;
+static s32 mSparkSoundCount;
+static s32 mSparkSoundHandle;
+static s32 mFireSoundCount;
+static s32 mFireSoundHandle;
+static s32 mTargetFireSoundCount;
+static s32 mTargetFireSoundHandle;
+static s32 mLaserActiveCount;
+static s32 mScrimEffectCount;
 
 /* .data */
-static s32 D_801052E0[3] = { 0xFFFF, 0x80FFC0, 0xFF8080 }; /* spark colours */
+static s32 mSparkColors[3] = { 0xFFFF, 0x80FFC0, 0xFF8080 }; /* spark colours */
 VECTOR32 gObjPathScaleVector = { 0x1000, 0x1000, 0x1000, 0 };
 VECTOR32 gExploShakeVector = { 6, 9, 6, 0 };
 VECTOR32 gExploDir = { 0, -0x1000, 0, 0 };
@@ -58,7 +59,7 @@ void CobjAddBulletCollisionBoxGobj(Gobj *gobj, s32 arg1, s32 arg2, s32 arg3);
 void CobjAddCollisionBoxGobj(Gobj *gobj, s32 arg1, s32 arg2, s32 arg3, s32 arg4);
 void CobjRemoveBulletCollisionBoxGobj(Gobj *gobj);
 void CobjRemoveCollisionBoxGobj(Gobj *gobj);
-void func_80148A00(Gobj *gobj);
+void GENObjInit(Gobj *gobj);
 s32 EGSMathFIXMul(s32 a, s32 b);
 void ParticleFireShow(s16 id, VECTOR32 *pos, s32 arg2, s32 arg3);
 s32 TerrainGetOriginalId(s32 sector);
@@ -84,7 +85,7 @@ void ParticleExplosion(s16 id, VECTOR32 *pos, void *dir, s32 size, s32 arg4);
 void GameCameraShakeStart(void *state, s32 ticks, s32 arg2, void *vec, s32 arg4, void *pos);
 void MovementAddGobj(Gobj *gobj);
 void MovementRemoveGobj(Gobj *gobj);
-void func_80149280(Gobj *gobj);
+void ROTATINGObjInit(Gobj *gobj);
 void ObjectSetLightState(Gobj *gobj, s32 state);
 GameObjectRuntime *ObjectMatchToRefIDByCatID(s16 id, s16 category);
 void EGSFrameTransformPoint(VECTOR32 *in, EGSFrame *frame, EGSFrame *ref, VECTOR32 *out);
@@ -117,19 +118,19 @@ void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR32 *a, VECTOR32 *b, s32 *dist
 
 void SysSetSongVolPan(s32 arg0, s32 song, Gobj *gobj, s32 vol, s32 pan);
 void ParticleSparkShower(VECTOR32 *pos, s32 count, s32 color);
-void func_80148780(Gobj *gobj, SysMsg *msg);
+void EFFECTS2ObjInit(Gobj *gobj, SysMsg *msg);
 
 u8 PathHandleEx(Gobj *gobj, s32 scale, s32 orient, u8 pingPong, s16 first, s16 last, u8 *reachedEnd);
-void func_80148EA8(Gobj *gobj);
-static const char D_80010FD0[11]; /* "s/object.c", defined below */
+void LASERObjInit(Gobj *gobj);
+static const char mObjectFileName[11]; /* "s/object.c", defined below */
 
 extern u8 gPlayerOnFireFlag;
-void func_80148938(Gobj *gobj, s16 type);
+void FIREObjInit(Gobj *gobj, s16 type);
 
 void CobjAddWindowGobj(Gobj *gobj, s32 arg1, s32 arg2, s32 arg3);
 void CobjRemoveWindowGobj(Gobj *gobj);
 void DamageGasCloud(s32 from, VECTOR32 *pos, s32 arg2);
-void func_80148B1C(Gobj *gobj, s16 type);
+void GLASSObjInit(Gobj *gobj, s16 type);
 
 extern u8 gAddingObjectiveViaQuip;
 u8 LevelDoEOL(u8 force);
@@ -175,7 +176,7 @@ typedef struct GobjHealth {
 #define GOBJ_HEALTH(g) ((GobjHealth *)(g)->healthInfo)
 
 void GameCameraSetScrimScrollRate(u8 rate);
-void func_801486DC(Gobj *gobj);
+void EFFECTSObjInit(Gobj *gobj);
 void DamageGOBJ(s32 arg0, s16 from, s16 to, s16 amount, s32 type);
 
 typedef struct TerrSectorDisplay {
@@ -220,14 +221,14 @@ void ObjectInitData(void) {
     ObjectSetSpecialAmbientCallback(NULL);
     ObjectSetAmbientSndIdxCallback(NULL);
     gNotKilledByFallingObject = 1;
-    D_8010FF98 = 0;
-    D_8010FF9C = -1;
-    D_8010FFA0 = 0;
-    D_8010FFA4 = -1;
-    D_8010FFA8 = 0;
-    D_8010FFAC = -1;
-    D_8010FFB0 = 0;
-    D_8010FFB4 = 0;
+    mSparkSoundCount = 0;
+    mSparkSoundHandle = -1;
+    mFireSoundCount = 0;
+    mFireSoundHandle = -1;
+    mTargetFireSoundCount = 0;
+    mTargetFireSoundHandle = -1;
+    mLaserActiveCount = 0;
+    mScrimEffectCount = 0;
 }
 
 void iObjectDoMovieEx(void) {
@@ -250,7 +251,7 @@ void ObjectDoMovieEx(char *name, s32 doneMsgId, s32 doneMsgTo, s32 doneMsgFrom) 
     SysStall("MOVIE", 0xE, iObjectDoMovieEx);
 }
 
-static char D_8010F7F4[1] = ""; /* unreferenced .sdata literal after "MOVIE" */
+static char mObjectUnusedString[1] = ""; /* unreferenced .sdata literal after "MOVIE" */
 
 ObjectCallback ObjectSetMovieDoneCallback(ObjectCallback cb) {
     ObjectCallback old = gObjectMovieDoneCallback;
@@ -433,7 +434,7 @@ void ObjectElectronicDestruction(Gobj *gobj) {
     SysExeTickQueueTimer(iElectronicStopShockSnd, 10, (s16)SysPlaySong(1, 0x18, gobj, 0));
 }
 
-void func_8002BE44(Gobj *gobj, s32 *count, s32 *handle) {
+void iObjectFireSoundStart(Gobj *gobj, s32 *count, s32 *handle) {
     VECTOR32 pos;
 
     if (!gUsingSndBigFire) {
@@ -445,7 +446,7 @@ void func_8002BE44(Gobj *gobj, s32 *count, s32 *handle) {
     }
 }
 
-void func_8002BECC(Gobj *gobj, s32 *count, s32 handle) {
+void iObjectFireSoundStop(Gobj *gobj, s32 *count, s32 handle) {
     if (!gUsingSndBigFire) {
         if (*count > 0) {
             (*count)--;
@@ -624,20 +625,20 @@ u16 ObjectDoQuip(s32 id) {
 }
 
 ObjectCallback ObjectSetQuipObjectCallback(ObjectCallback cb) {
-    ObjectCallback old = D_8010F7CC;
-    D_8010F7CC = cb;
+    ObjectCallback old = mQuipObjectCallback;
+    mQuipObjectCallback = cb;
     return old;
 }
 
 ObjectCallback ObjectSetSpecialObjectCallback(ObjectCallback cb) {
-    ObjectCallback old = D_8010F7D0;
-    D_8010F7D0 = cb;
+    ObjectCallback old = mSpecialObjectCallback;
+    mSpecialObjectCallback = cb;
     return old;
 }
 
 ObjectCallback ObjectSetSpecialAmbientCallback(ObjectCallback cb) {
-    ObjectCallback old = D_8010F7D4;
-    D_8010F7D4 = cb;
+    ObjectCallback old = mSpecialAmbientCallback;
+    mSpecialAmbientCallback = cb;
     return old;
 }
 
@@ -699,13 +700,13 @@ void ObjectUpdateAmbientSndObjectSetting(s32 id, s32 type) {
 }
 
 ObjectCallback ObjectSetAmbientSndIdxCallback(ObjectCallback cb) {
-    ObjectCallback old = D_8010F7D8;
-    D_8010F7D8 = cb;
+    ObjectCallback old = mAmbientSndIdxCallback;
+    mAmbientSndIdxCallback = cb;
     return old;
 }
 
 /* Blow up a breakable object: explosion damage, then (for falling kinds) knock it into the air. */
-void func_8002CAB0(Gobj *gobj, s16 type, s32 from, u8 *intact) {
+void iObjectBlowUp(Gobj *gobj, s16 type, s32 from, u8 *intact) {
     VECTOR32 pos;
     VECTOR32 vel;
 
@@ -735,7 +736,7 @@ void func_8002CAB0(Gobj *gobj, s16 type, s32 from, u8 *intact) {
     }
 }
 
-void func_8002CD34(Gobj *gobj) {
+void iObjectStartBurning(Gobj *gobj) {
     VECTOR32 offset;
     VECTOR32 pos;
     VECTOR32 firePos;
@@ -760,7 +761,7 @@ void func_8002CD34(Gobj *gobj) {
     ParticleFireShow(gobj->id, &firePos, 0x400, 1);
 }
 
-void func_8002CE20(Gobj *gobj) {
+void iObjectUpdateBurning(Gobj *gobj) {
     VECTOR32 offset;
     VECTOR32 pos;
     VECTOR32 firePos;
@@ -787,21 +788,21 @@ void func_8002CE20(Gobj *gobj) {
         firePos.vy = pos.vy - offset.vy;
         firePos.vz = pos.vz - offset.vz;
         ParticleFireShow(gobj->id, &firePos, 0x400, 0);
-        func_8002BE44(gobj, &D_8010FFA8, &D_8010FFAC);
+        iObjectFireSoundStart(gobj, &mTargetFireSoundCount, &mTargetFireSoundHandle);
         count = (gobj->flags1 & 0x7F) - 1;
         gobj->flags1 = (gobj->flags1 & 0x80) | (count & 0x7F);
     }
 }
 
-void func_8002CF58(Gobj *gobj) {
+void iObjectStopBurning(Gobj *gobj) {
     if (!(gobj->flags1 & 0x7F)) {
         ParticleFireHide(gobj->id);
-        func_8002BECC(gobj, &D_8010FFA8, D_8010FFAC);
+        iObjectFireSoundStop(gobj, &mTargetFireSoundCount, mTargetFireSoundHandle);
         gobj->flags1 = (gobj->flags1 & 0x80) | 1;
     }
 }
 
-void func_8002CFC4(Gobj *gobj, u32 state) {
+void iObjectSetDamageState(Gobj *gobj, u32 state) {
     GameObjectAnim *anim = gobj->anim;
     s32 ref = gameObjectsInfo[gobj->id].refId;
     Gobj *target;
@@ -831,7 +832,7 @@ void func_8002CFC4(Gobj *gobj, u32 state) {
     }
 }
 
-void func_8002D190(Gobj *gobj, s16 type) {
+void iObjectUpdateTwoPartDamage(Gobj *gobj, s16 type) {
     GameObjectHealth *armor = gobj->healthInfo;
     s32 state;
     s32 old;
@@ -876,7 +877,7 @@ void func_8002D190(Gobj *gobj, s16 type) {
         dir.vz = m[8];
         dir.vy = -dir.vy;
         if (old == 0) {
-            func_8002CD34(main);
+            iObjectStartBurning(main);
         }
     }
 }
@@ -890,7 +891,7 @@ typedef struct ObjectKick {
 
 /* Destroy a two-part object (type 0x2C with its 0x38 part): explosions at both ends,
  * then throw the main part into the air with a random spin. */
-void func_8002D328(Gobj *gobj, s16 type, s32 from) {
+void iObjectDestroyTwoPart(Gobj *gobj, s16 type, s32 from) {
     VECTOR32 v;
     VECTOR32 pos;
     VECTOR32 at;
@@ -920,7 +921,7 @@ void func_8002D328(Gobj *gobj, s16 type, s32 from) {
         ParticleFireHide(main->id);
     }
     GOBJ_STATE(part) = 3;
-    func_8002CFC4(main, 3);
+    iObjectSetDamageState(main, 3);
     dir.vx = main->anim->frame->m[0][2];
     dir.vy = main->anim->frame->m[1][2];
     dir.vz = main->anim->frame->m[2][2];
@@ -969,7 +970,7 @@ void func_8002D328(Gobj *gobj, s16 type, s32 from) {
     SysPostMessage(10, 4, main->id, main->id, 0, 0, 0, 0);
 }
 
-void func_8002D790(Gobj *gobj) {
+void iObjectClearTilt(Gobj *gobj) {
     s16 *m = (s16 *)gobj->anim->frame;
 
     m[1] = 0;
@@ -1001,29 +1002,29 @@ void EFFECTSObjDispatch(SysMsg *msg) {
                 ParticleFireShow(gobj->id, &pos, 0x1000, 2);
             }
         } else {
-            if (D_8010FFB4 == 0) {
+            if (mScrimEffectCount == 0) {
                 GameCameraSetScrimScrollRate(gobj->flags1);
             }
-            D_8010FFB4++;
+            mScrimEffectCount++;
         }
         break;
     case 5:
         gobj->flags0 &= ~0x40;
         if (type != 0x75) {
             ParticleFireHide(gobj->id, type, gobj); /* extra args only match register use */
-        } else if (--D_8010FFB4 <= 0) {
+        } else if (--mScrimEffectCount <= 0) {
             GameCameraSetScrimScrollRate(0);
-            D_8010FFB4 = 0;
+            mScrimEffectCount = 0;
         }
         break;
     case 2:
-        func_801486DC(gobj);
+        EFFECTSObjInit(gobj);
         break;
     }
 }
 
 /* first used by LASERObjDispatch below, but the original emitted it here */
-static const char D_80010FD0[11] = "s/object.c";
+static const char mObjectFileName[11] = "s/object.c";
 
 /* Sparking electrical object: keeps re-posting message 10 to itself while active. */
 void EFFECTS2ObjDispatch(SysMsg *msg) {
@@ -1042,8 +1043,8 @@ void EFFECTS2ObjDispatch(SysMsg *msg) {
             if (rand() & 1) {
                 color = gExeTick ^ 1;
                 color &= 1;
-                SysSetSongVolPan(1, D_8010FF9C, gobj, -1, -1);
-                ParticleSparkShower(&pos, 0x10, D_801052E0[color]);
+                SysSetSongVolPan(1, mSparkSoundHandle, gobj, -1, -1);
+                ParticleSparkShower(&pos, 0x10, mSparkColors[color]);
             }
             SysPostMessage(10, 4, gobj->id, gobj->id, 0, 0, 0, 0);
         }
@@ -1054,17 +1055,17 @@ void EFFECTS2ObjDispatch(SysMsg *msg) {
         at.vy = gobj->anim->frame->pos.vy;
         at.vz = gobj->anim->frame->pos.vz;
         at.vy = -at.vy;
-        if (D_8010FF98 != 0) {
-            SysStopSong(1, D_8010FF9C);
+        if (mSparkSoundCount != 0) {
+            SysStopSong(1, mSparkSoundHandle);
         }
-        D_8010FF9C = (s16)SysPlaySong(1, 0x18, gobj, 0);
-        D_8010FF98++;
+        mSparkSoundHandle = (s16)SysPlaySong(1, 0x18, gobj, 0);
+        mSparkSoundCount++;
         SysPostMessage(10, 4, gobj->id, gobj->id, 0, 0, 0, 0);
         break;
     case 5:
         gobj->flags0 &= ~0x40;
-        if (D_8010FF98 > 0 && --D_8010FF98 == 0) {
-            SysStopSong(1, D_8010FF9C);
+        if (mSparkSoundCount > 0 && --mSparkSoundCount == 0) {
+            SysStopSong(1, mSparkSoundHandle);
         }
         break;
     case 41:
@@ -1074,7 +1075,7 @@ void EFFECTS2ObjDispatch(SysMsg *msg) {
         gobj->unk04 = *(s32 *)msg->data[0];
         break;
     case 2:
-        func_80148780(gobj, msg);
+        EFFECTS2ObjInit(gobj, msg);
         break;
     }
 }
@@ -1123,7 +1124,7 @@ void FIREObjDispatch(SysMsg *msg) {
             return;
         }
         ParticleFireShow(gobj->id, &pos, size, kind);
-        func_8002BE44(gobj, &D_8010FFA0, &D_8010FFA4);
+        iObjectFireSoundStart(gobj, &mFireSoundCount, &mFireSoundHandle);
         if (!gUsingSndBigFire) {
             SysPostMessage(10, 4, gobj->id, gobj->id, 0, 0, 0, 0);
         }
@@ -1134,7 +1135,7 @@ void FIREObjDispatch(SysMsg *msg) {
         gobj->flags0 &= ~0x40;
         if (type == 0x30 || type == 0x25 || type == 0x27 || type == 0x5A) {
             ParticleFireHide(gobj->id);
-            func_8002BECC(gobj, &D_8010FFA0, D_8010FFA4);
+            iObjectFireSoundStop(gobj, &mFireSoundCount, mFireSoundHandle);
         }
         break;
     case 26:
@@ -1151,7 +1152,7 @@ void FIREObjDispatch(SysMsg *msg) {
         gobj->healthInfo->health = -1;
         break;
     case 2:
-        func_80148938(gobj, type);
+        FIREObjInit(gobj, type);
         break;
     }
 }
@@ -1169,7 +1170,7 @@ void GENObjDispatch(SysMsg *msg) {
         CobjRemoveCollisionBoxGobj(gobj);
         break;
     case 2:
-        func_80148A00(gobj);
+        GENObjInit(gobj);
         break;
     }
 }
@@ -1246,7 +1247,7 @@ void GLASSObjDispatch(SysMsg *msg) {
         }
         break;
     case 2:
-        func_80148B1C(gobj, type);
+        GLASSObjInit(gobj, type);
         break;
     }
 }
@@ -1260,7 +1261,7 @@ void LASERObjDispatch(SysMsg *msg) {
     case 10:
         if (gobj->move != NULL && (gobj->flags0 & 0x40)) {
             if (PathHandleEx(gobj, (s32)&gObjPathScaleVector, 1, 1, -1, -1, &done) != 1) {
-                EGSDebugAssert(1, 0, D_80010FD0, 0x8BD);
+                EGSDebugAssert(1, 0, mObjectFileName, 0x8BD);
             }
             SysPostMessage(10, 4, gobj->id, gobj->id, 0, 0, 0, 0);
         }
@@ -1273,18 +1274,18 @@ void LASERObjDispatch(SysMsg *msg) {
                 SysPostMessage(10, 4, gobj->id, gobj->id, 0, 0, 0, 0);
             }
             SysPlaySong(0, 0xA, gobj, 0);
-            D_8010FFB0++;
+            mLaserActiveCount++;
         }
         break;
     case 5:
-        D_8010FFB0--;
+        mLaserActiveCount--;
         if (gobj->healthInfo->health > 0) {
             CobjRemoveCollisionBoxGobj(gobj);
             gobj->flags0 &= ~0x40;
         }
-        if (D_8010FFB0 <= 0) {
+        if (mLaserActiveCount <= 0) {
             SysStopSong(0, 0xA);
-            D_8010FFB0 = 0;
+            mLaserActiveCount = 0;
         }
         break;
     case 26:
@@ -1307,7 +1308,7 @@ void LASERObjDispatch(SysMsg *msg) {
         gobj->healthInfo->health = -1;
         break;
     case 2:
-        func_80148EA8(gobj);
+        LASERObjInit(gobj);
         break;
     }
 }
@@ -1318,14 +1319,13 @@ typedef struct LightMoveView {
     /* 0x20 */ VECTOR32 vel;
 } LightMoveView;
 
-extern u32 D_801061C0; /* gWeaponInfo[0x13] word 0x14: bits 6..15 = blast damage */
 void ParticleGlassPoint(s16 id, s16 gobjId, VECTOR32 *pos);
 void ParticleFire(s16 id, VECTOR32 *pos, s32 arg2, s32 color, s32 arg4, s32 arg5, s32 arg6);
 s32 DamageRadius(s16 id, VECTOR32 *pos, s32 damage, s32 inner, s32 outer, s32 kind, u8 self);
 s32 PathGetNumPoints(Gobj *gobj);
 void PathGetPoint(Gobj *gobj, s32 index, VECTOR32 *out);
 s32 EGSDisplayGetAnimSector(GameObjectAnim *anim);
-void func_80148F20(Gobj *gobj, s16 type);
+void LIGHTObjInit(Gobj *gobj, s16 type);
 
 static inline u8 LightHasLanded(MoveInfo *move) {
     if (!((move->unk100[8] != 0 && (move->collFlags & 0x100000)) || move->unk100[1] == 0)) {
@@ -1415,7 +1415,7 @@ void LIGHTObjDispatch(SysMsg *msg) {
                 hit.vy = -hit.vy;
                 ParticleGlassPoint(-1, gobj->id, &hit);
                 ParticleFire(-1, &hit, 0x1000, -1, 0, 0xA, 0x1E);
-                DamageRadius(-1, &hit, (D_801061C0 >> 6) & 0x3FF, 0x140, 0x140, 0x11, 1);
+                DamageRadius(-1, &hit, WEAPON_BLAST_DAMAGE(WEAPON_GRENADE), 0x140, 0x140, 0x11, 1);
                 GameCameraShakeStart(NULL, 5, 1, &gExploShakeVector, 0, &hit);
                 gobj->flags23 |= 2;
                 done = 1;
@@ -1550,7 +1550,7 @@ void LIGHTObjDispatch(SysMsg *msg) {
         }
         break;
     case 2:
-        func_80148F20(gobj, type);
+        LIGHTObjInit(gobj, type);
         break;
     }
 }
@@ -1574,7 +1574,7 @@ void ROTATINGObjDispatch(SysMsg *msg) {
         MovementRemoveGobj(gobj);
         break;
     case 2:
-        func_80149280(gobj);
+        ROTATINGObjInit(gobj);
         break;
     }
 }
@@ -1594,7 +1594,7 @@ void SPECIALObjDispatch(SysMsg *msg) {
         type = GOBJ_TYPE(id);
         switch (type) {
         case 0x5D:
-            if (!(info->flags24 & 0x20) && (D_8010F7CC == NULL || ((u8(*)())D_8010F7CC)((s16)id, msg))) {
+            if (!(info->flags24 & 0x20) && (mQuipObjectCallback == NULL || ((u8(*)())mQuipObjectCallback)((s16)id, msg))) {
                 gAddingObjectiveViaQuip = 0;
                 info->flags24 |= 0x20;
                 ObjectDoQuip(id);
@@ -1604,15 +1604,15 @@ void SPECIALObjDispatch(SysMsg *msg) {
         case 0x22:
             if (!(info->flags24 & 0x20)) {
                 info->flags24 |= 0x20;
-                if (D_8010F7D0 != NULL) {
-                    D_8010F7D0((s16)id);
+                if (mSpecialObjectCallback != NULL) {
+                    mSpecialObjectCallback((s16)id);
                 }
             }
             break;
         case 0x69:
             song = gameObjectsInfo[id].pathStart - 1;
-            if (song < 0 && D_8010F7D8 != NULL) {
-                song = ((s32(*)())D_8010F7D8)((s16)id, msg);
+            if (song < 0 && mAmbientSndIdxCallback != NULL) {
+                song = ((s32(*)())mAmbientSndIdxCallback)((s16)id, msg);
             }
             if (song >= 0) {
                 ObjectUpdateAmbientSndObjectSetting(id, type);
@@ -1621,8 +1621,8 @@ void SPECIALObjDispatch(SysMsg *msg) {
             break;
         case 0x68:
             song = gameObjectsInfo[id].pathStart - 1;
-            if (song < 0 && D_8010F7D8 != NULL) {
-                song = ((s32(*)())D_8010F7D8)((s16)id, msg);
+            if (song < 0 && mAmbientSndIdxCallback != NULL) {
+                song = ((s32(*)())mAmbientSndIdxCallback)((s16)id, msg);
             }
             if (song >= 0) {
                 ObjectUpdateAmbientSndObjectSetting(id, type);
@@ -1639,8 +1639,8 @@ void SPECIALObjDispatch(SysMsg *msg) {
             break;
         case 0x73:
             ObjectUpdateAmbientObjectSetting(id, 0x73);
-            if (D_8010F7D4 != NULL) {
-                D_8010F7D4((s16)id, 0x73);
+            if (mSpecialAmbientCallback != NULL) {
+                mSpecialAmbientCallback((s16)id, 0x73);
             }
             break;
         case 0x18:
@@ -1681,7 +1681,7 @@ void SPECIALObjDispatch(SysMsg *msg) {
     }
 }
 
-void func_80149BD8(Gobj *gobj, s16 type);
+void TGTObjInit(Gobj *gobj, s16 type);
 void EGSGeometry_GetFuzzyXZDistancePoint2Point(VECTOR32 *a, VECTOR32 *b, s32 *dist);
 extern Gobj *gObjPlayer;
 
@@ -1781,14 +1781,14 @@ void TGTObjDispatch(SysMsg *msg) {
                     }
                     MovementRemoveGobj(gobj);
                     gobj->flags0 &= ~8;
-                    func_8002CE20(gobj);
-                    func_8002D790(gobj);
+                    iObjectUpdateBurning(gobj);
+                    iObjectClearTilt(gobj);
                     done = 1;
                     if (ref->id != gobj->id) {
-                        func_8002D790(ref);
+                        iObjectClearTilt(ref);
                     }
                     if (other != NULL) {
-                        func_8002D790(other);
+                        iObjectClearTilt(other);
                     }
                 }
             }
@@ -1800,7 +1800,7 @@ void TGTObjDispatch(SysMsg *msg) {
     case 6:
         gobj->flags0 |= 0x40;
         if ((*(u32 *)gobj & 0x88) == 0x80 && type == 0x2C) {
-            func_8002CE20(gobj);
+            iObjectUpdateBurning(gobj);
             SysPostMessage(10, 4, gobj->id, gobj->id, 0, 0, 0, 0);
         }
         CobjAddBulletCollisionBoxGobj(gobj, 1, 0, 0);
@@ -1809,7 +1809,7 @@ void TGTObjDispatch(SysMsg *msg) {
     case 5:
         gobj->flags0 &= ~0x40;
         if ((*(u32 *)gobj & 0x88) == 0x80 && type == 0x2C) {
-            func_8002CF58(gobj);
+            iObjectStopBurning(gobj);
         }
         CobjRemoveBulletCollisionBoxGobj(gobj);
         CobjRemoveCollisionBoxGobj(gobj);
@@ -1830,10 +1830,10 @@ void TGTObjDispatch(SysMsg *msg) {
                     intact = 0;
                     ((void (*)())ObjectElectronicDestruction)(gobj, msg->from);
                 } else if (type == 0x21 || type == 0x66 || type == 0x67 || type == 0x3D) {
-                    func_8002CAB0(gobj, type, msg->from, &intact);
+                    iObjectBlowUp(gobj, type, msg->from, &intact);
                 } else if (type == 0x2C || type == 0x38) {
                     intact = 0;
-                    func_8002D328(gobj, type, msg->from);
+                    iObjectDestroyTwoPart(gobj, type, msg->from);
                 } else if (type == 0x44) {
                     rid = gameObjectsInfo[gobj->id].refId;
                     if (rid != -1) {
@@ -1858,7 +1858,7 @@ void TGTObjDispatch(SysMsg *msg) {
                 }
             }
         } else if (type == 0x2C || type == 0x38) {
-            func_8002D190(gobj, type);
+            iObjectUpdateTwoPartDamage(gobj, type);
         } else if (type != 0x21 && !(type == 0x66 || type == 0x67)) {
             DamageGOBJHierarchy(gobj->id, msg->from);
         }
@@ -1875,7 +1875,7 @@ void TGTObjDispatch(SysMsg *msg) {
         }
         break;
     case 2:
-        func_80149BD8(gobj, type);
+        TGTObjInit(gobj, type);
         break;
     }
 }

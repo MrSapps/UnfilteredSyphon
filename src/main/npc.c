@@ -15,8 +15,8 @@
 #include "terrain.h"
 #include "weapon.h"
 
-/* func_80066714/func_800667C4 (the damage packet allocator) are damage.c's:
- * they use its statics D_80110180/4 and start its .text (docs/data_migration.md) */
+/* DamagePacketAlloc/DamagePacketFree (the damage packet allocator) are damage.c's:
+ * they use its statics mDamagePacketHead/4 and start its .text (docs/data_migration.md) */
 
 
 /* Path point (LevelGetPathInfo), 0xC bytes. */
@@ -335,7 +335,7 @@ extern u32 losSortedCount;
 
 extern s32 npcList[NPC_SLOTS];    /* object id per slot, -1 when free */
 extern NPCGenerator *generatorInfo;
-extern DamagePacket D_8011E8E8[DAMAGE_PACKETS];
+extern DamagePacket mDamagePackets[DAMAGE_PACKETS];
 #define D_8011E8D4 D_8011E8C8.pad
 extern VECTOR32 grenadePos;
 extern u8 iAnimationArray[];

@@ -86,15 +86,11 @@ typedef struct AnimGameObjectInfo {
     /* 0x38 */ u8 unk38[0x14];
 } AnimGameObjectInfo; /* size 0x4C */
 
-extern AnimSlot D_8011F810[ANIM_SLOT_MAX];
+extern AnimSlot mAnimSlots[ANIM_SLOT_MAX];
 extern AnimGameObjectInfo *gameObjectsInfo;
 
-INCLUDE_RODATA("asm/main/nonmatchings/animate", D_8001231C);
-
-INCLUDE_RODATA("asm/main/nonmatchings/animate", D_8001232C);
-
-extern const AnimVec D_8001231C; /* {1, 1, 1} */
-extern const AnimVec D_8001232C; /* {0, 0, 0} */
+static const s32 D_8001231C[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
+static const AnimVec sAnimZeroVector = { 0, 0, 0, 0 };
 
 typedef struct AnimSVec {
     s16 vx, vy, vz, pad;
@@ -114,9 +110,9 @@ void EGSFrameSetRotationParentYXZ(AnimFrame *frame, AnimVec *rot);
 void EGSFrameSetMatrix(AnimFrame *frame, s32 arg1, AnimMatrix *m);
 void EGSFrameUpdateHierarchy(AnimMatrix *frame);
 int rand(void);
-void func_80079950(struct AnimSlot *slot);
-void func_8007E650(struct AnimSlot *slot);
-u8 func_8007D120(struct AnimSlot *slot);
+void iAnimateAimTrack(struct AnimSlot *slot);
+void iAnimateAimPose(struct AnimSlot *slot);
+u8 iAnimateSlotSetAimType(struct AnimSlot *slot);
 
 /* Per-character aim tracking state (gobj->runtime->aim) */
 typedef struct AnimAimState {
@@ -396,7 +392,7 @@ static inline void AnimUse(AnimVec *v) {
  * volatile asm after `crouched = 0` pins that store before the first lw, and AnimMatrixFacing
  * has two dummy locals so its inline frame is 48 bytes like the original's.
  */
-void func_80079950(AnimSlot *slot) {
+void iAnimateAimTrack(AnimSlot *slot) {
     AnimVec targetAng;
     AnimVec step;
     AnimVec rest;
@@ -447,7 +443,7 @@ void func_80079950(AnimSlot *slot) {
     if (state->action == 1) {
         crouched = (state->flags >> 3) & 1;
     }
-    spineAim = D_8001232C;
+    spineAim = sAnimZeroVector;
     if (gobj == NULL || gobj->runtime == NULL || gobj->runtime->aim == NULL) {
         return;
     }
@@ -1032,7 +1028,7 @@ void func_80079950(AnimSlot *slot) {
     (OBJ_CLASS(id) != 0 ? OBJ_CLASS(id) : OBJ_SEX(id) != 0x1000 ? (OBJ_SEX(id) == 0x2000 ? 0x14 : 0) : 0x13)
 
 /* Sets the slot's aim type / two-handedness from the character state and held weapon; 0 if it can't aim. */
-u8 func_8007D120(AnimSlot *slot) {
+u8 iAnimateSlotSetAimType(AnimSlot *slot) {
     AnimCharState *state;
     AnimCharState *pose;
 
@@ -1107,8 +1103,8 @@ done:
  * `s32 p = paused;` gives the prologue andi (the unk00 stores use the raw param).
  * `s32 one = 1;` (a user variable set after a conditional jump) keeps loop.c from
  * hoisting the constant shared by the two `== 1` compares.  The `if (!p)
- * func_80079950()` call is written out in both places (jump2 cross-jumps them into
- * one): the extra refs lift p above the loop's D_8011F810 base in global-alloc.
+ * iAnimateAimTrack()` call is written out in both places (jump2 cross-jumps them into
+ * one): the extra refs lift p above the loop's mAnimSlots base in global-alloc.
  */
 void AnimateProcess(u8 paused) {
     s32 i;
@@ -1117,55 +1113,55 @@ void AnimateProcess(u8 paused) {
     s32 p = paused;
 
     for (i = 0; i < ANIM_SLOT_MAX; i++) {
-        gobj = D_8011F810[i].gobj;
-        if (!D_8011F810[i].active) {
+        gobj = mAnimSlots[i].gobj;
+        if (!mAnimSlots[i].active) {
             continue;
         }
-        if (D_8011F810[i].aimRequest) {
+        if (mAnimSlots[i].aimRequest) {
             if ((gobj->unk22 == 1 || gobj->unk22 == 2) && (gobj->anim->master->flags & 0x400000) &&
                 !(gobj->anim->flags & 0x10) && gobj->runtime) {
                 s32 one = 1;
-                if (D_8011F810[i].unk14 == one) {
-                    LOSGetGobjLOSTestPoint((void *)D_8011F810[i].aimPoint.vx, &D_8011F810[i].aimPoint);
+                if (mAnimSlots[i].unk14 == one) {
+                    LOSGetGobjLOSTestPoint((void *)mAnimSlots[i].aimPoint.vx, &mAnimSlots[i].aimPoint);
                 }
-                if (func_8007D120(&D_8011F810[i]) == one) {
-                    if (D_8011F810[i].mode != 0) {
-                        D_8011F810[i].unk00 = paused;
-                        SCRATCH_CALL1(func_8007E650, &D_8011F810[i]);
+                if (iAnimateSlotSetAimType(&mAnimSlots[i]) == one) {
+                    if (mAnimSlots[i].mode != 0) {
+                        mAnimSlots[i].unk00 = paused;
+                        SCRATCH_CALL1(iAnimateAimPose, &mAnimSlots[i]);
                     } else if (!p) {
-                        func_80079950(&D_8011F810[i]);
+                        iAnimateAimTrack(&mAnimSlots[i]);
                     }
                 }
             }
         } else {
             action = gobj->state->action;
             if (action == 5 || action == 6 || action == 9) {
-            } else if (D_8011F810[i].mode == 0) {
+            } else if (mAnimSlots[i].mode == 0) {
                 if (!p) {
-                    func_80079950(&D_8011F810[i]);
+                    iAnimateAimTrack(&mAnimSlots[i]);
                 }
             } else {
-                D_8011F810[i].unk00 = paused;
-                SCRATCH_CALL1_B(func_8007E650, &D_8011F810[i]);
+                mAnimSlots[i].unk00 = paused;
+                SCRATCH_CALL1_B(iAnimateAimPose, &mAnimSlots[i]);
             }
         }
         if (p) {
             continue;
         }
-        if (D_8011F810[i].aimRequest > 0) {
-            D_8011F810[i].aimRequest--;
+        if (mAnimSlots[i].aimRequest > 0) {
+            mAnimSlots[i].aimRequest--;
         }
-        if (D_8011F810[i].recoilTime > 0) {
-            D_8011F810[i].recoilTime--;
+        if (mAnimSlots[i].recoilTime > 0) {
+            mAnimSlots[i].recoilTime--;
         }
-        if (D_8011F810[i].hitTime > 0) {
-            D_8011F810[i].hitTime--;
+        if (mAnimSlots[i].hitTime > 0) {
+            mAnimSlots[i].hitTime--;
         }
-        D_8011F810[i].recoil = 0;
-        D_8011F810[i].hit = 0;
-        if (D_8011F810[i].aimRequest == 0 &&
-            (D_8011F810[i].mode == 0 || (D_8011F810[i].recoilTime == 0 && D_8011F810[i].hitTime == 0))) {
-            D_8011F810[i].active = 0;
+        mAnimSlots[i].recoil = 0;
+        mAnimSlots[i].hit = 0;
+        if (mAnimSlots[i].aimRequest == 0 &&
+            (mAnimSlots[i].mode == 0 || (mAnimSlots[i].recoilTime == 0 && mAnimSlots[i].hitTime == 0))) {
+            mAnimSlots[i].active = 0;
         }
     }
 }
@@ -1174,11 +1170,11 @@ void AnimateInit(void) {
     s32 i;
 
     for (i = 0; i < ANIM_SLOT_MAX; i++) {
-        D_8011F810[i].active = 0;
+        mAnimSlots[i].active = 0;
     }
 }
 
-static s32 func_8007D6CC(AnimGobj *gobj, u8 *mode) {
+static s32 iAnimateGetSlot(AnimGobj *gobj, u8 *mode) {
     s32 i;
     u8 m;
 
@@ -1186,37 +1182,37 @@ static s32 func_8007D6CC(AnimGobj *gobj, u8 *mode) {
         return -1;
     }
     for (i = 0; i < ANIM_SLOT_MAX; i++) {
-        if (gobj == D_8011F810[i].gobj && D_8011F810[i].active) {
-            if (D_8011F810[i].mode == 1) {
+        if (gobj == mAnimSlots[i].gobj && mAnimSlots[i].active) {
+            if (mAnimSlots[i].mode == 1) {
                 if (*mode == 0) {
-                    D_8011F810[i].mode = *mode;
-                    D_8011F810[i].recoilTime = 0;
-                    D_8011F810[i].hitTime = 0;
+                    mAnimSlots[i].mode = *mode;
+                    mAnimSlots[i].recoilTime = 0;
+                    mAnimSlots[i].hitTime = 0;
                 }
                 return i;
             }
-            *mode = D_8011F810[i].mode;
+            *mode = mAnimSlots[i].mode;
             return i;
         }
     }
     for (i = 0; i < ANIM_SLOT_MAX; i++) {
-        if (!D_8011F810[i].active) {
+        if (!mAnimSlots[i].active) {
             break;
         }
     }
     if (i >= ANIM_SLOT_MAX) {
         return -1;
     }
-    D_8011F810[i].active = 1;
-    D_8011F810[i].gobj = gobj;
+    mAnimSlots[i].active = 1;
+    mAnimSlots[i].gobj = gobj;
     m = *mode;
-    D_8011F810[i].aimRequest = 0;
-    D_8011F810[i].aimArg = 1;
-    D_8011F810[i].recoil = 0;
-    D_8011F810[i].recoilTime = 0;
-    D_8011F810[i].hit = 0;
-    D_8011F810[i].hitTime = 0;
-    D_8011F810[i].mode = m;
+    mAnimSlots[i].aimRequest = 0;
+    mAnimSlots[i].aimArg = 1;
+    mAnimSlots[i].recoil = 0;
+    mAnimSlots[i].recoilTime = 0;
+    mAnimSlots[i].hit = 0;
+    mAnimSlots[i].hitTime = 0;
+    mAnimSlots[i].mode = m;
     return i;
 }
 
@@ -1229,13 +1225,13 @@ void AnimateGobjRequestAim(AnimGobj *gobj, AnimVec *target, u8 arg, u8 mode) {
     s32 i;
 
     m = mode;
-    i = func_8007D6CC(gobj, &m);
+    i = iAnimateGetSlot(gobj, &m);
     if (i < 0) {
         return;
     }
-    D_8011F810[i].aimRequest = 1;
-    D_8011F810[i].aimArg = arg;
-    D_8011F810[i].unk14 = 2;
+    mAnimSlots[i].aimRequest = 1;
+    mAnimSlots[i].aimArg = arg;
+    mAnimSlots[i].unk14 = 2;
     if (target != NULL) {
         aim = *target;
     } else if (gobj->id != NULL && *gobj->id >= 0) {
@@ -1256,7 +1252,7 @@ void AnimateGobjRequestAim(AnimGobj *gobj, AnimVec *target, u8 arg, u8 mode) {
         aim.vy = pos.vy + dir.vy;
         aim.vz = pos.vz + dir.vz;
     }
-    D_8011F810[i].aimPoint = aim;
+    mAnimSlots[i].aimPoint = aim;
 }
 
 void AnimateGobjRequestShotRecoil(AnimGobj *gobj, u8 mode) {
@@ -1264,16 +1260,16 @@ void AnimateGobjRequestShotRecoil(AnimGobj *gobj, u8 mode) {
     s32 i;
 
     m = mode;
-    i = func_8007D6CC(gobj, &m);
+    i = iAnimateGetSlot(gobj, &m);
     if (i < 0) {
         return;
     }
     if (m) {
-        D_8011F810[i].recoilTime = 10;
+        mAnimSlots[i].recoilTime = 10;
     } else {
-        D_8011F810[i].recoilTime = 0;
+        mAnimSlots[i].recoilTime = 0;
     }
-    D_8011F810[i].recoil = 1;
+    mAnimSlots[i].recoil = 1;
 }
 
 void AnimateGobjRequestHit(AnimGobj *gobj, AnimVec *dir, u8 mode) {
@@ -1281,18 +1277,18 @@ void AnimateGobjRequestHit(AnimGobj *gobj, AnimVec *dir, u8 mode) {
     s32 i;
 
     m = mode;
-    i = func_8007D6CC(gobj, &m);
+    i = iAnimateGetSlot(gobj, &m);
     if (i < 0) {
         return;
     }
     if (m) {
-        D_8011F810[i].hitTime = 10;
+        mAnimSlots[i].hitTime = 10;
     } else {
-        D_8011F810[i].hitTime = 0;
+        mAnimSlots[i].hitTime = 0;
     }
-    D_8011F810[i].hit = 1;
-    D_8011F810[i].hitDir = *dir;
-    GTEMath_VectorNormal(&D_8011F810[i].hitDir, &D_8011F810[i].hitDir);
+    mAnimSlots[i].hit = 1;
+    mAnimSlots[i].hitDir = *dir;
+    GTEMath_VectorNormal(&mAnimSlots[i].hitDir, &mAnimSlots[i].hitDir);
 }
 
 void AnimateGobj(AnimGobj *gobj, u8 active, u8 mode) {
@@ -1300,9 +1296,9 @@ void AnimateGobj(AnimGobj *gobj, u8 active, u8 mode) {
     s32 i;
 
     m = mode;
-    i = func_8007D6CC(gobj, &m);
+    i = iAnimateGetSlot(gobj, &m);
     if (i >= 0) {
-        D_8011F810[i].active = active;
+        mAnimSlots[i].active = active;
     }
 }
 
@@ -1324,11 +1320,11 @@ void AnimateGobj(AnimGobj *gobj, u8 active, u8 mode) {
         (out)->t[2] = (out)->t[2];           \
     }
 
-static void func_8007DC58(AnimFrame *frame, AnimMatrix *out) {
+static void iAnimateGetWorldMatrixYUp(AnimFrame *frame, AnimMatrix *out) {
     GET_WORLD_MATRIX_YUP(frame, out);
 }
 
-static void func_8007DD18(AnimFrame *node, AnimMatrix *ref, AnimMatrix *out) {
+static void iAnimateRestoreWorldRotation(AnimFrame *node, AnimMatrix *ref, AnimMatrix *out) {
     AnimMatrix m;
     AnimVec pos;
     AnimVec refPos;
@@ -1377,12 +1373,12 @@ static void func_8007DD18(AnimFrame *node, AnimMatrix *ref, AnimMatrix *out) {
 }
 
 /* world matrices of the head and hands saved around the electrocution jitter */
-extern AnimMatrix D_8011F750;
-extern AnimMatrix D_8011F770;
-extern AnimMatrix D_8011F790;
-extern AnimMatrix D_8011F7B0;
-extern AnimMatrix D_8011F7D0;
-extern AnimMatrix D_8011F7F0;
+extern AnimMatrix mElectrocuteHeadPrev;
+extern AnimMatrix mElectrocuteHand1Prev;
+extern AnimMatrix mElectrocuteHand2Prev;
+extern AnimMatrix mElectrocuteHeadWorld;
+extern AnimMatrix mElectrocuteHand1World;
+extern AnimMatrix mElectrocuteHand2World;
 
 void AnimateGobjElectrocute(AnimGobj *gobj) {
     AnimVec rot;
@@ -1395,9 +1391,9 @@ void AnimateGobjElectrocute(AnimGobj *gobj) {
     if ((gobj->unk22 == 1 || gobj->unk22 == 2) && (gobj->anim->master->flags & 0x400000) &&
         !(gobj->anim->flags & 0x10) && gobj->runtime) {
         i = 0;
-        func_8007DD18(gobj->anim->bones[14], &D_8011F750, &D_8011F7B0);
-        func_8007DD18(gobj->anim->bones[6], &D_8011F770, &D_8011F7D0);
-        func_8007DD18(gobj->anim->bones[12], &D_8011F790, &D_8011F7F0);
+        iAnimateRestoreWorldRotation(gobj->anim->bones[14], &mElectrocuteHeadPrev, &mElectrocuteHeadWorld);
+        iAnimateRestoreWorldRotation(gobj->anim->bones[6], &mElectrocuteHand1Prev, &mElectrocuteHand1World);
+        iAnimateRestoreWorldRotation(gobj->anim->bones[12], &mElectrocuteHand2Prev, &mElectrocuteHand2World);
         EGSFrameUpdateHierarchy(gobj->anim->frame);
         m1.m[0][0] = gobj->anim->bones[6]->local.m[0][0];
         m1.m[0][1] = -gobj->anim->bones[6]->local.m[0][1];
@@ -1443,15 +1439,15 @@ void AnimateGobjElectrocute(AnimGobj *gobj) {
         EGSFrameSetMatrix(gobj->anim->bones[6], 0, &m1);
         EGSFrameSetMatrix(gobj->anim->bones[12], 0, &m2);
         EGSFrameUpdateHierarchy(gobj->anim->frame);
-        func_8007DC58(gobj->anim->bones[14], &D_8011F750);
-        func_8007DC58(gobj->anim->bones[6], &D_8011F770);
-        func_8007DC58(gobj->anim->bones[12], &D_8011F790);
+        iAnimateGetWorldMatrixYUp(gobj->anim->bones[14], &mElectrocuteHeadPrev);
+        iAnimateGetWorldMatrixYUp(gobj->anim->bones[6], &mElectrocuteHand1Prev);
+        iAnimateGetWorldMatrixYUp(gobj->anim->bones[12], &mElectrocuteHand2Prev);
     }
 }
 
 /* Aim/recoil/hit poses for the upper body. The nested do-while(0) around the aimAngle store is a
  * global-alloc weight trick (slot outranks bone); `unused` pads the else-branch stack layout. */
-void func_8007E650(AnimSlot *slot) {
+void iAnimateAimPose(AnimSlot *slot) {
     AnimVec spine;
     AnimVec head;
     AnimVec fwd;
@@ -1468,8 +1464,8 @@ void func_8007E650(AnimSlot *slot) {
           !(gobj->anim->flags & 0x10) && gobj->runtime)) {
         return;
     }
-    spine = D_8001232C;
-    head = D_8001232C;
+    spine = sAnimZeroVector;
+    head = sAnimZeroVector;
     aimType = slot->aimType;
     aiming = 0;
     if (slot->aimRequest) {
@@ -1513,7 +1509,7 @@ void func_8007E650(AnimSlot *slot) {
                 AnimFrame *bone;
 
                 bone = NULL;
-                cur = D_8001232C;
+                cur = sAnimZeroVector;
                 if (aimType == 1) {
                     bone = gobj->anim->bones[11];
                 } else if (aimType == 2) {

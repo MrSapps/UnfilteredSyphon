@@ -65,20 +65,12 @@ typedef struct FakeFacePool {
 } FakeFacePool;
 
 extern FakeFacePool mCollisionFakeFacePool;
-
-/* The pool's faces+verts and flags as the reset loop addresses them. */
-typedef struct FakeFaceBlock {
-    /* 0x000 */ FakeFace faces[30];
-    /* 0x528 */ FakeVertex verts[30][4];
-} FakeFaceBlock;
-extern FakeFaceBlock D_8012CEC4; /* == mCollisionFakeFacePool.faces */
-extern u8 D_8012D7AC[30];        /* == mCollisionFakeFacePool.flags */
 #define COLLISION_BOX_MAX 15
 extern FakeVertex mCollisionBoxVertices[COLLISION_BOX_MAX][2][2][2];
 extern FakeFace mCollisionBoxFaces[COLLISION_BOX_MAX][3][2];
 extern u8 mCollisionBoxFaceFlags[COLLISION_BOX_MAX][3][2];
-static s32 D_8010FAB4 = 0;          /* .sdata: number of vertices in D_801212D8 */
-static FakeVertex *D_801212D8[400]; /* .bss: vertices whose y is currently negated */
+static s32 mNegatedVertexCount = 0;          /* .sdata: number of vertices in mNegatedVertices */
+static FakeVertex *mNegatedVertices[400]; /* .bss: vertices whose y is currently negated */
 
 void CollisionClearFakeFaces(void);
 
@@ -110,7 +102,7 @@ typedef struct FaceGroup {
     /* 0x60 */ FoundFace *best;
 } FaceGroup; /* size 0x64 */
 
-/* Faces collected around an object (one global instance, D_80106AEC). */
+/* Faces collected around an object (one global instance, mFaceCollect). */
 typedef struct FaceCollect {
     /* 0x000 */ FaceGroup groups[5];
     /* 0x1F4 */ VECTOR32 pos;
@@ -125,7 +117,7 @@ typedef struct FaceCollect {
     /* 0xC54 */ s32 foundCount;
 } FaceCollect;
 
-static void func_80087E0C(Gobj *gobj, struct FaceCollect *c, struct FaceGroup *g);
+static void iFriendlyFaceGroupFindBest(Gobj *gobj, struct FaceCollect *c, struct FaceGroup *g);
 s32 EGSMathFIXMul(s32 a, s32 b);
 void CollisionGobjAddFakeFace(Gobj *gobj, FriendlyPoly *poly, u8 flags);
 
@@ -171,7 +163,7 @@ typedef struct FriendlyRide {
     /* 0x38 */ struct GroundFace *ground;
 } FriendlyRide;
 
-/* The face an object stands on, as returned by func_80087088. */
+/* The face an object stands on, as returned by iFriendlyGobjFindGroundFace. */
 typedef struct GroundFace {
     /* 0x00 */ s32 type;
     /* 0x04 */ u8 unk04[4];
@@ -195,7 +187,7 @@ typedef struct FriendlyEdgeInfo {
 } FriendlyEdgeInfo;
 
 /* .data: the face groups' parameters are initialised, the rest is zero */
-static FaceCollect D_80106AEC = {
+static FaceCollect mFaceCollect = {
     {
         { 3, 0, 0, 0x800, 0x7FFFFFFF, -0x30, 0x10 },
         { 4, 0, 0, (s32)0x80000001, -0x800, -0x10, 0x30 },
@@ -204,17 +196,17 @@ static FaceCollect D_80106AEC = {
         { 7, 16, 17, (s32)0x80000001, -0x800, -0x1B, 0x50 },
     },
 };
-static void func_80088270();
+static void iFriendlyFaceGroupFindBestSided();
 s32 FriendlyGobjGetReferenceY(Gobj *gobj, u8 useMove);
 s32 GobjCollideLoop(Gobj *gobj);
-static void func_80086D24(Gobj *gobj, u8 unnegate);
-static s32 func_80086E94(Gobj *gobj);
-static s32 func_80087088(Gobj *gobj, u8 *found, struct GroundFace **face, s32 *floorY, s32 *dist);
+static void iFriendlyGobjNegateFaceListYs(Gobj *gobj, u8 unnegate);
+static s32 iFriendlyGobjCollideHotBoxes(Gobj *gobj);
+static s32 iFriendlyGobjFindGroundFace(Gobj *gobj, u8 *found, struct GroundFace **face, s32 *floorY, s32 *dist);
 s32 EGSGeometryINT_PointProjectOnFacePlaneAlongY(VECTOR32 *p, FriendlyPoly *face, u8 *ok, s32 *y);
 u8 ShadowCalculateProjectionMatrix(VECTOR32 *normal, void *out);
-static void func_800874C0(Gobj *gobj);
-static void func_80088EE4(Gobj *gobj);
-static void func_80089544(Gobj *gobj);
+static void iFriendlyGobjUpdateGround(Gobj *gobj);
+static void iFriendlyGobjCollectEdges(Gobj *gobj);
+static void iFriendlyGobjSortFoundFaces(Gobj *gobj);
 void FriendlyGobjNegateFaceListYs(Gobj *gobj);
 void FriendlyGobjUnNegateFaceListYs(Gobj *gobj);
 void FriendlyGobjCollectGameObjectBoxFaces(Gobj *gobj);
@@ -310,29 +302,29 @@ void FriendlyInit(void) {
             }
         }
     }
-    func_80086B24();
+    CollisionInitFakeFaces();
 }
 
-void func_80086B24(void) {
+void CollisionInitFakeFaces(void) {
     s32 i, j;
     FakeFace *f;
 
     for (i = 0; i < 30; i++) {
-        f = &D_8012CEC4.faces[i];
+        f = &mCollisionFakeFacePool.faces[i];
         f->face.count = 0;
         for (j = 0; j < 4; j++) {
             /* two address forms: 2D index for the pointer, byte offset i*32 + j*8 for the clears */
-            f->face.verts[j] = &D_8012CEC4.verts[i][j];
-            (*(FakeVertex *)((u8 *)D_8012CEC4.verts + (i * 32 + j * 8))).x = 0;
-            (*(FakeVertex *)((u8 *)D_8012CEC4.verts + (i * 32 + j * 8))).y = 0;
-            (*(FakeVertex *)((u8 *)D_8012CEC4.verts + (i * 32 + j * 8))).z = 0;
+            f->face.verts[j] = &mCollisionFakeFacePool.verts[i][j];
+            (*(FakeVertex *)((u8 *)mCollisionFakeFacePool.verts + (i * 32 + j * 8))).x = 0;
+            (*(FakeVertex *)((u8 *)mCollisionFakeFacePool.verts + (i * 32 + j * 8))).y = 0;
+            (*(FakeVertex *)((u8 *)mCollisionFakeFacePool.verts + (i * 32 + j * 8))).z = 0;
         }
         f->face.normalPtr = f->face.normal;
         f->face.normal[0] = 0;
         f->face.normal[1] = 0;
         f->face.normal[2] = 0;
-        f->face.flags = &D_8012D7AC[i];
-        D_8012D7AC[i] = 0;
+        f->face.flags = &mCollisionFakeFacePool.flags[i];
+        mCollisionFakeFacePool.flags[i] = 0;
         f->prev = NULL;
         f->next = NULL;
     }
@@ -373,7 +365,7 @@ void CollisionGobjAddFakeFace(Gobj *gobj, FriendlyPoly *poly, u8 flags) {
 }
 
 /* Negate (or restore) the y of every vertex and normal in gobj's face list. */
-static void func_80086D24(Gobj *gobj, u8 unnegate) {
+static void iFriendlyGobjNegateFaceListYs(Gobj *gobj, u8 unnegate) {
     FakeFace *f;
     FakeVertex *v;
     int i;
@@ -382,10 +374,10 @@ static void func_80086D24(Gobj *gobj, u8 unnegate) {
 
     f = ((FriendlyAnim *)gobj->anim)->faceList;
     if (unnegate == 1) {
-        for (i = 0; i < D_8010FAB4; i++) {
-            D_801212D8[i]->y = -D_801212D8[i]->y;
+        for (i = 0; i < mNegatedVertexCount; i++) {
+            mNegatedVertices[i]->y = -mNegatedVertices[i]->y;
         }
-        D_8010FAB4 = 0;
+        mNegatedVertexCount = 0;
         while (f != NULL) {
             f->face.normalPtr[1] = -f->face.normalPtr[1];
             f = f->next;
@@ -395,17 +387,17 @@ static void func_80086D24(Gobj *gobj, u8 unnegate) {
             n = f->face.count;
             for (i = 0; i < n; i++) {
                 v = f->face.verts[i];
-                for (j = 0; j < D_8010FAB4; j++) {
-                    if (D_801212D8[j] == v) {
+                for (j = 0; j < mNegatedVertexCount; j++) {
+                    if (mNegatedVertices[j] == v) {
                         break;
                     }
                 }
-                if (j >= D_8010FAB4) {
-                    if (D_8010FAB4 >= 400) {
+                if (j >= mNegatedVertexCount) {
+                    if (mNegatedVertexCount >= 400) {
                         return;
                     }
                     v->y = -v->y;
-                    D_801212D8[D_8010FAB4++] = v;
+                    mNegatedVertices[mNegatedVertexCount++] = v;
                 }
             }
             f->face.normalPtr[1] = -f->face.normalPtr[1];
@@ -414,7 +406,7 @@ static void func_80086D24(Gobj *gobj, u8 unnegate) {
     }
 }
 
-static s32 func_80086E94(Gobj *gobj) {
+static s32 iFriendlyGobjCollideHotBoxes(Gobj *gobj) {
     VECTOR32 pos;
     CobjRequest req;
 
@@ -434,13 +426,13 @@ static s32 func_80086E94(Gobj *gobj) {
     return 0;
 }
 
-static s32 func_80086F60(Gobj *gobj) {
+static s32 iFriendlyGobjCollectGameObjectBoxFaces(Gobj *gobj) {
     SCRATCH_CALL1(GobjCollideLoop, gobj);
     return 0;
 }
 
 /* Is pt inside the (convex, XZ) polygon? */
-static s32 func_80086FAC(VECTOR32 *pt, FriendlyPoly *poly, u8 *inside) {
+static s32 iFriendlyPointInPolyXZ(VECTOR32 *pt, FriendlyPoly *poly, u8 *inside) {
     VECTOR32 edge;
     VECTOR32 rel;
     struct {
@@ -477,7 +469,7 @@ static s32 func_80086FAC(VECTOR32 *pt, FriendlyPoly *poly, u8 *inside) {
  * Find the highest face of gobj's face list under its feet (within 0x40 above
  * them); *face, *floorY and *dist (feet - floor) describe it.
  */
-static s32 func_80087088(Gobj *gobj, u8 *found, GroundFace **face, s32 *floorY, s32 *dist) {
+static s32 iFriendlyGobjFindGroundFace(Gobj *gobj, u8 *found, GroundFace **face, s32 *floorY, s32 *dist) {
     VECTOR32 pos;
     FriendlyPoly poly;
     u8 near;
@@ -543,7 +535,7 @@ static s32 func_80087088(Gobj *gobj, u8 *found, GroundFace **face, s32 *floorY, 
                 (&poly.v[i])->vz = cf->verts[i]->z;
             }
             pp = &poly;
-            func_80086FAC(&pos, pp, &near);
+            iFriendlyPointInPolyXZ(&pos, pp, &near);
             if (near) {
                 EGSGeometryINT_PointProjectOnFacePlaneAlongY(&pos, pp, &hit, &y);
                 d = pos.vy - y;
@@ -560,7 +552,7 @@ static s32 func_80087088(Gobj *gobj, u8 *found, GroundFace **face, s32 *floorY, 
     return 1;
 }
 
-static void func_800874C0(Gobj *gobj) {
+static void iFriendlyGobjUpdateGround(Gobj *gobj) {
     u8 found;
     GroundFace *face;
     s32 unk20;
@@ -580,7 +572,7 @@ static void func_800874C0(Gobj *gobj) {
             ((FriendlyMove *)gobj->move)->flags1A4 &= ~0x80000;
         }
     }
-    func_80087088(gobj, &found, &face, &unk20, &dist);
+    iFriendlyGobjFindGroundFace(gobj, &found, &face, &unk20, &dist);
     ((FriendlyRide *)((FriendlyMove *)gobj->move)->ride)->ground = face;
     if (face != NULL && face->type == 3) {
         ((FriendlyAnim *)gobj->anim)->flagB |= 0x80;
@@ -672,7 +664,7 @@ s32 FriendlyGobjGetReferenceY(Gobj *gobj, u8 useMove) {
     return floorY;
 }
 
-static void func_80087B8C(void *arg0, FaceCollect *c, FoundFace *face) {
+static void iFriendlyFaceSortEdge(void *arg0, FaceCollect *c, FoundFace *face) {
     s32 ref;
     s32 mid;
     s32 sum;
@@ -699,7 +691,7 @@ static void func_80087B8C(void *arg0, FaceCollect *c, FoundFace *face) {
     }
 }
 
-/* Shares its prologue with func_80087B8C. */
+/* Shares its prologue with iFriendlyFaceSortEdge. */
 #define FACE_LIST_ADD(list)                     \
     if ((list).count >= 16) {                   \
         return;                                 \
@@ -707,7 +699,7 @@ static void func_80087B8C(void *arg0, FaceCollect *c, FoundFace *face) {
     (list).faces[(list).count++] = face;        \
     face->midY = mid;
 
-static void func_80087C28(void *arg0, FaceCollect *c, FoundFace *face) {
+static void iFriendlyFaceSort(void *arg0, FaceCollect *c, FoundFace *face) {
     s32 ref;
     s32 mid;
     s32 sum;
@@ -793,7 +785,7 @@ static inline void FriendlyInsideEdge(VECTOR32 *a, VECTOR32 *b, VECTOR32 *pos, V
  * Keep the faces of g that face c's direction and lie within g's distance
  * range of c->pos; g->best becomes the most facing one.
  */
-static void func_80087E0C(Gobj *gobj, FaceCollect *c, FaceGroup *g) {
+static void iFriendlyFaceGroupFindBest(Gobj *gobj, FaceCollect *c, FaceGroup *g) {
     VECTOR32 p;
     VECTOR32 n;
     VECTOR32 a;
@@ -857,13 +849,13 @@ static void func_80087E0C(Gobj *gobj, FaceCollect *c, FaceGroup *g) {
 }
 
 /*
- * Like func_80087E0C, but also work out whether c's position is inside each
+ * Like iFriendlyFaceGroupFindBest, but also work out whether c's position is inside each
  * face's left/right edge (from the two probe points when Gabe is climbing,
  * else from points one unit along the face); faces inside neither are dropped.
  * The best face's left/right flags (or those of faces nearly parallel to it)
  * set g's leftBit/rightBit in move->flags1A4.
  */
-static void func_80088270(Gobj *gobj, FaceCollect *c, FaceGroup *g) {
+static void iFriendlyFaceGroupFindBestSided(Gobj *gobj, FaceCollect *c, FaceGroup *g) {
     VECTOR32 p;
     VECTOR32 n;
     VECTOR32 a;
@@ -983,7 +975,7 @@ static void func_80088270(Gobj *gobj, FaceCollect *c, FaceGroup *g) {
 }
 
 /* Turn each found edge into a 0x40-high fake wall face pushed 8 units out along its normal. */
-static void func_80088BAC(Gobj *gobj, FaceCollect *c) {
+static void iFriendlyGobjAddEdgeWalls(Gobj *gobj, FaceCollect *c) {
     FriendlyPoly poly;
     VECTOR32 a;
     VECTOR32 b;
@@ -1024,7 +1016,7 @@ static void func_80088BAC(Gobj *gobj, FaceCollect *c) {
     }
 }
 
-static void func_80088DE4(void *arg0, FaceCollect *c) {
+static void iFriendlyFindBestEdge(void *arg0, FaceCollect *c) {
     int i;
     FoundFace *face;
 
@@ -1036,37 +1028,37 @@ static void func_80088DE4(void *arg0, FaceCollect *c) {
             c->groups[0].count--;
         }
     }
-    func_80087E0C(arg0, c, c);
+    iFriendlyFaceGroupFindBest(arg0, c, c);
 }
 
-static void func_80088E7C(Gobj *gobj, FaceCollect *c) {
+static void iFriendlyFindBestLowFace(Gobj *gobj, FaceCollect *c) {
 }
 
-static void func_80088E84(void *arg0, u8 *arg1) {
-    func_80088270(arg0, arg1, arg1 + 0xC8);
+static void iFriendlyFindBestMidFace(void *arg0, u8 *arg1) {
+    iFriendlyFaceGroupFindBestSided(arg0, arg1, arg1 + 0xC8);
 }
 
-static void func_80088EA4(void *arg0, u8 *arg1) {
-    func_80088270(arg0, arg1, arg1 + 0x12C);
+static void iFriendlyFindBestJumpFace(void *arg0, u8 *arg1) {
+    iFriendlyFaceGroupFindBestSided(arg0, arg1, arg1 + 0x12C);
 }
 
-static void func_80088EC4(void *arg0, u8 *arg1) {
-    func_80088270(arg0, arg1, arg1 + 0x190);
+static void iFriendlyFindBestHighFace(void *arg0, u8 *arg1) {
+    iFriendlyFaceGroupFindBestSided(arg0, arg1, arg1 + 0x190);
 }
 
 #define FIX_TO_INT(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
 void GTEMath_VectorNormal(VECTOR32 *in, VECTOR32 *out);
 
-/* As func_80089544, everything goes through c = &D_80106AEC.  The edgeFlags choice is a real
+/* As iFriendlyGobjSortFoundFaces, everything goes through c = &mFaceCollect.  The edgeFlags choice is a real
  * if/else: its join label ends cse's path, so cf (&f->face) is opaque afterwards (count,
  * normalPtr and verts are read through cf, and flags is re-masked).  k (the second vertex)
  * is its own variable, not the dedupe loop's j. */
 /*
- * Fill D_80106AEC for gobj: position, probes, direction and velocity, then
+ * Fill mFaceCollect for gobj: position, probes, direction and velocity, then
  * collect the flagged edges of its face list as found faces (deduplicated)
  * and sort them into the first group.
  */
-static void func_80088EE4(Gobj *gobj) {
+static void iFriendlyGobjCollectEdges(Gobj *gobj) {
     FaceCollect *c;
     CollisionFace *cf;
     FakeFace *f;
@@ -1081,7 +1073,7 @@ static void func_80088EE4(Gobj *gobj) {
     s32 j;
     s32 k;
 
-    c = &D_80106AEC;
+    c = &mFaceCollect;
     c->foundCount = 0;
     c->pos = *(VECTOR32 *)gobj->move;
     c->unk234.vx = ((FriendlyAnim *)gobj->anim)->frames[8]->t[0];
@@ -1173,19 +1165,19 @@ static void func_80088EE4(Gobj *gobj) {
     }
     c->groups[0].count = 0;
     for (i = 0; i < c->foundCount; i++) {
-        func_80087B8C(gobj, c, &c->found[i]);
+        iFriendlyFaceSortEdge(gobj, c, &c->found[i]);
     }
-    func_80088BAC(gobj, c);
+    iFriendlyGobjAddEdgeWalls(gobj, c);
 }
 
 /* All accesses go through c, set at the top: cse folds (plus c k) to constant addresses at
  * use time, so expand never forces a D+k address into a pseudo and use_related_value has no
  * D+0x1F4 register to tie the later addresses to. */
-static void func_80089544(Gobj *gobj) {
+static void iFriendlyGobjSortFoundFaces(Gobj *gobj) {
     FaceCollect *c;
     int i;
 
-    c = &D_80106AEC;
+    c = &mFaceCollect;
     c->pos = *(VECTOR32 *)gobj->move;
     c->unk234.vx = ((FriendlyAnim *)gobj->anim)->frames[8]->t[0];
     c->unk234.vy = ((FriendlyAnim *)gobj->anim)->frames[8]->t[1];
@@ -1213,13 +1205,13 @@ static void func_80089544(Gobj *gobj) {
     c->groups[3].count = 0;
     c->groups[4].count = 0;
     for (i = 0; i < c->foundCount; i++) {
-        func_80087C28(gobj, c, &c->found[i]);
+        iFriendlyFaceSort(gobj, c, &c->found[i]);
     }
-    func_80088DE4(gobj, c);
-    func_80088E7C(gobj, c);
-    func_80088E84(gobj, c);
-    func_80088EA4(gobj, c);
-    func_80088EC4(gobj, c);
+    iFriendlyFindBestEdge(gobj, c);
+    iFriendlyFindBestLowFace(gobj, c);
+    iFriendlyFindBestMidFace(gobj, c);
+    iFriendlyFindBestJumpFace(gobj, c);
+    iFriendlyFindBestHighFace(gobj, c);
 }
 
 s32 FriendlyGobjGetFoundEdge(Gobj *gobj, s32 kind) {
@@ -1227,7 +1219,7 @@ s32 FriendlyGobjGetFoundEdge(Gobj *gobj, s32 kind) {
     FoundFace *edge;
     FriendlyEdgeInfo *info;
 
-    slots = D_80106AEC.groups;
+    slots = mFaceCollect.groups;
     edge = NULL;
     if (gobj == NULL) {
         goto fail;
@@ -1268,18 +1260,18 @@ s32 FriendlyGobjGetFoundEdge(Gobj *gobj, s32 kind) {
 
 void FriendlyGobjNegateFaceListYs(Gobj *gobj) {
     SPAD_ENTER();
-    func_80086D24(gobj, 0);
+    iFriendlyGobjNegateFaceListYs(gobj, 0);
     SPAD_LEAVE_NOP();
 }
 
 void FriendlyGobjUnNegateFaceListYs(Gobj *gobj) {
     SPAD_ENTER();
-    func_80086D24(gobj, 1);
+    iFriendlyGobjNegateFaceListYs(gobj, 1);
     SPAD_LEAVE_NOP();
 }
 
 void FriendlyGobjCollectGameObjectBoxFaces(Gobj *gobj) {
-    func_80086F60(gobj);
+    iFriendlyGobjCollectGameObjectBoxFaces(gobj);
 }
 
 void FriendlyGobjUpdateBeforeCollision(Gobj *gobj) {
@@ -1287,7 +1279,7 @@ void FriendlyGobjUpdateBeforeCollision(Gobj *gobj) {
     VECTOR32 v;
 
     SPAD_ENTER();
-    func_80088EE4(gobj);
+    iFriendlyGobjCollectEdges(gobj);
     SPAD_LEAVE();
     move = (FriendlyMove *)gobj->move;
     if ((move->flags1A4 & 0x100) || (gobj->cas->flags & 0x1000)) {
@@ -1297,12 +1289,12 @@ void FriendlyGobjUpdateBeforeCollision(Gobj *gobj) {
 }
 
 void FriendlyGobjUpdateAfterCollision(Gobj *gobj) {
-    func_80086E94(gobj);
+    iFriendlyGobjCollideHotBoxes(gobj);
     SPAD_ENTER();
-    func_800874C0(gobj);
+    iFriendlyGobjUpdateGround(gobj);
     SPAD_LEAVE();
     SPAD_ENTER();
-    func_80089544(gobj);
+    iFriendlyGobjSortFoundFaces(gobj);
     SPAD_LEAVE();
     SPAD_ENTER();
     CollisionClearFakeFaces();

@@ -11,29 +11,29 @@
 #include "weapon.h"
 #include "damage.h"
 
-/* damage.c's data is all defined in C (docs/data_migration.md). The two u8 at
- * 0x80110180/4 sit 4 bytes apart: the original's assembler word-aligned every .lcomm,
- * aspsx 2.77 packs them by size, so they are declared as 4-byte arrays. npc.c's last
- * function (func_80066714) uses them too: it is most likely the start of damage.c
- * (the vars are not in siphon.map, so they were static).
- */
+/* damage.c's data is all defined in C (docs/data_migration.md). */
 
 typedef void (*DamageCallback)(s16 id, s16 by);
 
-/* .sdata D_8010F988 (bone angle limits not yet computed): defined below */
-static s32 D_80110170; /* cos 40 deg: side limits */
-static s32 D_80110174;
-static s32 D_80110178; /* cos 65 deg: front/back limits */
-static s32 D_8011017C;
+#define USE_MSG_FLAK_JACKET 24 /* gUseMsgs[] index */
+
+/* .sdata mHitLimitsDirty (bone angle limits not yet computed): defined below */
+static s32 mHitLeftCos; /* cos 40 deg: side limits */
+static s32 mHitRightCos;
+static s32 mHitBackCos; /* cos 65 deg: front/back limits */
+static s32 mHitFrontCos;
 /* .data; the unreferenced list before the body bones is taken as this file's (it is
  * a bone list like the others) */
-static s32 D_801069E0[4] = { 11, 12, 14, 13 };
-static s32 D_801069F0[4] = { 5, 6, 14, 13 };   /* body bones */
-static s32 D_80106A00[4] = { 5, 6, 3, 4 };     /* side bones */
-static s32 D_80106A10[4] = { 11, 12, 9, 10 };  /* other side bones */
-/* front/back bones; the 2-entry list is > 8 bytes in .data, so the damage
- * template D_80106A28 that follows is taken to be part of the same object */
-static s32 D_80106A20[6] = { 14, 13, 0x1000, 0, 0, 0 };
+static s32 mHitBonesUnused[4] = { 11, 12, 14, 13 };
+static s32 mHitBonesBody[4] = { 5, 6, 14, 13 };   /* body bones */
+static s32 mHitBonesRight[4] = { 5, 6, 3, 4 };     /* side bones */
+static s32 mHitBonesLeft[4] = { 11, 12, 9, 10 };  /* other side bones */
+/* The front/back bone list is followed by the bullet hole scale: one object, since an
+ * 8-byte list on its own would be small data (-G8) */
+static struct {
+    s32 bones[2];
+    VECTOR32 holeScale;
+} mHitBonesFrontBack = { { 14, 13 }, { 0x1000, 0, 0, 0 } };
 int rand(void);
 int rcos(int a);
 
@@ -59,15 +59,14 @@ typedef struct DamageDisplay {
 } DamageDisplay;
 
 extern VECTOR32 gExplosionPosition;
-static VECTOR32 D_8011E8D8; /* .bss: position of the hit being applied */
+static VECTOR32 mDamageHitPos; /* .bss: position of the hit being applied */
 void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR32 *a, VECTOR32 *b, s32 *dist);
 
-static DamageCallback D_8010F980 = NULL; /* .sdata: damaged callback */
-static DamageCallback D_8010F984 = NULL; /* destroyed callback */
-static u8 D_8010F988 = 1; /* bone angle limits not yet computed */
-static u8 D_80110180[4]; /* [0]: first pending damage packet, DAMAGE_PACKET_NONE for none */
-static u8 D_80110184[4]; /* [0]: next damage packet to try */
-extern void *D_801077F4; /* flak jacket hit message for level 4 */
+static DamageCallback mDamagedCallback = NULL; /* .sdata: damaged callback */
+static DamageCallback mDestroyedCallback = NULL; /* destroyed callback */
+static u8 mHitLimitsDirty = 1; /* bone angle limits not yet computed */
+static u8 mDamagePacketHead; /* first pending damage packet, DAMAGE_PACKET_NONE for none */
+static u8 mDamagePacketLast; /* last damage packet allocated */
 
 /* GameObjectHealth with the fields used here */
 typedef struct GobjHealth {
@@ -102,9 +101,7 @@ typedef struct Grenade {
     /* 0x18 */ u8 active;
 } Grenade;
 
-#define D_80106A28 ((u8 *)&D_80106A20[2])
 extern s32 gPlayerOffset;
-extern u32 D_801061E0; /* gWeaponInfo[0x14] (grenade) word 0x14: bits 6..15 = blast damage */
 
 s32 BulletTextureGet(s16 material);
 void EGSDisplayRegisterDamage(void *arg0, void *arg1, void *arg2, s32 tex, Gobj *gobj);
@@ -116,7 +113,7 @@ void SysExeTickQueueTimer(void (*cb)(), s32 ticks, void *arg);
 void DamageGOBJ(s16 from, s16 by, s16 to, s16 amount, s16 type);
 void DamageGobjCAS(s16 id, s32 action);
 void CASRequestAction(s32 id, s32 action);
-void func_80069C70(Grenade *g);
+void iDamageGasCloudTick(Grenade *g);
 /* NPC state (GameObjectRuntime.npc) fields used here */
 typedef struct DamageNPC {
     /* 0x00 */ u8 unk00[0x20];
@@ -125,14 +122,14 @@ typedef struct DamageNPC {
     /* 0x4C */ s8 unk4C; /* -1: dies without a death animation */
 } DamageNPC;
 
-static const VECTOR32 D_80012164; /* gas cloud particle direction (rodata) */
+static const VECTOR32 sGasCloudDir; /* gas cloud particle direction (rodata) */
 
 void DamageDestroyImmediately(s32 by, s32 id);
 void NPCPutFireOnNPCShow(s16 id);
 void SysPlaySong(s32 arg0, s32 song, s32 arg2, void *arg3);
 void ParticleExplosion(s32 id, VECTOR32 *pos, void *dir, s32 size, s32 arg4);
 void ParticleFire(s16 id, VECTOR32 *pos, s32 arg2, s32 color, s32 arg4, s32 arg5, s32 arg6);
-/* Delayed bullet impact (D_8011E8E8[], 0x20 bytes each) */
+/* Delayed bullet impact (mDamagePackets[], 0x20 bytes each) */
 typedef struct DamagePacket {
     /* 0x00 */ s32 x;
     /* 0x04 */ s32 z;
@@ -164,19 +161,19 @@ typedef struct DamagePacket {
                                  GOBJINFO_WEAPON(&gameObjectsInfo[(g)->id]) == (w))                   \
                               : gCurrentWeapon == (w))
 
-#define DAMAGE_PACKET_NONE 0x10
+#define DAMAGE_PACKET_MAX 0x10
+#define DAMAGE_PACKET_NONE DAMAGE_PACKET_MAX
 
-static DamagePacket D_8011E8E8[DAMAGE_PACKET_NONE];
-static Grenade D_8011EAE8;  /* the gas cloud's damage ticker */
+static DamagePacket mDamagePackets[DAMAGE_PACKET_MAX];
+static Grenade mGasCloud;  /* the gas cloud's damage ticker */
 
 void DamageGobjCAS2(s16 target, s16 from, s16 by, s32 amount, s32 kind, s32 aimed, VECTOR32 *pos, VECTOR32 *normal);
-void func_800667C4(DamagePacket *packet, s32 prev); /* frees a packet */
+void DamagePacketFree(DamagePacket *packet, s32 prev); /* frees a packet */
 void ParticleGrenadeLauncher(s16 id, VECTOR32 *pos);
 void ParticleTracer(Gobj *gobj, VECTOR32 *pos, s32 arg2);
-DamagePacket *func_80066714(void); /* allocates a damage packet */
+DamagePacket *DamagePacketAlloc(void); /* allocates a damage packet */
 void iDamageShowParticle(s32 id, Gobj *gobj, s32 kind, VECTOR32 *pos, VECTOR32 *normal);
-static const VECTOR32 D_80012174; /* explosion camera shake vector (rodata) */
-extern u32 D_801061C0;      /* gWeaponInfo[0x13] word 0x14: bits 6..15 = blast damage */
+static const VECTOR32 sExplosionShakeVector; /* explosion camera shake vector (rodata) */
 
 void WeaponDoFiredCallback(s32 id, s32 weapon);
 void GameCameraShakeStart(void *state, s32 ticks, s32 arg2, void *vec, s32 arg4, void *pos);
@@ -184,29 +181,28 @@ void TextAddMarker(u16 id, void *msg, s32 arg2, s32 arg3);
 void NPCSoundGobj(s32 arg0, void *arg1, void *arg2, s32 arg3);
 void ParticleHitWall(void *arg0, void *arg1, void *arg2, s32 color);
 
-/* The damage packet allocator; npc.c's .text used to end with it, but it uses this
- * file's statics D_80110180/4, so it is the start of damage.c. */
-DamagePacket *func_80066714(void) {
+/* Damage packets: delayed bullet impacts in a free-list of mDamagePackets. */
+DamagePacket *DamagePacketAlloc(void) {
     s32 i;
-    s32 idx = D_80110184[0];
+    s32 idx = mDamagePacketLast;
     DamagePacket *p = NULL;
 
-    if (D_80110180[0] == DAMAGE_PACKET_NONE) {
-        p = &D_8011E8E8[0];
-        D_8011E8E8[0].next = DAMAGE_PACKET_NONE;
-        D_80110180[0] = 0;
-        D_80110184[0] = 1;
+    if (mDamagePacketHead == DAMAGE_PACKET_NONE) {
+        p = &mDamagePackets[0];
+        mDamagePackets[0].next = DAMAGE_PACKET_NONE;
+        mDamagePacketHead = 0;
+        mDamagePacketLast = 1;
     } else {
-        for (i = 0; i < DAMAGE_PACKET_NONE; i++) {
+        for (i = 0; i < DAMAGE_PACKET_MAX; i++) {
             idx++;
-            if (idx >= DAMAGE_PACKET_NONE) {
+            if (idx >= DAMAGE_PACKET_MAX) {
                 idx = 0;
             }
-            if (!D_8011E8E8[idx].delay) {
-                p = &D_8011E8E8[idx];
-                D_80110184[0] = idx;
-                p->next = D_80110180[0];
-                D_80110180[0] = idx;
+            if (!mDamagePackets[idx].delay) {
+                p = &mDamagePackets[idx];
+                mDamagePacketLast = idx;
+                p->next = mDamagePacketHead;
+                mDamagePacketHead = idx;
                 break;
             }
         }
@@ -214,11 +210,11 @@ DamagePacket *func_80066714(void) {
     return p;
 }
 
-void func_800667C4(DamagePacket *p, s32 prev) {
+void DamagePacketFree(DamagePacket *p, s32 prev) {
     if (prev != DAMAGE_PACKET_NONE) {
-        D_8011E8E8[prev].next = p->next;
+        mDamagePackets[prev].next = p->next;
     } else {
-        D_80110180[0] = p->next;
+        mDamagePacketHead = p->next;
     }
 }
 
@@ -230,8 +226,8 @@ void DamagePacketUpdate(void) {
     s32 i;
     s32 prev = DAMAGE_PACKET_NONE;
 
-    for (i = D_80110180[0]; i != DAMAGE_PACKET_NONE; i = packet->next) {
-        packet = &D_8011E8E8[i];
+    for (i = mDamagePacketHead; i != DAMAGE_PACKET_NONE; i = packet->next) {
+        packet = &mDamagePackets[i];
         if (--packet->delay == 0) {
             pos.vx = packet->x;
             pos.vy = packet->y;
@@ -249,14 +245,14 @@ void DamagePacketUpdate(void) {
                                    packet->unk1E, &pos, &normal);
                 }
             }
-            func_800667C4(packet, prev);
+            DamagePacketFree(packet, prev);
         } else {
             prev = i;
         }
     }
 }
 
-void func_800669B0(VECTOR32 *from, Gobj *gobj, VECTOR32 *out) {
+void DamageGetHitDirection(VECTOR32 *from, Gobj *gobj, VECTOR32 *out) {
     VECTOR32 pos;
 
     pos.vx = gobj->anim->frame->pos.vx;
@@ -283,12 +279,12 @@ s32 WhichBoneIsHit(GameObjectAnim *anim, VECTOR32 *dir, s32 **bones, s32 *count)
     facing.vy = ((EGSFrame *)anim->frame)->m[1][2];
     facing.vz = ((EGSFrame *)anim->frame)->m[2][2];
     facing.vy = -facing.vy;
-    if (D_8010F988) {
-        D_80110170 = rcos(0x1C7);
-        D_80110174 = rcos(0x1C7);
-        D_80110178 = rcos(0x2E3);
-        D_8011017C = rcos(0x2E3);
-        D_8010F988 = 0;
+    if (mHitLimitsDirty) {
+        mHitLeftCos = rcos(0x1C7);
+        mHitRightCos = rcos(0x1C7);
+        mHitBackCos = rcos(0x2E3);
+        mHitFrontCos = rcos(0x2E3);
+        mHitLimitsDirty = 0;
     }
     d = *dir;
     d.vy = 0;
@@ -301,33 +297,33 @@ s32 WhichBoneIsHit(GameObjectAnim *anim, VECTOR32 *dir, s32 **bones, s32 *count)
     *count = 4;
     dot[0] = d.vx * side.vx + d.vy * side.vy + d.vz * side.vz;
     dot[0] = DAMAGE_FIX(dot[0]);
-    if (dot[0] >= D_80110174) {
+    if (dot[0] >= mHitRightCos) {
         hit |= 2;
-    } else if (-D_80110170 >= dot[0]) {
+    } else if (-mHitLeftCos >= dot[0]) {
         hit |= 1;
     }
     dot[0] = d.vx * facing.vx + d.vy * facing.vy + d.vz * facing.vz;
     dot[0] = DAMAGE_FIX(dot[0]);
-    if (dot[0] >= D_8011017C) {
+    if (dot[0] >= mHitFrontCos) {
         hit |= 8;
-    } else if (-D_80110178 >= dot[0]) {
+    } else if (-mHitBackCos >= dot[0]) {
         hit |= 4;
     }
     if (hit & 2) {
-        *bones = D_80106A00;
+        *bones = mHitBonesRight;
         return (r & 1) ? 5 : 6;
     }
     if (hit & 1) {
-        *bones = D_80106A10;
+        *bones = mHitBonesLeft;
         return (r & 1) ? 0xB : 0xC;
     }
     if (hit & 0xC) {
-        *bones = D_80106A20;
+        *bones = mHitBonesFrontBack.bones;
         *count = 2;
         return (r & 1) ? 0xE : 0xD;
     }
-    *bones = D_801069F0;
-    return D_801069F0[r];
+    *bones = mHitBonesBody;
+    return mHitBonesBody[r];
 }
 
 void iDamageShowParticleGlassSpark(void *arg0, void *arg1, void *arg2) {
@@ -335,7 +331,7 @@ void iDamageShowParticleGlassSpark(void *arg0, void *arg1, void *arg2) {
     ParticleHitWall(arg0, arg1, arg2, 0xC0FFFF);
 }
 
-static const VECTOR32 D_80012154; /* zero vector (rodata) */
+static const VECTOR32 sDamageZeroVector; /* zero vector (rodata) */
 extern u8 gTargetModeFlag;
 extern u8 gPlayerOnFireFlag;
 void DamageShowObjectBulletHole(s16 id, void *pos, void *normal);
@@ -352,9 +348,9 @@ typedef struct DamageMoveInfo {
 } DamageMoveInfo;
 
 static const s32 D_80012144[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
-static const VECTOR32 D_80012154 = { 0, 0, 0, 0 };
-static const VECTOR32 D_80012164 = { 0, 0x1000, 0, 0 };
-static const VECTOR32 D_80012174 = { 3, 9, 3, 0 };
+static const VECTOR32 sDamageZeroVector = { 0, 0, 0, 0 };
+static const VECTOR32 sGasCloudDir = { 0, 0x1000, 0, 0 };
+static const VECTOR32 sExplosionShakeVector = { 3, 9, 3, 0 };
 
 /* A line between two points, or a box as its min/max corners. */
 typedef struct DamageSegment {
@@ -667,28 +663,28 @@ void iDamageShowParticle(s32 id, Gobj *gobj, s32 kind, VECTOR32 *pos, VECTOR32 *
 }
 
 DamageCallback DamageSetDamagedCallback(DamageCallback cb) {
-    DamageCallback old = D_8010F980;
-    D_8010F980 = cb;
+    DamageCallback old = mDamagedCallback;
+    mDamagedCallback = cb;
     return old;
 }
 
 DamageCallback DamageSetDestroyedCallback(DamageCallback cb) {
-    DamageCallback old = D_8010F984;
-    D_8010F984 = cb;
+    DamageCallback old = mDestroyedCallback;
+    mDestroyedCallback = cb;
     return old;
 }
 
 void DamageInit(void) {
-    D_8010F980 = NULL;
-    D_8010F984 = NULL;
-    D_80110184[0] = 0;
-    D_80110180[0] = 0x10;
+    mDamagedCallback = NULL;
+    mDestroyedCallback = NULL;
+    mDamagePacketLast = 0;
+    mDamagePacketHead = DAMAGE_PACKET_NONE;
 }
 
 void DamageShowFlakJacketMsg(id)
     u16 id;
 {
-    TextAddMarker(id, gSysInfo.level != 4 ? D_801077F4 : gBodyArmorHitMsg, 0x28, 0);
+    TextAddMarker(id, gSysInfo.level != 4 ? gUseMsgs[USE_MSG_FLAK_JACKET] : gBodyArmorHitMsg, 0x28, 0);
 }
 
 /* The object has a flak jacket (the player always does). */
@@ -783,7 +779,7 @@ void DamageGobjCAS2(s16 id, s16 from, s16 by, s32 amount, s32 kind, s32 aimed, V
                         }
                         push = dir;
                     } else if (from != -1) {
-                        func_800669B0(pos, gameObjectsInfo[from].runtime, &dir);
+                        DamageGetHitDirection(pos, gameObjectsInfo[from].runtime, &dir);
                         dir.vx = -dir.vx;
                         dir.vy = -dir.vy;
                         dir.vz = -dir.vz;
@@ -794,7 +790,7 @@ void DamageGobjCAS2(s16 id, s16 from, s16 by, s32 amount, s32 kind, s32 aimed, V
                         push.vz = EGSMathFIXMul(dir.vz, -0x18000);
                         push.vy += 0x1C000;
                     } else {
-                        func_800669B0(&gExplosionPosition, gobj, &dir);
+                        DamageGetHitDirection(&gExplosionPosition, gobj, &dir);
                         dir.vy = 0;
                         GTEMath_VectorNormal((VECTOR *)&dir, (VECTOR *)&dir);
                         push.vx = EGSMathFIXMul(dir.vx, -0x18000);
@@ -812,12 +808,12 @@ void DamageGobjCAS2(s16 id, s16 from, s16 by, s32 amount, s32 kind, s32 aimed, V
             } else {
                 DamageDeathCAS(id, type);
             }
-            cb = D_8010F984;
+            cb = mDestroyedCallback;
         } else {
             if ((u32)(gobj->npcState - 1) < 2) {
-                hitDir = D_80012154;
+                hitDir = sDamageZeroVector;
                 if (from != -1) {
-                    func_800669B0(pos, gameObjectsInfo[from].runtime, &hitDir);
+                    DamageGetHitDirection(pos, gameObjectsInfo[from].runtime, &hitDir);
                 }
                 if (gobj->id == gPlayerOffset && !gPlayerOnFireFlag) {
                     SysPlaySong(1, 0x16, (s32)gobj, NULL);
@@ -834,7 +830,7 @@ void DamageGobjCAS2(s16 id, s16 from, s16 by, s32 amount, s32 kind, s32 aimed, V
                     AnimateGobjRequestHit(gobj, &hitDir, 1);
                 }
             }
-            cb = D_8010F980;
+            cb = mDamagedCallback;
         }
         if (cb != NULL) {
             cb(id, by);
@@ -859,69 +855,69 @@ void DamageGobjCAS(s16 id, s32 action) {
 
     if (((s32 *)gobj->anim)[((DamageDisplay *)*gCamera)->index] != 0 || gobj->id == gPlayerOffset) {
         if (health->damageType == 0x892) {
-            D_8011E8D8.vx = gobj->anim->frame->pos.vx;
-            D_8011E8D8.vy = gobj->anim->frame->pos.vy;
-            D_8011E8D8.vz = gobj->anim->frame->pos.vz;
-            D_8011E8D8.vy = -D_8011E8D8.vy;
+            mDamageHitPos.vx = gobj->anim->frame->pos.vx;
+            mDamageHitPos.vy = gobj->anim->frame->pos.vy;
+            mDamageHitPos.vz = gobj->anim->frame->pos.vz;
+            mDamageHitPos.vy = -mDamageHitPos.vy;
             dir = ((DamageTarget *)gobj->target)->targetDir;
         } else if (from != -1) {
             attacker = gameObjectsInfo[from].runtime;
             target = (DamageTarget *)attacker->target;
             aimed = 1;
             if (from == gPlayerOffset && (GameCameraCheckMode(0xF) || GameCameraCheckMode(0x10))) {
-                D_8011E8D8 = target->targetPos;
+                mDamageHitPos = target->targetPos;
                 dir = target->targetDir;
             } else if (id == target->targetId) {
-                D_8011E8D8 = target->targetPos;
+                mDamageHitPos = target->targetPos;
                 dir = target->targetDir;
             } else if (id == target->targetId2) {
-                D_8011E8D8 = target->aimPos;
+                mDamageHitPos = target->aimPos;
                 dir = target->aimDir;
             } else {
-                D_8011E8D8.vx = gobj->anim->frame->pos.vx;
-                D_8011E8D8.vy = gobj->anim->frame->pos.vy;
-                D_8011E8D8.vz = gobj->anim->frame->pos.vz;
-                D_8011E8D8.vy = -D_8011E8D8.vy;
-                func_800669B0(&D_8011E8D8, attacker, &dir);
+                mDamageHitPos.vx = gobj->anim->frame->pos.vx;
+                mDamageHitPos.vy = gobj->anim->frame->pos.vy;
+                mDamageHitPos.vz = gobj->anim->frame->pos.vz;
+                mDamageHitPos.vy = -mDamageHitPos.vy;
+                DamageGetHitDirection(&mDamageHitPos, attacker, &dir);
                 aimed = 0;
             }
         } else {
             if ((u32)(gobj->npcState - 1) < 2) {
-                D_8011E8D8.vx = gobj->anim->frames[rand() % 15]->pos.vx;
-                D_8011E8D8.vy = gobj->anim->frames[rand() % 15]->pos.vy;
-                D_8011E8D8.vz = gobj->anim->frames[rand() % 15]->pos.vz;
-                D_8011E8D8.vy = -D_8011E8D8.vy;
+                mDamageHitPos.vx = gobj->anim->frames[rand() % 15]->pos.vx;
+                mDamageHitPos.vy = gobj->anim->frames[rand() % 15]->pos.vy;
+                mDamageHitPos.vz = gobj->anim->frames[rand() % 15]->pos.vz;
+                mDamageHitPos.vy = -mDamageHitPos.vy;
             } else {
-                D_8011E8D8.vx = gobj->anim->frame->pos.vx;
-                D_8011E8D8.vy = gobj->anim->frame->pos.vy;
-                D_8011E8D8.vz = gobj->anim->frame->pos.vz;
-                D_8011E8D8.vy = -D_8011E8D8.vy;
+                mDamageHitPos.vx = gobj->anim->frame->pos.vx;
+                mDamageHitPos.vy = gobj->anim->frame->pos.vy;
+                mDamageHitPos.vz = gobj->anim->frame->pos.vz;
+                mDamageHitPos.vy = -mDamageHitPos.vy;
             }
             if (by != -1) {
-                func_800669B0(&D_8011E8D8, gameObjectsInfo[by].runtime, &dir);
+                DamageGetHitDirection(&mDamageHitPos, gameObjectsInfo[by].runtime, &dir);
             } else {
                 dir.vx = (*(EGSFrame **)*gCamera)->pos.vx;
                 dir.vy = (*(EGSFrame **)*gCamera)->pos.vy;
                 dir.vz = (*(EGSFrame **)*gCamera)->pos.vz;
                 dir.vy = -dir.vy;
-                dir.vx -= D_8011E8D8.vx;
-                dir.vy -= D_8011E8D8.vy;
-                dir.vz -= D_8011E8D8.vz;
+                dir.vx -= mDamageHitPos.vx;
+                dir.vy -= mDamageHitPos.vy;
+                dir.vz -= mDamageHitPos.vz;
             }
         }
         if (from == gPlayerOffset && gCurrentWeapon == 0xE && particleTaserState == 0) {
-            ParticleTaser(&D_8011E8D8);
+            ParticleTaser(&mDamageHitPos);
         } else if (from < 0) {
-            DamageGobjCAS2(id, from, by, health->unk0C, GOBJ_HEALTH(gobj)->material, aimed, &D_8011E8D8, &dir);
+            DamageGobjCAS2(id, from, by, health->unk0C, GOBJ_HEALTH(gobj)->material, aimed, &mDamageHitPos, &dir);
         } else {
             /* the nested do-while(0)s are loop-weight for flow.c's ref counts: they put
-             * &D_8011E8D8's pseudo and packet above gobj/from in global-alloc priority */
+             * &mDamageHitPos's pseudo and packet above gobj/from in global-alloc priority */
             do {
                 do {
-                    delay = ParticleDamageDelay(from, &D_8011E8D8);
+                    delay = ParticleDamageDelay(from, &mDamageHitPos);
                 } while (0);
                 if (delay > 0) {
-                    packet = func_80066714();
+                    packet = DamagePacketAlloc();
                 }
             } while (0);
             if (packet != NULL) {
@@ -932,16 +928,16 @@ void DamageGobjCAS(s16 id, s32 action) {
                 packet->unk16 = by;
                 packet->unk12 = health->unk0C;
                 packet->unk1E = aimed;
-                packet->x = D_8011E8D8.vx;
-                packet->y = D_8011E8D8.vy;
-                packet->z = D_8011E8D8.vz;
+                packet->x = mDamageHitPos.vx;
+                packet->y = mDamageHitPos.vy;
+                packet->z = mDamageHitPos.vz;
                 packet->nx = dir.vx;
                 packet->ny = dir.vy;
                 packet->nz = dir.vz;
             } else {
-                DamageGobjCAS2(id, from, by, health->unk0C, GOBJ_HEALTH(gobj)->material, aimed, &D_8011E8D8, &dir);
+                DamageGobjCAS2(id, from, by, health->unk0C, GOBJ_HEALTH(gobj)->material, aimed, &mDamageHitPos, &dir);
             }
-            ParticleTracer(gameObjectsInfo[from].runtime, &D_8011E8D8, 0);
+            ParticleTracer(gameObjectsInfo[from].runtime, &mDamageHitPos, 0);
         }
         health->lastAttackerBy = -1;
         health->lastAttacker = -1;
@@ -977,7 +973,7 @@ void DamageTerrain(s32 id, VECTOR32 *pos, s32 unused, VECTOR32 *normal, s32 kind
         ParticleTracer(gobj, pos, 0);
         return;
     }
-    packet = func_80066714();
+    packet = DamagePacketAlloc();
     if (packet != NULL && id >= 0) {
         packet->delay = ParticleDamageDelay(id, pos) + 1;
         packet->kind = kind;
@@ -1003,7 +999,7 @@ void DamageShowObjectBulletHole(s16 id, void *arg1, void *arg2) {
     if (gobj->unk20[0] & 0x80) {
         tex = BulletTextureGet(GOBJ_HEALTH(gobj)->material);
         if (tex != 0 && gobj->npcState != 2) {
-            EGSDisplayRegisterDamage(arg1, arg2, D_80106A28, tex, gobj);
+            EGSDisplayRegisterDamage(arg1, arg2, &mHitBonesFrontBack.holeScale, tex, gobj);
         }
     }
 }
@@ -1104,8 +1100,8 @@ void DamageDestroyImmediately(s32 by, s32 id) {
 
     gobj->flags23 |= 2;
     gobj->healthInfo->health = -1;
-    if (D_8010F984 != NULL) {
-        D_8010F984(id, by);
+    if (mDestroyedCallback != NULL) {
+        mDestroyedCallback(id, by);
     }
 }
 
@@ -1207,8 +1203,8 @@ s32 DamageRadius(s16 id, VECTOR32 *pos, s32 damage, s32 inner, s32 outer, s32 ki
 }
 
 void DamageExplosion(s32 id, VECTOR32 *pos, u8 grenade) {
-    VECTOR32 dir = D_80012164;
-    VECTOR32 shake = D_80012174;
+    VECTOR32 dir = sGasCloudDir;
+    VECTOR32 shake = sExplosionShakeVector;
     s32 radius = 0x280;
     s32 radius2 = 0x280;
     s32 hits;
@@ -1223,7 +1219,7 @@ void DamageExplosion(s32 id, VECTOR32 *pos, u8 grenade) {
         }
     }
     one = 1;
-    hits = DamageRadius(id, pos, (D_801061C0 >> 6) & 0x3FF, radius, radius2, 0x11, one);
+    hits = DamageRadius(id, pos, WEAPON_BLAST_DAMAGE(WEAPON_GRENADE), radius, radius2, 0x11, one);
     if (hits > 0 || !grenade) {
         ParticleExplosion(0x29A, pos, &dir, 0x1000, one);
     } else {
@@ -1239,7 +1235,7 @@ void DamageExplosion(s32 id, VECTOR32 *pos, u8 grenade) {
     }
 }
 
-void func_80069C70(Grenade *g) {
+void iDamageGasCloudTick(Grenade *g) {
     Grenade *cur = g;
     Grenade *self = cur;
     s32 radius;
@@ -1247,8 +1243,8 @@ void func_80069C70(Grenade *g) {
 
     if (--cur->fuse != -1) {
         radius = 0x180 - (u32)((200 - cur->fuse) * 3) / 2;
-        DamageRadius(cur->owner, self, (D_801061E0 >> 6) & 0x3FF, radius, radius, 0x12, 1);
-        SysExeTickQueueTimer(func_80069C70, 1, cur);
+        DamageRadius(cur->owner, self, WEAPON_BLAST_DAMAGE(WEAPON_GAS_GRENADE), radius, radius, 0x12, 1);
+        SysExeTickQueueTimer(iDamageGasCloudTick, 1, cur);
     } else if (cur->active) {
         flags = npcGrenadeLandedCheck;
         npcGrenadeLandedCheck = cur->owner == gPlayerOffset ? flags & ~1 : flags & ~2;
@@ -1256,18 +1252,18 @@ void func_80069C70(Grenade *g) {
 }
 
 void DamageGasCloud(s32 id, VECTOR32 *pos, s8 active) {
-    VECTOR32 dir = D_80012164;
+    VECTOR32 dir = sGasCloudDir;
 
-    DamageRadius(id, pos, (D_801061E0 >> 6) & 0x3FF, 0x180, 0x180, 0x12, 1);
+    DamageRadius(id, pos, WEAPON_BLAST_DAMAGE(WEAPON_GAS_GRENADE), 0x180, 0x180, 0x12, 1);
     SysPlaySong(0, 0x1D, 0, pos);
     NPCSoundGobj(1, (void *)id, pos, 0x3C0);
     ParticleExplosion(-1, pos, &dir, 0x400, 0);
     ParticleFire(-1, pos, 0x1400, 0x203C5A14, 100, 0, 100);
-    D_8011EAE8.pos.vx = pos->vx;
-    D_8011EAE8.pos.vy = pos->vy;
-    D_8011EAE8.pos.vz = pos->vz;
-    D_8011EAE8.owner = id;
-    D_8011EAE8.fuse = 200;
-    D_8011EAE8.active = active;
-    SysExeTickQueueTimer(func_80069C70, 1, &D_8011EAE8);
+    mGasCloud.pos.vx = pos->vx;
+    mGasCloud.pos.vy = pos->vy;
+    mGasCloud.pos.vz = pos->vz;
+    mGasCloud.owner = id;
+    mGasCloud.fuse = 200;
+    mGasCloud.active = active;
+    SysExeTickQueueTimer(iDamageGasCloudTick, 1, &mGasCloud);
 }

@@ -8,6 +8,6 @@
 void CollisionGobjBasicUpdate_Human(Gobj *obj);
 void CollisionGobjBasicUpdate_NonHuman(Gobj *obj);
 void CollisionGobjSetPushDetector(Gobj *obj, s32 which);
-s32 func_80071E04(Gobj *a, Gobj *b, VECTOR32 *rel, VECTOR32 *out);
+s32 CollisionGetRelativeMotion(Gobj *a, Gobj *b, VECTOR32 *rel, VECTOR32 *out);
 
 #endif /* COLLISION_H */

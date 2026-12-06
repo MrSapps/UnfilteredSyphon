@@ -7,15 +7,13 @@
 #include "collision.h"
 #include "gtegeo.h"
 #include "terrain.h"
+#include "cobj.h"
 
 /* cobj.c's data (docs/data_migration.md). The two zero words after sectorCobj in
  * .sdata are unreferenced and stay in the splat blob: their TU is unclear. */
-extern s32 sectorInfo;
-static struct CobjNode *D_8010F9C0 = NULL; /* free list */
-s32 *sectorCobj = &sectorInfo;
-/* .bss: the node pool (D_8011EB98 below; entry 0 is unused) */
-#define D_8011EBAC (&D_8011EB98[1])
-/* the line count up to the ASSERTs is kept */
+extern CobjInfo sectorInfo; /* common: what a line of sight hit in the terrain */
+static struct CobjNode *mCobjFreeList = NULL;
+CobjInfo *sectorCobj = &sectorInfo;
 
 
 /* Entry of a collision box list (0x14 bytes). */
@@ -25,15 +23,12 @@ typedef struct CobjNode {
     /* 0x05 */ u8 unk05;
     /* 0x06 */ u8 flags;
     /* 0x07 */ u8 pooled; /* 1: allocated from the free list */
-    /* 0x08 */ u8 unk08;
+    /* 0x08 */ u8 inside; /* hot boxes: the player is inside (callback on each change) */
     /* 0x09 */ u8 pad09[3];
-    /* 0x0C */ s32 unk0C;
+    /* 0x0C */ s32 callback; /* CobjNodeCallback */
     /* 0x10 */ struct CobjNode *next;
 } CobjNode;
 
-extern CobjNode *D_8010F9C0; /* free list */
-extern CobjNode *D_80128A24; /* bullet collision boxes */
-extern CobjNode *D_80128A28; /* windows */
 extern u8 mFaceCollisionSectors[];
 
 typedef struct CobjSector {
@@ -76,7 +71,7 @@ typedef struct LOSHit {
     /* 0x4C */ void *window;
 } LOSHit; /* size 0x50 */
 
-s16 losEndPointZ; /* common, $gp */
+s16 losEndPointZ; /* common */
 
 /* Objects the camera may not look through (doors and the like). */
 static inline s32 LOSIsCameraBlocker(s32 type, s32 npcState) {
@@ -90,8 +85,8 @@ static inline s32 LOSIsCameraBlocker(s32 type, s32 npcState) {
 
 #define LOS_HIT_MAX 0x1A
 
-u32 losHitCount; /* common, $gp */
-u32 losSortedCount; /* common, $gp */
+u32 losHitCount; /* common */
+u32 losSortedCount; /* common */
 extern LOSHit losHitArray[LOS_HIT_MAX];
 extern LOSHit *losHitsSorted[LOS_HIT_MAX];
 
@@ -109,12 +104,16 @@ typedef struct CobjTerrSector {
     /* 0x1D */ u8 pad1D[3];
     /* 0x20 */ s32 unk20;
     /* 0x24 */ s32 unk24;
-    /* 0x28 */ s32 unk28[5];
+    /* 0x28 */ struct CobjNode *lists[5]; /* per query kind; gCobjDummySector_Gobj: COBJ_LIST_* */
 } CobjTerrSector; /* size 0x3C */
+
+/* gCobjDummySector_Gobj's node lists */
+#define COBJ_LIST_BULLET_BOXES 1
+#define COBJ_LIST_WINDOWS 2
 
 #define COBJ_NODE_MAX 150
 
-static CobjNode D_8011EB98[COBJ_NODE_MAX]; /* node pool (entry 0 unused) */
+static CobjNode mCobjNodePool[COBJ_NODE_MAX]; /* entry 0 is unused */
 extern CobjTerrSector gCobjDummySector_RotBox;
 extern CobjTerrSector gCobjDummySector_Gobj;
 extern CobjTerrSector *gTerrSector;
@@ -139,9 +138,9 @@ typedef struct CobjBxv {
 } CobjBxv;
 
 void InitBxv2(CobjBxv *bxv, CobjBounds *model, s32 pad);
-s32 func_8007369C(CobjNode *node, CobjNode **list);
-s32 func_800736EC(CobjNode *src, CobjNode **list);
-s32 func_800737B8(Gobj *gobj, CobjNode **list);
+s32 CobjListAdd(CobjNode *node, CobjNode **list);
+s32 CobjListAddCopy(CobjNode *src, CobjNode **list);
+s32 CobjListRemoveGobj(Gobj *gobj, CobjNode **list);
 
 /* Collision physics state (fields used here) */
 typedef struct CobjPhysics {
@@ -202,10 +201,10 @@ s32 iCollisionPhysicsGetKineticFrictionForce(VECTOR32 *v, s32 force, VECTOR32 *o
     return 1;
 }
 
-INCLUDE_RODATA("asm/main/nonmatchings/cobj", D_800122D4);
+static const s32 D_800122D4[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 /* Push out along the averaged normal of the floor-like contacts. */
-void func_80072E34(CobjPhysics *phys, CobjContact **contacts, s32 count, VECTOR32 *out) {
+void iCollisionPhysicsAddFloorPush(CobjPhysics *phys, CobjContact **contacts, s32 count, VECTOR32 *out) {
     VECTOR32 sum = { 0, 0, 0, 0 };
     VECTOR32 push;
     s32 len;
@@ -242,9 +241,9 @@ void func_80072E34(CobjPhysics *phys, CobjContact **contacts, s32 count, VECTOR3
     }
 }
 
-s32 func_800721EC(Gobj *obj, CobjPhysics *det, VECTOR32 *vel, VECTOR32 *out);
-s32 func_8007112C(VECTOR32 *v, VECTOR32 *a1, VECTOR32 *axis, s32 *a3, CobjContact **hits, s32 *count);
-void func_80072AE0(VECTOR32 *v, CobjContact **hit, s32 mode, VECTOR32 *axis, VECTOR32 *out, s32 *len);
+s32 CollisionGobjGetDriveMotion(Gobj *obj, CobjPhysics *det, VECTOR32 *vel, VECTOR32 *out);
+s32 CollisionSolveContactPlanes(VECTOR32 *v, VECTOR32 *a1, VECTOR32 *axis, s32 *a3, CobjContact **hits, s32 *count);
+void CollisionProjectOnContacts(VECTOR32 *v, CobjContact **hit, s32 mode, VECTOR32 *axis, VECTOR32 *out, s32 *len);
 s32 PhysicsGobjRegisterForce(Gobj *gobj, VECTOR32 *force);
 s32 iCollisionPhysicsGetKineticFrictionForce(VECTOR32 *v, s32 force, VECTOR32 *out);
 
@@ -285,8 +284,8 @@ s32 CollisionPhysicsGobj_DetectorMotion(Gobj *obj, Gobj *other, CobjPhysics *det
     if (count == 0) {
         return 1;
     }
-    func_80071E04(obj, other, &a, &b);
-    func_800721EC(obj, det, &c, &d);
+    CollisionGetRelativeMotion(obj, other, &a, &b);
+    CollisionGobjGetDriveMotion(obj, det, &c, &d);
     if (coll->hold == NULL) {
         a.vx += c.vx;
         a.vy += c.vy;
@@ -298,7 +297,7 @@ s32 CollisionPhysicsGobj_DetectorMotion(Gobj *obj, Gobj *other, CobjPhysics *det
         a.vy += c.vy;
         b.vy += d.vy;
     }
-    func_8007112C(&b, &f, &axis, limit, hits, &count);
+    CollisionSolveContactPlanes(&b, &f, &axis, limit, hits, &count);
     e.vx = b.vx - f.vx;
     e.vy = b.vy - f.vy;
     e.vz = b.vz - f.vz;
@@ -308,8 +307,8 @@ s32 CollisionPhysicsGobj_DetectorMotion(Gobj *obj, Gobj *other, CobjPhysics *det
     if (coll->hold != NULL && count != 3) {
         c.vy = 0;
         d.vy = 0;
-        func_80072AE0(&c, hits, count, &axis, &c, NULL);
-        func_80072AE0(&d, hits, count, &axis, &d, NULL);
+        CollisionProjectOnContacts(&c, hits, count, &axis, &c, NULL);
+        CollisionProjectOnContacts(&d, hits, count, &axis, &d, NULL);
         a.vx += c.vx;
         a.vy += c.vy;
         a.vz += c.vz;
@@ -320,7 +319,7 @@ s32 CollisionPhysicsGobj_DetectorMotion(Gobj *obj, Gobj *other, CobjPhysics *det
     force.vx = 0;
     force.vy = 0;
     force.vz = 0;
-    func_80072AE0(&a, hits, count, &axis, &h, &len);
+    CollisionProjectOnContacts(&a, hits, count, &axis, &h, &len);
     for (i = 0; i < count; i++) {
         hits[i]->motion = h;
     }
@@ -376,7 +375,7 @@ s32 CollisionPhysicsGobj_DetectorMotion(Gobj *obj, Gobj *other, CobjPhysics *det
         force.vz = -e.vz;
     }
     if (coll->unk10 == 0) {
-        func_80072E34(det, hits, count, &force);
+        iCollisionPhysicsAddFloorPush(det, hits, count, &force);
     }
     PhysicsGobjRegisterForce(obj, &force);
     if (other != NULL) {
@@ -389,7 +388,7 @@ s32 CollisionPhysicsGobj_DetectorMotion(Gobj *obj, Gobj *other, CobjPhysics *det
     return 1;
 }
 
-s32 func_8007369C(CobjNode *node, CobjNode **list) {
+s32 CobjListAdd(CobjNode *node, CobjNode **list) {
     CobjNode *n;
 
     for (n = *list; n != NULL && n != node; n = n->next) {
@@ -402,26 +401,26 @@ s32 func_8007369C(CobjNode *node, CobjNode **list) {
     return 1;
 }
 
-s32 func_800736EC(CobjNode *src, CobjNode **list) {
+s32 CobjListAddCopy(CobjNode *src, CobjNode **list) {
     CobjNode *n;
     CobjNode *node;
 
-    if (D_8010F9C0 != NULL) {
+    if (mCobjFreeList != NULL) {
         for (n = *list; n != NULL && n->gobj != src->gobj; n = n->next) {
         }
         if (n->gobj != src->gobj) {
-            node = D_8010F9C0;
-            D_8010F9C0 = node->next;
+            node = mCobjFreeList;
+            mCobjFreeList = node->next;
             *node = *src;
             node->pooled = 1;
-            func_8007369C(node, list);
+            CobjListAdd(node, list);
             return 1;
         }
     }
     return 0;
 }
 
-s32 func_800737B8(Gobj *gobj, CobjNode **list) {
+s32 CobjListRemoveGobj(Gobj *gobj, CobjNode **list) {
     CobjNode *n;
     CobjNode *prev = NULL;
 
@@ -437,8 +436,8 @@ s32 func_800737B8(Gobj *gobj, CobjNode **list) {
         prev->next = n->next;
     }
     if (n->pooled == 1) {
-        n->next = D_8010F9C0;
-        D_8010F9C0 = n;
+        n->next = mCobjFreeList;
+        mCobjFreeList = n;
     } else {
         n->next = NULL;
     }
@@ -454,10 +453,10 @@ s32 CobjAddBulletCollisionBoxGobj(Gobj *gobj, u8 arg1, s32 arg2, u8 arg3) {
     node.type = 2;
     node.flags = flags;
     node.pooled = 0;
-    node.unk0C = arg2;
-    node.unk08 = 0;
+    node.callback = arg2;
+    node.inside = 0;
     node.next = NULL;
-    func_800736EC(&node, &D_80128A24);
+    CobjListAddCopy(&node, &gCobjDummySector_Gobj.lists[COBJ_LIST_BULLET_BOXES]);
     return 1;
 }
 
@@ -470,10 +469,10 @@ s32 CobjAddWindowGobj(Gobj *gobj, u8 arg1, s32 arg2, u8 arg3) {
     node.type = 2;
     node.flags = flags;
     node.pooled = 0;
-    node.unk0C = arg2;
-    node.unk08 = 0;
+    node.callback = arg2;
+    node.inside = 0;
     node.next = NULL;
-    func_800736EC(&node, &D_80128A28);
+    CobjListAddCopy(&node, &gCobjDummySector_Gobj.lists[COBJ_LIST_WINDOWS]);
     return 1;
 }
 
@@ -493,12 +492,12 @@ s32 CobjRemoveCollisionBoxGobj(Gobj *gobj) {
 }
 
 s32 CobjRemoveBulletCollisionBoxGobj(Gobj *gobj) {
-    func_800737B8(gobj, &D_80128A24);
+    CobjListRemoveGobj(gobj, &gCobjDummySector_Gobj.lists[COBJ_LIST_BULLET_BOXES]);
     return 1;
 }
 
 s32 CobjRemoveWindowGobj(Gobj *gobj) {
-    func_800737B8(gobj, &D_80128A28);
+    CobjListRemoveGobj(gobj, &gCobjDummySector_Gobj.lists[COBJ_LIST_WINDOWS]);
     return 1;
 }
 
@@ -508,20 +507,20 @@ s32 CobjInit(void) {
     CobjNode *node;
     CobjTerrSector *ts;
 
-    D_8010F9C0 = NULL;
-    for (i = 1, node = D_8011EBAC; i < COBJ_NODE_MAX; i++) {
-        func_8007369C(node, &D_8010F9C0);
+    mCobjFreeList = NULL;
+    for (i = 1, node = &mCobjNodePool[1]; i < COBJ_NODE_MAX; i++) {
+        CobjListAdd(node, &mCobjFreeList);
         node++;
     }
     gCobjDummySector_RotBox.model = NULL;
     gCobjDummySector_RotBox.collisionModel = NULL;
     for (i = 4; i >= 0; i--) {
-        gCobjDummySector_RotBox.unk28[i] = 0;
+        gCobjDummySector_RotBox.lists[i] = 0;
     }
     gCobjDummySector_Gobj.model = NULL;
     gCobjDummySector_Gobj.collisionModel = NULL;
     for (i = 4; i >= 0; i--) {
-        gCobjDummySector_Gobj.unk28[i] = 0;
+        gCobjDummySector_Gobj.lists[i] = 0;
     }
     for (i = 0; i < gTerrSectorCount; i++) {
         gTerrSector[i].collisionModel = gTerrSector[i].model;
@@ -535,7 +534,7 @@ s32 CobjInit(void) {
         ts->unk20 = 0;
         gTerrSector[i].unk24 = 0;
         for (j = 4; j >= 0; j--) {
-            gTerrSector[i].unk28[j] = 0;
+            gTerrSector[i].lists[j] = 0;
         }
     }
     return 1;
@@ -1090,15 +1089,15 @@ s32 CobjLoop(CobjQuery *q) {
             node.unk05 = 1;
             node.flags = 0;
             node.pooled = 0;
-            node.unk0C = 0;
-            node.unk08 = 0;
+            node.callback = 0;
+            node.inside = 0;
             node.next = NULL;
             if (i >= -1 && (kind == FOUR(f1) || kind == 0)) {
                 hasList = 1;
                 EGSDisplayGetSectorRotBoxList(ts->model, &count, &boxes);
                 ts = (CobjTerrSector *)&node;
             } else {
-                ts = (CobjTerrSector *)ts->unk28[kind];
+                ts = (CobjTerrSector *)ts->lists[kind];
             }
             if (ts != NULL) {
                 do {
@@ -1109,11 +1108,11 @@ s32 CobjLoop(CobjQuery *q) {
                         }
                         goto none;
                     hit0:
-                        node.unk0C = 0;
+                        node.callback = 0;
                         goto found;
                     hit4:
-                        node.unk0C = (s32)HotboxCallback;
-                        LIST->unk08 = (*box >> 9) & 1;
+                        node.callback = (s32)HotboxCallback;
+                        LIST->inside = (*box >> 9) & 1;
                         goto found;
                     body:
                         box = (u32 *)((u8 *)boxes + idx * 0x48);
@@ -1138,9 +1137,9 @@ s32 CobjLoop(CobjQuery *q) {
                     if (q->nodeFilter != NULL) {
                         ok = 0;
                         q->nodeFilter(LIST, &q->nodeFilter, &ok);
-                        cb = (CobjNodeCallback)LIST->unk0C;
+                        cb = (CobjNodeCallback)LIST->callback;
                         if (cb != NULL) {
-                            if (ok ? LIST->unk08 == 0 : LIST->unk08 == 1) {
+                            if (ok ? LIST->inside == 0 : LIST->inside == 1) {
                                 cb(LIST, q->kind, q->arg);
                             }
                         }
@@ -1217,7 +1216,7 @@ typedef struct LOSSectorHit {
 } LOSSectorHit; /* size 8 */
 
 extern LOSSectorHit losSectorHitArray[];
-u32 losSectorHitCount; /* common, $gp */
+u32 losSectorHitCount; /* common */
 
 void GobjLOSLoop(void *query, s32 type, u8 arg2);
 void LOSVerifyHits(void *query);
@@ -1232,7 +1231,7 @@ typedef struct CobjWeaponInfo {
 
 extern CobjWeaponInfo gWeaponInfo[];
 extern LOSAnimFaceState losAnimFace;
-LOSHit *losBlocker; /* common, $gp */
+LOSHit *losBlocker; /* common */
 extern u8 losRay[];
 void LOSSetupGTE(LOSMtx *mtx);
 s32 LOSRotBoxV(void *bxv, s32 z, LOSHit *hit, void *ray);
@@ -1539,19 +1538,11 @@ typedef struct LOSTerrSectorModel {
 } LOSTerrSectorModel;
 
 /* Sector visibility state for EGSDisplayLOSSectorPolys */
-/* sectorInfo: declared at the top */
-extern u8 D_80127F84;
-extern u8 D_80127F85;
-extern u8 D_80127F86;
-extern u8 D_80127F87;
-extern u8 D_80127F88;
-extern s32 D_80127F8C;
-extern s32 D_80127F90;
 extern LOSVec losEndPoint;
 extern u8 losFrame[];
 extern u8 gInvWSMatrix[];
-void *losInvMatrix; /* common, $gp */
-s16 losGCount; /* common, $gp */
+MATRIX *losInvMatrix; /* common */
+u16 losGCount; /* common */
 void GsSetProjection(s32 h);
 void EGSFrameSetPosition(void *frame, s32 arg1, LOSVec *pos);
 void EGSFrameSetOrientation(void *frame, s32 arg1, LOSVec *dir, s32 arg3);
@@ -1584,16 +1575,16 @@ static inline void GTELOSSectors(GTELOSQuery *query, LOSVec *origin, u8 windows,
     s32 t; /* reused: sector before the loop, box pointer in it (a twice-set pseudo is not "birthing" for sched1) */
 
     if (losEndPointZ != 0) {
-        sectorInfo = 0;
-        D_80127F84 = 1;
-        D_80127F85 = 1;
-        D_80127F86 = 0;
-        D_80127F87 = 0;
-        D_80127F8C = 0;
-        D_80127F88 = 0;
-        D_80127F90 = 0;
         t = query->sector;
         link = ((GTELOSLevData *)gLevData)->links[t] - 1;
+        sectorInfo.obj = NULL;
+        sectorInfo.kind = 1;
+        sectorInfo.unk05 = 1;
+        sectorInfo.unk06 = 0;
+        sectorInfo.unk07 = 0;
+        sectorInfo.unk0C = 0;
+        sectorInfo.unk08 = 0;
+        sectorInfo.unk10 = 0;
         for (i = -1;; link++, i++) {
             if (i < 0) {
                 sector = query->sector;
@@ -1643,7 +1634,7 @@ void GTELOSLoop(GTELOSQuery *query, u8 windows, u8 arg2) {
     EGSFrameSetOrientation(losFrame, 0, dir, 0);
     LOSVectorNormal(dir, &normal);
     EGSDisplaySetAlternateViewpoint(losFrame);
-    losInvMatrix = gInvWSMatrix;
+    losInvMatrix = (MATRIX *)gInvWSMatrix;
     losEndPoint.vx = query->origin.vx + query->dir.vx;
     losEndPoint.vy = query->origin.vy + query->dir.vy;
     losEndPoint.vz = query->origin.vz + query->dir.vz;
@@ -1660,13 +1651,4 @@ void GTELOSLoop(GTELOSQuery *query, u8 windows, u8 arg2) {
     __asm__ volatile("nop");
 }
 
-/* D_800122F4: "s/cobj.c", now emitted by PreSortHits (see config/syms.d/main/cobj.ld) */
 
-/* $gp commons: let maspsx use $gp for them (kept after the last function, in .text) */
-SDATA_LOCAL(losBlocker)
-SDATA_LOCAL(losEndPointZ)
-SDATA_LOCAL(losGCount)
-SDATA_LOCAL(losHitCount)
-SDATA_LOCAL(losInvMatrix)
-SDATA_LOCAL(losSectorHitCount)
-SDATA_LOCAL(losSortedCount)
