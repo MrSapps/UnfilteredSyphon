@@ -87,7 +87,7 @@ typedef struct BaseextFogScrim {
     /* 0x08 */ u8 (*faces)[4];
     /* 0x0C */ s16 numFaces;
     /* 0x0E */ s16 numVerts;
-    /* 0x10 */ s32 unk10;
+    /* 0x10 */ s32 abr; /* EGSFogInfo.abr: 4, no scrim tile */
     /* 0x14 */ u8 r, g, b, pad; /* fog colour */
 } BaseextFogScrim;
 
@@ -279,23 +279,6 @@ static u8 skipIntroMovie;   /* restarted from a continue: the alert music may st
 
 /* main.exe */
 
-/* GameObjectRuntime as seen by the alert light and spotlight dispatchers. */
-typedef struct LightRuntime {
-    /* 0x00 */ u8 flags0;
-    /* 0x01 */ u8 flags1; /* spotlight: low 7 bits ticks left to sweep while switched off */
-    /* 0x02 */ s16 id;
-    /* 0x04 */ u8 unk04[4];
-    /* 0x08 */ EGSAnim *anim;
-    /* 0x0C */ MoveInfo *move;
-    /* 0x10 */ void *cas;
-    /* 0x14 */ void *target;
-    /* 0x18 */ GameObjectHealth *healthInfo;
-    /* 0x1C */ void *npc;
-    /* 0x20 */ u8 flags20;
-    /* 0x21 */ u8 drawRange; /* in 32-unit steps */
-    /* 0x22 */ u8 kind;
-    /* 0x23 */ u8 flags23;
-} LightRuntime;
 
 /* Low 7 bits of flags1 (a u8 bitfield would get word accesses from cc1). */
 #define LIGHT_TIMER(rt) ((rt)->flags1 & 0x7F)
@@ -1014,14 +997,14 @@ void iBunkerInit(s32 mode) {
 }
 
 /* Alert light helpers: the light's flashlight handle is kept in its refId. */
-static void AlertLightInitFlashlight(LightRuntime *rt, EGSFlashlight *light) {
+static void AlertLightInitFlashlight(Gobj *rt, EGSFlashlight *light) {
     EGSDisplayFlashlightInit(light);
     EGSDisplayFlashlightParams(light, 0x78, 0xE, 4);
     light->color = 0xFF; /* red */
 }
 
 /* Switch on: start spinning. */
-static void AlertLightStart(LightRuntime *rt) {
+static void AlertLightStart(Gobj *rt) {
     VECTOR spin;
 
     MovementAddGobj(rt);
@@ -1032,16 +1015,16 @@ static void AlertLightStart(LightRuntime *rt) {
     EGSDisplayFlashlightOn(gameObjectsInfo[rt->id].refId);
 }
 
-static void AlertLightStop(LightRuntime *rt) {
+static void AlertLightStop(Gobj *rt) {
     MovementRemoveGobj(rt);
     EGSDisplayFlashlightOff(gameObjectsInfo[rt->id].refId);
 }
 
 void ALERTLIGHTObjDispatch(SysMsg *msg) {
-    LightRuntime *rt;
+    Gobj *rt;
     EGSFlashlight *light;
 
-    rt = (LightRuntime *)gameObjectsInfo[msg->to].runtime;
+    rt = gameObjectsInfo[msg->to].runtime;
     switch (msg->id) {
     case MSG_ACTIVATE:
         rt->flags0 |= GOBJ_FLAG0_ACTIVE;
@@ -1086,7 +1069,7 @@ void ALERTLIGHTObjDispatch(SysMsg *msg) {
         rt->kind = GOBJ_KIND_SPOTLIGHT;
         TargetInitGobj(rt, &lightTargetInfo, 0, 0);
         rt->cas = NULL;
-        rt->drawRange = 0xA0;
+        rt->activationRange = 0xA0;
         rt->anim->data.color = 0;
         rt->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 7;
         rt->flags0 |= GOBJ_FLAG0_ON;
@@ -1103,7 +1086,7 @@ void ALERTLIGHTObjDispatch(SysMsg *msg) {
 }
 
 void SPOTLIGHTObjDispatch(SysMsg *msg) {
-    LightRuntime *rt;
+    Gobj *rt;
     EGSFlashlight *light;
     EGSFrame *frame;
     MoveInfo *move;
@@ -1111,7 +1094,7 @@ void SPOTLIGHTObjDispatch(SysMsg *msg) {
     u8 done;
     s32 timer;
 
-    rt = (LightRuntime *)gameObjectsInfo[msg->to].runtime;
+    rt = gameObjectsInfo[msg->to].runtime;
     switch (msg->id) {
     case MSG_UPDATE:
         /* Sweep while switched on; once off, keep going until the timer runs out. */
@@ -1194,7 +1177,7 @@ void SPOTLIGHTObjDispatch(SysMsg *msg) {
         rt->kind = GOBJ_KIND_SPOTLIGHT;
         TargetInitGobj(rt, &lightTargetInfo, 0, 0);
         rt->cas = NULL;
-        rt->drawRange = 0xC8;
+        rt->activationRange = 0xC8;
         rt->anim->data.color = 0;
         rt->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 0xC;
         rt->flags0 |= GOBJ_FLAG0_ON;

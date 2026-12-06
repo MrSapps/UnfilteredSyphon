@@ -32,22 +32,23 @@ typedef struct Particle {
     /* 0x26 */ s16 next; /* next particle index in the group, -1 at the end */
     /* 0x28 */ u8 prim[4]; /* display primitive starts here */
     /* 0x2C */ s32 depth;
-    /* 0x30 */ u8 unk30[8];
+    /* 0x30 */ u8 primHead[8]; /* 0x30-0x4F: rest of the primitive (tag, colours, xys), */
     /* 0x38 */ s32 xy0; /* screen x | y << 16 */
-    /* 0x3C */ u8 unk3C[4];
+    /* 0x3C */ u8 primRgb1[4];  /* accessed through the primitive views below */
     /* 0x40 */ s32 xy1;
-    /* 0x44 */ u8 unk44[0xC];
+    /* 0x44 */ u8 primTail[0xC];
     /* 0x50 */ s16 wx; /* world position */
     /* 0x52 */ s16 wy;
     /* 0x54 */ s16 wz;
     /* 0x56 */ s16 size; /* triangles: angle of the second vertex */
-    /* 0x58 */ u8 unk58[4];
+    /* 0x58 */ s16 radius2; /* triangles: radius and offset of the second vertex (ParticleTriView) */
+    /* 0x5A */ s16 offset2;
     /* 0x5C */ s16 angle3; /* size / 2 + 0x800; triangles: angle of the third vertex */
-    /* 0x5E */ s16 unk5E; /* glass shards: verts[2].radius of ParticleTriView, shrinks by 3 per tick */
+    /* 0x5E */ s16 radius3; /* triangles: radius of the third vertex (glass shards shrink it by 3 per tick) */
     /* 0x60 */ s16 life; /* starting state (lifetime); bouncing shells: bounce energy */
     /* 0x62 */ s16 angle; /* sprites: texture set */
     /* 0x64 */ s16 spin; /* added to angle each frame; sprites: animation frame */
-    /* 0x66 */ u8 unk66[2];
+    /* 0x66 */ u8 pad66[2];
 } Particle; /* size 0x68 */
 
 #define PARTICLE_MAX 160
@@ -1365,7 +1366,7 @@ ParticleGroup *ParticleHitGobj(s32 arg0, s32 id, VECTOR *pos, VECTOR *normal) {
     s32 side;
     s32 update;
     s32 draw;
-    s32 unk0C;
+    s32 damage;
 
     if (gSniperMode && id == gPlayerOffset) {
         return NULL;
@@ -1408,9 +1409,9 @@ ParticleGroup *ParticleHitGobj(s32 arg0, s32 id, VECTOR *pos, VECTOR *normal) {
         if (arg0 >= 0) {
             g->gobjId = id;
             if (id != gPlayerOffset) {
-                unk0C = gobj->healthInfo->damage;
+                damage = gobj->healthInfo->damage;
                 g->depthBias = side;
-                if (unk0C < 0x33 && unk0C < gobj->healthInfo->health) {
+                if (damage < 0x33 && damage < gobj->healthInfo->health) {
                     return g;
                 }
                 if (mDefaultFloorY < at.vy) {
@@ -2512,11 +2513,15 @@ typedef struct GlassUV {
 
 /* Textured triangle as built by the display code (POLY_FT3 behind an 8-byte header) */
 typedef struct GlassPoly {
-    /* 0x00 */ u8 unk00[0x14];
+    /* 0x00 */ s32 data;
+    /* 0x04 */ s32 z;
+    /* 0x08 */ u32 tag;
+    /* 0x0C */ u32 rgbc0;
+    /* 0x10 */ s32 xy0;
     /* 0x14 */ GlassUV uv0; /* attr: clut */
-    /* 0x18 */ u8 unk18[4];
+    /* 0x18 */ s32 xy1;
     /* 0x1C */ GlassUV uv1; /* attr: tpage */
-    /* 0x20 */ u8 unk20[4];
+    /* 0x20 */ s32 xy2;
     /* 0x24 */ GlassUV uv2;
 } GlassPoly;
 
@@ -2549,7 +2554,10 @@ void particleGlassTexture(GlassPoly *poly, s32 x0, s32 y0, s32 x1, s32 y1, s32 x
 /* View of a Particle used as a glass shard */
 typedef struct GlassShard {
     /* 0x00 */ VECTOR pos; /* centre */
-    /* 0x10 */ u8 unk10[0x18];
+    /* 0x10 */ VECTOR vel;
+    /* 0x20 */ s32 color;
+    /* 0x24 */ s16 state;
+    /* 0x26 */ s16 next;
     /* 0x28 */ GlassPoly poly;
     /* 0x50 */ s16 corner[3][3]; /* per corner: angle, radius, offset along the pane normal */
     /* 0x62 */ s16 spin;
@@ -3336,7 +3344,7 @@ typedef union ParticleRGBC {
 typedef struct ParticlePolyF3 {
     /* 0x00 */ s32 data;
     /* 0x04 */ s32 z;
-    /* 0x08 */ u8 unk08[4];
+    /* 0x08 */ u32 tag; /* GPU packet length */
     /* 0x0C */ ParticleRGBC rgbc0;
     /* 0x10 */ s32 xy0;
     /* 0x14 */ s32 xy1;
@@ -3348,14 +3356,19 @@ typedef struct ParticleSprite {
     /* 0x00 */ u32 tag;
     /* 0x04 */ s16 x;
     /* 0x06 */ s16 y;
-    /* 0x08 */ u8 unk08[0xC];
+    /* 0x08 */ u16 width; /* EGSSprite's w, h (w, h below are its scalex, scaley) */
+    /* 0x0A */ u16 height;
+    /* 0x0C */ u16 tpage;
+    /* 0x0E */ u8 u, v;
+    /* 0x10 */ s16 cx, cy;
     /* 0x14 */ u8 r;
     /* 0x15 */ u8 g;
     /* 0x16 */ u8 b;
-    /* 0x17 */ u8 unk17[5];
+    /* 0x17 */ u8 pad17;
+    /* 0x18 */ s16 mx, my;
     /* 0x1C */ s16 w;
     /* 0x1E */ s16 h;
-    /* 0x20 */ u8 unk20[4];
+    /* 0x20 */ s32 rotate;
     /* 0x24 */ s32 z;
 } ParticleSprite;
 
@@ -3578,7 +3591,7 @@ void ParticleUpdateGlass(ParticleGroup *g) {
             prev = i;
             p->pos.vy += p->vel.vy >= 0 ? p->vel.vy >> 12 : -(-p->vel.vy >> 12);
             p->angle += p->spin;
-            p->unk5E -= 3;
+            p->radius3 -= 3;
             p->pos.vx += p->vel.vx;
             p->pos.vz += p->vel.vz;
             p->vel.vy += g->wind;
@@ -3591,7 +3604,7 @@ void ParticleUpdateGlass(ParticleGroup *g) {
 typedef struct ParticleLine {
     /* 0x00 */ s32 data;
     /* 0x04 */ s32 z;
-    /* 0x08 */ u8 unk08[4];
+    /* 0x08 */ u32 tag; /* GPU packet length */
     /* 0x0C */ ParticleRGBC rgbc0;
     /* 0x10 */ s32 xy0;
     /* 0x14 */ u32 rgb1;
@@ -3712,7 +3725,7 @@ void ParticleDisplayRain(ParticleGroup *g) {
                 line->xy0 = -(screen.vy << 16) + (u16)(screen.vx - width);
                 line->xy1 = -(screen.vy << 16) + (u16)(screen.vx + width);
                 {
-                    s32 bias; /* separate temp keeps (unk26 - 16) from reassociating */
+                    s32 bias; /* separate temp keeps (depthBias - 16) from reassociating */
 
                     depth = (screen.vz >> 2) - (screen.vz >> 4) + (bias = g->depthBias - 16);
                 }
@@ -3874,7 +3887,7 @@ typedef struct ParticleTriVertex {
 
 /* View of a Particle as a world-space triangle (fields from 0x50 reused) */
 typedef struct ParticleTriView {
-    /* 0x00 */ u8 unk00[0x50];
+    /* 0x00 */ u8 pad00[0x50]; /* the Particle up to wx */
     /* 0x50 */ ParticleTriVertex verts[3];
 } ParticleTriView;
 
@@ -3882,7 +3895,7 @@ typedef struct ParticleTriView {
 typedef struct ParticlePolyFT3 {
     /* 0x00 */ s32 data;
     /* 0x04 */ s32 z;
-    /* 0x08 */ u8 unk08[4];
+    /* 0x08 */ u32 tag; /* GPU packet length */
     /* 0x0C */ ParticleRGBC rgbc0;
     /* 0x10 */ s32 xy0;
     /* 0x14 */ u32 uv0;
@@ -4333,7 +4346,7 @@ void ParticleUpdateTracer(ParticleGroup *g) {
 typedef struct ParticleLineF2 {
     /* 0x00 */ s32 data;
     /* 0x04 */ s32 z;
-    /* 0x08 */ u8 unk08[4];
+    /* 0x08 */ u32 tag; /* GPU packet length */
     /* 0x0C */ ParticleRGBC rgbc0;
     /* 0x10 */ s32 xy0;
     /* 0x14 */ s32 xy1;
