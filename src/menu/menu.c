@@ -879,7 +879,6 @@ void MenuMapPulseMarkers(void) {
     setQuadColour(mMapArrow, MenuBlendColour(BGR_ARROW, 0x5CFF) | CODE_POLY_F4);
 }
 
-s32 TextStringLength(u16 str, s32 all);
 void MenuSetHelp(s32 help) {
     TextChar *chars;
     char *str;
@@ -910,7 +909,6 @@ void MenuSetHighlight(s32 x, s32 y, s32 w, s32 h) {
     mHighlightPosDelta = 0;
 }
 
-void TextRemoveString(u16 str);
 void MenuSwitch(s32 menu) {
     s32 old = mMenu;
     u8 sub;
@@ -1032,7 +1030,6 @@ void MenuDialog(char *msg, u32 type, s32 cursor, void (*done)()) {
     }
 }
 
-void TextSetStringIntensity(u16 str, s32 r, s32 g, s32 b);
 
 /* Colours the two choices of an on/off row: the active one green (on) or red (off), bright
  * when the row is selected. */
@@ -1518,9 +1515,6 @@ void MenuDialogMove(s32 cursor) {
     }
 }
 
-void TextSetStringSpeed(u16 str, s32 speed);
-u16 TextAddPersistentString(char *str, TextChar *chars, s16 x, s16 y);
-void TextSetStringJustification(u16 str, s32 just);
 void MenuMapMove(s32 cursor) {
     s32 old;
     const MapLocation *loc;
@@ -1601,7 +1595,6 @@ void MenuGammaMove(s32 cursor) {
 void MenuCenteringMove(s32 cursor) {
 }
 
-void TextAddStringMulti(u8 window, s32 count, char **strs, s32 ticks, TextChar *chars, u16 *ids);
 void MenuWeaponsMove(s32 cursor) {
     u16 ids[2];
     s32 n;

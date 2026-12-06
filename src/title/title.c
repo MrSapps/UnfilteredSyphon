@@ -1000,7 +1000,6 @@ static void TitleMainSelect(s32 item) {
     mCurItem = item;
 }
 
-void TextSetStringIntensity(u16 id, s32 r, s32 g, s32 b);
 
 static void TitleMenuSelect(s32 item) {
     TitleMenuEntry *menu;
@@ -1174,9 +1173,7 @@ static void TitleMainUpdate(void) {
     }
 }
 
-void TextAddStringMulti(u8 window, s32 count, char **strs, s32 ticks, EGSSprite *sprites, u16 *ids);
 
-s32 TextStringLength(u16 id, s32 arg1);
 
 /* Builds the text of the current menu. */
 static void TitleBuildMenu(void) {

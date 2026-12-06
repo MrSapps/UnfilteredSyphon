@@ -977,7 +977,9 @@ u16 TextAddMarker(u16 marker, char *str, s32 ticks, TextChar *sprites) {
     return id;
 }
 
-void TextRemoveString(u8 id) {
+void TextRemoveString(id)
+u8 id;
+{
     TextString *s;
 
     TEXT_GET_STRING(s, id);
@@ -1009,7 +1011,10 @@ s32 TextIsStringShowing(u16 id) {
     return showing;
 }
 
-u16 TextSetStringSpeed(u8 id, u16 speed) {
+u16 TextSetStringSpeed(id, speed)
+u8 id;
+u16 speed;
+{
     TextString *s;
     u16 old;
 
@@ -1035,7 +1040,11 @@ void TextStringMakeNoise(u8 id, u8 on) {
     }
 }
 
-void TextMoveString(u8 id, s32 x, s32 y) {
+void TextMoveString(id, x, y)
+u8 id;
+s32 x;
+s32 y;
+{
     TextString *s;
 
     TEXT_GET_STRING(s, id);
@@ -1044,7 +1053,10 @@ void TextMoveString(u8 id, s32 x, s32 y) {
     }
 }
 
-void TextSetStringJustification(u8 id, s32 just) {
+void TextSetStringJustification(id, just)
+u8 id;
+s32 just;
+{
     TextString *s;
 
     TEXT_GET_STRING(s, id);
@@ -1060,7 +1072,10 @@ void TextSetStringJustification(u8 id, s32 just) {
     }
 }
 
-s32 TextStringLength(u8 id, s32 all) {
+s32 TextStringLength(id, all)
+u8 id;
+s32 all;
+{
     TextString *s;
     s32 len;
 
@@ -1117,7 +1132,10 @@ RECT *TextStringRect(u16 id, s32 all) {
     return &mTextRect;
 }
 
-u32 TextChangeStringDuration(u8 id, s32 ticks) {
+u32 TextChangeStringDuration(id, ticks)
+u8 id;
+s32 ticks;
+{
     TextString *s;
     u32 end;
 
@@ -1317,7 +1335,12 @@ u32 iTextUpdateList(TextWindow *w) {
     return next;
 }
 
-void TextSetStringIntensity(u8 id, u8 r, u8 g, u8 b) {
+void TextSetStringIntensity(id, r, g, b)
+u8 id;
+u8 r;
+u8 g;
+u8 b;
+{
     TextString *s;
 
     TEXT_GET_STRING(s, id);

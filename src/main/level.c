@@ -201,7 +201,6 @@ void LevelDoEOLMovie(s32 unused) {
     SysPlayMovie(&info);
 }
 
-void TextSetStringIntensity(u16 str, s32 r, s32 g, s32 b);
 
 /* Centred mission message; returns how long it stays up. */
 s32 LevelMissionCtrMsg(char *msg, s32 extraTicks) {

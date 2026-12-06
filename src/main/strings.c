@@ -192,7 +192,6 @@ void StringMissionFailedMsg(void) {
     LevelObjectivesIncomplete(buf);
 }
 
-void TextRemoveString(u16 handle);
 void StringInteractObjectsRemaining(char *fmt, s32 left) {
     char buf[0x80];
     s32 i;

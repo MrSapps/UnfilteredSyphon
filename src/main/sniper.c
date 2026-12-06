@@ -305,8 +305,6 @@ VECTOR *SniperGetTarget(s32 *outId) {
     return &mTargetPos;
 }
 
-void TextChangeStringDuration(u16 str, s32 ticks);
-u16 TextAddMarker(u16 id, void *msg, s32 duration, s32 arg3);
 void SniperCheckHits(s32 weapon) {
     s32 count = losSortedCount;
     s32 i;
@@ -375,7 +373,6 @@ void SniperCheckHits(s32 weapon) {
     (req).windowHit = &mLOSWindowHit;               \
     (req).windowInfo = &mLOSWindowInfo;
 
-void TextRemoveString(u16 str);
 void SniperCheckLOS(GameObjectRuntime *rt) {
     s32 weapon = gCurrentWeapon;
     u32 i;

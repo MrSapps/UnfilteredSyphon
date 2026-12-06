@@ -448,7 +448,6 @@ static s16 SubwayBombObjective(s32 id) {
     return ret;
 }
 
-u16 TextAddMarker(u16 id, void *msg, s32 ticks, s32 arg3);
 
 static void SubwayDamagedCallback(s16 id, s16 by) {
     if (by == gPlayerOffset) {

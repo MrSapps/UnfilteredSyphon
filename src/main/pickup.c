@@ -200,7 +200,6 @@ void iPickupPendingRemoveAt(s32 idx) {
     mPickupPending[mPickupPendingCount].showMsg = 0;
 }
 
-u16 TextAddMarker(u16 objId, char *str, s32 arg2, s32 arg3);
 void PickupAddUseMsg(s16 objId, s16 msgId) {
     char *str = NULL;
     s32 i;
@@ -244,7 +243,6 @@ void PickupAddUseMsg(s16 objId, s16 msgId) {
     }
 }
 
-void TextRemoveString();
 void PickupRemoveUseMsg(s16 objId) {
     s32 i;
     s16 type;
@@ -388,7 +386,6 @@ void PickupObjectSet(s16 objId, u8 armor, u8 weapon, s16 amount, u8 showMsg) {
     }
 }
 
-void TextChangeStringDuration(u16 str, s32 ticks);
 void iPickupObjectTakenMsg(char *msg, s32 idx) {
     u8 show;
 

@@ -209,7 +209,6 @@ static XARandTable mMissionFailedXA = { 0, { 0xE3, 0xE4, 0xE5, -1 } };
 
 extern u8 gTargetModeFlag;
 
-u16 TextAddMarker(u16 id, char *str, s32 ticks, void *sprites);
 void PLAYERObjDispatch(SysMsg *msg) {
     Gobj *gobj = gameObjectsInfo[msg->to].runtime;
     struct EGSFrame *frame = NULL;

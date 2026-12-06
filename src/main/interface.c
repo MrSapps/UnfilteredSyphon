@@ -368,8 +368,6 @@ void EGSCameraCreate(s32 arg0, VECTOR *pos, s32 arg2, void *arg3, s32 arg4, s32 
 
 #define OFFSCREEN 0x04000400
 
-u16 TextAddPersistentString(char *fmt, char *buf, s32 x, s32 y);
-void TextSetStringIntensity(u16 str, u8 r, u8 g, u8 b);
 void InterfaceSetup(void) {
     VECTOR pos;
     u16 w;
@@ -1005,7 +1003,6 @@ void InterfaceRadarUpdateBombPointer(VECTOR *pos) {
     mBombPoly.xy[2] = 0x04000400;
 }
 
-u16 TextAddMarker(u16 objId, char *str, s32 arg2, s32 arg3);
 void InterfaceAddNPC(s32 id) {
     mRadarNPCIds[gameObjectsInfo[id].runtime->npc->slot] = id;
     if (gLevelSpecificNpcName != NULL && id == gLevelSpecificNpcID) {
@@ -1262,7 +1259,6 @@ static inline void iMeterEdge(DVECTOR *xy, s16 top, s16 bottom) {
     n = MAX(want, (cur) - 5);     \
     n = MIN(n, (cur) + 5)
 
-void TextRemoveString();
 
 #ifdef NON_MATCHING
 
@@ -2017,7 +2013,7 @@ void InterfaceCountdownDisplay(void) {
         if (mCountdownColorState != 2) {
             mCountdownColorState = 2;
             if (mRequestedMode == IFACE_MODE_NORMAL) {
-                TextSetStringIntensity(mCountdownString, mHudColorR + 20, mHudColorG + 30, mHudColorB + 40);
+                TextSetStringIntensity(mCountdownString, (u8)(mHudColorR + 20), (u8)(mHudColorG + 30), (u8)(mHudColorB + 40));
             } else {
                 TextSetStringIntensity(mCountdownString, mTextColorR, mTextColorG, mTextColorB);
             }
@@ -2055,7 +2051,6 @@ void InterfaceStartCountdownAfterGameCam(s16 seconds, s16 endSeconds, void (*don
     SysExeTickQueueTimer(GameCamCheckScriptCamDoneCallback, 20, InterfaceStartDeferredCountdown);
 }
 
-void TextSetStringJustification(u16 str, s32 just);
 void InterfaceStartCountdown(s16 seconds, s16 endSeconds, void (*done)()) {
     mCountdownDone = done;
     mCountdownTicks = seconds * 20;
@@ -2373,7 +2368,6 @@ static inline s32 iLevelScale(s32 n, s32 lvl) {
     return n * lvl / 12;
 }
 
-void TextMoveString(u16 str, s32 x, s32 y);
 
 /* Radar view (mode 1): one zoom step of the radar frame, weapon icons and text. */
 u8 InterfaceModeNormalAnimate(u8 active) {

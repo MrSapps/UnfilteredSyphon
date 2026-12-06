@@ -542,7 +542,6 @@ void DamageInit(void) {
     mDamagePacketHead = DAMAGE_PACKET_NONE;
 }
 
-void TextAddMarker(u16 id, void *msg, s32 arg2, s32 arg3);
 void DamageShowFlakJacketMsg(id)
     u16 id;
 {

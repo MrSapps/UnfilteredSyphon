@@ -729,8 +729,6 @@ static void TargetReleaseDeferred(void) {
     mReleasePending = 0;
 }
 
-void TextChangeStringDuration(u16 str, s32 ticks);
-void TextRemoveString(u16 str);
 void TargetAcquireCAS(s16 id, s32 action) {
     GameObjectRuntime *rt;
     u8 wasTargeting;

@@ -94,5 +94,15 @@ void iTextExpire(TextString *s); /* also called from hotbox.c */
 s32 iTextReveal(TextString *s);
 void iTextPlaceMarker(TextString *s, s32 index);
 u8 iTextRemoveWindow(TextWindow *w);
+void TextRemoveString(); /* (u8 id); old-style: callers pass u16 string ids, the slot is the low byte */
+void TextSetStringIntensity(); /* (u8 id, u8 r, u8 g, u8 b); old-style: callers pass u16 string ids, the slot is the low byte */
+s32 TextStringLength(); /* (u8 id, s32 all); old-style: callers pass u16 string ids, the slot is the low byte */
+void TextMoveString(); /* (u8 id, s32 x, s32 y); old-style: callers pass u16 string ids, the slot is the low byte */
+void TextSetStringJustification(); /* (u8 id, s32 just); old-style: callers pass u16 string ids, the slot is the low byte */
+u16 TextSetStringSpeed(); /* (u8 id, u16 speed); old-style: callers pass u16 string ids, the slot is the low byte */
+u32 TextChangeStringDuration(); /* (u8 id, s32 ticks); old-style: callers pass u16 string ids, the slot is the low byte */
+u16 TextAddMarker(u16 marker, char *str, s32 ticks, TextChar *sprites);
+u16 TextAddStringMulti(u8 window, s32 n, char **strs, s32 ticks, TextChar *sprites, u16 *ids);
+u16 TextAddPersistentString(char *str, TextChar *sprites, s16 x, s16 y);
 
 #endif /* TEXT_H */
