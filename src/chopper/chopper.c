@@ -93,39 +93,14 @@ typedef struct ChopperFrames {
 typedef struct ChopperAnim {
     /* 0x00 */ u8 unk00[8];
     /* 0x08 */ u8 flags8;
-    /* 0x09 */ u8 unk09;
+    /* 0x09 */ u8 lighting;
     /* 0x0A */ u8 flagsA;
-    /* 0x0B */ u8 unk0B;
+    /* 0x0B */ u8 flagsB;
     /* 0x0C */ EGSFrame *frame;
     /* 0x10 */ ChopperModel *model;
     /* 0x14 */ u8 unk14[4];
     /* 0x18 */ ChopperFrames *frames;
 } ChopperAnim;
-
-/* NPC block (NPC in npc.c, 0x54 bytes); the chopper has its own static one */
-typedef struct ChopperNPC {
-    /* 0x00 */ VECTOR dir;
-    /* 0x10 */ VECTOR lastSeenPos;
-    /* 0x20 */ s32 flags;
-    /* 0x24 */ void *script;
-    /* 0x28 */ s16 unk28;
-    /* 0x2A */ s16 unk2A;
-    /* 0x2C */ s16 unk2C;
-    /* 0x2E */ s16 unk2E;
-    /* 0x30 */ s16 lastShotTick;
-    /* 0x32 */ s16 unk32;
-    /* 0x34 */ s16 unk34;
-    /* 0x36 */ s16 roundsLeft;
-    /* 0x38 */ s16 unk38;
-    /* 0x3A */ u8 unk3A[2];
-    /* 0x3C */ s32 casAction;
-    /* 0x40 */ u8 unk40[7];
-    /* 0x47 */ u8 nameMsgId;
-    /* 0x48 */ u8 awareness; /* 0: idle, 1: chasing, 2: shooting */
-    /* 0x49 */ u8 unk49[3];
-    /* 0x4C */ s8 slot;
-    /* 0x4D */ u8 unk4D[7];
-} ChopperNPC; /* size 0x54 */
 
 /* GameObjectRuntime as used by this overlay */
 typedef struct ChopperGobj {
@@ -135,12 +110,12 @@ typedef struct ChopperGobj {
     /* 0x04 */ u32 state; /* damage level 0..3, 4 = destroyed */
     /* 0x08 */ ChopperAnim *anim;
     /* 0x0C */ ChopperMove *move;
-    /* 0x10 */ s32 cas;
+    /* 0x10 */ struct CASState *cas;
     /* 0x14 */ TargetInfo *target;
     /* 0x18 */ GameObjectHealth *healthInfo;
-    /* 0x1C */ ChopperNPC *npc;
-    /* 0x20 */ u8 unk20;
-    /* 0x21 */ u8 unk21;
+    /* 0x1C */ NPC *npc;
+    /* 0x20 */ u8 flags20;
+    /* 0x21 */ u8 activationRange; /* in 32 unit steps, 0: gActivationDistance */
     /* 0x22 */ u8 kind;
     /* 0x23 */ u8 flags23;
 } ChopperGobj;
@@ -252,7 +227,7 @@ static u8 mActivationPending = 0; /* activation timer queued */
 /* the original .data ends in stray padding bytes ("...lisio") */
 static u8 dataPad0 = 'l', dataPad1 = 'i', dataPad2 = 's', dataPad3 = 'i', dataPad4 = 'o';
 
-static ChopperNPC mNpc;
+static NPC mNpc; /* the chopper's own NPC block (awareness 0: idle, 1: chasing, 2: shooting) */
 static VECTOR mInnerBox[2]; /* attack area */
 static VECTOR mOuterBox[2]; /* approach area */
 static s32 mSpotlightIds[SPOTLIGHT_MAX];
@@ -480,7 +455,7 @@ static void ChopperObjInit(s32 id) {
     mChopper->flags1 |= 0;
     mChopper->anim->flagsA |= 0x20;
     mChopper->anim->model->flags |= 0x8000;
-    mChopper->unk21 = 0xFF;
+    mChopper->activationRange = 0xFF;
     mChopper->anim->flagsA |= 0x40;
     pathInfo = 0;
     LevelGetPathInfo(mChopper->id, &mMaxSpeed, &pathInfo);
@@ -501,8 +476,8 @@ static void ChopperObjInit(s32 id) {
     mLightTurretRot.vx = 0;
     mLightTurretRot.vz = 0;
     mChopper->npc = &mNpc;
-    mNpc.lastShotTick = gSystemTick;
-    mNpc.roundsLeft = gWeaponInfo[WEAPON_CHAIN_GUN].clipSize * (gWeaponInfo[WEAPON_CHAIN_GUN].spareClips + 1);
+    mNpc.restoreTick = gSystemTick;
+    mNpc.shots = gWeaponInfo[WEAPON_CHAIN_GUN].clipSize * (gWeaponInfo[WEAPON_CHAIN_GUN].spareClips + 1);
     box[0].vx = -0xE0;
     box[0].vy = -0x1A0;
     box[0].vz = -0x6E0;
@@ -1227,7 +1202,7 @@ void ChopperTargeting(s32 *mode, u8 *active) {
         tgt = mChopper->target;
         fire = 1;
         tgt->hitChance = 100;
-        mNpc.lastShotTick = gSystemTick;
+        mNpc.restoreTick = gSystemTick;
         if (!mDiving) {
             mAttitude.vx += 0x38;
             EGSGeometry_AngleToVectorYX(&mAttitude, &mGunDir);
