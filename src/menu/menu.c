@@ -9,11 +9,14 @@ static const char mEmptyString[] = "";
 #include "egsdisp.h"
 #include "interface.h"
 #include "joystick.h"
+#include "egsdev.h"
 #include "npc.h"
 #include "save.h"
 #include "stream.h"
 #include "strings.h"
 #include "text.h"
+#include "egstex.h"
+#include "sound.h"
 
 /*
  * menu.ovl: the pause menu (options, controller setup, objectives and level map).
@@ -142,7 +145,6 @@ enum {
 #define PAD_DOWN 14
 #define PAD_LEFT 15
 #define PAD_DPAD_MASK 0xF000
-#define PAD_NONE 0xFF /* PadState.status of a missing pad */
 #define PAD_BUTTONS_MASK 0x0FFF /* everything but the d-pad */
 
 /* Directions read by MenuInput */
@@ -230,7 +232,6 @@ enum {
 /* Volume tests: SFX block sound 0, a voice-over XA; the next one may play this many ticks
  * later (bits 26-30 of the silenced pistol's gWeaponInfo word 0x14: maybe its sound's length) */
 #define SOUND_BLOCK_SFX 1
-#define XA_VOICE_TEST 0xD0
 #define TEST_SOUND_TICKS (gWeaponInfo[WEAPON_GLOCK_SILENCED].fireDelay)
 #define MAX_VOLUME 0x7F
 
@@ -269,7 +270,7 @@ enum {
 #define OBJECTIVE_INDEX(row) ((mListItems[row].textIds - &mTextIds.item[1]) / 2)
 #define MAP_LOCATION(row) \
     ((row) != 0 ? &mObjectiveMapLocations[gSysInfo.level][OBJECTIVE_INDEX(row)] : &mPlayerMapLocation)
-#define OBJECTIVE_ON_MAP(row) (gObjectives != NULL && (gObjectives->unk1C & (1 << OBJECTIVE_INDEX(row))))
+#define OBJECTIVE_ON_MAP(row) (gObjectives != NULL && (gObjectives->objectivesOnMap & (1 << OBJECTIVE_INDEX(row))))
 
 /* 20.12 fixed point to int, rounding toward zero */
 #define FIXED_INT(x) ((x) < 0 ? -(-(x) >> 12) : (x) >> 12)
@@ -280,15 +281,6 @@ enum {
 typedef struct {
     s16 x, y;
 } ScreenPos;
-
-typedef struct {
-    /* 0x00 */ u32 *tim;
-    /* 0x04 */ void *slot;
-    /* 0x08 */ u8 animated;
-    /* 0x09 */ u8 loaded;
-    /* 0x0C */ GsIMAGE image;
-    /* 0x28 */ s32 unk28;
-} EGSTexture;
 
 /* Flat line built by EGSDisplayBuildLineF (0x18 bytes) */
 typedef struct MenuLine {
@@ -340,29 +332,6 @@ typedef struct MenuStackEntry {
     u8 cursor;
 } MenuStackEntry;
 
-/* Mission briefing text of the current level */
-typedef struct Briefings {
-    /* 0x00 */ char *names[3];
-    /* 0x0C */ s32 count; /* pages */
-    /* 0x10 */ char **texts;
-} Briefings;
-
-/* One displayed character / icon: a GsSPRITE plus two words (0x2C bytes, see text.c) */
-typedef struct TextChar {
-    /* 0x00 */ u32 attribute;
-    /* 0x04 */ s16 x, y;
-    /* 0x08 */ u16 w, h;
-    /* 0x0C */ u16 tpage;
-    /* 0x0E */ u8 u, v;
-    /* 0x10 */ s16 cx, cy;
-    /* 0x14 */ u8 r, g, b, pad17;
-    /* 0x18 */ s16 mx, my;
-    /* 0x1C */ s16 scalex, scaley;
-    /* 0x20 */ s32 rotate;
-    /* 0x24 */ s32 pri;         /* OT depth */
-    /* 0x28 */ EGSListNode *node; /* display list node, NULL while not displayed */
-} TextChar;
-
 /* What MenuOpen allocates from the display packet area: MenuChars, the work buffer
  * (WORK_BUFFER_SIZE), MenuPrims */
 typedef struct MenuChars {
@@ -381,13 +350,6 @@ typedef struct MenuPrims {
     /* 0x0B00 */ MenuLine lines[MENU_LINES];
     /* 0x1760 */ u8 unused[0x800];
 } MenuPrims; /* size 0x1F60 */
-
-/* Pad state from EGSDeviceControllerRead (main.c's PadState) */
-typedef struct PadState {
-    /* 0x0 */ u8 status; /* PAD_NONE: no pad */
-    /* 0x1 */ u8 unk1[3];
-    /* 0x4 */ u16 buttons;
-} PadState;
 
 /* Where an objective (or the player) is drawn on the level map */
 typedef struct MapLocation {
@@ -409,7 +371,6 @@ extern s32 gAmbientLight;
 extern EGSCamera gCameraArray[];
 extern MenuLine *gMenuLines;
 extern MenuQuad *gMenuPolys;
-extern Briefings *gBriefings;
 void SysChangeLevel(u32 level);
 void TextSetStringIntensity(u16 str, s32 r, s32 g, s32 b);
 u16 TextAddString(u8 window, char *str, s32 ticks, TextChar *chars);
@@ -435,9 +396,6 @@ void TextSpriteInitialize(TextChar *chars, s32 count);
 u8 TextAddWindow(s32 x, s32 y, s32 w, s32 h);
 void TextSetStringSpeed(u16 str, s32 speed);
 void OpenHogForStreaming(char *path, s32 header);
-s32 EGSTextureCreate(EGSTexture *tex);
-s32 EGSTextureCreateSprite(EGSTexture *tex, TextChar *sprite, s16 x, s16 y, s16 w, u16 h);
-s32 EGSTextureLoad(EGSTexture *tex);
 void TextActivateAllWindows(s32 on);
 void EGSDisplayPacketAreaFree(void);
 s32 rcos(s32 a);
@@ -456,7 +414,6 @@ void EGSDisplayBuildLineF(MenuLine *line, s32 color, s32 xy0, s32 xy1);
 void EGSDisplayBuildPoly4F(MenuQuad *quad, s32 color, s32 xy0, s32 xy1, s32 xy2, s32 xy3);
 void EGSDisplayBuildPoly4G(MenuQuad *quad, s32 c0, s32 xy0, s32 xy1, s32 xy2, s32 xy3, s32 c1, s32 c2, s32 c3);
 s32 StreamHogBlock(char *name, void *dst, u32 size, s32 tag, void (*done)());
-void EGSDeviceControllerRead(PadState **pad, s32 port);
 void JoystickSetFlightControls(u8 enable);
 
 /* The game view (display camera 0) behind the menu.  Through a pointer, the flags
@@ -1025,7 +982,7 @@ s32 MapLocateSilo(s32 map, VECTOR *pos, u32 *xy) {
 /* The quad colour word as a struct member: unlike setColorCode, the store can be
  * scheduled past the blend's stack stores. */
 typedef struct MenuQuadColour {
-    /* 0x00 */ u32 unk00[3];
+    /* 0x00 */ u32 head[3]; /* data, z, tag */
     /* 0x0C */ u32 rgbc;
 } MenuQuadColour;
 #define setQuadColour(p, c) (((MenuQuadColour *)(p))->rgbc = (c))
@@ -1361,8 +1318,8 @@ void MenuCheatsSelect(void) {
         case CHEAT_ZOOM_POINT:
         case CHEAT_COMPLETE_OBJECTIVES:
             v = 0xFF; /* all objectives */
-            gObjectives->unk24 = gObjectives->completed = gObjectives->unk18 = gObjectives->unk1C = v;
-            gObjectives->unk20 = gObjectives->unk14 = gMissionFailed = 0;
+            gObjectives->parametersAdded = gObjectives->completed = gObjectives->objectivesAdded = gObjectives->objectivesOnMap = v;
+            gObjectives->parametersFailed = gObjectives->objectivesFailed = gMissionFailed = 0;
             if (mCursor == CHEAT_ZOOM_POINT && LevelZoom(0) && gSysInfo.level == LEVEL_CATACOMBS) {
                 CatacombRescueCheatZoomPoint();
             }
@@ -1649,7 +1606,7 @@ void MenuObjectivesMove(s32 cursor) {
 
 void MenuBriefingPage(s32 page) {
     if (mBuildTick < gSystemTick) {
-        if (page < 0 || page >= gBriefings->count) {
+        if (page < 0 || page >= gBriefings->pageCount) {
             MenuPop();
             return;
         }
@@ -1657,7 +1614,7 @@ void MenuBriefingPage(s32 page) {
         TextRemoveString(*mListItems[mItemCounts[MENU_BRIEFING] - 1].textIds);
         mItemCounts[MENU_BRIEFING] = 1;
         mBuildTick = gSystemTick + MENU_BUILD_DELAY;
-        mListItems[0].strings = &gBriefings->texts[mCursor];
+        mListItems[0].strings = &gBriefings->pages[mCursor];
         SysPlaySong(SOUND_BLOCK_MENU, MENU_SOUND_MOVE, 0, 0);
     } else {
         MenuSetHelp(HELP_NEXT_BACK);
@@ -2383,7 +2340,7 @@ void MenuControllerInput(u16 pressed) {
 
 /* Reads the pad and drives the menu: cursor moves, value changes, auto-repeat. */
 void MenuInput(void) {
-    PadState *pad;
+    Controller *pad;
     u16 pressed;
     s32 dir = MENU_DIR_NONE;
     s32 handled;
@@ -2393,7 +2350,7 @@ void MenuInput(void) {
         return;
     }
     EGSDeviceControllerRead(&pad, 0);
-    if (pad->status == PAD_NONE) {
+    if (pad->status == PAD_STATUS_NONE) {
         if (mRepeatButtons != 0xFFFF) {
             mRepeatButtons = 0xFFFF;
             MenuDialog(mNoControllerString, DIALOG_MESSAGE, 0, NULL);
@@ -2595,7 +2552,7 @@ void MenuWeaponStreamDone(u32 tag) {
         icon = &mMap[tag];
         tex.tim = mWorkBuffer;
         EGSTextureCreate(&tex);
-        EGSTextureCreateSprite(&tex, icon, POSITION.offx + 99, POSITION.offy - 45, 0, 0);
+        EGSTextureCreateSprite(&tex, (EGSSprite *)icon, POSITION.offx + 99, POSITION.offy - 45, 0, 0);
         if (weapon == WEAPON_GLOCK_SILENCED) {
             MenuSaveClut(&tex);
             mImagesMenu = MENU_WEAPONS;
@@ -2694,7 +2651,7 @@ void MenuMapBuild(void) {
     item->textIds = mTextIds.item;
     item++;
     ASSERT_MENU(gObjectives != NULL, 3666);
-    ASSERT_MENU(gObjectives->primaryCount <= MAP_MARKERS, 3667);
+    ASSERT_MENU(gObjectives->objectiveCount <= MAP_MARKERS, 3667);
     if (mImagesMenu != MENU_MAP) {
         for (i = 0; i < MENU_SPRITES; i++) {
             mMap[i].h = 0;
@@ -2717,7 +2674,7 @@ void MenuMapBuild(void) {
             if (StreamHogBlock(name, mWorkBuffer, WORK_BUFFER_SIZE, 0, NULL) == 0) {
                 StreamSynchronous();
                 EGSTextureCreate(&tex);
-                EGSTextureCreateSprite(&tex, &mMap[i], POSITION.offx + PANEL_X, POSITION.offy + PANEL_Y, 0, 0);
+                EGSTextureCreateSprite(&tex, (EGSSprite *)&mMap[i], POSITION.offx + PANEL_X, POSITION.offy + PANEL_Y, 0, 0);
                 if (i == 0) {
                     MenuSaveClut(&tex);
                 } else {
@@ -2780,10 +2737,10 @@ void MenuMapBuild(void) {
         setColorCode(mMapArrow, CODE_POLY_F4 | BGR_ARROW);
     }
     if (mObjectiveMapLocations[gSysInfo.level] != NULL) {
-        for (i = 0; i < gObjectives->primaryCount; i++) {
-            if (gObjectives != NULL && (gObjectives->unk18 & (1 << i)) && !(gObjectives->completed & (1 << i)) &&
-                !(gObjectives->unk14 & (1 << i))) {
-                row[1] = gObjectives->primaryTexts[i];
+        for (i = 0; i < gObjectives->objectiveCount; i++) {
+            if (gObjectives != NULL && (gObjectives->objectivesAdded & (1 << i)) && !(gObjectives->completed & (1 << i)) &&
+                !(gObjectives->objectivesFailed & (1 << i))) {
+                row[1] = gObjectives->objectiveTexts[i];
                 item->count = 2;
                 item->strings = row;
                 row += 2;
@@ -2814,10 +2771,10 @@ void MenuObjectivesBuild(void) {
     item->textIds = ids++;
     item->strings = &mObjectivesHeading;
     item++;
-    for (i = 0; i < gObjectives->primaryCount; i++) {
-        if (gObjectives != NULL && (gObjectives->unk18 & (1 << i)) && !(gObjectives->completed & (1 << i)) &&
-            !(gObjectives->unk14 & (1 << i))) {
-            mObjectiveRows[i][1] = gObjectives->primaryTexts[i];
+    for (i = 0; i < gObjectives->objectiveCount; i++) {
+        if (gObjectives != NULL && (gObjectives->objectivesAdded & (1 << i)) && !(gObjectives->completed & (1 << i)) &&
+            !(gObjectives->objectivesFailed & (1 << i))) {
+            mObjectiveRows[i][1] = gObjectives->objectiveTexts[i];
             item->count = 2;
             item->strings = mObjectiveRows[i];
             item->textIds = ids;
@@ -2826,9 +2783,9 @@ void MenuObjectivesBuild(void) {
         }
     }
     done = 0;
-    for (i = 0; i < gObjectives->primaryCount; i++) {
-        if (gObjectives != NULL && (gObjectives->unk18 & (1 << i)) && (gObjectives->completed & (1 << i)) &&
-            !(gObjectives->unk14 & (1 << i))) {
+    for (i = 0; i < gObjectives->objectiveCount; i++) {
+        if (gObjectives != NULL && (gObjectives->objectivesAdded & (1 << i)) && (gObjectives->completed & (1 << i)) &&
+            !(gObjectives->objectivesFailed & (1 << i))) {
             if (done == 0) {
                 item->count = 1;
                 item->textIds = ids++;
@@ -2836,7 +2793,7 @@ void MenuObjectivesBuild(void) {
                 item++;
             }
             done++;
-            mObjectiveRows[i][1] = gObjectives->primaryTexts[i];
+            mObjectiveRows[i][1] = gObjectives->objectiveTexts[i];
             item->count = 2;
             item->strings = mObjectiveRows[i];
             item->textIds = ids;
@@ -2845,8 +2802,8 @@ void MenuObjectivesBuild(void) {
         }
     }
     done = 0;
-    for (i = 0; i < gObjectives->primaryCount; i++) {
-        if (gObjectives != NULL && (gObjectives->unk18 & (1 << i)) && (gObjectives->unk14 & (1 << i))) {
+    for (i = 0; i < gObjectives->objectiveCount; i++) {
+        if (gObjectives != NULL && (gObjectives->objectivesAdded & (1 << i)) && (gObjectives->objectivesFailed & (1 << i))) {
             if (done == 0) {
                 item->count = 1;
                 item->textIds = ids++;
@@ -2854,7 +2811,7 @@ void MenuObjectivesBuild(void) {
                 item++;
             }
             done++;
-            mObjectiveRows[i][1] = gObjectives->primaryTexts[i];
+            mObjectiveRows[i][1] = gObjectives->objectiveTexts[i];
             item->count = 2;
             item->strings = mObjectiveRows[i];
             item->textIds = ids;
@@ -2875,9 +2832,9 @@ void MenuParametersBuild(void) {
     item->textIds = ids++;
     item->strings = &mParametersHeading;
     item++;
-    for (i = 0; i < gObjectives->count; i++) {
-        if (gObjectives != NULL && (gObjectives->unk24 & (1 << i)) && !(gObjectives->unk20 & (1 << i))) {
-            mObjectiveRows[i][1] = gObjectives->texts[i];
+    for (i = 0; i < gObjectives->parameterCount; i++) {
+        if (gObjectives != NULL && (gObjectives->parametersAdded & (1 << i)) && !(gObjectives->parametersFailed & (1 << i))) {
+            mObjectiveRows[i][1] = gObjectives->parameterTexts[i];
             item->count = 2;
             item->strings = mObjectiveRows[i];
             item->textIds = ids;
@@ -2886,8 +2843,8 @@ void MenuParametersBuild(void) {
         }
     }
     done = 0;
-    for (i = 0; i < gObjectives->count; i++) {
-        if (gObjectives != NULL && (gObjectives->unk24 & (1 << i)) && (gObjectives->unk20 & (1 << i))) {
+    for (i = 0; i < gObjectives->parameterCount; i++) {
+        if (gObjectives != NULL && (gObjectives->parametersAdded & (1 << i)) && (gObjectives->parametersFailed & (1 << i))) {
             if (done == 0) {
                 item->count = 1;
                 item->textIds = ids++;
@@ -2895,7 +2852,7 @@ void MenuParametersBuild(void) {
                 item++;
             }
             done++;
-            mObjectiveRows[i][1] = gObjectives->texts[i];
+            mObjectiveRows[i][1] = gObjectives->parameterTexts[i];
             item->count = 2;
             item->strings = mObjectiveRows[i];
             item->textIds = ids;
@@ -2912,7 +2869,7 @@ void MenuParametersBuild(void) {
     mItemCounts[MENU_PARAMETERS] = item - mListItems;
 }
 
-/* Briefing menu: the three name lines and the current page. */
+/* Briefing menu: the three heading lines and the current page. */
 void MenuBriefingBuild(void) {
     MenuItem *items = mListItems;
     u16 *ids;
@@ -2925,7 +2882,7 @@ void MenuBriefingBuild(void) {
         i = 0;
         one = 1;
         ids = mTextIds.item;
-        names = gBriefings->names;
+        names = gBriefings->heading;
         mHighlightSize = 0;
         mHighlightPos = 0;
         mHighlightSizeDelta = 0;
@@ -2936,7 +2893,7 @@ void MenuBriefingBuild(void) {
             items[i].count = one;
         }
         items[3].count = 1;
-        items[3].strings = &gBriefings->texts[mCursor];
+        items[3].strings = &gBriefings->pages[mCursor];
         items[3].textIds = &mTextIds.item[3];
         mItemCounts[MENU_BRIEFING] = 4;
     }

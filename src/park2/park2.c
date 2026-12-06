@@ -4,6 +4,7 @@
 static const char mEmptyString[] = "";
 #include "onevector.h"
 #include "level.h"
+#include "npc.h"
 #include "system.h"
 #include "egsframe.h"
 #include "playcas.h"
@@ -12,6 +13,7 @@ static const char mEmptyString[] = "";
 #include "camera.h"
 #include "gamecam.h"
 #include "weapon.h"
+#include "sound.h"
 
 /* Object types */
 #define TYPE_HANS 0x3C /* the boss: killing him ends the level */
@@ -20,12 +22,7 @@ static const char mEmptyString[] = "";
 /* Objectives and mission parameters */
 #define OBJ_KILL_GIRDEUX 0
 #define PARAM_NO_GRENADES 0
-#define OBJ_BIT(n) (1 << (n))
-#define FAILED_PARAM 0
 
-/* XA speech */
-#define XA_PLAYER_KILLED 0x69
-#define XA_BOMB_DESTROYED 0x82
 
 #define SONG_FLAMETHROWER 0x12
 #define SONG_FLAMETHROWER_END 0x13
@@ -63,13 +60,6 @@ enum {
 
 /* The texture group the jet uses (gMultiTextures[]: the explosion frames) */
 #define TEX_GROUP_EXPLOSION 2
-
-/* Mission briefing shown while the level loads (init.ovl reads it through gBriefings). */
-typedef struct Briefing {
-    /* 0x00 */ char *lines[3];
-    /* 0x0C */ s32 count;
-    /* 0x10 */ char **text;
-} Briefing;
 
 /* SysSoundPlayRandXA table: plays a random track not yet used. */
 typedef struct XARandTable {
@@ -123,18 +113,6 @@ typedef struct CASAction {
 
 #define MOVE(gobj) ((MoveInfo *)(gobj)->move)
 
-/* NPCInfo fields past the shared definition (npc.c's NPC) */
-typedef struct HansNPC {
-    /* 0x00 */ VECTOR dir;
-    /* 0x10 */ VECTOR lastSeenPos; /* where the player was last seen */
-    /* 0x20 */ u32 flags;
-    /* 0x24 */ u8 unk24[0xA];
-    /* 0x2E */ s16 unk2E; /* ground height of the start point */
-    /* 0x30 */ u8 unk30[0x11];
-    /* 0x41 */ u8 flameTicks; /* ticks left of the current flame burst */
-    /* 0x42 */ u8 unk42[0x12];
-} HansNPC; /* size 0x54 */
-#define HANS_NPC(rt) ((HansNPC *)(rt)->npc)
 
 /* EGS point light source */
 typedef struct PointSource {
@@ -416,7 +394,7 @@ static void Park2DestroyedCallback(s16 id, s16 by, s32 arg2, s32 arg3) {
         if (type == GOBJ_TYPE_BOMB) {
             if (!gMissionFailed) {
                 mBombDestroyed = 1;
-                ObjectBombDeath(PARAM_NO_GRENADES, XA_BOMB_DESTROYED, FAILED_PARAM, arg3);
+                ObjectBombDeath(PARAM_NO_GRENADES, XA_BOMB_DETONATED, FAILED_PARAM, arg3);
             }
         } else if (type == TYPE_HANS) {
             if (!gMissionFailed && SysSoundIsXAPlaying()) {
@@ -425,7 +403,7 @@ static void Park2DestroyedCallback(s16 id, s16 by, s32 arg2, s32 arg3) {
             SysSoundPlayRandXA(&mHansDeathXA);
             if (!gMissionFailed) {
                 if (gObjectives != NULL) {
-                    if (!(gObjectives->unk18 & OBJ_BIT(OBJ_KILL_GIRDEUX))) {
+                    if (!(gObjectives->objectivesAdded & OBJ_BIT(OBJ_KILL_GIRDEUX))) {
                         LevelObjectiveAdd(OBJ_KILL_GIRDEUX, -1);
                     }
                     gObjectives->completed |= OBJ_BIT(OBJ_KILL_GIRDEUX);
@@ -439,7 +417,7 @@ static void Park2DestroyedCallback(s16 id, s16 by, s32 arg2, s32 arg3) {
 /* Any grenade fired blows the bomb. */
 static void Park2WeaponFiredCallback(s32 by, s16 weapon, s32 arg2, s32 arg3) {
     if (!gMissionFailed && (weapon == WEAPON_GRENADE || weapon == WEAPON_M79)) {
-        ObjectBombDeath(PARAM_NO_GRENADES, XA_BOMB_DESTROYED, FAILED_PARAM, arg3);
+        ObjectBombDeath(PARAM_NO_GRENADES, XA_BOMB_DETONATED, FAILED_PARAM, arg3);
     }
 }
 
@@ -453,10 +431,10 @@ void iPark2Init(void) {
     SaveObjectivesNTimersReinit(&mPark2Objectives, NULL);
     LevelObjectiveAdd(OBJ_KILL_GIRDEUX, -1);
     if (gObjectives != NULL) {
-        count = gObjectives->count;
+        count = gObjectives->parameterCount;
         for (i = 0; i < count; i++) {
             if (gObjectives != NULL) {
-                gObjectives->unk24 |= 1 << i;
+                gObjectives->parametersAdded |= 1 << i;
             }
         }
     }
@@ -514,28 +492,28 @@ void iBossLoadHog(void) {
 
 /* Flame bursts: start one when Hans is alarmed enough, nonzero while it lasts. */
 static s32 HansUpdateFlameBurst(void) {
-    HansNPC *npc;
+    NPC *npc;
 
-    npc = HANS_NPC(mHans);
+    npc = mHans->npc;
     if (gObjPlayer->healthInfo->health > 0 && (npc->flags & NPC_FLAG_FLAME_READY)) {
-        if (npc->flameTicks != 0) {
-            return npc->flameTicks != 0;
+        if (npc->burstShots != 0) {
+            return npc->burstShots != 0;
         }
         if (mHans->target->threat > 0x4CC) {
-            npc->flameTicks = rand() & 0x1F;
+            npc->burstShots = rand() & 0x1F;
             SysPlaySong(0, SONG_FLAMETHROWER, 0, 0);
         }
-    } else if (npc->flameTicks != 0) {
-        npc->flameTicks--;
+    } else if (npc->burstShots != 0) {
+        npc->burstShots--;
     }
-    return npc->flameTicks != 0;
+    return npc->burstShots != 0;
 }
 
 void BOSSObjDispatch(SysMsg *msg) {
     MATRIX mat;
     GameObjectRuntime *boss;
     GameObjectRuntime *rt;
-    HansNPC *npc;
+    NPC *npc;
     TargetInfo *target;
     PointSource *light;
     s32 id;
@@ -547,10 +525,10 @@ void BOSSObjDispatch(SysMsg *msg) {
         if (!(boss->flags23 & GOBJ_FLAG23_DISABLED)) {
             SCRATCH_CALL1(NPCDoAction, boss);
         }
-        HANS_NPC(boss)->flags &= ~NPC_FLAG_200000;
+        boss->npc->flags &= ~NPC_FLAG_200000;
         SCRATCH_CALL0(FlamethrowerUpdate);
         if (HansUpdateFlameBurst() & 0xFF) {
-            SCRATCH_CALL1(FlamethrowerFire, &HANS_NPC(mHans)->lastSeenPos);
+            SCRATCH_CALL1(FlamethrowerFire, &mHans->npc->lastSeenPos);
             break;
         }
         target = mHans->target;
@@ -579,14 +557,14 @@ void BOSSObjDispatch(SysMsg *msg) {
         LevelCreateGOBJ(msg->to, mBossHogBlocks);
         mHans = gameObjectsInfo[msg->to].runtime;
         EGSDisplayHMDCache(mHans->anim, 1);
-        if ((mHans->npc = EGSMemMalloc(sizeof(HansNPC))) == NULL) {
+        if ((mHans->npc = EGSMemMalloc(sizeof(NPC))) == NULL) {
             EGSDebugAssert(1, 0, "bin/park2.c", 668);
         }
         NPCGobjInit(mHans);
         BossCASInit(mHans, 2, 0);
         LevelGetGameObjectMatrix(mHans->id, &mat);
-        npc = HANS_NPC(mHans);
-        npc->unk2E = mat.t[1];
+        npc = mHans->npc;
+        npc->groundY = mat.t[1];
         mHans->flags20 |= GOBJ_FLAG20_UPDATE_WHILE_SHOWN;
         mSearchTicks = 0;
         mUnusedTicks = 180;

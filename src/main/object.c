@@ -216,10 +216,10 @@ void iObjectDoMovieEx(void) {
 
 void ObjectDoMovieEx(char *name, s32 doneMsgId, s32 doneMsgTo, s32 doneMsgFrom) {
     sprintf(gObjectMovieInfo.name, "\\CUT\\%s", name);
-    gObjectMovieInfo.halfSize = 0x28;
+    gObjectMovieInfo.y = 0x28;
     gObjectMovieInfo.width = 320;
     gObjectMovieInfo.height = 240;
-    gObjectMovieInfo.unk84 = 0;
+    gObjectMovieInfo.x = 0;
     gObjectMovieInfo.doneMsgId = doneMsgId;
     gObjectMovieInfo.doneMsgFrom = doneMsgFrom;
     gObjectMovieInfo.doneMsgTo = doneMsgTo;
