@@ -21,14 +21,6 @@
 
 /* target.c's data, defined in original order (docs/data_migration.md). */
 
-/* Object types (GOBJ_TYPE) used here */
-#define GOBJ_TYPE_PLAYER 2
-#define GOBJ_TYPE_3 3 /* always in view range */
-#define GOBJ_TYPE_2C 0x2C
-#define GOBJ_TYPE_37 0x37
-#define GOBJ_TYPE_4C 0x4C
-#define GOBJ_TYPE_5C 0x5C
-
 /* CAS actions requested here */
 #define CAS_ACTION_AIM_SNIPER_OFF 13
 #define CAS_ACTION_TARGET_ON 0x2B
@@ -223,7 +215,7 @@ void TargetScoreEngage(GameObjectRuntime *rt) {
             if (time > 100) {
                 time = 100;
             }
-            if (GOBJ_TYPE(rt->id) != GOBJ_TYPE_PLAYER) {
+            if (GOBJ_TYPE(rt->id) != GOBJ_TYPE_NPC_BOSS) {
                 target->scores[TARGET_SCORE_ENGAGE] = LEVEL_ENGAGE_STEP * time;
             } else {
                 target->scores[TARGET_SCORE_ENGAGE] = time * 10;
@@ -498,7 +490,7 @@ u8 TargetCanSee(GameObjectRuntime *rt, s32 targetId, u8 wide) {
         goto invisible;
     }
     dist = GameSysFuzzyMathXZDistance(&me, &tpos);
-    if (GOBJ_TYPE(t->id) == GOBJ_TYPE_3 || dist <= TARGET_VIEW_RANGE) {
+    if (GOBJ_TYPE(t->id) == GOBJ_TYPE_CHOPPER || /* always in view range */ dist <= TARGET_VIEW_RANGE) {
         goto visible;
     }
 invisible:
@@ -619,7 +611,7 @@ int TargetFindNearest(rt)
             if (other != NULL && other->healthInfo != NULL) {
                 type = GOBJ_TYPE(id);
                 if (rt->id == gPlayerOffset) {
-                    ok = type != GOBJ_TYPE_COP && type != 0x4C && type != 0x5C;
+                    ok = type != GOBJ_TYPE_COP && type != GOBJ_TYPE_AGENT && type != GOBJ_TYPE_SUBJECT;
                 } else {
                     ok = 1;
                 }
@@ -755,7 +747,7 @@ int TargetFindNext(GameObjectRuntime *rt) {
             }
             type = GOBJ_TYPE(other->id);
             if (rt->id == gPlayerOffset) {
-                ok = type != GOBJ_TYPE_COP && type != 0x4C;
+                ok = type != GOBJ_TYPE_COP && type != GOBJ_TYPE_AGENT;
             } else {
                 ok = 1;
             }
@@ -1063,7 +1055,7 @@ s32 TargetShoot(GameObjectRuntime *rt, u8 canHit) {
     if (ref >= 0 && rt->kind == GOBJ_KIND_NPC && ref != target->shotGobj && (rt->npc->flags & NPC_FLAG_GUARDS_REF)) {
         r = gameObjectsInfo[ref].runtime;
         type = GOBJ_TYPE(r->id);
-        if ((type == GOBJ_TYPE_37 || type == GOBJ_TYPE_2C) && r->healthInfo->health > 0) {
+        if ((type == GOBJ_TYPE_GLASS_37 || type == GOBJ_TYPE_CAR) && r->healthInfo->health > 0) {
             DamageGOBJ(rt->id, rt->id, ref, gWeaponInfo[weapon].damageNear, DAMAGE_ACTION_ARMOR);
         }
     }

@@ -483,7 +483,7 @@ CASHipMotion *CASGetHipMotion(s32 id) {
         frame = ha->frame;
         hips = EGSDisplayHAGetHipMotionArray(ha);
         if (hips != NULL) {
-            if (GOBJ_TYPE(id) != 0x3C) {
+            if (GOBJ_TYPE(id) != GOBJ_TYPE_BOSS) {
                 model = (CASModel *)rt->anim->model;
                 if (model->flags & 0x2000000) {
                     data = model->data;

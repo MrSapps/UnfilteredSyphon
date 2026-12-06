@@ -765,7 +765,7 @@ s32 ParticleDamageDelay(s32 id, VECTOR *target) {
     if (gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) {
         WeaponGetTip(gobj, &tip);
     } else {
-        if (GOBJ_TYPE(gobj->id) != 3) {
+        if (GOBJ_TYPE(gobj->id) != GOBJ_TYPE_CHOPPER) {
             return 0;
         }
         gun = gobj->anim->frames[4];
@@ -1209,7 +1209,7 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR *target) {
     CameraGetDisplay(gCamera, &display);
     if ((gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) && *(s32 *)gobj->anim != 0) {
         WeaponGetTip(gobj, &mGunTip);
-    } else if (GOBJ_TYPE(id) == 3) {
+    } else if (GOBJ_TYPE(id) == GOBJ_TYPE_CHOPPER) {
         VECTOR dir;
         EGSFrame *gun;
 
@@ -1714,7 +1714,7 @@ ParticleGroup *ParticleExplosion(s32 id, VECTOR *pos, s32 unused, s32 size, s32 
     if (big) {
         count = 3;
     }
-    if (objId >= 0 && GOBJ_TYPE(objId) == 0x6C) {
+    if (objId >= 0 && GOBJ_TYPE(objId) == GOBJ_TYPE_MISSILE) {
         onObject = 1;
         objId = -1;
     }
@@ -2230,7 +2230,7 @@ ParticleGroup *ParticleHitSnow(s32 id, VECTOR *pos, s32 unused) {
 
     if (pos->vy >= mDefaultFloorY - 0x40) {
         if (id != GOBJ_ID_666) {
-            big = gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == 3;
+            big = gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == GOBJ_TYPE_CHOPPER;
         }
         ParticleInitEmitterPoint(pos);
         ParticleInitLifeColor(16, 0xA08282);
@@ -2479,7 +2479,7 @@ ParticleGroup *ParticleGlassPoint(s32 unused, s32 id, VECTOR *pos) {
     ParticleGroup *g;
     ParticleGroup *flash;
 
-    if (GOBJ_TYPE(id) == 0x4D) {
+    if (GOBJ_TYPE(id) == GOBJ_TYPE_GLASS_SHATTER) {
         ParticleInitEmitterPoint(pos);
         ParticleInitAngle(0x200, 0xFF, 0xFF);
         ParticleInitLifeColor(12, 0x204080);
@@ -2508,7 +2508,7 @@ ParticleGroup *ParticleGlassPoint(s32 unused, s32 id, VECTOR *pos) {
             ParticleStart(g, 8);
             g->maxSize = 3;
         }
-    } else if (GOBJ_TYPE(id) == 0x55) {
+    } else if (GOBJ_TYPE(id) == GOBJ_TYPE_GLASS_FALLING) {
         VECTOR mask = { 7, 0x3F, 7 };
         s32 floor;
 
@@ -2713,8 +2713,6 @@ s32 ParticleRangeMask(s32 x) {
 u16 GetTPage(int tp, int abr, int x, int y);
 void ParticleInitEmitterXZPlane(VECTOR *min, VECTOR *max, VECTOR *size);
 
-/* glass object type that is not pushed out along its normal */
-#define GOBJ_TYPE_GLASS_FIXED 0x31
 
 ParticleGroup *ParticleGlassPaneWall(s32 shooter, s32 id, VECTOR *min, VECTOR *max, VECTOR *dir) {
     VECTOR center;
@@ -2764,7 +2762,7 @@ ParticleGroup *ParticleGlassPaneWall(s32 shooter, s32 id, VECTOR *min, VECTOR *m
     }
     dx = __builtin_abs(max->vx - min->vx);
     dy = max->vy - min->vy;
-    if (GOBJ_TYPE(id) == GOBJ_TYPE_GLASS_FIXED) {
+    if (GOBJ_TYPE(id) == GOBJ_TYPE_LAMP_GLASS) {
         floor = dy > 0 ? min->vy : max->vy;
     } else {
         floor = dy > 0 ? min->vy : max->vy;
@@ -2791,7 +2789,7 @@ ParticleGroup *ParticleGlassPaneWall(s32 shooter, s32 id, VECTOR *min, VECTOR *m
     }
     if (dz < dx) {
         plane = 3;
-        if (GOBJ_TYPE(id) != GOBJ_TYPE_GLASS_FIXED) {
+        if (GOBJ_TYPE(id) != GOBJ_TYPE_LAMP_GLASS) {
             push.vz = delta.vz > 0 ? -0x4000 : 0x4000;
         }
         if (textured) {
@@ -2802,7 +2800,7 @@ ParticleGroup *ParticleGlassPaneWall(s32 shooter, s32 id, VECTOR *min, VECTOR *m
         }
     } else {
         plane = 6;
-        if (GOBJ_TYPE(id) != GOBJ_TYPE_GLASS_FIXED) {
+        if (GOBJ_TYPE(id) != GOBJ_TYPE_LAMP_GLASS) {
             push.vx = delta.vx > 0 ? -0x4000 : 0x4000;
         }
         if (textured) {
@@ -2924,9 +2922,6 @@ ParticleGroup *ParticleGlassPaneWall(s32 shooter, s32 id, VECTOR *min, VECTOR *m
     }
     return g;
 }
-
-/* glass object type with a textured ceiling pane */
-#define GOBJ_TYPE_GLASS_CEILING 0x56
 
 ParticleGroup *ParticleGlassPaneCeiling(s32 unused, s32 id, VECTOR *min, VECTOR *max) {
     VECTOR center;

@@ -180,11 +180,6 @@ typedef struct GameCamPathState {
     u8 reachedEnd;
 } GameCamPathState;
 
-/* Object types the script camera handles */
-#define GOBJ_TYPE_CAMERA 8        /* script camera: eye moves along its path */
-#define GOBJ_TYPE_CAMERA_TARGET 9 /* what a script camera watches (its refId) */
-#define GOBJ_TYPE_SCRIPT_XA 0x5D  /* pathStart holds the XA track to play */
-
 /* GameSysJoystickSetMode mode when no camera mode asks for one */
 #define GAMECAM_JOYSTICK_MODE_DEFAULT 5
 

@@ -804,7 +804,6 @@ void EGSGeometry_VectorRotateYXZ(VECTOR *in, VECTOR *angle, VECTOR *out);
 void NPCPutFireOnNPCShow(s32 id);
 extern Gobj *sWindowArray[];
 
-#define GOBJ_TYPE_WINDOW 0x6D
 
 /* Taser trigger: fire (shoot the darts, then keep shocking) or release. */
 void WeaponTaser(Gobj *gobj, u8 fire) {
@@ -832,7 +831,7 @@ void WeaponTaser(Gobj *gobj, u8 fire) {
                     ((target->id != gPlayerOffset && !(GOBJ_INFO_WORD(&gameObjectsInfo[target->id]) & GOBJ_INFO_FLAK_JACKET)) ||
                      !(gSniperBonesHit & 0x6000)) &&
                     !(target->cas->flags & 0x400) &&
-                    (target->npc == NULL || !((target)->npc->flags & 2)) && GOBJ_TYPE(hitId) != 2 &&
+                    (target->npc == NULL || !((target)->npc->flags & 2)) && GOBJ_TYPE(hitId) != GOBJ_TYPE_NPC_BOSS &&
                     target->healthInfo->health > 0) {
                     bone = -1;
                     gTaserGobjID = hitId;
@@ -872,7 +871,7 @@ void WeaponTaser(Gobj *gobj, u8 fire) {
                     hit = gameObjectsInfo[gobj->target->targetId].runtime;
                     if ((u32)(hit->kind - 1) < 2 && !(hit->cas->flags & 0x400) &&
                         (hit->npc == NULL || !((hit)->npc->flags & 2)) && hit->target->targetId >= 0 &&
-                        GOBJ_TYPE(hit->target->targetId) != 2) {
+                        GOBJ_TYPE(hit->target->targetId) != GOBJ_TYPE_NPC_BOSS) {
                         if (hit->id != gPlayerOffset && !(GOBJ_INFO_WORD(&gameObjectsInfo[hit->id]) & GOBJ_INFO_FLAK_JACKET)) {
                             target = hit;
                             if (mTaserHitNpcCallback != NULL) {

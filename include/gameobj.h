@@ -180,9 +180,35 @@ typedef struct TargetInfo {
 #define GOBJ_TYPE(id) \
     ((id) != GOBJ_ID_666 ? gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type : GOBJ_ID_666)
 
-/* Object types seen so far */
-#define GOBJ_TYPE_BOMB 0x2E
-#define GOBJ_TYPE_COP 0x35
+/*
+ * GameObjectModelInfo.type: index into gDispatchFunctions (system.c), the same in every
+ * level. Listed are the ones the main executable tests (the dispatcher in brackets);
+ * overlays name their level-specific ones (*_TYPE_*).
+ */
+enum GobjType {
+    GOBJ_TYPE_PLAYER = 0x00,     /* [PLAYER] */
+    GOBJ_TYPE_NPC = 0x01,        /* [NPC] */
+    GOBJ_TYPE_NPC_BOSS = 0x02,   /* [NPC] level boss: no taser, spared by blast damage */
+    GOBJ_TYPE_CHOPPER = 0x03,    /* [CHOPPER] */
+    GOBJ_TYPE_CAMERA = 0x08,     /* [CAMERA] script camera: the eye moves along its path */
+    GOBJ_TYPE_CAMERA_TARGET = 0x09, /* [CAMERA] what a script camera watches (its refId) */
+    GOBJ_TYPE_CAR = 0x2C,        /* [TGT] */
+    GOBJ_TYPE_BOMB = 0x2E,       /* [BOMB] */
+    GOBJ_TYPE_LAMP_GLASS = 0x31, /* [LIGHT] glass pane that is not pushed out along its normal */
+    GOBJ_TYPE_LAMP = 0x34,       /* [LIGHT] glass sparks when shot */
+    GOBJ_TYPE_COP = 0x35,        /* [NPC] */
+    GOBJ_TYPE_GLASS_37 = 0x37,   /* [GLASS] also hit by the shots of the NPC guarding it */
+    GOBJ_TYPE_BOSS = 0x3C,       /* [BOSS] */
+    GOBJ_TYPE_AGENT = 0x4C,      /* [NPC] friendly like the cops: no "cop damaged" penalty either way */
+    GOBJ_TYPE_GLASS_SHATTER = 0x4D, /* [GLASS] subway: shatters its neighbours */
+    GOBJ_TYPE_GLASS_FALLING = 0x55, /* [GLASS] breaks into shards that fall to the floor */
+    GOBJ_TYPE_GLASS_CEILING = 0x56, /* [GLASS] textured ceiling pane */
+    GOBJ_TYPE_SUBJECT = 0x5C,    /* [NPC] test subject (church), not a target */
+    GOBJ_TYPE_SCRIPT_XA = 0x5D,  /* [SPECIAL] pathStart holds the XA track to play */
+    GOBJ_TYPE_SCIENTIST = 0x65,  /* [NPC] */
+    GOBJ_TYPE_MISSILE = 0x6C,    /* [INTERACT] cave: the R-9 missile */
+    GOBJ_TYPE_WINDOW = 0x6D      /* [LIGHT] window shots go through */
+};
 
 extern GameObjectInfo *gameObjectsInfo;
 extern GameObjectModelInfo *gameObjectsModelInfo;

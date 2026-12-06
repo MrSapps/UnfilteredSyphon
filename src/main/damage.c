@@ -85,13 +85,6 @@ void DamageGOBJ(s16 from, s16 by, s16 to, s16 amount, s16 type);
 void DamageGobjCAS(s16 id, s32 action);
 void CASRequestAction(s32 id, s32 action);
 void iDamageGasCloudTick(Grenade *g);
-/* NPC state (GameObjectRuntime.npc) fields used here */
-typedef struct DamageNPC {
-    /* 0x00 */ u8 unk00[0x20];
-    /* 0x20 */ s32 flags;
-    /* 0x24 */ u8 unk24[0x28];
-    /* 0x4C */ s8 unk4C; /* -1: dies without a death animation */
-} DamageNPC;
 
 static const VECTOR sGasCloudDir; /* gas cloud particle direction (rodata) */
 
@@ -109,13 +102,13 @@ typedef struct DamagePacket {
     /* 0x0C */ s16 ny;
     /* 0x0E */ s16 nz;
     /* 0x10 */ s16 target; /* -1: terrain */
-    /* 0x12 */ s16 unk12;
+    /* 0x12 */ s16 damage;
     /* 0x14 */ s16 from;
-    /* 0x16 */ s16 unk16;
+    /* 0x16 */ s16 by; /* what the shooter hit with */
     /* 0x18 */ s32 kind;
     /* 0x1C */ u8 delay;
     /* 0x1D */ u8 next;
-    /* 0x1E */ u8 unk1E;
+    /* 0x1E */ u8 aimed;
     /* 0x1F */ u8 pad1F;
 } DamagePacket;
 
@@ -203,9 +196,9 @@ void DamagePacketUpdate(void) {
             } else {
                 gobj = gameObjectsInfo[packet->target].runtime;
                 if ((*(s32 *)gobj->anim != 0 || packet->target == gPlayerOffset) &&
-                    (gobj->kind != GOBJ_KIND_NPC || (((DamageNPC *)gobj->npc)->flags & 0x200))) {
-                    DamageGobjCAS2(packet->target, packet->from, packet->unk16, packet->unk12, packet->kind,
-                                   packet->unk1E, &pos, &normal);
+                    (gobj->kind != GOBJ_KIND_NPC || (gobj->npc->flags & 0x200))) {
+                    DamageGobjCAS2(packet->target, packet->from, packet->by, packet->damage, packet->kind,
+                                   packet->aimed, &pos, &normal);
                 }
             }
             DamagePacketFree(packet, prev);
@@ -304,12 +297,6 @@ void AnimateGobjRequestHit(Gobj *gobj, VECTOR *dir, u8 mode);
 void AnimateGobjElectrocute(Gobj *gobj);
 void DamageShowFlakJacketMsg();
 
-/* MoveInfo fields used here */
-typedef struct DamageMoveInfo {
-    /* 0x00 */ u8 unk00[0x70];
-    /* 0x70 */ VECTOR impulse;
-} DamageMoveInfo;
-
 static const VECTOR sDamageZeroVector = { 0, 0, 0, 0 };
 static const VECTOR sGasCloudDir = { 0, 0x1000, 0, 0 };
 static const VECTOR sExplosionShakeVector = { 3, 9, 3, 0 };
@@ -341,7 +328,6 @@ void ParticleGlassPaneWall(s32 id, s32 gobjId, VECTOR *min, VECTOR *max, VECTOR 
 void ParticleGlassPoint(s32 id, s32 gobjId, VECTOR *pos);
 void ParticleSparkSphere(VECTOR *pos, s32 color);
 
-#define GOBJ_TYPE_GLASS 0x34
 
 /* Glass that can still break: alive, not broken yet and hit hard enough. */
 #define DAMAGE_GLASS_BREAKS(g)                                                                     \
@@ -571,7 +557,7 @@ void iDamageShowParticle(s32 id, Gobj *gobj, s32 kind, VECTOR *pos, VECTOR *norm
             break;
         }
     glassSpark:
-        if (GOBJ_TYPE(gobj->id) == GOBJ_TYPE_GLASS) {
+        if (GOBJ_TYPE(gobj->id) == GOBJ_TYPE_LAMP) {
             SysPlaySong(0, 3, (s32)gobj, NULL);
             iDamageShowParticleGlassSpark((void *)id, pos, normal);
         }
@@ -760,9 +746,9 @@ void DamageGobjCAS2(s16 id, s16 from, s16 by, s32 amount, s32 kind, s32 aimed, V
                         push.vz = EGSMathFIXMul(dir.vz, -0x18000);
                         push.vy += 0x20000;
                     }
-                    ((DamageMoveInfo *)gobj->move)->impulse.vx += push.vx;
-                    ((DamageMoveInfo *)gobj->move)->impulse.vy += push.vy;
-                    ((DamageMoveInfo *)gobj->move)->impulse.vz += push.vz;
+                    gobj->move->translation.next.accel.vx += push.vx;
+                    gobj->move->translation.next.accel.vy += push.vy;
+                    gobj->move->translation.next.accel.vz += push.vz;
                 }
                 if ((u32)(gobj->kind - 1) < 2 && gobj->id != gPlayerOffset && type != 0x58 && rand() % 10 >= 7) {
                     SysPlaySong(1, 0x17, (s32)gobj, NULL);
@@ -887,9 +873,9 @@ void DamageGobjCAS(s16 id, s32 action) {
                 packet->kind = gobj->healthInfo->material;
                 packet->target = id;
                 packet->from = from;
-                packet->unk16 = by;
-                packet->unk12 = health->damage;
-                packet->unk1E = aimed;
+                packet->by = by;
+                packet->damage = health->damage;
+                packet->aimed = aimed;
                 packet->x = mDamageHitPos.vx;
                 packet->y = mDamageHitPos.vy;
                 packet->z = mDamageHitPos.vz;
@@ -939,7 +925,7 @@ void DamageTerrain(s32 id, VECTOR *pos, s32 unused, VECTOR *normal, s32 kind) {
     if (packet != NULL && id >= 0) {
         packet->delay = ParticleDamageDelay(id, pos) + 1;
         packet->kind = kind;
-        packet->unk1E = 0;
+        packet->aimed = 0;
         packet->target = -1;
         packet->from = id;
         packet->x = pos->vx;
@@ -1074,7 +1060,7 @@ void DamageKillAllPeople(s32 by, s16 kind) {
     for (i = 0; i < gLevelGameObjCount; i++) {
         gobj = gameObjectsInfo[i].runtime;
         if (gobj != NULL && (gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC)) {
-            if (gobj->kind == GOBJ_KIND_NPC && ((DamageNPC *)gobj->npc)->unk4C == -1) {
+            if (gobj->kind == GOBJ_KIND_NPC && gobj->npc->slot == -1) {
                 DamageDestroyImmediately(by, gobj->id);
             } else {
                 DamageGOBJ(-1, by, gobj->id, gobj->healthInfo->health, kind);
@@ -1128,7 +1114,7 @@ s32 DamageRadius(s16 id, VECTOR *pos, s32 damage, s32 inner, s32 outer, s32 kind
                 playerSeen = 1;
             }
             if ((self || id != idx) && other->healthInfo->health > 0 && other->target != NULL &&
-                GOBJ_TYPE(idx) != 2 && (gSysInfo.level != LEVEL_SILO || idx == gPlayerOffset) && GOBJ_TYPE(idx) != 2 &&
+                GOBJ_TYPE(idx) != GOBJ_TYPE_NPC_BOSS && (gSysInfo.level != LEVEL_SILO || idx == gPlayerOffset) && GOBJ_TYPE(idx) != GOBJ_TYPE_NPC_BOSS &&
                 (kind != 0x12 || isNpc)) {
                 at.vx = anim->frame->matrix.t[0];
                 at.vy = anim->frame->matrix.t[1];
@@ -1141,7 +1127,7 @@ s32 DamageRadius(s16 id, VECTOR *pos, s32 damage, s32 inner, s32 outer, s32 kind
                 if (dist <= inner) {
                     DamageGOBJ(-1, id, idx, damage, kind);
                     if (inner >= 0x100 && dist < inner >> 1 && kind == 0x11) {
-                        if (isNpc && !(((DamageNPC *)other->npc)->flags & 4)) {
+                        if (isNpc && !(other->npc->flags & 4)) {
                             NPCPutFireOnNPCMove(idx);
                         }
                         if (other->healthInfo->health >= 2) {

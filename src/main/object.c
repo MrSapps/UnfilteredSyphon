@@ -794,7 +794,7 @@ void iObjectSetDamageState(Gobj *gobj, u32 state) {
         }
         if (GOBJ_STATE(target) < state) {
             GOBJ_STATE(target) = state;
-            if (GOBJ_TYPE(ref) == 0x34 && state == 0) {
+            if (GOBJ_TYPE(ref) == GOBJ_TYPE_LAMP && state == 0) {
                 if (target->anim->unk00[0xA] & 8) {
                     EGSAnimShowDetailDef(target->anim);
                 }
@@ -1161,17 +1161,17 @@ void GLASSObjDispatch(SysMsg *msg) {
 
     switch (msg->id) {
     case MSG_ACTIVATE:
-        if (!(gobj->anim->unk00[0xA] & 8) && type != 0x56) {
+        if (!(gobj->anim->unk00[0xA] & 8) && type != GOBJ_TYPE_GLASS_CEILING) {
             CobjAddWindowGobj(gobj, 1, 0, 0);
         } else {
             CobjAddBulletCollisionBoxGobj(gobj, 1, 0, 0);
         }
         if (!(gobj->flags0 & 1)) {
-            CobjAddCollisionBoxGobj(gobj, 1, 0, type != 0x56 || gSysInfo.level != LEVEL_MUSEUM2, 1);
+            CobjAddCollisionBoxGobj(gobj, 1, 0, type != GOBJ_TYPE_GLASS_CEILING || gSysInfo.level != LEVEL_MUSEUM2, 1);
         }
         break;
     case MSG_DEACTIVATE:
-        if (!(gobj->anim->unk00[0xA] & 8) && type != 0x56) {
+        if (!(gobj->anim->unk00[0xA] & 8) && type != GOBJ_TYPE_GLASS_CEILING) {
             CobjRemoveWindowGobj(gobj);
         } else {
             CobjRemoveBulletCollisionBoxGobj(gobj);
