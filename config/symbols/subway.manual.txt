@@ -1,1 +1,3 @@
-D_80140FE4 = 0x80140FE4; // force_not_migration:True
+subwayHeader = 0x80140FE4; // force_not_migration:True
+LevelCreateGOBJ = 0x801463A4; // type:func (init.ovl)
+ObjectSetupCar = 0x80149480; // type:func (init.ovl)
