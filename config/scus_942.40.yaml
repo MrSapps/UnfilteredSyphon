@@ -131,6 +131,7 @@ segments:
       - [0x5C060, c, collision]
       - [0x634EC, c, cobj]
       - [0x67298, textbin, gLOSFace]   # data in .text
+      - [0x6729C, asm, losgte_face]   # hand-written: LOSTestAnimFaceTriangle
       - [0x67414, textbin, gTestHit]   # data in .text
       - [0x67418, textbin, gTestRay]   # data in .text
       - [0x6741C, asm, losgte]
