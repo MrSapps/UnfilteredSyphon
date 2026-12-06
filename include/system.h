@@ -158,7 +158,6 @@ void EGSDisplayFadeOff(void);
 void EGSListRemove(EGSListNode **list, EGSListNode *node);
 int strcmp(const char *, const char *);
 char *strcpy(char *, const char *);
-void func_801445A4(void);
 void EGSDisplayFade(s32 dir, s32 speed, void (*done)(void));
 void SysStopXA(void);
 void SysStreamTextureCacheOverlay(char *name, void (*done)(s32));
@@ -205,7 +204,6 @@ void SysMovieFadeInDone(void);
 extern u8 mMovieVramPages[SYS_MOVIE_VRAM_PAGES]; /* texture pages the movie decoder overwrites */
 extern u8 gTexturePageMap[];
 extern void **gCamera;
-void func_801470B0(void);
 
 void UnpauseTerrainStream(void);
 void PauseTerrainStream(void);
