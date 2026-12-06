@@ -309,7 +309,6 @@ typedef struct TerrCdlFILE {
 extern TerrLoadHeader *levelLoadHeader;
 extern char gTerrainFileName[];
 extern s32 gActivationDistance;
-extern u8 gEGSIdentityMatrix[];
 s32 EGSHogOpenDirectoryOnly(char *path, s32 unused, TerrHogDir **out);
 s32 EGSAnimSimpleCreate(void *model, void *frame, u32 flags, TerrainAnim **out);
 void TerrainStreamCallback(StreamReq *req);
@@ -390,7 +389,7 @@ void SetupTerrain(s32 sectorsPerBlock, u8 preload) {
         if (dot != NULL) {
             *dot = 0;
         }
-        EGSAnimSimpleCreate((void *)-1, gEGSIdentityMatrix, 0x1000000, &gTerrSector[i].anim);
+        EGSAnimSimpleCreate((void *)-1, &gEGSIdentityMatrix, 0x1000000, &gTerrSector[i].anim);
         if (big) {
             gTerrSector[i].anim->model->flags |= 0x20000;
         }

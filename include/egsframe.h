@@ -31,4 +31,7 @@ typedef struct EGSFrameNode {
 
 int EGSFrameSetMatrixParent(EGSFrame *frame, MATRIX *m);
 
+/* Defined in egsmath.c */
+int EGSFrameNodeUpdate(EGSFrame *frame);
+
 #endif /* EGSFRAME_H */

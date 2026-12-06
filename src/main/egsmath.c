@@ -2,19 +2,17 @@
 
 #include "egsmath.h"
 #include "egsframe.h"
+#include "egsgeom.h"
 
 const MATRIX gEGSMathIdentityMatrix = { { { 0x1000, 0, 0 }, { 0, 0x1000, 0 }, { 0, 0, 0x1000 } }, { 0, 0, 0 } };
 /* .sdata */
 MATRIX *pEGSMathIdentityMatrix = (MATRIX *)&gEGSMathIdentityMatrix;
 
-int EGSMath_VectorModulus(VECTOR *v, s32 *out);
-int EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *out);
 
 #define ABS(x) ((x) >= 0 ? (x) : -(x))
 #define MAX(a, b) ((a) < (b) ? (b) : (a))
 
 static const VECTOR sZeroVector = { 0, 0, 0, 0 };
-int EGSMathINT_Solve3LinearEquationsIn3Unknowns(s32 m[3][4], s32 *out);
 
 int EGSMath_ValueModulus(s32 value, s32 modulus, s32 *out)
 {

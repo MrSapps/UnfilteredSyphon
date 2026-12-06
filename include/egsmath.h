@@ -20,19 +20,60 @@ MATRIX *RotMatrixYXZ(SVECTOR *r, MATRIX *m);
 void OuterProduct12(VECTOR *v0, VECTOR *v1, VECTOR *v2);
 void GTEMath_VectorNormal(VECTOR *in, VECTOR *out);
 
-/* egs fixed point helpers (20.12) */
+/* egs fixed point helpers (20.12), egsgte.s */
 int EGSMathFIXMul(int a, int b);
 int EGSMathFIXDiv(int a, int b);
 
+/* egssort.s data */
+extern MATRIX gEGSIdentityMatrix;
+
+/* Defined in egsmath.c */
+extern const MATRIX gEGSMathIdentityMatrix;
+extern MATRIX *pEGSMathIdentityMatrix;
+extern const VECTOR gEGSZeroVector;
+extern const VECTOR gEGSUnitVectorX;
+extern const VECTOR gEGSUnitVectorY;
+extern const VECTOR gEGSUnitVectorZ;
 int EGSMathFIX_ValueSquareRoot(s32 value, s32 *out);
-int EGSMathFIX_VectorGetXZComponent(VECTOR *v, s32 *out);
-int EGSMathFIX_VectorGetYZComponent(VECTOR *v, s32 *out);
-int EGSMathFIX_VectorModulus(VECTOR *v, s32 *out);
-int EGSMathFIX_VectorScaleForMultiplication(VECTOR *in, VECTOR *out);
-int EGSMathINT_VectorModulus(VECTOR *v, s32 *out);
-int EGSMath_MatrixInvert(MATRIX *in, MATRIX *out);
-int EGSMath_RotationMatrixOrthonormalizeYXZ(MATRIX *in, MATRIX *out);
+int EGSMathINT_ValueSquareRoot(s32 value, s32 *out);
+int EGSMath_ValueArctan(s32 y, s32 x, s32 *out);
+int EGSMath_ValueSin(s32 angle, s32 *out);
+int EGSMath_ValueCos(s32 angle, s32 *out);
 int EGSMath_ValueTan(s32 angle, s32 *out);
+int EGSMath_ValueRandom(s32 lo, s32 hi, s32 *out);
+int EGSMath_VectorFIXtoINT(VECTOR *in, VECTOR *out);
+int EGSMathFIX_VectorModulus(VECTOR *v, s32 *out);
+int EGSMathINT_VectorModulus(VECTOR *v, s32 *out);
+int EGSMathINT_VectorScaleToLength(VECTOR *v, s32 length, VECTOR *out);
+int EGSMathFIX_VectorClipToLength(VECTOR *v, s32 length, VECTOR *out);
+int EGSMathINT_VectorClipToLength(VECTOR *v, s32 length, VECTOR *out);
+int EGSMath_VectorScaleByPowerOf2(VECTOR *in, s32 shift, VECTOR *out);
+int EGSMathFIX_VectorScaleForMultiplication(VECTOR *in, VECTOR *out);
+int EGSMath_VectorHalf(VECTOR *in, VECTOR *out);
+int EGSMath_VectorAdd3(VECTOR *a, VECTOR *b, VECTOR *c, VECTOR *out);
+int EGSMath_VectorApplyRotationMatrix(VECTOR *in, MATRIX *m, VECTOR *out);
+int EGSMath_VectorApplyReverseRotationMatrix(VECTOR *in, MATRIX *m, VECTOR *out);
+int EGSMath_VectorApplyMatrix(VECTOR *in, MATRIX *m, VECTOR *out);
 int EGSMath_VectorApplyReverseMatrix(VECTOR *in, MATRIX *m, VECTOR *out);
+int EGSMathINT_VectorGetXZComponent(VECTOR *v, s32 *out);
+int EGSMathFIX_VectorGetXZComponent(VECTOR *v, s32 *out);
+int EGSMathINT_VectorGetXYComponent(VECTOR *v, s32 *out);
+int EGSMathFIX_VectorGetXYComponent(VECTOR *v, s32 *out);
+int EGSMathINT_VectorGetYZComponent(VECTOR *v, s32 *out);
+int EGSMathFIX_VectorGetYZComponent(VECTOR *v, s32 *out);
+int EGSMath_MatrixMultiply(MATRIX *a, MATRIX *b, MATRIX *out);
+int EGSMath_RotationMatrixMultiply(MATRIX *a, MATRIX *b, MATRIX *out);
+int EGSMath_RotationMatrixOrthonormalizeYXZ(MATRIX *in, MATRIX *out);
+int EGSMath_RotationMatrixTranspose(MATRIX *in, MATRIX *out);
+int EGSMath_RotationMatrixInvert(MATRIX *in, MATRIX *out);
+int EGSMath_MatrixInvert(MATRIX *in, MATRIX *out);
+int EGSMath_RotationMatrixCopy(MATRIX *in, MATRIX *out);
+int EGSMath_MatrixCopy(MATRIX *in, MATRIX *out);
+int EGSMathINT_Solve2LinearEquationsIn2Unknowns(s32 m[2][3], s32 out[4]);
+int EGSMathINT_ValueGetScaleForMultiplication(s32 value, s32 *shift);
+int EGSMathINT_Solve3LinearEquationsIn3Unknowns(s32 m[3][4], s32 *out);
+int EGSMathINT_SolveLinear2VectorEquationForParameters(VECTOR *v, s32 *out);
+int EGSMathINT_SolveLinear3VectorEquationForParameters(VECTOR *v, s32 *out);
+s32 EGSMath_VectorIsEqual(VECTOR *a, VECTOR *b);
 
 #endif /* EGSMATH_H */
