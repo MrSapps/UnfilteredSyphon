@@ -313,9 +313,9 @@ void SortHMDs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer)
         if (sniffer) {
             isSniffer = a->master == snifferModel;
         }
-        if ((a->master->flags & 0x400000) && a->data.frames != NULL && a->rot != NULL &&
-            (!(a->flags & 8) || isSniffer) && (!(a->master->flags & 0x2000000) || isSniffer)) {
-            if (a->flags2 & 0x40) {
+        if ((a->master->flags & EGS_MASTER_HMD) && a->data.frames != NULL && a->rot != NULL &&
+            (!(a->flags & EGS_ANIM_HIDDEN) || isSniffer) && (!(a->master->flags & EGS_MASTER_HMD_NOSHADE) || isSniffer)) {
+            if (a->flags2 & EGS_ANIM2_NO_CULL) {
                 dist = 20000;
             } else {
                 dist = 4500;
@@ -349,8 +349,8 @@ void SortHMDs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer)
             }
         }
     next:
-        a->flags &= ~0x40;
-        a->lightAttr &= ~0x20;
+        a->flags &= ~EGS_ANIM_DRAWN;
+        a->lightAttr &= ~EGS_ANIM_LIGHT_TRANSLUCENT;
     }
 
     for (i = 0; i < count; i++) {
@@ -383,12 +383,12 @@ void SortHMDs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer)
         if (b >= 0x1000) {
             b = 0xFFF;
         }
-        if (anim->flags3 & 0x20) {
+        if (anim->flags3 & EGS_ANIM3_BEHIND_NEAR) {
             bias = -24;
         } else {
             d = 24;
             if (isGabe && !(anim->flags3 & 1)) {
-                if (gabe->flags3 & 0x80) {
+                if (gabe->flags3 & EGS_ANIM3_CLOSE) {
                     d = 18;
                 } else {
                     d = 12;
@@ -405,7 +405,7 @@ void SortHMDs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer)
         if (infrared) {
             gte_SetBackColor(0, 3000, 0);
         } else {
-            if (fogOn && fogFar < z && !index && !(anim->flags2 & 0x10)) {
+            if (fogOn && fogFar < z && !index && !(anim->flags2 & EGS_ANIM2_GUN_FLASH)) {
                 light->fog = 100;
                 continue;
             }
@@ -460,9 +460,9 @@ void SortHMDs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer)
                 flags = (flags & ~0x10) | 0x8000;
             }
         }
-        if (z < 70 && isGabe && !(anim->flags3 & 0x20)) {
+        if (z < 70 && isGabe && !(anim->flags3 & EGS_ANIM3_BEHIND_NEAR)) {
             flags |= 0x8000;
-            anim->lightAttr |= 0x20;
+            anim->lightAttr |= EGS_ANIM_LIGHT_TRANSLUCENT;
         }
         GsSetFlatLight(1, isGabe ? &gPCGouraudLight : &gNPCGouraudLight);
         if (isSniffer) {

@@ -70,7 +70,7 @@ typedef struct GameObjectAnim {
 /* GameObjectAnim.lightAttr (EGSAnim.lightAttr, egsanim.h's EGS_ANIM_LIGHT_*) */
 #define ANIM_LIGHT_LEVEL 0xF    /* ANIM_LIGHT_FIXED: light level 0..15, 12 is normal */
 #define ANIM_LIGHT_FIXED 0x10   /* fixed light level */
-#define ANIM_LIGHT_SNIFFER 0x20 /* shown in the sniffer view */
+#define ANIM_LIGHT_TRANSLUCENT 0x20 /* semi-transparent this frame */
 #define ANIM_LIGHT_TERRAIN 0x40 /* lit with the terrain colour under it (cached in frames) */
 #define ANIM_LIGHT_FAR 0x80     /* still drawn half as far again into the fog */
 

@@ -26,26 +26,6 @@ typedef struct SectorMapEntry {
     /* 0x0E */ u8 unk0E[2];
 } SectorMapEntry;
 
-/*
- * Model of a terrain sector's anim. data points at the sector's first streamed part;
- * bit 31 is cleared (no longer a KSEG0 address) while the sector is not displayed.
- */
-typedef struct TerrainModel {
-    /* 0x00 */ s32 box[8]; /* bounding box: min x, y, z, pad, max x, y, z, pad */
-    /* 0x20 */ s32 data;
-    /* 0x24 */ s32 unk24;
-    /* 0x28 */ u32 flags;
-} TerrainModel;
-
-/* Header of a sector's first streamed part. */
-typedef struct TerrainPartHeader {
-    /* 0x00 */ u8 bank; /* VRAM bank in the high nibble */
-    /* 0x01 */ u8 unk01;
-    /* 0x02 */ s16 sector;
-    /* 0x04 */ u8 unk04[0x84];
-    /* 0x88 */ u32 pages; /* texture pages used, bit per page of the bank */
-} TerrainPartHeader;
-
 /* Completed stream request as passed to the callbacks. */
 typedef struct StreamReq {
     /* 0x00 */ u8 unk00[0x18];
@@ -59,15 +39,9 @@ typedef struct TerrainRect {
 
 #define VRAM_PAGES_PER_BANK 32
 
-typedef struct TerrainAnim {
-    /* 0x00 */ s32 unk00;
-    /* 0x04 */ u8 unk04[0xC];
-    /* 0x10 */ TerrainModel *model;
-} TerrainAnim;
-
 /* Per sector runtime state (gTerrSector[], 0x3C bytes each). */
 typedef struct TerrSector {
-    /* 0x00 */ TerrainAnim *anim;
+    /* 0x00 */ EGSAnim *anim;
     /* 0x04 */ void *parts[14]; /* cache block data per streamed part */
 } TerrSector;
 
@@ -80,7 +54,7 @@ typedef struct ActivationList {
 /* One block of the terrain stream cache (gTerrainCache[], 0x14 bytes each). */
 typedef struct TerrainCacheEntry {
     /* 0x00 */ void *data;
-    /* 0x04 */ TerrainAnim *owner;
+    /* 0x04 */ EGSAnim *owner;
     /* 0x08 */ struct SectorMapEntry *map;
     /* 0x0C */ s32 sector;
     /* 0x10 */ s32 state; /* 1: free, 0: in use, < 0: loading, > 1: unused since gTUTime */
@@ -118,10 +92,6 @@ typedef struct EMDHeader {
     /* 0x9C */ s32 unk9C;        /* segment:offset like offsets[] */
 } EMDHeader;
 
-typedef struct EMDOwner {
-    /* 0x00 */ u8 unk00[0x10];
-    /* 0x10 */ s32 unk10;
-} EMDOwner;
 
 typedef struct Vec3 {
     s32 x, y, z;
@@ -130,7 +100,7 @@ typedef struct Vec3 {
 /* .sdata, defined after VramSwap */
 extern s16 gVramHogCount;
 extern s32 gSHCount;
-extern TerrainAnim *gGabeSectorAnim;
+extern EGSAnim *gGabeSectorAnim;
 extern u8 vramLoaded;
 static TerrainRect mTexturePageRect;
 extern s32 gTUTime;
@@ -155,11 +125,11 @@ extern s16 gGabeSector;
 extern LevelData *gLevData;
 extern VramMapEntry gVRAMMap[2][33];
 extern char gVramFileName[];
-void HotboxInit(TerrainAnim *anim);
-void InitBxv(TerrainModel *model);
+void HotboxInit(EGSAnim *anim);
+void InitBxv(EGSMasterAnim *model);
 void ObjectSetSectorLighting(s32 sector);
 void CdIntToPos(s32 sector, void *pos);
-void EGSDisplayGetSectorBox(EMDHeader *emd, s32 arg1);
+void EGSDisplayGetSectorBox(EMDHeader *emd, EGSMasterAnim *master);
 void LoadImage(TerrainRect *rect, void *pixels);
 void SectorActivated(s32 sector);
 
@@ -222,7 +192,7 @@ void VramSwap(StreamReq *req) {
 static char mVramHogSuffix0[1] = "";
 s16 gVramHogCount = 0;
 s32 gSHCount = 0;
-TerrainAnim *gGabeSectorAnim = NULL;
+EGSAnim *gGabeSectorAnim = NULL;
 u8 vramLoaded = 0;
 static TerrainRect mTexturePageRect = { 0, 0, 0x40, 0x100 }; /* one texture page */
 s32 gTexInfo = 0;
@@ -291,7 +261,7 @@ extern LevelLoadHeader *levelLoadHeader;
 extern char gTerrainFileName[];
 extern s32 gActivationDistance;
 s32 EGSHogOpenDirectoryOnly(char *path, s32 unused, TerrHogDir **out);
-s32 EGSAnimSimpleCreate(void *model, void *frame, u32 flags, TerrainAnim **out);
+s32 EGSAnimSimpleCreate(void *model, EGSFrame *frame, u32 flags, EGSAnim **out);
 void TerrainStreamCallback(StreamReq *req);
 u32 strlen(const char *s);
 char *strchr(const char *s, int c);
@@ -304,7 +274,7 @@ void SetupTerrain(s32 sectorsPerBlock, u8 preload) {
     s32 base;
     s32 maxBlocks = 0;
     TerrCdlFILE *found;
-    u8 big;
+    u8 big; /* sector name starts with O */
     char *names;
     s32 *offsets;
     s32 count;
@@ -315,7 +285,7 @@ void SetupTerrain(s32 sectorsPerBlock, u8 preload) {
     s32 size;
     u8 c;
     char *dot;
-    TerrainModel *model;
+    EGSMasterAnim *model;
     s32 j;
     s16 blocks;
     u8 *neighbor;
@@ -370,16 +340,17 @@ void SetupTerrain(s32 sectorsPerBlock, u8 preload) {
         if (dot != NULL) {
             *dot = 0;
         }
-        EGSAnimSimpleCreate((void *)-1, &gEGSIdentityMatrix, 0x1000000, &gTerrSector[i].anim);
+        /* the identity matrix stands in for a root frame (a frame starts with its matrix) */
+        EGSAnimSimpleCreate((void *)-1, (EGSFrame *)&gEGSIdentityMatrix, EGS_MASTER_NO_BOX, &gTerrSector[i].anim);
         if (big) {
-            gTerrSector[i].anim->model->flags |= 0x20000;
+            gTerrSector[i].anim->master->flags |= EGS_MASTER_SECTOR_O;
         }
         if (c == '8' || c == '9') {
-            model = gTerrSector[i].anim->model;
+            model = gTerrSector[i].anim->master;
             if (c == '9') {
-                model->flags |= 0x200000;
+                model->flags |= EGS_MASTER_SECTOR_9;
             } else {
-                model->flags |= 0x100000;
+                model->flags |= EGS_MASTER_SECTOR_8;
             }
         }
     }
@@ -432,7 +403,7 @@ void SetupTerrain(s32 sectorsPerBlock, u8 preload) {
                     TerrainStreamCallback(&req);
                 }
                 part = 0;
-                gTerrSector[sector].anim->model->data = (s32)entry->data & 0x7FFFFFFF;
+                gTerrSector[sector].anim->master->model.addr = (s32)entry->data & 0x7FFFFFFF;
                 last = sector;
             } else {
                 part++;
@@ -490,7 +461,7 @@ void FindBadCacheEntries(void) {
 }
 
 /* Reserve cache blocks for a sector's parts. Returns blocks reserved, 0 if busy, -1 if cached. */
-s32 AllocateFromTerrainCache(TerrainAnim *owner, SectorMapEntry *map, TerrainCacheEntry **out) {
+s32 AllocateFromTerrainCache(EGSAnim *owner, SectorMapEntry *map, TerrainCacheEntry **out) {
     u8 found = 0;
     s32 needed = map->numParts / gSectorsPerBlock;
     s32 n = 0;
@@ -570,16 +541,16 @@ void StreamVramPage(s32 page, s32 bank) {
 
 void SectorActivated(s32 sector) {
     TerrSector *ts = &gTerrSector[sector];
-    TerrainAnim *anim = ts->anim;
-    TerrainPartHeader *part = ts->parts[0];
+    EGSAnim *anim = ts->anim;
+    EGSSectorModel *part = ts->parts[0];
     u32 pages = part->pages;
     s32 bank;
     u8 *map;
     s32 i;
 
-    anim->model->data = (s32)part;
+    anim->master->model.addr = (s32)part;
     bank = part->bank >> 4;
-    part->sector = sector;
+    part->id = sector;
 #line 826
     ASSERT(bank < gVramHogCount);
     for (i = 0, map = gTexturePageMap; i < VRAM_PAGES_PER_BANK; i++, pages >>= 1) {
@@ -592,7 +563,7 @@ void SectorActivated(s32 sector) {
 
 void FixupTerrain(void) {
     TerrainCacheEntry *entry;
-    TerrainAnim *owner;
+    EGSAnim *owner;
     s32 state;
     s32 sector;
     s32 i;
@@ -602,11 +573,11 @@ void FixupTerrain(void) {
         owner = entry->owner;
         state = entry->state;
         sector = entry->sector;
-        if (state == 0 && owner->model->data == 0) {
+        if (state == 0 && owner->master->model.addr == 0) {
             SectorActivated(sector);
         }
-        if (state >= 2 && owner->model->data == 0) {
-            owner->model->data = (s32)gTerrSector[sector].parts[0] & 0x7FFFFFFF;
+        if (state >= 2 && owner->master->model.addr == 0) {
+            owner->master->model.addr = (s32)gTerrSector[sector].parts[0] & 0x7FFFFFFF;
         }
     }
     DeactivateCurrentTerrain();
@@ -639,7 +610,7 @@ void TerrainStreamCallback(StreamReq *req) {
     s32 sector = req->tag;
     TerrSector *ts = &gTerrSector[sector];
     EMDHeader *emd = ts->parts[0];
-    TerrainAnim *anim = ts->anim;
+    EGSAnim *anim = ts->anim;
     u32 off;
     s32 seg;
     s32 i;
@@ -666,8 +637,8 @@ void TerrainStreamCallback(StreamReq *req) {
     emd->unk9C = (s32)(emd->segments[seg] + off % (gSectorsPerBlock << 11));
     SectorActivated(sector);
     HotboxInit(anim);
-    EGSDisplayGetSectorBox(emd, (s32)anim->model);
-    InitBxv(anim->model);
+    EGSDisplayGetSectorBox(emd, anim->master);
+    InitBxv(anim->master);
     ObjectSetSectorLighting(sector);
     ClearTerrainCachePending(sector);
 }
@@ -712,8 +683,8 @@ void EGSFrameSetRotationMatrix(EGSFrame *frame, s32 ref, MATRIX *m);
 
 /* s32 return: the u8 `in` is then extended once into the return value, and the caller's u8
  * in1/in2 are re-extended at each use (a u8 return let CSE reuse in2's extension at its def) */
-static inline s32 TerrInBox(TerrainModel *model, s32 x, s32 z) {
-    u8 in = x >= model->box[0] && x < model->box[4] && z >= model->box[2] && z < model->box[6];
+static inline s32 TerrInBox(EGSMasterAnim *model, s32 x, s32 z) {
+    u8 in = x >= model->box.min.vx && x < model->box.max.vx && z >= model->box.min.vz && z < model->box.max.vz;
 
     return in;
 }
@@ -760,7 +731,7 @@ u8 force;
     u8 *nbr;
     ActivationList *oldList;
     ActivationList *list;
-    TerrainAnim *anim;
+    EGSAnim *anim;
 
     if (force) {
         mTerrainFullActivation = 1;
@@ -799,8 +770,8 @@ u8 force;
             }
         }
         if (secondCount >= 2 && second >= 0) {
-            TerrainModel *m1 = gTerrSector[sector].anim->model;
-            TerrainModel *m2 = gTerrSector[second].anim->model;
+            EGSMasterAnim *m1 = gTerrSector[sector].anim->master;
+            EGSMasterAnim *m2 = gTerrSector[second].anim->master;
             s32 px = pos.x;
             s32 pz = pos.z;
             u8 in1 = TerrInBox(m1, px, pz);
@@ -862,10 +833,10 @@ u8 force;
                 continue;
             }
             anim = gTerrSector[n].anim;
-            if (anim->unk00 == 0) {
+            if (anim->node[0] == NULL) {
                 ActivateSector(n, mTerrainFullActivation);
             }
-            if (far && anim->unk00 != 0) {
+            if (far && anim->node[0] != NULL) {
                 DeactivateSector(n);
             }
         }
@@ -884,7 +855,7 @@ nextNeighbor:
     list = &objActivationList[cur];
     /* do-while(0): its loop notes weight list's refs (6 -> 8), so list outranks secondCount and
      * takes s2 first; secondCount then lands in s4 and force (pri 202) gets s2 as in the original */
-    if (gTerrSector[cur].anim->unk00 != 0) do {
+    if (gTerrSector[cur].anim->node[0] != NULL) do {
         for (j = 0; j < list->count; j++) {
             Gobj *obj = list->infos[j]->runtime;
 
@@ -1123,7 +1094,7 @@ typedef struct PartSizes {
 /* Start streaming a sector into the cache (or just show it if it is still cached). */
 void ActivateSector(s32 sector, u8 tag) {
     TerrSector *ts = &gTerrSector[sector];
-    TerrainAnim *anim = ts->anim;
+    EGSAnim *anim = ts->anim;
     SectorMapEntry *map;
     TerrainCacheEntry *blocks[4];
     PartSizes sizes;
@@ -1132,7 +1103,7 @@ void ActivateSector(s32 sector, u8 tag) {
     s32 pos;
     s32 i;
 
-    if (((s8 *)&anim->model->data)[3] != -0x80) {
+    if (((s8 *)&anim->master->model.addr)[3] != -0x80) {
         map = &gSectorMap[sector];
         count = AllocateFromTerrainCache(anim, map, blocks);
         if (count == 0) {
@@ -1140,7 +1111,7 @@ void ActivateSector(s32 sector, u8 tag) {
         }
         last = count - 1;
         if (count < 0) {
-            anim->model->data |= 0x80000000;
+            anim->master->model.addr |= 0x80000000;
             SectorActivated(sector);
         } else {
             {
@@ -1183,9 +1154,9 @@ void ActivateSector(s32 sector, u8 tag) {
 }
 
 void DeactivateSector(s32 sector) {
-    TerrainAnim *anim = gTerrSector[sector].anim;
+    EGSAnim *anim = gTerrSector[sector].anim;
     TerrainCacheEntry *entry;
-    TerrainModel *model;
+    EGSMasterAnim *model;
     s32 i;
 
     for (i = 0; i < gNumTerrainDataBlocks; i++) {
@@ -1210,9 +1181,9 @@ void DeactivateSector(s32 sector) {
         }
     }
     FlushStreamRequests();
-    model = anim->model;
-    if ((model->data >> 24) == -0x80) {
-        model->data &= 0x7FFFFFFF;
+    model = anim->master;
+    if ((model->model.addr >> 24) == -0x80) {
+        model->model.addr &= 0x7FFFFFFF;
     }
     GSDeleteAnim(anim);
 }
@@ -1230,17 +1201,17 @@ void GSDeleteAnim(void *anim) {
     EGSCamera *sniper = gSniperCam.display;
 
     EGSDisplayDeleteAnim(gCamera->display, anim);
-    if (((void **)anim)[sniper->id] != NULL) {
+    if (((EGSAnim *)anim)->node[sniper->id] != NULL) {
         EGSDisplayDeleteAnim(sniper, anim);
     }
 }
 
 void FlushSectorFromCache(s32 sector) {
-    TerrainAnim *anim = gTerrSector[sector].anim;
+    EGSAnim *anim = gTerrSector[sector].anim;
     TerrainCacheEntry *entry;
     s32 i;
 
-    anim->model->data = -1;
+    anim->master->model.addr = -1;
     for (i = 0; i < gNumTerrainDataBlocks; i++) {
         entry = &gTerrainCache[i];
         if (entry->owner == anim) {
@@ -1303,14 +1274,14 @@ void TerrainZoomAndOrient(s32 x, s32 y, s32 sector) {
     TerrainMoveToSector(sector);
 }
 
-void FixupEMDGameObject(EMDHeader *emd, EMDOwner *owner) {
+void FixupEMDGameObject(EMDHeader *emd, EGSAnim *anim) {
     s32 off;
     EMDHeader *hdr = emd;
     s32 seg;
     s32 i;
 
     if (emd->fixed == -1) {
-        EGSDisplayGetSectorBox(hdr, owner->unk10);
+        EGSDisplayGetSectorBox(hdr, anim->master);
         return;
     }
     emd->fixed = -1;
@@ -1329,5 +1300,5 @@ void FixupEMDGameObject(EMDHeader *emd, EMDOwner *owner) {
             hdr->offsets[i] = (s32)(hdr->segments[seg] + (off & 0x3FFF));
         }
     }
-    EGSDisplayGetSectorBox(hdr, owner->unk10);
+    EGSDisplayGetSectorBox(hdr, anim->master);
 }

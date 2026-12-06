@@ -46,6 +46,9 @@ typedef struct EGSMasterAnim {
 
 /* EGSMasterAnim.flags */
 #define EGS_MASTER_ATTACHED 0x10000  /* weapon models: drawn with the anim they are attached to */
+#define EGS_MASTER_SECTOR_O 0x20000  /* terrain sectors (SetupTerrain, from the file name): name starts with O */
+#define EGS_MASTER_SECTOR_8 0x100000 /* ... with 8 */
+#define EGS_MASTER_SECTOR_9 0x200000 /* ... with 9 */
 #define EGS_MASTER_HMD 0x400000      /* model is an HMD; registered with the display */
 #define EGS_MASTER_NO_BOX 0x1000000  /* no box from the model (terrain sectors: EGSDisplayGetSectorBox) */
 #define EGS_MASTER_HMD_NOSHADE 0x2000000 /* HMD: only drawn in the sniffer view; else: drawn by SortGs */
@@ -91,7 +94,8 @@ typedef struct EGSAnim {
 /* EGSAnim.lightAttr */
 #define EGS_ANIM_LIGHT_LEVEL 0x0F /* EGS_ANIM_LIGHT_FIXED brightness, in 0x100 steps */
 #define EGS_ANIM_LIGHT_FIXED 0x10
-#define EGS_ANIM_LIGHT_SNIFFER 0x20 /* drawn in the sniffer colour */
+#define EGS_ANIM_LIGHT_TRANSLUCENT 0x20 /* drawn semi-transparent this frame (sniffer view, the
+                                        * player right in front of the camera) */
 #define EGS_ANIM_LIGHT_TERRAIN 0x40 /* lit by the terrain under it (data: cached colour) */
 #define EGS_ANIM_LIGHT_FAR_FOG 0x80 /* fogged out 1.5 times further away */
 

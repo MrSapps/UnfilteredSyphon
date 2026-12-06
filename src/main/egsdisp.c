@@ -719,8 +719,8 @@ s32 EGSDisplayAddAnim(EGSCamera *camera, EGSAnim *anim) {
     if (anim->node[0] != NULL) {
         return 0;
     }
-    if ((anim->master->flags & 0x2400000) == 0x400000) {
-        anim->flags |= 0x10;
+    if ((anim->master->flags & (EGS_MASTER_HMD_NOSHADE | EGS_MASTER_HMD)) == EGS_MASTER_HMD) {
+        anim->flags |= EGS_ANIM_UNPOSED;
     }
     anim->node[0] = EGSListAdd(&camera->anims, anim);
     return 0;
@@ -1939,7 +1939,7 @@ HAnimation *EGSDisplayHAStart3(EGSAnim *anim, s32 animId, s32 loop, s32 type, s3
     HAnimation *cur;
     u8 *data;
 
-    if (model->flags & 0x02000000) {
+    if (model->flags & EGS_MASTER_HMD_NOSHADE) {
         data = model->anims;
     } else {
         data = ((u8 **)model->anims)[animId];
@@ -2162,7 +2162,7 @@ void EGSAnimHMDLink(EGSAnim *anim, void *model, void *anims, s32 copies) {
     s32 j;
 
     anim->master->model.hmd = hmd;
-    anim->master->flags |= 0x400000;
+    anim->master->flags |= EGS_MASTER_HMD;
     anim->data.frames = NULL;
     anim->rot = NULL;
     if (copies == 0 || hmd->cache == NULL) {
@@ -2438,7 +2438,7 @@ void EGSDisplayInitBillboardAnimation(EGSAnim *anim, s16 *src, s32 count) {
     ba->frame = rand() % count;
     ba->delay = rand() % 3 + 4;
     ba->lastTick = 0;
-    anim->master->flags |= 0x10000000;
+    anim->master->flags |= EGS_MASTER_BILLBOARD;
     anim->data.billboard = ba;
 }
 
@@ -2463,7 +2463,7 @@ void *EGSDisplayGetMovieHeap(void) {
 }
 
 void EGSDisplayForceUpdate(EGSAnim *anim) {
-    anim->flags |= 0x80;
+    anim->flags |= EGS_ANIM_FORCE_UPDATE;
 }
 
 void EGSDisplayStopLevel(void) {
@@ -2509,13 +2509,13 @@ void EGSDisplayReinitCameras(void) {
 
 void EndFlash(EGSAnim *anim) {
     anim->light->dla = NULL;
-    anim->flags2 &= ~0x10;
+    anim->flags2 &= ~EGS_ANIM2_GUN_FLASH;
 }
 
 void EGSAnimGunFlash(EGSAnim *anim, s32 time) {
     if (anim->light->dla == NULL) {
         anim->light->dla = gDLA_npc_gun_flash;
-        anim->flags2 |= 0x10;
+        anim->flags2 |= EGS_ANIM2_GUN_FLASH;
         EGSDisplayQueueInterrupt(EndFlash, time, (s32)anim);
         anim->master->box.max.pad = 0x304050;
     }
@@ -2535,7 +2535,7 @@ EGSAnim *EGSDisplayGetPointSector(s32 *point) {
     for (node = gCameraArray[0].anims; node != NULL; node = node->next) {
         anim = node->data;
         model = anim->master;
-        if (model->flags & 0x1000000) {
+        if (model->flags & EGS_MASTER_NO_BOX) {
             id = model->model.sector->id;
             if (id != -1 && id != 0xF0) {
                 if (point[0] > model->box.min.vx && point[0] < model->box.max.vx && point[2] > model->box.min.vz &&
@@ -3164,7 +3164,7 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
         anim = anims->data;
         model = anim->master;
         mflags = model->flags;
-        if (!(mflags & 0x6000000) || (anim->flags & 8)) {
+        if (!(mflags & (EGS_MASTER_HMD_NOSHADE | EGS_MASTER_MODEL_BOX)) || (anim->flags & EGS_ANIM_HIDDEN)) {
             goto next;
         }
         sum = 0;
@@ -3175,9 +3175,9 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
         range = fogRange;
         att = NULL;
         attr = anim->lightAttr;
-        if ((mflags & 0x400000) && (anim->flags2 & 0x40)) {
+        if ((mflags & EGS_MASTER_HMD) && (anim->flags2 & EGS_ANIM2_NO_CULL)) {
             dist = 20000;
-        } else if (mflags & 0x10000) {
+        } else if (mflags & EGS_MASTER_ATTACHED) {
             dist = 2000;
             att = anim->data.holder;
             if (att != NULL) {
@@ -3248,23 +3248,23 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
             }
         }
         __asm__("" : : "r"(sumG), "r"(sumB)); /* raise sumG/sumB alloc priority above angle (fp) */
-        if (anim->lightAttr & 0x80) {
+        if (anim->lightAttr & EGS_ANIM_LIGHT_FAR_FOG) {
             far += far >> 1;
             range = far - fogNear;
         }
         EGSDisplayTMDSetupGTE(anim->frame);
-        if (anim->flags2 & 0x20) {
+        if (anim->flags2 & EGS_ANIM2_FAR_VISIBLE) {
             z = EGSDisplayTMDOnScreen(dist, 0x400);
         } else {
             z = EGSDisplayTMDOnScreen(dist, index ? 0x8C : 0x190);
         }
-        if (!(anim->flags2 & 0x40)) {
+        if (!(anim->flags2 & EGS_ANIM2_NO_CULL)) {
             if (z == 0 || (fogOn && far < z)) {
                 goto next;
             }
         }
-        if (anim->lightAttr & 0x10) {
-            lev = (anim->lightAttr & 0xF) << 8;
+        if (anim->lightAttr & EGS_ANIM_LIGHT_FIXED) {
+            lev = (anim->lightAttr & EGS_ANIM_LIGHT_LEVEL) << 8;
         } else {
             lev = 0xC00;
         }
@@ -3277,7 +3277,7 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
             b = 0;
             r = 0;
             g = 0x3FF;
-        } else if (anim->lightAttr & 0x40) {
+        } else if (anim->lightAttr & EGS_ANIM_LIGHT_TERRAIN) {
             c = anim->data.color;
             r = c >> 16;
             if (c == 0) {
@@ -3330,7 +3330,7 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
                 goto next;
             }
             anim->flags2 = (anim->flags2 & 0xF) | (att->flags2 & 0xF0) | 0x80;
-            if (att->lightAttr & 0x20) {
+            if (att->lightAttr & EGS_ANIM_LIGHT_TRANSLUCENT) {
                 attr |= 0x20;
             }
             if (!(flags & 0x10)) {
@@ -3361,14 +3361,14 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
             bias = -10;
         }
         gOtbl[sortBuffer].org = ot + bias;
-        if (mflags & 0x10000000) {
+        if (mflags & EGS_MASTER_BILLBOARD) {
             BillboardAnimate(anim);
-        } else if (!(mflags & 0x10000)) {
+        } else if (!(mflags & EGS_MASTER_ATTACHED)) {
             anim->side = 0;
-        } else if (anim->flags & 0x20) {
+        } else if (anim->flags & EGS_ANIM_UPDATE_FRAMES) {
             EGSFrameUpdateHierarchy(anim->frame);
         }
-        if (mflags & 0x400000) {
+        if (mflags & EGS_MASTER_HMD) {
             EGSDisplayAnimateHMD(anim);
             DoSortHMD(model->model.hmd, camera->flags << 16, gOtbl[sortBuffer].org, anim);
         } else {
@@ -3377,7 +3377,7 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
             } else {
                 tmd = model->model.any;
             }
-            if ((mflags & 0x10000) && att == NULL && model->detail.any != NULL) {
+            if ((mflags & EGS_MASTER_ATTACHED) && att == NULL && model->detail.any != NULL) {
                 t = dTicksNoGp2[0] & 0xF;
                 if (t >= 8) {
                     c = 0xFFF - (15 - t) * 250;
@@ -3682,7 +3682,7 @@ s32 EGSDisplayCalculateHMDTerrainLighting(EGSListNode *node, EGSAnim *anim, SVEC
     for (; node != NULL; node = node->next) {
         ret = 0;
         model = ((EGSAnim *)node->data)->master;
-        if ((model->flags & 0x1000000) && p.vx > model->box.min.vx && p.vx < model->box.max.vx && p.vz > model->box.min.vz &&
+        if ((model->flags & EGS_MASTER_NO_BOX) && p.vx > model->box.min.vx && p.vx < model->box.max.vx && p.vz > model->box.min.vz &&
             p.vz < model->box.max.vz) {
             EGSDisplayPointColor(model->model.sector, &acc);
         }
