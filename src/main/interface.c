@@ -304,6 +304,8 @@ static const u8 mMenuQuads[7][4] = {
     { 40, 42, 50, 48 },
 };
 
+/* Callers keep the offset as a plain s32 and pass (EGSPrimXY *)&it: an EGSPrimXY local
+ * changes 67 words of interface.c (the union is kept in memory, the s32 in a register). */
 static inline void iPointAdd(EGSPrimXY *pt, EGSPrimXY *d) {
     pt->pt.vx += d->pt.vx;
     pt->pt.vy += d->pt.vy;

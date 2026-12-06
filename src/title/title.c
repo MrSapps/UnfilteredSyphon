@@ -123,6 +123,8 @@ typedef struct TitleRGB {
 #define XY(x, y) (((x) & 0xFFFF) | ((y) << 16))
 
 /* Both halves of a rect at once */
+/* A RECT's x,y and w,h halfword pairs as one word each: the original reads and writes
+ * them with single lw/sw. */
 #define RECT_XY(r) (*(s32 *)&(r).x)
 #define RECT_WH(r) (*(s32 *)&(r).w)
 
