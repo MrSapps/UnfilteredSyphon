@@ -12,6 +12,7 @@ static const char mEmptyString[] = "";
 #include "egsdisp.h"
 #include "camera.h"
 #include "gamecam.h"
+#include "sound.h"
 
 /*
  * cave.ovl holds the level code for CAVE, CAVE2 and SILO (iCaveInit, iCave2Init,
@@ -53,15 +54,6 @@ static const char mEmptyString[] = "";
 /* CaveMoveInfo.collFlags */
 #define COLL_ON_STEEP 0x100000
 
-/* XA tracks */
-#define XA_NO_POWER_HINT 0x0C
-#define XA_CAVE2_DONE 0x12
-#define XA_DONT_SHOOT_MISSILE 0x30
-#define XA_RHOEMER_TAUNT 0x71
-#define XA_LAUNCHED_WITHOUT_CODES 0x72
-#define XA_COMPUTER_TOO_LATE 0x73
-#define XA_COMMAND_COMPUTER 0x74
-#define XA_LAUNCH_WARNING 0x75
 
 #define SND_RUMBLE 0x18 /* SysPlaySong: falling rocks, missile launch */
 #define DAMAGE_EXPLOSION 0x11
@@ -214,7 +206,7 @@ static s16 bossDeathCamId;    /* game-cam trigger played when Rhoemer dies */
 static s16 siloMissileId;
 static s16 commandDoorId;     /* unlocked by the destruct codes; the boss fight movie plays at it */
 static s16 launchTriggerId;   /* special object (linked to the missile) that starts the launch movie */
-static u8 missileHitWarned;   /* XA_DONT_SHOOT_MISSILE played */
+static u8 missileHitWarned;   /* XA_DONT_HIT_MISSILES played */
 static u8 missileLaunched;
 static u8 launchMovieRunning;
 static u8 rhoemerTauntPlayed; /* XA_RHOEMER_TAUNT played */
@@ -568,7 +560,7 @@ static void SiloDamagedCallback(s16 id, s16 by) {
     if (by == gPlayerOffset && !missileHitWarned && id != GOBJ_ID_666 &&
         gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == CAVE_TYPE_MISSILE) {
         missileHitWarned = 1;
-        SysPlayXA(XA_DONT_SHOOT_MISSILE, 0, 1);
+        SysPlayXA(XA_DONT_HIT_MISSILES, 0, 1);
     }
 }
 

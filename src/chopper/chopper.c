@@ -8,6 +8,7 @@ static const char mEmptyString[] = "";
 #include "interface.h"
 #include "npc.h"
 #include "particle.h"
+#include "sound.h"
 
 /*
  * CHOPPER: Lian's escape is blocked until the radar tracking computer is disabled; after
@@ -34,7 +35,6 @@ static const char mEmptyString[] = "";
 #define OBJ_DISABLE_RADAR 0
 #define OBJ_SHOOT_DOWN_CHOPPER 1
 
-#define XA_RADAR_DISABLED 0x2E
 #define SONG_CHOPPER_FAR 0x12
 #define SONG_CHOPPER_NEAR 0x13
 #define SND_M16_SHOT 9

@@ -14,6 +14,7 @@ static const char mEmptyString[] = "";
 #include "save.h"
 #include "camera.h"
 #include "gamecam.h"
+#include "sound.h"
 
 /*
  * baseext.ovl holds the level code for BASEEXT, BASEEXT2 and BUNKER (iBaseextInit,
@@ -44,17 +45,6 @@ static const char mEmptyString[] = "";
 /* BaseextAnim.flags */
 #define ANIM_HIDDEN 0x08
 
-/* XA tracks */
-#define XA_LOCKED_HINT 0x23
-#define XA_SENSORS_DISABLED 0x26
-#define XA_ALARM 0x27
-#define XA_FIRST_CHARGE_PLANTED 0x29
-#define XA_ALL_CHARGES_PLANTED 0x2A
-#define XA_FIRST_MISSILE_CATALOGED 0x2B
-#define XA_ALL_MISSILES_CATALOGED 0x2C
-#define XA_DONT_HIT_TANKS 0x2F
-#define XA_DONT_HIT_MISSILES 0x30
-#define XA_OBJECTIVES_INCOMPLETE 0x64
 
 /* SysPlaySong sounds */
 #define SND_ALERT_MUSIC 0x10
@@ -73,7 +63,6 @@ static const char mEmptyString[] = "";
 #define PARAM_BEAT_TIMER 2
 
 #define AMBIENT_SNOW 2    /* ambient zone setting (GameObjectInfo.pathStart) */
-#define XA_SENSORS_TRIPPED 0x25
 
 #define DAMAGE_EXPLOSION 0x11 /* DamageGOBJ kind */
 #define CAS_ACTION_WATCH 0x5B /* player stands still while a cut-scene XA plays */

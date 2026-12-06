@@ -12,8 +12,8 @@
 #include "egsdisp.h"
 #include "camera.h"
 #include "gamecam.h"
+#include "sound.h"
 
-#define XA_MISSION_FAILED 0x16C
 
 /* .sdata */
 static u8 (*mEOLCallback)() = NULL; /* level overlay hook: nonzero allows the end of level */

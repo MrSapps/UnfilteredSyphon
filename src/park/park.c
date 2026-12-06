@@ -38,21 +38,6 @@ enum {
 };
 
 
-/* XA speech */
-#define XA_BOMBS_DETONATED 0x54
-#define XA_HOSTAGES_RESCUED 0x56
-#define XA_HOSTAGE_KILLED 0x58
-#define XA_CBDC_GO 0x59 /* a CBDC agent heads for a beaconed bomb */
-#define XA_BOMB_DISARMED 0x5A
-#define XA_QUIP_COMM_ARRAY 0x5D /* quip about the comm. array */
-#define XA_COMM_ARRAY_HIT 0x5E
-#define XA_COMM_ARRAY_DESTROYED 0x5F
-#define XA_COMM_ARRAY_SECURED 0x60
-#define XA_MARCOS_KILLED 0x62
-#define XA_PARK_DONE 0x63
-#define XA_PARK_INCOMPLETE 0x64
-#define XA_LAST_BOMB_DISARMED 0x6B
-#define XA_BOMB_DESTROYED 0x82
 
 /* Game object flags */
 /* the runtime's first word: flags0 | flags1 << 8 | id << 16 */
@@ -364,7 +349,7 @@ static void ParkDestroyedCallback(s16 id, s16 by) {
         if (!PARAM_FAILED(PARAM_BOMBS_UNDAMAGED) && !PARAM_FAILED(PARAM_BOMB_TIMER) &&
             !(gameObjectsInfo[(s16)id].runtime->flags1 & GOBJ_FLAG1_DEFUSED)) {
             InterfaceCountdownReset(0);
-            ObjectBombDeath3(PARAM_BOMBS_UNDAMAGED, XA_BOMB_DESTROYED, FAILED_PARAM);
+            ObjectBombDeath3(PARAM_BOMBS_UNDAMAGED, XA_BOMB_DETONATED, FAILED_PARAM);
         }
     } else if (type == TYPE_COMM_ARRAY) {
         if (gObjectives == NULL || (!(gObjectives->completed & OBJ_BIT(OBJ_SECURE_COMM_ARRAY)) &&
@@ -385,7 +370,7 @@ static s32 ParkEOLCallback(void) {
     if (gMissionFailed) {
         StringMissionFailedMsg();
     } else {
-        SysPlayXA(XA_PARK_INCOMPLETE, 0, 1);
+        SysPlayXA(XA_OBJECTIVES_INCOMPLETE, 0, 1);
         LevelObjectivesIncomplete(gObjectivesIncompleteMsg);
     }
     return 0;
@@ -419,7 +404,7 @@ static void ParkBombCallback(s16 id, s16 by) {
         if (defused < mBombCount) {
             StringInteractObjectsRemaining(mBombsLeftFmt, mBombCount - defused);
             ParkUpdateBombsText();
-            SysPlayXA(XA_BOMB_DISARMED, 0, 1);
+            SysPlayXA(XA_BOMB_TAGGED, 0, 1);
             if (!gMissionFailed) {
                 LevelMissionCtrMsg(gCheckpointMsg, 0);
                 SaveCreateContinue();

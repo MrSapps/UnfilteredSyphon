@@ -14,6 +14,7 @@ static const char mEmptyString[] = "";
 #include "stream.h"
 #include "strings.h"
 #include "text.h"
+#include "sound.h"
 
 /*
  * menu.ovl: the pause menu (options, controller setup, objectives and level map).
@@ -230,7 +231,6 @@ enum {
 /* Volume tests: SFX block sound 0, a voice-over XA; the next one may play this many ticks
  * later (bits 26-30 of the silenced pistol's gWeaponInfo word 0x14: maybe its sound's length) */
 #define SOUND_BLOCK_SFX 1
-#define XA_VOICE_TEST 0xD0
 #define TEST_SOUND_TICKS (gWeaponInfo[WEAPON_GLOCK_SILENCED].fireDelay)
 #define MAX_VOLUME 0x7F
 

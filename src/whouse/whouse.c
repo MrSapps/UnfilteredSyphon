@@ -11,6 +11,7 @@ static const char mEmptyString[] = "";
 #include "object.h"
 #include "particle.h"
 #include "strings.h"
+#include "sound.h"
 
 /* Object types */
 #define TYPE_VIRAL_CACHE 0x59  /* crate of viral carriers: tag it (UseSetLevSpecObjCallback) */
@@ -32,13 +33,6 @@ enum {
 #define INWHOUSE_PARAM_ESCAPE 0  /* out before the building collapses */
 
 
-/* XA speech */
-#define XA_ERIKSON_HIT 0xA1
-#define XA_ERIKSON_KILLED 0xA2
-#define XA_FIRST_CACHE_TAGGED 0x9F
-#define XA_ALL_CACHES_TAGGED 0xA4
-#define XA_WHOUSE_DONE 0xA5
-#define XA_WAREHOUSE_COLLAPSE 0xA8
 
 #define LEVEL_MODE_RESTART 3 /* iXxxInit(mode): restarted, no intro movie */
 #define USE_KIND_INTERACT 3  /* SetUseStringCallback kinds */

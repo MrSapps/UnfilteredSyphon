@@ -12,6 +12,7 @@ static const char mEmptyString[] = "";
 #include "camera.h"
 #include "gamecam.h"
 #include "weapon.h"
+#include "sound.h"
 
 /* Object types */
 #define TYPE_HANS 0x3C /* the boss: killing him ends the level */
@@ -21,9 +22,6 @@ static const char mEmptyString[] = "";
 #define OBJ_KILL_GIRDEUX 0
 #define PARAM_NO_GRENADES 0
 
-/* XA speech */
-#define XA_PLAYER_KILLED 0x69
-#define XA_BOMB_DESTROYED 0x82
 
 #define SONG_FLAMETHROWER 0x12
 #define SONG_FLAMETHROWER_END 0x13
@@ -407,7 +405,7 @@ static void Park2DestroyedCallback(s16 id, s16 by, s32 arg2, s32 arg3) {
         if (type == GOBJ_TYPE_BOMB) {
             if (!gMissionFailed) {
                 mBombDestroyed = 1;
-                ObjectBombDeath(PARAM_NO_GRENADES, XA_BOMB_DESTROYED, FAILED_PARAM, arg3);
+                ObjectBombDeath(PARAM_NO_GRENADES, XA_BOMB_DETONATED, FAILED_PARAM, arg3);
             }
         } else if (type == TYPE_HANS) {
             if (!gMissionFailed && SysSoundIsXAPlaying()) {
@@ -430,7 +428,7 @@ static void Park2DestroyedCallback(s16 id, s16 by, s32 arg2, s32 arg3) {
 /* Any grenade fired blows the bomb. */
 static void Park2WeaponFiredCallback(s32 by, s16 weapon, s32 arg2, s32 arg3) {
     if (!gMissionFailed && (weapon == WEAPON_GRENADE || weapon == WEAPON_M79)) {
-        ObjectBombDeath(PARAM_NO_GRENADES, XA_BOMB_DESTROYED, FAILED_PARAM, arg3);
+        ObjectBombDeath(PARAM_NO_GRENADES, XA_BOMB_DETONATED, FAILED_PARAM, arg3);
     }
 }
 

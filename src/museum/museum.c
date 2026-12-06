@@ -10,6 +10,7 @@ static const char mEmptyString[] = "";
 #include "joystick.h"
 #include "npc.h"
 #include "strings.h"
+#include "sound.h"
 
 /*
  * museum.ovl holds the level code for MUSEUM and MUSEUM2 (iMuseumInit, iMuseum2Init),
@@ -52,15 +53,6 @@ static const char mEmptyString[] = "";
 #define PLANE_DOWN 4
 
 /* XA tracks */
-#define XA_BENTON_DOWN 0x35
-#define XA_LOCK_HINT 0x36
-#define XA_CARDKEY_HINT 0x37
-#define XA_ARAMOV_DIED 0x41
-#define XA_PHAGAN_DIED 0x42
-#define XA_MUSEUM2_DONE 0x43
-#define XA_ARAMOV_SURRENDERS 0x45
-#define XA_SPOTTED 0x47
-#define XA_MEETING_OVER 0x49
 
 #define SND_AMBIENT 0x0C /* SysPlaySong */
 #define SND_RUMBLE 0x18

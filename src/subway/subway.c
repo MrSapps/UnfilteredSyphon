@@ -53,16 +53,6 @@ static const char mEmptyString[] = "";
 
 #define LEVEL_INIT_RESTART 3 /* init mode: restarting the level, no intro movie */
 
-/* XA lines */
-#define XA_BOMB_TAGGED 0x5A
-#define XA_SUBWAY_FAILED_EOL 0x64
-#define XA_SUBWAY_COMM_ARRAY_DONE 0x78 /* also the line of the comm array's quip trigger */
-#define XA_SUBWAY_POWER_OFF 0x7D
-#define XA_BOMB_DETONATED 0x82
-#define XA_TERMINAL_BOMB_TAGGED 0x87
-#define XA_SUBWAY_OBJECTIVES_QUIP 0x8B /* line of the quip trigger that keeps new objectives quiet */
-#define XA_ARAMOV_INTRO 0x120
-#define XA_SUBWAY_DONE 0x172
 #define SONG_TRAIN 0x18
 
 /* NPC name text ids (SubwayNPC.nameMsgId) */
@@ -743,7 +733,7 @@ static s32 SubwayEOLCallback(void) {
     if (gMissionFailed) {
         StringMissionFailedMsg();
     } else {
-        SysPlayXA(XA_SUBWAY_FAILED_EOL, 0, 1);
+        SysPlayXA(XA_OBJECTIVES_INCOMPLETE, 0, 1);
         LevelObjectivesIncomplete(gObjectivesIncompleteMsg);
     }
     return 0;
