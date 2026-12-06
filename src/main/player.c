@@ -264,24 +264,29 @@ typedef struct LOSRequest {
     /* 0x30 */ void *windowInfo;
 } LOSRequest;
 
-/* Owner of a line of sight hit face */
-typedef struct LOSHitOwnerView {
+/* Owner of a line of sight hit face (cobj.c LOSHitOwner) */
+typedef struct LOSHitOwner {
     /* 0x00 */ u8 unk00[0x14];
     /* 0x14 */ u16 id; /* gameObjectsInfo index in the low 10 bits */
-} LOSHitOwnerView;
+} LOSHitOwner;
 
-/* Line of sight hit (see cobj.c) */
-typedef struct LOSHitView {
-    /* 0x00 */ u8 unk00[8];
+/* Line of sight hit (cobj.c LOSHit, same as npc.c's) */
+typedef struct LOSHit {
+    /* 0x00 */ s32 unk00;
+    /* 0x04 */ u32 z;
     /* 0x08 */ s32 type; /* 0: terrain, 1: game object, 2: window */
-    /* 0x0C */ u8 unk0C[0x3C];
-    /* 0x48 */ LOSHitOwnerView *owner;
-} LOSHitView;
+    /* 0x0C */ void *box;
+    /* 0x10 */ VECTOR normal;
+    /* 0x20 */ VECTOR point;
+    /* 0x30 */ u8 unk30[0x18];
+    /* 0x48 */ LOSHitOwner *owner;
+    /* 0x4C */ s32 *face; /* bits 16-21: surface damage fx */
+} LOSHit; /* size 0x50 */
 
 u8 _LOSPoint2PointCollide(LOSRequest *req);
 extern s32 losWindowCount;
 extern Gobj *losWindowArray[];
-extern LOSHitView *losHitsSorted[];
+extern LOSHit *losHitsSorted[];
 void MovementAddGobj(Gobj *gobj);
 void SysExeTickQueueTimer(void (*fn)(), s32 ticks, void *arg);
 void EGSMath_VectorModulus(VECTOR *v, s32 *out);
@@ -1559,7 +1564,7 @@ void iWeaponGrenadeCB(Gobj *grenade) {
     VECTOR norm;
     MoveInfo *move;
     Gobj *hit;
-    LOSHitView *los;
+    LOSHit *los;
     s32 kind;
     s32 thrower;
     s32 id;
