@@ -858,7 +858,7 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
         angle = 0x200;
         c = mWireSag;
         t2 = c * 2;
-        __asm__("" : "=r"(t2) : "0"(t2));
+        __asm__("" : "=r"(t2) : "0"(t2)); /* FAKE: opaque copy, sag is not folded into c * 2 (6 words differ without) */
         sag = t2;
         mWireSwingAmplitude = 0;
         mWireSwingPhase = 0;
@@ -936,7 +936,7 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
             c3 = (amp * rsin(phase2)) >> 12;
             cur.vy = by + (a + c3 / 16);
             e = a + c3;
-            __asm__("" : "=r"(e) : "0"(e));
+            __asm__("" : "=r"(e) : "0"(e)); /* FAKE: opaque copy, e is not re-derived from a + c3 (6 words differ without) */
             phase += phaseStep * 2;
             phase2 += phaseStep;
             c2 = (bright << 16) + (bright << 8) + bright;
