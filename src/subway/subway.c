@@ -6,6 +6,7 @@ static const char mEmptyString[] = "";
 #include "level.h"
 #include "system.h"
 #include "gobj.h"
+#include "npc.h"
 #include "particle.h"
 #include "sniper.h"
 #include "sound.h"
@@ -40,6 +41,9 @@ static const char mEmptyString[] = "";
 
 /* Object messages (SysMsg.id) */
 
+/* SubwayAnim.lighting (egsdisp.c's model drawing) */
+#define ANIM_LIGHT_FAR 0x80 /* still drawn half as far again into the fog */
+
 /* SubwayAnim.flags8 */
 #define ANIM_FLAG_HIDDEN 0x08
 
@@ -55,7 +59,7 @@ static const char mEmptyString[] = "";
 
 #define SONG_TRAIN 0x18
 
-/* NPC name text ids (SubwayNPC.nameMsgId) */
+/* NPC name text ids (NPC.nameMsgId) */
 #define NAME_MSG_ARAMOV 9
 #define NAME_MSG_KRAVITCH 0x5A
 
@@ -157,17 +161,6 @@ typedef struct SubwayMove {
     /* 0x190 */ s32 speed; /* path speed */
 } SubwayMove;
 
-typedef struct SubwayNPC {
-    /* 0x00 */ u8 unk00[0x20];
-    /* 0x20 */ s32 flags;
-    /* 0x24 */ u8 unk24[4];
-    /* 0x28 */ s16 distance; /* to the player */
-    /* 0x2A */ u8 unk2A[8];
-    /* 0x32 */ s16 unk32;
-    /* 0x34 */ u8 unk34[0x13];
-    /* 0x47 */ u8 nameMsgId;
-} SubwayNPC;
-
 typedef struct SubwayFrame {
     /* 0x00 */ u8 unk00[4];
     /* 0x04 */ s16 rot[8]; /* rotation matrix rows (rot[0], rot[3], rot[6]: facing) */
@@ -176,18 +169,18 @@ typedef struct SubwayFrame {
 
 
 typedef struct SubwayModel {
-    /* 0x00 */ u8 unk00[0x14];
-    /* 0x14 */ s32 unk14;
-    /* 0x18 */ u8 unk18[0x10];
+    /* 0x00 */ s32 min[4]; /* bounding box: x, y, z */
+    /* 0x10 */ s32 max[4];
+    /* 0x20 */ u8 unk20[8];
     /* 0x28 */ u32 flags;
 } SubwayModel;
 
 typedef struct SubwayAnim {
     /* 0x00 */ u8 unk00[8];
     /* 0x08 */ u8 flags8; /* ANIM_FLAG_HIDDEN */
-    /* 0x09 */ u8 unk09;
+    /* 0x09 */ u8 lighting; /* ANIM_LIGHT_* */
     /* 0x0A */ u8 flagsA;
-    /* 0x0B */ u8 unk0B;
+    /* 0x0B */ u8 flagsB;
     /* 0x0C */ SubwayFrame *frame;
     /* 0x10 */ SubwayModel *model;
 } SubwayAnim;
@@ -200,11 +193,12 @@ typedef struct SubwayRuntime {
     /* 0x04 */ s32 pathSpeed; /* train cars: path speed at start */
     /* 0x08 */ SubwayAnim *anim;
     /* 0x0C */ SubwayMove *move;
-    /* 0x10 */ u8 unk10[8];
+    /* 0x10 */ struct CASState *cas;
+    /* 0x14 */ struct TargetInfo *target;
     /* 0x18 */ GameObjectHealth *healthInfo;
-    /* 0x1C */ SubwayNPC *npc;
-    /* 0x20 */ u8 unk20;
-    /* 0x21 */ u8 unk21;
+    /* 0x1C */ NPC *npc;
+    /* 0x20 */ u8 flags20;
+    /* 0x21 */ u8 activationRange; /* in 32 unit steps, 0: gActivationDistance */
     /* 0x22 */ u8 kind;
     /* 0x23 */ u8 flags23;
 } SubwayRuntime;
@@ -985,7 +979,7 @@ void iSubwayInit(void) {
             ObjectSetupCar(i);
         } else if (type == SUBWAY_TYPE_TARGET_2C && !bumped) {
             bumped = 1;
-            rt->anim->model->unk14 += 0x20;
+            rt->anim->model->max[1] += 0x20;
         } else if (rt->kind == GOBJ_KIND_TRAIN_CAR && gameObjectsInfo[i].refId == -1) {
             TrainBuild(rt);
         } else if (type == SUBWAY_TYPE_POWER_SWITCH || type == SUBWAY_TYPE_POWER_SWITCH2) {
@@ -1234,7 +1228,7 @@ static void Subway3ChaseUpdate(void) {
         return;
     }
     player = ((SubwayRuntime *)gObjPlayer)->move->pos;
-    mAramov->npc->unk32 = 0x7FFF;
+    mAramov->npc->alertTimer = 0x7FFF;
     oldSide = mChase.side;
     wasPausing = mChase.pausing;
     mChase.side = LINE_SIDE(pos, 0) < 0;
@@ -1299,12 +1293,12 @@ static void Subway3ChaseUpdate(void) {
             if (mChase.waits == 0) {
                 stop = 0;
                 if (!gSniperMode) {
-                    stop = mAramov->npc->distance >= 0x781;
+                    stop = mAramov->npc->pcDist >= 0x781;
                 }
             } else {
                 stop = 0;
                 if (!gSniperMode) {
-                    stop = mAramov->npc->distance >= 0x781;
+                    stop = mAramov->npc->pcDist >= 0x781;
                 }
                 if (!stop) {
                     mChaseStopTick = gExeTick;
@@ -1567,11 +1561,11 @@ void TRAINObjDispatch(SysMsg *msg) {
         rt->anim->flagsA |= 0x20;
         rt->anim->model->flags |= 0x8000;
         rt->flags0 &= ~(GOBJ_FLAG0_ACTIVE | GOBJ_FLAG0_MOVING);
-        rt->anim->unk09 = 0x80;
+        rt->anim->lighting = ANIM_LIGHT_FAR;
         if (type == SUBWAY_TYPE_TRAIN) {
-            rt->unk21 = 0x96;
+            rt->activationRange = 0x96;
         } else {
-            rt->unk21 = 0xA0;
+            rt->activationRange = 0xA0;
             rt->pathSpeed = rt->move->speed;
         }
         break;
