@@ -3,7 +3,7 @@
 #include "system.h"
 #include "physics.h"
 
-/* .data (docs/data_migration.md) */
+/* .data (docs/data_layout.md) */
 VECTOR gPhysicsGravityAcceleration = { 0, -10518, 0, 0 }; /* added to accel each tick */
 
 s32 EGSMathFIXMul(s32 a, s32 b);

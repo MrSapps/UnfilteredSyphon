@@ -24,7 +24,7 @@ typedef struct {
 
 
 /*
- * sprite.c's .rdata/.data/.sdata, defined in original order (docs/data_migration.md).
+ * sprite.c's .rdata/.data/.sdata, defined in original order (docs/data_layout.md).
  * cc1 emits each table's names in reverse, the long ones into .rdata (which starts
  * with them), the short ones into .sdata.  */
 /* .bss */

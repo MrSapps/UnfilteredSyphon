@@ -10,7 +10,7 @@
 
 #define ABS(x) ((x) >= 0 ? (x) : -(x))
 
-/* This TU's .data/.sdata are defined below in original order (docs/data_migration.md). */
+/* This TU's .data/.sdata are defined below in original order (docs/data_layout.md). */
 
 
 extern GsOT hmdOtbl[24];
@@ -36,8 +36,8 @@ u8 gDLA_npc_gun_flash[0xB4] = {
     0x00, 0x0A, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x08, 0x80, 0x07, 0x00, 0x00,
     0x40, 0x06, 0x00, 0x00, 0x00, 0x00, 0xA0, 0x05, 0x00, 0x05, 0x00, 0x00,
 };
-/* gImageColors (0x80107B18, 0x18 bytes, read by egsdisp) follows in the splat blob: it may be
- * this file's or egssort's (hand-written asm). */
+/* GPU code (0x22: semi-transparent flat triangle) + colour of each infrared image layer (egsdisp) */
+u32 gImageColors[6] = { 0x222D0209, 0x22621A05, 0x22956807, 0x22ABA500, 0x2296DC00, 0x2200FF48 };
 
 /* .sdata */
 void *gHMDDLA = gDLA_none;

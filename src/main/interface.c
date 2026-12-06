@@ -40,7 +40,7 @@ typedef struct IfaceSV3 {
 } IfaceSV3;
 
 /*
- * interface.c's data (docs/data_migration.md), each section in address order.
+ * interface.c's data (docs/data_layout.md), each section in address order.
  */
 /* .data */
 static RECT mCompassLetterRects[8][2] = { /* compass letter quads per heading */
@@ -4013,6 +4013,3 @@ void iInterfaceDoSniffer(void) {
     }
 }
 
-/* $gp commons: let maspsx use $gp for them (kept after the last function, in .text) */
-SDATA_LOCAL(gInterfaceCurrentMode)
-SDATA_LOCAL(gInterfaceWindow)

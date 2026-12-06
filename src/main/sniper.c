@@ -15,7 +15,7 @@
 #include "egsdisp.h"
 #include "camera.h"
 
-/* sniper.c's data, defined in original order (docs/data_migration.md). */
+/* sniper.c's data, defined in original order (docs/data_layout.md). */
 
 
 /* GameCameraCheckMode mode of the sniper/scope view */

@@ -17,7 +17,7 @@
 #include "camera.h"
 #include "cobj.h"
 
-/* weapon.c's data, defined in original order (docs/data_migration.md). */
+/* weapon.c's data, defined in original order (docs/data_layout.md). */
 
 typedef void (*WeaponCallback)();
 typedef void (*WeaponFiredCallback)(s16 id, s16 weapon);

@@ -10,7 +10,7 @@
 #include "gobj.h"
 #include "movement.h"
 
-/* This TU's data is defined in C (docs/data_migration.md): .rdata mOneVector and
+/* This TU's data is defined in C (docs/data_layout.md): .rdata mOneVector and
  * sShadowUpVector; mShadowRequestList (.sbss) and the pools (.bss) are commons. */
 
 typedef struct ShadowRect {

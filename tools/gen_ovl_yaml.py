@@ -57,20 +57,19 @@ C_OVERLAYS = {"levspec", "baseext", "cave", "chopper", "subway", "subway2", "par
               "museum", "whouse", "title", "init", "menu", "movie"}
 # Where the game TU ends and linked Psy-Q library code (kept as asm) begins.
 LIB_START = {"movie": 0x80138B70}  # DecDCTReset (libpress), then libcard/libmcrd
-# Overlays whose C file defines its own .data/.bss (docs/data_migration.md).
+# Overlays whose C file defines its own .data/.bss (docs/data_layout.md).
 DATA_FROM_C = {"subway2", "whouse", "levspec", "cave", "baseext", "park", "museum", "subway",
                "chopper", "init", "title", "park2", "movie", "menu"}
 # Splat blobs that follow the C object's .rodata/.data/.bss: (section, vram) of each piece
 # (library data, or the commons psylink lays out after the TU's own .bss).
 DATA_PIECES = {
-    "chopper": [("bss", 0x801457A0)],   # chopperPos (common)
-    "title": [("bss", 0x80145080)],
-    "park2": [("bss", 0x801449A0)],
-    # libpress LIBPRESS/BUILD/DecDCTvlc2, libmcrd LIBMCRD/USERFUNC/BIOS, libcard; then
-    # the gHuffmanTable common
+    # libpress LIBPRESS/BUILD/DecDCTvlc2, libmcrd LIBMCRD/USERFUNC/BIOS, libcard (an overlay's
+    # commons are defined at link time by tools/gen_psylink.py)
     "movie": [("rodata", 0x801377F0), ("data", 0x8013BBD4), ("bss", 0x8013CBBC)],
-    "menu": [("bss", 0x8013FEE8)],  # the commons mSfxSampleCanBePlayedAgain .. mMap
 }
+# Bytes of commons at the end of an overlay's .bss that follow a splat bss piece: the
+# piece must stop before them (gHuffmanTable).
+COMMONS_TAIL = {"movie": 4}
 
 
 def main():
@@ -129,7 +128,9 @@ def main():
             lines.append("    start: 0x0")
             lines.append(f"    vram: 0x{org:08X}")
             if bss:
-                lines.append(f"    bss_size: 0x{bss.end - bss.start:X}")
+                tail = COMMONS_TAIL.get(name, 0)
+                lines.append(f"    bss_size: 0x{bss.end - bss.start - tail:X}"
+                             + (f"  # + the {tail}-byte common tail (defined at link time)" if tail else ""))
             lines.append("    subsegments:")
             lines += subs
             if bss and name in DATA_FROM_C:

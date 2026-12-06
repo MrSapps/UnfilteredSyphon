@@ -15,7 +15,7 @@
 #include "cobj.h"
 #include "level.h"
 
-/* cobj.c's data (docs/data_migration.md). The two zero words after sectorCobj in
+/* cobj.c's data (docs/data_layout.md). The two zero words after sectorCobj in
  * .sdata are unreferenced and stay in the splat blob: their TU is unclear. */
 static CobjInfo *mCobjFreeList = NULL;
 CobjInfo *sectorCobj = &sectorInfo;

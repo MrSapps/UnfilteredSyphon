@@ -8,7 +8,7 @@
 #include "gamecam.h"
 
 /*
- * camera.c's data in original order (docs/data_migration.md). The main camera
+ * camera.c's data in original order (docs/data_layout.md). The main camera
  * (0x80112DE4) and gCamera are gamecam.c's.
  */
 

@@ -4,7 +4,7 @@
 #include "egsanim.h"
 
 /*
- * This TU's data is defined below in original order (docs/data_migration.md):
+ * This TU's data is defined below in original order (docs/data_layout.md):
  * .data hmdMin, hmdMax; .sdata mMaxMasterAnims, masterAnimCount; .sbss mMasterAnimModels, mMasterAnims.
  * Keep the line count: ASSERT bakes __LINE__ into .text.
  */

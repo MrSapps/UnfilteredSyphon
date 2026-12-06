@@ -42,7 +42,7 @@ segments:
     type: code
     start: 0x0
     vram: 0x801377E0
-    bss_size: 0x138  # + the gHuffmanTable common (defined at link time)
+    bss_size: 0x138  # + the 4-byte common tail (defined at link time)
     subsegments:
       - [0x0, rodatabin, header]
       - [0x4, .rodata, movie]

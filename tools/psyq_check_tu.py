@@ -8,7 +8,7 @@ usage: tools/psyq_check_tu.py [--keep DIR] [--flags "-O2 -G8"] egshog egstex ...
 Where each section of a TU lives is taken from config/scus_942.40.yaml: the `c`
 subsegment gives .text, and dotted subsegments named after the TU (`.rodata`,
 `.data`, `.sdata`, `.sbss`, `.bss`) give the data sections the C object provides
-(see docs/data_migration.md).  Contents are compared with relocated fields
+(see docs/data_layout.md).  Contents are compared with relocated fields
 masked; sizes are compared after rounding the OBJ section up to 4 (psylink
 aligns each object's section).  A section the OBJ has but the yaml does not
 place is reported as "unplaced" (its bytes are still in a splat data segment).

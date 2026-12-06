@@ -9,7 +9,7 @@
 #include "cobj.h"
 #include "friendly.h"
 
-/* friendly.c's data is defined in C (docs/data_migration.md) */
+/* friendly.c's data is defined in C (docs/data_layout.md) */
 
 /* Bit-string access that tolerates an unaligned base. */
 #define BITS_WORD(arr, n, w, b)           \
@@ -44,6 +44,7 @@ typedef struct FakeFacePool {
 } FakeFacePool;
 
 extern FakeFacePool mCollisionFakeFacePool;
+static s32 mFriendlyUnusedHead = 0;       /* .sdata: unreferenced; between text.c's and friendly.c's */
 static s32 mNegatedVertexCount = 0;      /* .sdata: number of vertices in mNegatedVertices */
 static SVECTOR *mNegatedVertices[400]; /* .bss: vertices whose y is currently negated */
 
