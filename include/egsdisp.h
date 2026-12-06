@@ -110,6 +110,27 @@ typedef struct EGSLineG2 {
     /* 0x18 */ u32 xy1;
 } EGSLineG2;
 
+/* A vertex's texture coordinates in a textured GPU packet: u, v and the clut (vertex 0),
+ * the tpage (vertex 1) or padding */
+typedef struct EGSTexCoord {
+    /* 0x00 */ u8 u, v;
+    /* 0x02 */ u16 attr;
+} EGSTexCoord;
+
+/* Textured triangle (EGSDisplayBuildPoly3FT): POLY_FT3 behind the prim header */
+typedef struct EGSPolyFT3 {
+    /* 0x00 */ EGSListNode *node; /* in EGSCamera.polys, NULL while not displayed */
+    /* 0x04 */ u32 pri;  /* OT depth */
+    /* 0x08 */ u32 tag;  /* 7 << 24 */
+    /* 0x0C */ u32 code; /* 0x24 << 24 | bgr */
+    /* 0x10 */ u32 xy0;  /* y << 16 | x */
+    /* 0x14 */ EGSTexCoord uv0; /* attr: clut */
+    /* 0x18 */ u32 xy1;
+    /* 0x1C */ EGSTexCoord uv1; /* attr: tpage */
+    /* 0x20 */ u32 xy2;
+    /* 0x24 */ EGSTexCoord uv2;
+} EGSPolyFT3; /* size 0x28 */
+
 /* Flat triangle (EGSDisplayBuildPoly3F) */
 typedef struct EGSPolyF3 {
     /* 0x00 */ EGSListNode *node; /* in EGSCamera.polys, NULL while not displayed */

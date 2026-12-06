@@ -125,7 +125,8 @@ typedef struct TitleColor {
 
 #define XY(x, y) (((x) & 0xFFFF) | ((y) << 16))
 
-/* EGSDisplay primitive (0x28 bytes) */
+/* EGSDisplay primitive (0x28 bytes, siphon.map). Kept opaque: nothing in the game builds it, so which
+ * EGSPoly* kind it was cannot be told (no shared EGS prim type is 0x28 bytes). */
 typedef struct TitleBackground {
     /* 0x00 */ EGSListNode *node; /* in EGSCamera.polys, NULL while not displayed */
     /* 0x04 */ u8 packet[0x24]; /* OT depth and GPU packet (never built by this overlay) */
