@@ -10,6 +10,8 @@
 #include "stream.h"
 #include "terrain.h"
 
+static const s32 D_8001233C[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
+
 
 /* Terrain sector table (gSectorMap[], 0x10 bytes each). */
 typedef struct SectorMapEntry {
@@ -141,12 +143,12 @@ typedef struct Vec3 {
     s32 x, y, z;
 } Vec3;
 
-/* .sdata: defined after VramSwap (maspsx can't take file-scope asm right after .sdata) */
+/* .sdata, defined after VramSwap */
 extern s16 gVramHogCount;
 extern s32 gSHCount;
 extern TerrainAnim *gGabeSectorAnim;
 extern u8 vramLoaded;
-static TerrainRect D_8010F9E0;
+static TerrainRect mTexturePageRect;
 extern s32 gTUTime;
 
 /* commons this TU reaches through $gp */
@@ -169,7 +171,6 @@ extern s16 gGabeSector;
 extern LevData *gLevData;
 extern VramMapEntry gVRAMMap[2][33];
 extern DisplayCamera *gSniperCam;
-static const char D_80012360[12]; /* "s/terrain.c", defined below */
 extern char gVramFileName[];
 void HotboxInit(TerrainAnim *anim);
 void InitBxv(TerrainModel *model);
@@ -179,9 +180,6 @@ void EGSDisplayGetSectorBox(EMDHeader *emd, s32 arg1);
 void LoadImage(TerrainRect *rect, void *pixels);
 void SectorActivated(s32 sector);
 
-/* ASSERT against this file's name string. */
-#define TASSERT(cond, line) \
-    if (!(cond)) EGSDebugAssert(1, 0, D_80012360, line)
 
 s32 CdPosToInt(void *pos);
 void StreamRequest(void *cache, s32 pos, s32 size, s32 arg3, void (*done)(), s32 tag);
@@ -193,12 +191,12 @@ void ActivateSector(s32 sector, u8 arg1);
 void FlushSectorFromCache(s32 sector);
 void FlushStreamRequests(void);
 void DeactivateCurrentTerrain(void);
-void func_8008198C(s32 sector);
+void TerrainMoveToSector(s32 sector);
 void EGSDisplayAddAnim(void *camera, void *anim);
 void EGSDisplayDeleteAnim(void *camera, void *anim);
 
 void VramSwap(StreamReq *req) {
-    TerrainRect rect = D_8010F9E0;
+    TerrainRect rect = mTexturePageRect;
     s32 tag = req->tag;
     s32 page = tag & 0x1F;
     s32 bank = tag >> 5;
@@ -238,28 +236,26 @@ void VramSwap(StreamReq *req) {
     LoadImage(&rect, gTextureCache);
 }
 
-/* terrain.c's .sdata, in address order (0x8010FA04 is unreferenced; the "" and "1"
- * are the VRAM hog name suffixes) */
-static char D_8010F9D0[1] = "";
+/* terrain.c's .sdata, in address order */
+static char mVramHogSuffix0[1] = "";
 s16 gVramHogCount = 0;
 s32 gSHCount = 0;
 TerrainAnim *gGabeSectorAnim = NULL;
 u8 vramLoaded = 0;
-static TerrainRect D_8010F9E0 = { 0, 0, 0x40, 0x100 }; /* one texture page */
+static TerrainRect mTexturePageRect = { 0, 0, 0x40, 0x100 }; /* one texture page */
 s32 gTexInfo = 0;
-static s32 D_8010F9EC = 0; /* unreferenced */
-static char D_8010F9F0[2] = "1";
+static s32 mTerrainUnused = 0; /* unreferenced */
+static char mVramHogSuffix1[2] = "1";
 s32 gLoadOrder = 0;
 s32 gTUTime = 666;
-static u8 D_8010F9FC = 1;  /* full (re)activation pending */
-static s32 D_8010FA00 = 0; /* sniper view active on the last update */
-static s32 D_8010FA04 = 0; /* unreferenced */
+static u8 mTerrainFullActivation = 1; /* full (re)activation pending */
+static s32 mTerrainSniperView = 0; /* sniper view active on the last update */
+static s32 mTerrainUnused2 = 0; /* unreferenced */
 
 void AckVram(void) {
     vramLoaded = 1;
 }
 
-INCLUDE_RODATA("asm/main/nonmatchings/terrain", D_8001233C);
 
 void InitStreaming(void) {
     u8 pos[0x50];
@@ -275,10 +271,11 @@ void InitStreaming(void) {
         for (i = VRAM_PAGES_PER_BANK - 1; i >= 0; i--) {
             (map + bank * VRAM_PAGES_PER_BANK)[i] = 0;
         }
-        sprintf(gVramFileName, "\\%s\\VRAM%s.HOG;1", gLevelNames[gSysInfo.level], bank ? D_8010F9F0 : D_8010F9D0);
+        sprintf(gVramFileName, "\\%s\\VRAM%s.HOG;1", gLevelNames[gSysInfo.level], bank ? mVramHogSuffix1 : mVramHogSuffix0);
         file = EGSFileSearchCD(pos, gVramFileName);
         if (bank == 0) {
-            TASSERT(file != 0, 0xE7);
+#line 231
+            ASSERT(file != 0);
         }
         if (file != 0) {
             gVramHogCount++;
@@ -294,7 +291,6 @@ void InitStreaming(void) {
     }
 }
 
-static const char D_80012360[12] = "s/terrain.c";
 
 /* Level header fields used to preload terrain (levelLoadHeader). */
 typedef struct TerrLoadHeader {
@@ -366,9 +362,11 @@ void SetupTerrain(s32 sectorsPerBlock, u8 preload) {
     gActivationDistance = 5;
     sprintf(gTerrainFileName, "\\%s\\WLDEMD.HOG;1", gLevelNames[gSysInfo.level]);
     found = (TerrCdlFILE *)EGSFileSearchCD(&file, gTerrainFileName);
-    TASSERT(found != NULL, 0x174);
+#line 372
+    ASSERT(found != NULL);
     base = CdPosToInt(found);
-    TASSERT(EGSHogOpenDirectoryOnly(gTerrainFileName, 0, &dir) == 0, 0x178);
+#line 376
+    ASSERT(EGSHogOpenDirectoryOnly(gTerrainFileName, 0, &dir) == 0);
     gTerrainDirectory = dir;
     hdr = gTerrainDirectory;
     names = (char *)hdr + hdr->names;
@@ -565,7 +563,8 @@ s32 AllocateFromTerrainCache(TerrainAnim *owner, SectorMapEntry *map, TerrainCac
         for (i = 0; i < gNumTerrainDataBlocks; i++) {
             entry = &gTerrainCache[i];
             if (entry->state == oldest) {
-                TASSERT(entry->state != -1, 0x2F3);
+#line 755
+                ASSERT(entry->state != -1);
                 entry->state = 1;
                 entry->owner = NULL;
                 entry->sector = -1;
@@ -612,7 +611,8 @@ void SectorActivated(s32 sector) {
     anim->model->data = (s32)part;
     bank = part->bank >> 4;
     part->sector = sector;
-    TASSERT(bank < gVramHogCount, 0x33A);
+#line 826
+    ASSERT(bank < gVramHogCount);
     for (i = 0, map = gTexturePageMap; i < VRAM_PAGES_PER_BANK; i++, pages >>= 1) {
         if ((pages & 1) && (map + bank * VRAM_PAGES_PER_BANK)[i] == 0) {
             StreamVramPage(i, bank);
@@ -648,7 +648,8 @@ void ClearTerrainCachePending(s32 sector) {
 
     for (i = 0; i < gNumTerrainDataBlocks; i++) {
         if (gTerrainCache[i].sector == sector) {
-            TASSERT(gTerrainCache[i].state < 0, 0x364);
+#line 868
+            ASSERT(gTerrainCache[i].state < 0);
             if (gTerrainCache[i].state == 1) {
                 gTerrainCacheFreeBlocks--;
             }
@@ -684,13 +685,15 @@ void TerrainStreamCallback(StreamReq *req) {
             continue;
         }
         if (off != 0) {
-            TASSERT(seg < 4, 0x397);
+#line 919
+            ASSERT(seg < 4);
             emd->offsets[i] = (s32)(emd->segments[seg] + off % (gSectorsPerBlock << 11));
         }
     }
     off = emd->unk9C;
     seg = off / (gSectorsPerBlock << 11);
-    TASSERT(seg < 4, 0x39F);
+#line 927
+    ASSERT(seg < 4);
     emd->unk9C = (s32)(emd->segments[seg] + off % (gSectorsPerBlock << 11));
     SectorActivated(sector);
     HotboxInit(anim);
@@ -805,7 +808,7 @@ u8 force;
     TerrainAnim *anim;
 
     if (force) {
-        D_8010F9FC = 1;
+        mTerrainFullActivation = 1;
     }
     gTUTime++;
     if (sniper) {
@@ -816,13 +819,13 @@ u8 force;
     pos.y = TERR_FRAME(rt)->t[1];
     pos.z = TERR_FRAME(rt)->t[2];
     pos.y = -pos.y;
-    if (D_8010F9FC) {
+    if (mTerrainFullActivation) {
         for (i = 0; i < gTerrSectorCount; i++) {
             mFaceCollisionSectors[i] = 0;
         }
         EGSDisplayRegisterSectorFaceCollisionArray(mFaceCollisionSectors);
         sector = gGabeSector;
-        ActivateSector(sector, D_8010F9FC);
+        ActivateSector(sector, mTerrainFullActivation);
         gGabeSector = -1;
     } else if (sniper) {
         sector = gGabeSector;
@@ -861,7 +864,7 @@ u8 force;
         CheckStreamRequests(0);
         return;
     }
-    D_8010FA00 = sniper;
+    mTerrainSniperView = sniper;
     far = 0;
     if (force || reset || sector != gGabeSector) {
         oldNbr = gLevData->sectorNeighbors[gGabeSector];
@@ -892,7 +895,7 @@ u8 force;
                 k++;
             } while (s != gGabeSector);
         }
-        ActivateSector(sector, D_8010F9FC);
+        ActivateSector(sector, mTerrainFullActivation);
         for (newIdx = 0; newIdx < 14; newIdx++, newNbr++) {
             u8 n = *newNbr;
 
@@ -905,7 +908,7 @@ u8 force;
             }
             anim = gTerrSector[n].anim;
             if (anim->unk00 == 0) {
-                ActivateSector(n, D_8010F9FC);
+                ActivateSector(n, mTerrainFullActivation);
             }
             if (far && anim->unk00 != 0) {
                 DeactivateSector(n);
@@ -1086,9 +1089,9 @@ nextNeighbor:
         }
     }
     gSHCount = 0;
-    if (D_8010F9FC) {
+    if (mTerrainFullActivation) {
         StreamSynchronous();
-        D_8010F9FC = 0;
+        mTerrainFullActivation = 0;
     } else {
         CheckStreamRequests(0);
     }
@@ -1112,7 +1115,8 @@ void SHReq(s32 id, u8 activate) {
     req = &gSHArray[gSHCount++];
     req->activate = activate;
     req->id = id;
-    TASSERT(gSHCount != SH_REQUEST_MAX, 0x569);
+#line 1385
+    ASSERT(gSHCount != SH_REQUEST_MAX);
 }
 
 void GSActivateGameObject(Gobj *gobj) {
@@ -1285,7 +1289,8 @@ void FlushSectorFromCache(s32 sector) {
     for (i = 0; i < gNumTerrainDataBlocks; i++) {
         entry = &gTerrainCache[i];
         if (entry->owner == anim) {
-            TASSERT(entry->state >= 2, 0x665);
+#line 1637
+            ASSERT(entry->state >= 2);
             entry->owner = NULL;
             entry->sector = -1;
             entry->state = 1;
@@ -1321,8 +1326,9 @@ u8 TerrainGetOriginalId(s32 sector) {
     return gSectorMap[sector].originalId;
 }
 
-void func_8008198C(s32 sector) {
-    TASSERT(sector < gLevData->sectorCount, 0x68F);
+void TerrainMoveToSector(s32 sector) {
+#line 1679
+    ASSERT(sector < gLevData->sectorCount);
     if (gGabeSector != sector) {
         DeactivateCurrentTerrain();
         gGabeSector = sector;
@@ -1334,12 +1340,12 @@ void func_8008198C(s32 sector) {
 
 void TerrainZoom(s32 x, s32 sector) {
     JoystickGobjTeleport(gObjPlayer, x, 0, 0);
-    func_8008198C(sector);
+    TerrainMoveToSector(sector);
 }
 
 void TerrainZoomAndOrient(s32 x, s32 y, s32 sector) {
     JoystickGobjTeleport(gObjPlayer, x, y, 0);
-    func_8008198C(sector);
+    TerrainMoveToSector(sector);
 }
 
 void FixupEMDGameObject(EMDHeader *emd, EMDOwner *owner) {
@@ -1363,23 +1369,10 @@ void FixupEMDGameObject(EMDHeader *emd, EMDOwner *owner) {
             continue;
         }
         if (off != 0 && off > 0) {
-            TASSERT(seg < 4, 0x6C7);
+#line 1735
+            ASSERT(seg < 4);
             hdr->offsets[i] = (s32)(hdr->segments[seg] + (off & 0x3FFF));
         }
     }
     EGSDisplayGetSectorBox(hdr, owner->unk10);
 }
-
-/* $gp common: let maspsx use $gp for it (kept after the last function, in .text) */
-SDATA_LOCAL(gTextureCache)
-
-/* $gp commons: let maspsx use $gp for them (kept after the last function, in .text) */
-SDATA_LOCAL(gCache)
-SDATA_LOCAL(gNumTerrainDataBlocks)
-SDATA_LOCAL(gSectorsPerBlock)
-SDATA_LOCAL(gTerrainCache)
-SDATA_LOCAL(gTerrainCacheFreeBlocks)
-SDATA_LOCAL(gTerrainCacheInactiveBlocks)
-SDATA_LOCAL(gTerrainDirectory)
-SDATA_LOCAL(gTerrSector)
-SDATA_LOCAL(gTerrSectorCount)

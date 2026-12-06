@@ -1,62 +1,23 @@
 #include "common.h"
 #include "game.h"
-/* Data below in original order: .sdata D_8010FF20/24, .bss D_80122A38 (keep line count: __LINE__) */
+#include "egstex.h"
+/* .sdata, then .bss, in original order */
 
 /* libgs / libgpu types */
 typedef struct {
     s16 x, y, w, h;
 } RECT;
 
-typedef struct {
-    /* 0x00 */ u32 pmode;
-    /* 0x04 */ s16 px, py;
-    /* 0x08 */ u16 pw, ph;
-    /* 0x0C */ u32 *pixel;
-    /* 0x10 */ s16 cx, cy;
-    /* 0x14 */ u16 cw, ch;
-    /* 0x18 */ u32 *clut;
-} GsIMAGE;
-
-/* GsSPRITE plus one extra word */
-typedef struct {
-    /* 0x00 */ u32 attribute;
-    /* 0x04 */ s16 x, y;
-    /* 0x08 */ u16 w, h;
-    /* 0x0C */ u16 tpage;
-    /* 0x0E */ u8 u, v;
-    /* 0x10 */ s16 cx, cy;
-    /* 0x14 */ u8 r, g, b;
-    /* 0x18 */ s16 mx, my;
-    /* 0x1C */ s16 scalex, scaley;
-    /* 0x20 */ s32 rotate;
-    /* 0x24 */ s32 unk24;
-} EGSSprite;
-
-/* A VRAM location an animated texture is moved to (pool of 50). */
-typedef struct VramSlot {
-    /* 0x00 */ s16 x, y;
-    /* 0x04 */ u8 used;
-    /* 0x08 */ struct VramSlot *next;
-} VramSlot;
-
-typedef struct {
-    /* 0x00 */ u32 *tim;
-    /* 0x04 */ VramSlot *slot;
-    /* 0x08 */ u8 animated;
-    /* 0x09 */ u8 loaded;
-    /* 0x0C */ GsIMAGE image;
-    /* 0x28 */ s32 unk28;
-} EGSTexture;
 
 #define VRAM_SLOT_MAX 50
 
-static VramSlot *D_8010FF20 = NULL; /* .sdata: list of used VRAM slots */
-static s16 D_8010FF24 = 0;          /* .sdata: number of slots allocated from the pool */
-static VramSlot D_80122A38[VRAM_SLOT_MAX]; /* .bss */
+static VramSlot *mUsedVramSlots = NULL; /* .sdata: list of used VRAM slots */
+static s16 mVramSlotsAllocated = 0;          /* .sdata: number of slots allocated from the pool */
+static VramSlot mVramSlotPool[VRAM_SLOT_MAX]; /* .bss */
 typedef struct {
     s16 x, y;
 } ScreenPos;
-extern ScreenPos POSITION;   /* screen offset (POSITION.y is D_8012C7FA) */
+extern ScreenPos POSITION; /* screen offset */
 
 int DrawSync(int);
 void GsGetTimInfo();
@@ -91,16 +52,16 @@ s32 EGSTextureCreateAnimated(EGSTexture *tex, RECT *pos) {
         return 0xE;
     }
     tex->animated = 1;
-    slot = D_8010FF20;
+    slot = mUsedVramSlots;
     if (slot != NULL) {
         while (slot != NULL) {
             if (slot->x == pos->x && slot->y == pos->y) {
                 tex->slot = slot;
                 slot = NULL;
             } else if (slot->next == NULL) {
-                newSlot = &D_80122A38[D_8010FF24++];
+                newSlot = &mVramSlotPool[mVramSlotsAllocated++];
 #line 158
-                ASSERT(D_8010FF24 < VRAM_SLOT_MAX);
+                ASSERT(mVramSlotsAllocated < VRAM_SLOT_MAX);
                 if (newSlot != NULL) {
                     newSlot->x = pos->x;
                     newSlot->y = pos->y;
@@ -115,15 +76,15 @@ s32 EGSTextureCreateAnimated(EGSTexture *tex, RECT *pos) {
             }
         }
     } else {
-        newSlot = &D_80122A38[D_8010FF24++];
+        newSlot = &mVramSlotPool[mVramSlotsAllocated++];
 #line 182
-        ASSERT(D_8010FF24 < VRAM_SLOT_MAX);
+        ASSERT(mVramSlotsAllocated < VRAM_SLOT_MAX);
         if (newSlot != NULL) {
             newSlot->x = pos->x;
             newSlot->y = pos->y;
             newSlot->used = 0;
             newSlot->next = NULL;
-            D_8010FF20 = newSlot;
+            mUsedVramSlots = newSlot;
             tex->slot = newSlot;
         }
     }

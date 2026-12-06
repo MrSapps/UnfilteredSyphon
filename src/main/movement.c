@@ -7,9 +7,10 @@
 #include "joystick.h"
 #include "level.h"
 #include "movement.h"
-#include "physics.h"
 #include "system.h"
 
+static const s32 D_80011FC0[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
+static const VECTOR32 mMovementZeroVector = { 0, 0, 0, 0 };
 
 typedef struct MovementState {
     /* 0x00 */ VECTOR32 pos;
@@ -17,15 +18,6 @@ typedef struct MovementState {
     /* 0x20 */ VECTOR32 vel;
     /* 0x30 */ VECTOR32 accel; /* gravity is added here */
 } MovementState;
-
-/* Nearly zero, for the "has it stopped" checks. */
-#define IN_RANGE(x) ((u32)((x) + 0x2000) <= 0x4000)
-
-/* Objects whose model is hidden/inactive, or that are explicitly frozen, are not moved. */
-#define GOBJ_MOVEMENT_FROZEN(gobj)                                                             \
-    ((((gobj)->anim->model->flags & GOBJ_MODEL_FLAG_400000) &&                                 \
-      (((gobj)->anim->unk00[8] & 0x10) || (gobj)->move == NULL)) ||                            \
-     MOVE(gobj)->frozen)
 
 /* Position or orientation bookkeeping (MovementInfo.translation/rotation, 0x80 bytes). */
 typedef struct MovementBasicInfo {
@@ -35,12 +27,12 @@ typedef struct MovementBasicInfo {
 
 /* Character (CAS driven) movement request (MovementInfo.charMove). */
 typedef struct CharacterMovement {
-    /* 0x00 */ s32 unk00;
-    /* 0x04 */ s32 unk04;
+    /* 0x00 */ s32 turnSpeedStill;
+    /* 0x04 */ s32 turnSpeedMoving;
     /* 0x08 */ VECTOR32 input; /* joystick direction, character relative */
     /* 0x18 */ VECTOR32 vel;
     /* 0x28 */ s32 unk28;
-    /* 0x2C */ VECTOR32 unk2C;
+    /* 0x2C */ VECTOR32 faceDir;
     /* 0x3C */ s32 type; /* 5, 8, 9: standing still; 6, 7: moving */
     /* 0x40 */ s32 prevType;
     /* 0x44 */ u8 unk44;
@@ -59,7 +51,7 @@ typedef struct CharacterMovement {
     /* 0xE0 */ VECTOR32 unkE0;
     /* 0xF0 */ VECTOR32 unkF0;
     /* 0x100 */ s32 unk100;
-    /* 0x104 */ u8 unk104;
+    /* 0x104 */ u8 drawShadow;
     /* 0x105 */ u8 unk105[0x23];
 } CharacterMovement; /* size 0x128 */
 
@@ -85,7 +77,7 @@ typedef struct MovementInfo {
     /* 0x109 */ u8 collides; /* collision update instead of free movement */
     /* 0x10A */ u8 unk10A[2];
     /* 0x10C */ VECTOR32 lowest;     /* lowest point of the bounding box */
-    /* 0x11C */ VECTOR32 unk11C;
+    /* 0x11C */ VECTOR32 highest;
     /* 0x12C */ s32 unk12C;
     /* 0x130 */ u8 unk130[0x10];
     /* 0x140 */ s32 unk140;
@@ -119,14 +111,23 @@ typedef struct MovementInfo {
     /* 0x1A8 */ CharacterMovement *charMove;
     /* 0x1AC */ s32 physics; /* nonzero: PhysicsGobjUpdate moves it */
     /* 0x1B0 */ s32 friendly; /* nonzero: FriendlyGobjUpdateBeforeCollision runs on it */
-    /* 0x1B4 */ Gobj *next;   /* next object in the movement list (D_8010F93C) */
+    /* 0x1B4 */ Gobj *next;   /* next object in the movement list (mMovementList) */
 } MovementInfo;
 
 #define MOVE(gobj) ((MovementInfo *)(gobj)->move)
 
+/* Nearly zero, for the "has it stopped" checks. */
+#define IN_RANGE(x) ((u32)((x) + 0x2000) <= 0x4000)
+
+/* Objects whose model is hidden/inactive, or that are explicitly frozen, are not moved. */
+#define GOBJ_MOVEMENT_FROZEN(gobj)                                                             \
+    ((((gobj)->anim->model->flags & GOBJ_MODEL_FLAG_400000) &&                                 \
+      (((gobj)->anim->unk00[8] & 0x10) || (gobj)->move == NULL)) ||                            \
+     MOVE(gobj)->frozen)
+
 /* .sdata (docs/data_migration.md) */
-static Gobj *D_8010F93C = NULL; /* objects with movement */
-static s32 D_8010F940 = 0;      /* unreferenced; that it is movement.c's is a guess */
+static Gobj *mMovementList = NULL; /* objects with movement */
+static s32 mMovementUnused = 0; /* unreferenced; that it is movement.c's is a guess */
 extern s32 gCASJoystickGobjID;
 
 s32 MovementBasicInfoReset(MovementBasicInfo *info, VECTOR32 *pos);
@@ -139,10 +140,10 @@ s32 ratan2(s32 y, s32 x);
 void MovementGobjReset(Gobj *gobj, MovementResetInfo *info);
 s32 MovementGobjInitCAS(Gobj *gobj, s32 a1, s32 a2, s32 a3, s32 a4, s32 a5, s32 a6);
 void CollisionGobjBasicInit(Gobj *gobj, s32 a, s32 b, s32 c, s32 d, s32 e);
-s32 func_8004966C(Gobj *gobj);
+s32 MovementCharacterUpdateBounds(Gobj *gobj);
 s32 MovementCharacterRelative(s16 id, s32 arg1);
 s32 MovementWorldRelative(s16 id, s32 arg1);
-void func_8004BC70(Gobj *gobj, VECTOR32 *out);
+void MovementCharacterTurn(Gobj *gobj, VECTOR32 *out);
 
 typedef struct MovementSVector {
     s16 vx, vy, vz, pad;
@@ -154,12 +155,12 @@ void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR32 *pos);
 void EGSFrameSetRotationMatrix(EGSFrame *frame, s32 arg1, void *m);
 void EGSFrameSetRotationYXZ(EGSFrame *frame, s32 arg1, VECTOR32 *angles);
 void EGSGeometry_RotationMatrixToAngleYXZ(GOBJ_MATRIX *m, VECTOR32 *angles);
-void func_800498A4(Gobj *gobj);
+void MovementGobjUpdateBounds(Gobj *gobj);
 void EGSGeometry_GetBoxPoints(VECTOR32 *box, MovementSVector *points, GOBJ_MATRIX *m);
 
 #define MOVE_TYPE_STILL(t) ((t) == 5 || (t) == 8 || (t) == 9)
 #define MOVE_TYPE_MOVING(t) ((t) == 6 || (t) == 7)
-s32 func_8004B058(Gobj *gobj);
+s32 MovementCharacterEdgeActions(Gobj *gobj);
 void EGSFrameUpdateHierarchy(void *frame);
 void iMovementUpdate7(void);
 void iMovementUpdate1(void);
@@ -172,6 +173,9 @@ void PhysicsGobjUpdate(Gobj *gobj);
 void CollisionGobjUpdate(Gobj *gobj);
 s32 MovementRemoveGobj(Gobj *gobj);
 s32 MovementAddGobj(Gobj *gobj);
+/* TODO: physics.c's VECTOR32 gPhysicsGravityAcceleration read as three scalars (D_800FE5E8/EC
+ * are its .vy/.vz): struct member access shares one lui/addiu base and is 4 bytes longer. */
+extern s32 gPhysicsGravityAcceleration;
 extern s32 D_800FE5E8;
 extern s32 D_800FE5EC;
 
@@ -447,7 +451,7 @@ void MovementGobjReset(Gobj *gobj, MovementResetInfo *info) {
     EGSGeometry_RotationMatrixToAngleYXZ(&m, &angles);
     MovementBasicInfoReset(&move->rotation, &angles);
     move->frozen = 0;
-    func_800498A4(gobj);
+    MovementGobjUpdateBounds(gobj);
     move->moved = 0;
     move->edgeFlags = 0;
     move->unk140 = 0;
@@ -510,14 +514,14 @@ s32 MovementGobjInit(Gobj *gobj, VECTOR32 *from, VECTOR32 *pos, VECTOR32 *dir, u
 }
 
 void SYSMovementInit(void) {
-    D_8010F93C = NULL;
+    mMovementList = NULL;
 }
 
 /* Push onto the head of the movement list. */
 #define MOVEMENT_LIST_PUSH(gobj)                \
     do {                                        \
-        MOVE(gobj)->next = D_8010F93C;          \
-        D_8010F93C = (gobj);                    \
+        MOVE(gobj)->next = mMovementList;          \
+        mMovementList = (gobj);                    \
     } while (0)
 
 s32 MovementAddGobj(Gobj *gobj) {
@@ -526,11 +530,11 @@ s32 MovementAddGobj(Gobj *gobj) {
     if (gobj == NULL || gobj->move == NULL) {
         return 0;
     }
-    if (D_8010F93C == NULL) {
-        D_8010F93C = gobj;
+    if (mMovementList == NULL) {
+        mMovementList = gobj;
         return 1;
     }
-    for (it = D_8010F93C; it != NULL; it = MOVE(it)->next) {
+    for (it = mMovementList; it != NULL; it = MOVE(it)->next) {
         if (it == gobj) {
             return 0;
         }
@@ -546,14 +550,14 @@ s32 MovementRemoveGobj(Gobj *gobj) {
     if (gobj == NULL || gobj->move == NULL) {
         return 0;
     }
-    for (it = D_8010F93C, prev = NULL; it != gobj && it != NULL; it = MOVE(it)->next) {
+    for (it = mMovementList, prev = NULL; it != gobj && it != NULL; it = MOVE(it)->next) {
         prev = it;
     }
     if (it == NULL) {
         return 0;
     }
     if (prev == NULL) {
-        D_8010F93C = MOVE(gobj)->next;
+        mMovementList = MOVE(gobj)->next;
     } else {
         MOVE(prev)->next = MOVE(gobj)->next;
     }
@@ -561,7 +565,7 @@ s32 MovementRemoveGobj(Gobj *gobj) {
 }
 
 /* Bounding heights of a character from its bone frames (lowest / unk11C). */
-s32 func_8004966C(Gobj *gobj) {
+s32 MovementCharacterUpdateBounds(Gobj *gobj) {
     VECTOR32 p;
     EGSFrame *f;
     s32 min;
@@ -592,13 +596,13 @@ s32 func_8004966C(Gobj *gobj) {
         MOVE(gobj)->lowest.vx = MOVE(gobj)->translation.cur.pos.vx;
         MOVE(gobj)->lowest.vy = min;
         MOVE(gobj)->lowest.vz = MOVE(gobj)->translation.cur.pos.vz;
-        MOVE(gobj)->unk11C.vx = MOVE(gobj)->translation.cur.pos.vx;
-        MOVE(gobj)->unk11C.vy = max;
-        MOVE(gobj)->unk11C.vz = MOVE(gobj)->translation.cur.pos.vz;
+        MOVE(gobj)->highest.vx = MOVE(gobj)->translation.cur.pos.vx;
+        MOVE(gobj)->highest.vy = max;
+        MOVE(gobj)->highest.vz = MOVE(gobj)->translation.cur.pos.vz;
     } else {
         p = MOVE(gobj)->translation.cur.pos;
         MOVE(gobj)->lowest = p;
-        MOVE(gobj)->unk11C = p;
+        MOVE(gobj)->highest = p;
     }
     return 1;
 }
@@ -607,7 +611,7 @@ s32 func_8004966C(Gobj *gobj) {
  * Static inline in the original (inlined into iMovementUpdate1_2); global with an
  * out-of-line copy here since asm MovementGobjReset still calls it.
  */
-inline void func_800498A4(Gobj *gobj) {
+inline void MovementGobjUpdateBounds(Gobj *gobj) {
     MovementInfo *move = MOVE(gobj);
     VECTOR32 lowest;
     struct {
@@ -622,7 +626,7 @@ inline void func_800498A4(Gobj *gobj) {
     s32 i;
 
     if (gobj->npcState == 1 || gobj->npcState == 2) {
-        func_8004966C(gobj);
+        MovementCharacterUpdateBounds(gobj);
         return;
     }
     if (move->collides != 3) {
@@ -661,8 +665,6 @@ inline void func_800498A4(Gobj *gobj) {
     move->lowest = lowest;
 }
 
-extern VECTOR32 D_80011FD0; /* zero vector */
-
 #define FIX_TO_INT(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
 #define FIX_TO_INT3(x) ((x) >= 0 ? (x) >> 3 : -(-(x) >> 3))
 #define WRAP_ANGLE(a)              \
@@ -676,7 +678,7 @@ s32 MovementGobjUpdatePosition(Gobj *gobj, u8 translation, u8 rotation) {
     MovementInfo *move = MOVE(gobj);
     VECTOR32 delta;
     VECTOR32 pos;
-    VECTOR32 zero = D_80011FD0;
+    VECTOR32 zero = mMovementZeroVector;
 
     if (translation) {
         pos = move->translation.next.pos;
@@ -729,7 +731,7 @@ s32 MovementGobjUpdateVelocity(Gobj *gobj, u8 translation, u8 rotation) {
     MovementInfo *move = MOVE(gobj);
     VECTOR32 vel;
     VECTOR32 accel;
-    VECTOR32 zero = D_80011FD0;
+    VECTOR32 zero = mMovementZeroVector;
 
     if (translation) {
         vel = move->translation.next.vel;
@@ -788,7 +790,7 @@ void iMovementUpdate1(void) {
     MovementInfo *move;
     s16 frozen;
 
-    for (gobj = D_8010F93C; gobj != NULL; gobj = move->next) {
+    for (gobj = mMovementList; gobj != NULL; gobj = move->next) {
         anim = gobj->anim;
         move = MOVE(gobj);
         frozen = ((anim->model->flags & GOBJ_MODEL_FLAG_400000) && ((anim->unk00[8] & 0x10) || move == NULL)) ||
@@ -808,7 +810,7 @@ void iMovementUpdate1_1(void) {
     MovementInfo *move;
     EGSFrame *frame;
 
-    for (gobj = D_8010F93C; gobj != NULL; gobj = move->next) {
+    for (gobj = mMovementList; gobj != NULL; gobj = move->next) {
         frame = gobj->anim->frame;
         move = MOVE(gobj);
         if (*(s32 *)((u8 *)frame + 0x20) != 0) {
@@ -818,7 +820,7 @@ void iMovementUpdate1_1(void) {
 }
 
 /*
- * Copy of func_800498A4 inlined only here: b = bp.box is set before the early returns, so
+ * Copy of MovementGobjUpdateBounds inlined only here: b = bp.box is set before the early returns, so
  * integrate.c's constant-equivalence (killed at the first label) does not fold it into the
  * call args; b stays a pseudo and loop.c hoists it (s2). The point compares go through
  * (bp.points + i) (fp+64 based giv) instead of a user-variable pts.
@@ -839,7 +841,7 @@ static inline void iMovementLowest(Gobj *gobj) {
 
     b = bp.box;
     if (gobj->npcState == 1 || gobj->npcState == 2) {
-        func_8004966C(gobj);
+        MovementCharacterUpdateBounds(gobj);
         return;
     }
     if (move->collides != 3) {
@@ -881,7 +883,7 @@ void iMovementUpdate1_2(void) {
     Gobj *gobj;
     MovementInfo *move;
 
-    for (gobj = D_8010F93C; gobj != NULL; gobj = move->next) {
+    for (gobj = mMovementList; gobj != NULL; gobj = move->next) {
         move = MOVE(gobj);
         iMovementLowest(gobj);
     }
@@ -891,7 +893,7 @@ void iMovementUpdate2(void) {
     Gobj *gobj;
     MovementInfo *move;
 
-    for (gobj = D_8010F93C; gobj != NULL; gobj = move->next) {
+    for (gobj = mMovementList; gobj != NULL; gobj = move->next) {
         move = MOVE(gobj);
         if (move->friendly != 0) {
             FriendlyGobjUpdateBeforeCollision(gobj);
@@ -904,7 +906,7 @@ void iMovementUpdate3(void) {
     MovementInfo *move;
     s16 frozen;
 
-    for (gobj = D_8010F93C; gobj != NULL; gobj = move->next) {
+    for (gobj = mMovementList; gobj != NULL; gobj = move->next) {
         move = MOVE(gobj);
         frozen = GOBJ_MOVEMENT_FROZEN(gobj);
         if (!frozen) {
@@ -945,14 +947,14 @@ void iMovementUpdate4(void) {
     Gobj *gobj;
     MovementInfo *move;
 
-    for (gobj = D_8010F93C; gobj != NULL; gobj = move->next) {
+    for (gobj = mMovementList; gobj != NULL; gobj = move->next) {
         move = MOVE(gobj);
         if (move->friendly != 0) {
             SPAD_ENTER();
             EGSFrameUpdateHierarchy(gobj->anim->frame);
             SPAD_LEAVE();
             SPAD_ENTER();
-            func_8004966C(gobj);
+            MovementCharacterUpdateBounds(gobj);
             SPAD_LEAVE();
             FriendlyGobjUpdateAfterCollision(gobj);
         }
@@ -963,10 +965,10 @@ void iMovementUpdate5(void) {
     Gobj *gobj;
     MovementInfo *move;
 
-    for (gobj = D_8010F93C; gobj != NULL; gobj = move->next) {
+    for (gobj = mMovementList; gobj != NULL; gobj = move->next) {
         move = MOVE(gobj);
         if (gobj->cas != NULL) {
-            func_8004B058(gobj);
+            MovementCharacterEdgeActions(gobj);
         }
     }
 }
@@ -991,7 +993,7 @@ void iMovementUpdate7(void) {
     Gobj *next;
     MovementInfo *move;
 
-    for (gobj = D_8010F93C; gobj != NULL; gobj = next) {
+    for (gobj = mMovementList; gobj != NULL; gobj = next) {
         move = MOVE(gobj);
         next = move->next;
         if (move->stopTicks != 0) {
@@ -1099,8 +1101,8 @@ s32 MovementGobjInitCAS(Gobj *gobj, s32 a1, s32 a2, s32 a3, s32 a4, s32 a5, s32 
             return 0;
         }
     }
-    (*cm)->unk00 = a4;
-    (*cm)->unk04 = a5;
+    (*cm)->turnSpeedStill = a4;
+    (*cm)->turnSpeedMoving = a5;
     (*cm)->input.vx = 0;
     (*cm)->input.vy = 0;
     (*cm)->input.vz = 0;
@@ -1108,9 +1110,9 @@ s32 MovementGobjInitCAS(Gobj *gobj, s32 a1, s32 a2, s32 a3, s32 a4, s32 a5, s32 
     (*cm)->vel.vy = 0;
     (*cm)->vel.vz = 0;
     (*cm)->unk28 = 0;
-    (*cm)->unk2C.vx = 0;
-    (*cm)->unk2C.vy = 0;
-    (*cm)->unk2C.vz = 0;
+    (*cm)->faceDir.vx = 0;
+    (*cm)->faceDir.vy = 0;
+    (*cm)->faceDir.vz = 0;
     (*cm)->type = 5;
     (*cm)->prevType = 5;
     (*cm)->unk44 = 1;
@@ -1151,7 +1153,7 @@ s32 MovementGobjInitCAS(Gobj *gobj, s32 a1, s32 a2, s32 a3, s32 a4, s32 a5, s32 
     (*cm)->unkF0.vy = 0;
     (*cm)->unkF0.vz = 0;
     (*cm)->unk100 = 0x80000001;
-    (*cm)->unk104 = 0;
+    (*cm)->drawShadow = 0;
     return 1;
 }
 
@@ -1162,7 +1164,7 @@ static inline void MovementValueArctan(s32 y, s32 x, s32 *out) {
 }
 
 void ShadowRequestDraw(Gobj *gobj);
-void func_8004B8E8(Gobj *gobj);
+void MovementGobjBank(Gobj *gobj);
 /* Character movement: edge/fall reactions, banking, joystick facing. */
 /* Turn the yaw towards a direction (snappier while in active state 8). */
 static inline void MovementTurnTowards(Gobj *gobj, VECTOR32 *v, u8 mode) {
@@ -1189,7 +1191,7 @@ static inline void MovementTurnTowards(Gobj *gobj, VECTOR32 *v, u8 mode) {
     }
 }
 
-s32 func_8004B058(Gobj *gobj) {
+s32 MovementCharacterEdgeActions(Gobj *gobj) {
     MovementInfo *move = MOVE(gobj);
     u32 flags = move->edgeFlags;
     CharacterMovement *cm = move->charMove;
@@ -1233,20 +1235,20 @@ s32 func_8004B058(Gobj *gobj) {
             FriendlyGobjGetFoundEdge(gobj, 6);
         }
     }
-    func_8004B8E8(gobj);
+    MovementGobjBank(gobj);
     if (gobj->id == gCASJoystickGobjID &&
         ((isFirstPerson = gobj->cas->flags & 0x1000) ||
          (gobj != NULL && gobj->move != NULL && MOVE(gobj)->friendly != 0 &&
           *(s32 *)MOVE(gobj)->friendly == 1)) &&
         gobj != NULL && gobj->move != NULL && MOVE(gobj)->charMove != NULL) {
         if (isFirstPerson) {
-            cm->unk2C.vx = -cm->unk9C.vx;
-            cm->unk2C.vy = -cm->unk9C.vy;
-            cm->unk2C.vz = -cm->unk9C.vz;
+            cm->faceDir.vx = -cm->unk9C.vx;
+            cm->faceDir.vy = -cm->unk9C.vy;
+            cm->faceDir.vz = -cm->unk9C.vz;
         }
-        MovementTurnTowards(gobj, &cm->unk2C, 0);
+        MovementTurnTowards(gobj, &cm->faceDir, 0);
     }
-    if (cm->unk104) {
+    if (cm->drawShadow) {
         ShadowRequestDraw(gobj);
     }
     return 1;
@@ -1344,9 +1346,9 @@ static inline void MovementClampAbs(s32 *v, s32 max) {
 }
 
 /* Bank (roll) a moving object into its turns, or level it out. */
-void func_8004B8E8(Gobj *gobj) {
+void MovementGobjBank(Gobj *gobj) {
     VECTOR32 angle;
-    VECTOR32 add = D_80011FD0;
+    VECTOR32 add = mMovementZeroVector;
     VECTOR32 d;
     s32 speed;
 
@@ -1385,7 +1387,7 @@ void func_8004B8E8(Gobj *gobj) {
 }
 
 /* Turn a character towards its movement direction. */
-void func_8004BC70(Gobj *gobj, VECTOR32 *out) {
+void MovementCharacterTurn(Gobj *gobj, VECTOR32 *out) {
     MovementInfo *move = MOVE(gobj);
     CharacterMovement *cm = move->charMove;
     VECTOR32 angle;
@@ -1422,9 +1424,9 @@ void func_8004BC70(Gobj *gobj, VECTOR32 *out) {
         (MOVE_TYPE_STILL(cm->type) && !MOVE_TYPE_STILL(cm->prevType)) || gobj->cas->active == 9) {
         speed = 0;
     } else if (MOVE_TYPE_STILL(cm->type) && MOVE_TYPE_STILL(cm->prevType)) {
-        speed = cm->unk00;
+        speed = cm->turnSpeedStill;
     } else {
-        speed = cm->unk04;
+        speed = cm->turnSpeedMoving;
     }
     EGSGeometry_AngleInterpolate(yaw, target, speed, 1, &step, &remain);
     step <<= 12;
@@ -1447,7 +1449,7 @@ s32 MovementWorldRelative(s16 id, s32 arg1) {
         return 0;
     }
     cm = MOVE(gobj)->charMove;
-    func_8004BC70(gobj, &dir);
+    MovementCharacterTurn(gobj, &dir);
     if (gobj->cas->flags & 0x100000) {
         if (MOVE_TYPE_MOVING(cm->prevType) && MOVE_TYPE_STILL(cm->type)) {
             CASRequestAction(gobj->id, 0x38);
@@ -1521,7 +1523,3 @@ void MovementGobjCrouchCAS(s16 id, s32 action) {
         }
     }
 }
-
-INCLUDE_RODATA("asm/main/nonmatchings/movement", D_80011FC0);
-
-INCLUDE_RODATA("asm/main/nonmatchings/movement", D_80011FD0);

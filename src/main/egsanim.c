@@ -5,7 +5,7 @@
 
 /*
  * This TU's data is defined below in original order (docs/data_migration.md):
- * .data hmdMin, hmdMax; .sdata D_8010FF08, masterAnimCount; .sbss D_80110220/4.
+ * .data hmdMin, hmdMax; .sdata mMaxMasterAnims, masterAnimCount; .sbss mMasterAnimModels, mMasterAnims.
  * Keep the line count: ASSERT bakes __LINE__ into .text.
  */
 
@@ -66,10 +66,10 @@ typedef struct EGSModelHeader {
     /* 0x10 */ s16 max[3];
 } EGSModelHeader;
 
-static s16 D_8010FF08 = 200; /* max number of master anims */
+static s16 mMaxMasterAnims = 200; /* max number of master anims */
 s16 masterAnimCount = -1;
-static void **D_80110220;    /* model of each master anim */
-static MasterAnim **D_80110224;
+static void **mMasterAnimModels; /* model of each master anim */
+static MasterAnim **mMasterAnims;
 EGSVec4 hmdMin = { -48, -100, -32, 0 };
 EGSVec4 hmdMax = { 48, 100, 128, 0 };
 
@@ -92,11 +92,11 @@ MasterAnim *FindMasterAnim(void *model, EGSAnim *anim, u32 flags) {
         InitMasters();
     }
     if ((s32)model != idx) {
-        for (i = 0; i < D_8010FF08; i++) {
-            if (D_80110220[i] == NULL) {
+        for (i = 0; i < mMaxMasterAnims; i++) {
+            if (mMasterAnimModels[i] == NULL) {
                 break;
             }
-            if (D_80110220[i] == model) {
+            if (mMasterAnimModels[i] == model) {
                 idx = i;
                 break;
             }
@@ -105,15 +105,15 @@ MasterAnim *FindMasterAnim(void *model, EGSAnim *anim, u32 flags) {
     if (idx == -1) {
         idx = masterAnimCount;
         master = EGSMemMalloc(sizeof(MasterAnim));
-        D_80110224[masterAnimCount] = master;
-        D_80110220[masterAnimCount++] = model;
+        mMasterAnims[masterAnimCount] = master;
+        mMasterAnimModels[masterAnimCount++] = model;
         master->flags = flags;
         master->unk74 = -1;
         if (flags & MASTER_HMD) {
             EGSDisplayRegisterHMD(model);
         }
     }
-    master = D_80110224[idx];
+    master = mMasterAnims[idx];
     master->model = NULL;
     master->detailModel = NULL;
     master->unk2C = 0;
@@ -215,11 +215,11 @@ s32 EGSAnimSetBox(EGSAnim *anim, s32 unused, EGSBox *box) {
 void InitMasters(void) {
     s16 i;
 
-    D_80110220 = EGSMemMalloc(D_8010FF08 * 4);
-    D_80110224 = EGSMemMalloc(D_8010FF08 * 4);
+    mMasterAnimModels = EGSMemMalloc(mMaxMasterAnims * 4);
+    mMasterAnims = EGSMemMalloc(mMaxMasterAnims * 4);
     masterAnimCount = 0;
-    for (i = 0; i < D_8010FF08; i++) {
-        D_80110220[i] = NULL;
+    for (i = 0; i < mMaxMasterAnims; i++) {
+        mMasterAnimModels[i] = NULL;
     }
 }
 
@@ -271,12 +271,12 @@ s32 EGSAnimHMDCreate(void *model, s32 arg1, s32 unused, u8 shaded, EGSAnim **out
 s32 EGSAnimHMDLinkModel(EGSAnim *anim, void *model) {
     s32 i;
 
-    for (i = 0; i < D_8010FF08; i++) {
-        if (D_80110220[i] == NULL) {
+    for (i = 0; i < mMaxMasterAnims; i++) {
+        if (mMasterAnimModels[i] == NULL) {
             break;
         }
-        if (D_80110220[i] == model) {
-            anim->master = D_80110224[i];
+        if (mMasterAnimModels[i] == model) {
+            anim->master = mMasterAnims[i];
             return 0;
         }
     }

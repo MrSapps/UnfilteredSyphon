@@ -1,21 +1,16 @@
 #include "common.h"
+#include "egsmisc.h"
 #include "game.h"
 
 /* This TU's data is defined below in original order (docs/data_migration.md):
- * .sdata D_8010FF38, D_8010FF3C; .bss D_80122C90.
+ * .sdata mListFreeNodes, mListNodesUsed; .bss mListNodePool.
  * Keep the line count: ASSERT bakes __LINE__ into .text. */
-
-typedef struct EGSListNode {
-    /* 0x00 */ void *data;
-    /* 0x04 */ struct EGSListNode *prev;
-    /* 0x08 */ struct EGSListNode *next;
-} EGSListNode;
 
 #define EGS_LIST_POOL_SIZE 800
 
-static EGSListNode D_80122C90[EGS_LIST_POOL_SIZE]; /* node pool */
-static EGSListNode *D_8010FF38 = NULL;             /* free-node list */
-static u16 D_8010FF3C = 0;                         /* nodes in use */
+static EGSListNode mListNodePool[EGS_LIST_POOL_SIZE]; /* node pool */
+static EGSListNode *mListFreeNodes = NULL; /* free-node list */
+static u16 mListNodesUsed = 0; /* nodes in use */
 
 /* Collision box: min corner, then max corner (4 words each) */
 typedef struct EGSBox {
@@ -42,21 +37,21 @@ s32 EGSMathFIXMul(s32 a, s32 b);
 void EGSListInit(void) {
     s32 i;
 
-    D_8010FF3C = 0;
+    mListNodesUsed = 0;
     for (i = 0; i < EGS_LIST_POOL_SIZE; i++) {
         if (i < EGS_LIST_POOL_SIZE - 1) {
-            D_80122C90[i].next = &D_80122C90[i + 1];
+            mListNodePool[i].next = &mListNodePool[i + 1];
         } else {
-            D_80122C90[i].next = NULL;
+            mListNodePool[i].next = NULL;
         }
         if (i != 0) {
-            D_80122C90[i].prev = &D_80122C90[i - 1];
+            mListNodePool[i].prev = &mListNodePool[i - 1];
         } else {
-            D_80122C90[i].prev = NULL;
+            mListNodePool[i].prev = NULL;
         }
-        D_80122C90[i].data = NULL;
+        mListNodePool[i].data = NULL;
     }
-    D_8010FF38 = D_80122C90;
+    mListFreeNodes = mListNodePool;
 }
 
 s32 EGSListFind(EGSListNode **list, EGSListNode *node, void *data) {
@@ -74,28 +69,28 @@ s32 EGSListFind(EGSListNode **list, EGSListNode *node, void *data) {
 }
 
 EGSListNode *EGSListAdd(EGSListNode **list, void *data) {
-    EGSListNode *node = D_8010FF38;
+    EGSListNode *node = mListFreeNodes;
 
 #line 71
     ASSERT(node != NULL);
-    D_8010FF38 = node->next;
-    D_8010FF38->prev = NULL;
+    mListFreeNodes = node->next;
+    mListFreeNodes->prev = NULL;
     node->data = data;
     node->next = *list;
     node->prev = NULL;
     (*list)->prev = node;
     *list = node;
-    D_8010FF3C++;
+    mListNodesUsed++;
     return *list;
 }
 
 EGSListNode *EGSListAddToEnd(EGSListNode **list, EGSListNode *after, void *data) {
-    EGSListNode *node = D_8010FF38;
+    EGSListNode *node = mListFreeNodes;
 
 #line 91
     ASSERT(node != NULL);
-    D_8010FF38 = node->next;
-    D_8010FF38->prev = NULL;
+    mListFreeNodes = node->next;
+    mListFreeNodes->prev = NULL;
     node->data = data;
     node->next = NULL;
     node->prev = NULL;
@@ -111,7 +106,7 @@ EGSListNode *EGSListAddToEnd(EGSListNode **list, EGSListNode *after, void *data)
         after->next = node;
         node->prev = after;
     }
-    D_8010FF3C++;
+    mListNodesUsed++;
     return *list;
 }
 
@@ -131,12 +126,12 @@ void EGSListRemove(EGSListNode **list, EGSListNode *node) {
     if (next != NULL) {
         next->prev = node->prev;
     }
-    free = D_8010FF38;
-    D_8010FF38 = node;
+    free = mListFreeNodes;
+    mListFreeNodes = node;
     free->prev = node;
     node->prev = NULL;
     node->next = free;
-    D_8010FF3C--;
+    mListNodesUsed--;
 }
 
 void EGSListFlush(EGSListNode **list) {
@@ -210,7 +205,7 @@ s32 EGSCollideGetTransformedCenterBottom(EGSObject *obj, s32 unused, s32 *out) {
  * Turns a box into a transformed corner (row 0, by EGSGeometry_TransformPoint)
  * plus the three rotated edge vectors (rows 1..3).
  */
-static s32 func_800D85C8(EGSBox *box, EGSMatrix *mtx, s32 out[4][4]) {
+static s32 EGSCollideBoxToAxes(EGSBox *box, EGSMatrix *mtx, s32 out[4][4]) {
     s32 axes[3][4];
 
     axes[0][0] = mtx->m[0][0];
@@ -242,6 +237,6 @@ s32 EGSCollideGetTransformedBox(EGSObject *obj, s32 unused, s32 out[4][4]) {
 
     EGSCollideGetUntransformedBox(obj, &box);
     EGSFrameGetMatrix(frame, 0, &mtx);
-    func_800D85C8(&box, &mtx, out);
+    EGSCollideBoxToAxes(&box, &mtx, out);
     return 0;
 }

@@ -3,10 +3,8 @@
 #include "system.h"
 #include "egsmem.h"
 
-/* This TU's .sdata is defined after EGSMemInit (docs/data_migration.md: a data
- * definition directly followed by INCLUDE_ASM trips maspsx). */
-
-
+/* This TU's .sdata is defined after EGSMemInit, which reaches it with lui/sw: aspsx
+ * only uses $gp for symbols defined earlier in the file. */
 
 extern u8 *gEndOfMemory;
 extern u8 *gStaticChunk;        /* lowest usable address of the static heap */

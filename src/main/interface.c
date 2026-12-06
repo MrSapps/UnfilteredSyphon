@@ -563,7 +563,7 @@ static inline s32 iRadarOrigin(void) {
  * and none keep the original register choices; iRadarOrigin's 16-byte leftover is the frame gap
  * at sp+0x48. */
 
-const VECTOR32 mZeroVector = {0, 0, 0};
+const VECTOR32 mIfaceZeroVector = {0, 0, 0};
 extern const IfacePoint mMeterOrigins[];   /* meter origins */
 extern const s32 mMeterColors[];          /* meter colours */
 void EGSDeviceGraphicsGetResolution(u16 *w, u16 *h);
@@ -588,7 +588,7 @@ void InterfaceSetup(void) {
     IfaceSprite *spr;
     s32 n;
 
-    pos = mZeroVector;
+    pos = mIfaceZeroVector;
     mBombPointerOn = 0;
     mChaseTarget.vx = 0;
     mChaseTarget.vy = 0;

@@ -1,8 +1,8 @@
 #include "common.h"
 
 /* .sdata (explicitly zero-initialised: cc1 2.7.2 keeps "= 0" out of .sbss) */
-static u8 D_8010FF10 = 0;               /* debug output level */
-static void (*D_8010FF14)(void) = NULL; /* assert callback */
+static u8 mDebugLevel = 0;               /* debug output level */
+static void (*mAssertCallback)(void) = NULL; /* assert callback */
 
 void printf();
 
@@ -13,12 +13,12 @@ register s32 __sp asm("$29");
 #define ON_DEV_KIT() ({ __asm__ volatile(""); __sp < 0; })
 
 s32 EGSDebugInit(u8 level) {
-    D_8010FF10 = level;
+    mDebugLevel = level;
     return 0;
 }
 
 s32 EGSDebugPrinter(char *fmt, ...) {
-    if (ON_DEV_KIT() && D_8010FF10 == 1) {
+    if (ON_DEV_KIT() && mDebugLevel == 1) {
         __asm__ volatile("");
         printf(fmt);
     }
@@ -26,7 +26,7 @@ s32 EGSDebugPrinter(char *fmt, ...) {
 }
 
 void EGSDebugAssertCallback(void (*callback)(void)) {
-    D_8010FF14 = callback;
+    mAssertCallback = callback;
 }
 
 void DoAssertPrint(char *msg) {
@@ -47,13 +47,13 @@ int EGSDebugAssert(u8 halt, char *msg, char *file, int line) {
             }
             printf("Program Halted!\n");
         }
-        if (D_8010FF14 != NULL) {
-            D_8010FF14();
+        if (mAssertCallback != NULL) {
+            mAssertCallback();
         } else {
             __asm__ volatile(".word 0x0000200D"); /* break 0, 128 */
         }
     }
-    if (ON_DEV_KIT() && D_8010FF10 == 1) {
+    if (ON_DEV_KIT() && mDebugLevel == 1) {
         __asm__ volatile("");
         printf("Assertion Failed in file %s on line %d:\n", file, line);
         if (msg != NULL) {

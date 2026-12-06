@@ -1320,8 +1320,7 @@ void ChopperTargeting(s32 *mode, u8 *active) {
         if (hitId >= 0) {
             hit = (ChopperGobj *)gameObjectsInfo[hitId].runtime;
             if (hit->npcState != NPC_STATE_NPC || hit->healthInfo->health <= 0) {
-                dmg = gWeaponInfo[WEAPON_CHAIN_GUN].unk14 >> 6;
-                dmg &= 0x3FF;
+                dmg = gWeaponInfo[WEAPON_CHAIN_GUN].damageNear;
             } else {
                 fire = 0;
             }
@@ -1330,9 +1329,7 @@ void ChopperTargeting(s32 *mode, u8 *active) {
             EGSGeometry_GetFuzzyDistancePoint2Point(&hitPos, &playerPos, &distPlayer);
             EGSGeometry_GetFuzzyDistancePoint2Point(&hitPos, &mPlayerPos, &distTarget);
             if (!mDiving && (distPlayer < 0x8C || distTarget < 0x8C)) {
-                s32 full = gWeaponInfo[WEAPON_CHAIN_GUN].unk14 >> 6;
-
-                full &= 0x3FF;
+                s32 full = gWeaponInfo[WEAPON_CHAIN_GUN].damageNear;
 
                 hit = (ChopperGobj *)gObjPlayer;
                 dmg = (distPlayer >= 0x46 && distTarget >= 0x46) ? full >> 2 : full >> 1;

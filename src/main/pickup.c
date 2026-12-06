@@ -385,7 +385,7 @@ void PickupObjectAddUseMsgs(Gobj *obj, u8 data) {
         if (weapon != 0x13 && weapon != 0x14 && weapon != 0x10) {
             amount = gWeaponInfo[weapon].clipSize * ((gWeaponInfo[weapon].flags & 7) + 1);
         } else {
-            amount = gWeaponInfo[weapon].unk0A;
+            amount = gWeaponInfo[weapon].startAmmo;
         }
     }
     PickupObjectSet(obj->id, armor, weapon, amount, 1);

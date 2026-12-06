@@ -421,7 +421,6 @@ extern void *gFlashlightFrame;
 extern u8 gFlashlightHeadFlag;
 extern u8 gRearViewFlag;
 s16 gHMDVertTriplets; /* common, $gp */
-SDATA_LOCAL(gHMDVertTriplets)
 extern MATRIX gEGSIdentityMatrix;
 extern MATRIX GsIDMATRIX2;
 extern u8 *GsOUT_PACKET_P;
@@ -432,12 +431,10 @@ typedef struct FLEntry {
 } FLEntry;
 extern FLEntry gFLArray[];
 s32 gFLCount; /* common, $gp */
-SDATA_LOCAL(gFLCount)
 extern s16 gCurrentCamera;
 extern VECTOR gPCGouraudLight;
 extern MATRIX gCameraWSMatrix;
 u8 gRunFlag; /* common, $gp */
-SDATA_LOCAL(gRunFlag)
 typedef struct EGSImageLevel {
     u8 *mark;
 } EGSImageLevel;
@@ -452,11 +449,9 @@ typedef struct EGSImage {
 } EGSImage; /* size 0x44 */
 extern EGSImage gImages[5];
 extern u32 D_80107B1C[];
-extern const VECTOR D_80013740; /* up vector */
+extern const VECTOR mDisplayUpVector; /* up vector */
 s32 gSubsectorsSorted; /* common, $gp */
-SDATA_LOCAL(gSubsectorsSorted)
 s32 gSubsectorPolysSorted; /* common, $gp */
-SDATA_LOCAL(gSubsectorPolysSorted)
 extern s32 gGameTick;
 extern s16 gSortBuffer;
 extern u8 *gPacketAreaEnd;
@@ -467,7 +462,6 @@ typedef struct Str8 {
 
 /* Run on the scratchpad stack (old sp saved at 0x1F800000). */
 s32 gPointSourceHMD; /* common, $gp */
-SDATA_LOCAL(gPointSourceHMD)
 extern struct CameraAnim {
     /* 0x00 */ u8 unk00[0xC];
     /* 0x0C */ EGSFrame *frame;
@@ -484,7 +478,6 @@ extern GsOT gammaOT[2];
 extern s16 gDisplayBuffer;
 extern void *gInitHeap;
 s16 gMaxPackets; /* common, $gp */
-SDATA_LOCAL(gMaxPackets)
 extern void *gSortInfo;
 extern HAnimation gHAnimationArray[HANIM_MAX];
 extern EGSDamagePoly gDamagePolys[DAMAGE_MAX];
@@ -492,20 +485,18 @@ extern GsOT gOtbl[];
 extern s32 gPacketAreaSize;
 extern s32 gPacketAreaSafeSize;
 u8 *gOutPacket; /* common, $gp */
-SDATA_LOCAL(gOutPacket)
 extern u8 *D_80110234; /* gOutPacket + 4 */
 extern EGSListNode *gTextureAnimationList;
 extern EGSListNode *gPointSourceList;
 extern EGSListNode *gFlashlightList;
 extern void (*gFadeCallback)();
 s32 gGabeCache; /* common, $gp */
-SDATA_LOCAL(gGabeCache)
 extern DamageEntry *D_8011045C; /* gGabeCache + 4 */
 extern DamageEntry gGabeCacheEntry;
 extern void *gDLA_npc_gun_flash[];
-extern char D_80013734[];
+extern char mEGSDisplaySourceFile[];
 extern u8 D_8014BAD8[]; /* initial packet area */
-extern const GsBOXF D_80013724; /* video-mode border box */
+extern const GsBOXF mVideoBorderBox; /* video-mode border box */
 extern u16 POSITION[2]; /* fade tiles, per draw buffer */
 extern u16 gCameraID;
 extern s32 gFlashEffect;
@@ -516,7 +507,6 @@ extern u16 gLoadC;
 extern u16 gLoadG;
 extern u16 gLoadP;
 char gErrorString[8]; /* common, $gp */
-SDATA_LOCAL(gErrorString)
 extern s32 gCollideXZ;
 extern s32 gFineCollideXZ;
 extern EGSFace *gFaceCache;
@@ -526,9 +516,7 @@ extern s16 gFadeRGB;
 extern void *gScrimModel;
 void (*gHADoneCallback)(); /* egshmd.c defines it; a tentative definition here so aspsx reaches it through $gp */
 s32 gpuTime; /* common, $gp */
-SDATA_LOCAL(gpuTime)
 struct EGSFogInfo *gFogInfo; /* common, $gp */
-SDATA_LOCAL(gFogInfo)
 extern u8 gFogScrimFlag;
 extern s32 gAmbientLight; /* 0x00BBGGRR */
 extern s32 gFlashlightIntensity;
@@ -675,22 +663,22 @@ s16 gFadeRate = 0;
 s16 gFadeRGB = 0;
 void *gScrimModel = NULL;
 void (*gFadeCallback)() = NULL;
-static char D_8010FE38[8] = "GPU ERR"; /* 8-byte error messages */
-static DisplayInitFlags D_8010FE40 = { 1, 1 };
-static s32 D_8010FE44 = 1; /* reset the Gabe view */
-static s32 D_8010FE48 = 0; /* last VSync count */
-static char D_8010FE4C[8] = "PK FULL";
-static char D_8010FE54[8] = "FC FULL";
-static u8 *D_8010FE5C = NULL; /* gOutPacket saved by EGSDisplayMovieMalloc */
-static u8 *D_8010FE60 = NULL; /* D_80110234 saved */
-static s32 D_8010FE64 = 0;    /* gPacketAreaSize saved */
-static DamageInitFlags D_8010FE68 = { 1, 1 }; /* deferred re-inits requested by EGSDisplayReinitCameras */
+static char mGPUErrorString[8] = "GPU ERR"; /* 8-byte error messages */
+static DisplayInitFlags mDisplayInitFlags = { 1, 1 };
+static s32 mResetGabeView = 1; /* reset the Gabe view */
+static s32 mLastVSync = 0; /* last VSync count */
+static char mPacketsFullString[8] = "PK FULL";
+static char mFacesFullString[8] = "FC FULL";
+static u8 *mSavedOutPacket = NULL; /* gOutPacket saved by EGSDisplayMovieMalloc */
+static u8 *mSavedPacketAreaEnd = NULL; /* D_80110234 saved */
+static s32 mSavedPacketAreaSize = 0; /* gPacketAreaSize saved */
+static DamageInitFlags mDamageInitFlags = { 1, 1 }; /* deferred re-inits requested by EGSDisplayReinitCameras */
 void *gOTStart = NULL;
 
 /* .bss */
-extern TILE D_801225C8[2];     /* laid out by hand after EGSDisplayInit: as .lcomms */
-extern DR_MODE D_801225E8[2];  /* aspsx 2.77 would 16-align the draw areas */
-extern DR_AREA D_80122600[10]; /* per OT draw areas */
+extern TILE mFadeTiles[2]; /* laid out by hand after EGSDisplayInit: as .lcomms */
+extern DR_MODE mFadeModes[2]; /* aspsx 2.77 would 16-align the draw areas */
+extern DR_AREA mOTDrawAreas[10]; /* per OT draw areas */
 
 /* .data */
 VECTOR gFoo = { 0, -0xFFF, 0, 0 };
@@ -721,8 +709,8 @@ s32 EGSDisplayInit(void) {
     return 0;
 }
 
-__asm__("\t.bss\nD_801225C8:\t.space\t32\nD_801225E8:\t.space\t24\n"
-        "D_80122600:\t.space\t120\n\t.text"); /* + 40 unreferenced bytes, as the modern block */
+__asm__("\t.bss\nmFadeTiles:\t.space\t32\nmFadeModes:\t.space\t24\n"
+        "mOTDrawAreas:\t.space\t120\n\t.text");
 
 s32 EGSDisplayAddMovie(EGSCamera *camera) {
     if (camera->flags & 2) {
@@ -1152,8 +1140,8 @@ void a_prim(u32 *ot, void *prim) {
     ((volatile OTTag *)ot)->addr = (u32)prim;
 }
 
-/* D_80013724 (the video-mode border box) */
-const GsBOXF D_80013724 = {0, -256, -240, 512, 3, 0, 0, 0};
+/* mVideoBorderBox (the video-mode border box) */
+const GsBOXF mVideoBorderBox = {0, -256, -240, 512, 3, 0, 0, 0};
 
 s32 iEGSDisplaySort(EGSCamera *camera, u8 sortHMDs, s32 tick) {
     DR_TPAGE tpage;
@@ -1243,7 +1231,7 @@ s32 iEGSDisplaySort(EGSCamera *camera, u8 sortHMDs, s32 tick) {
         }
         if ((len == 2 && code != 0x68) || (len == 3 && code != 0x40) || (len == 6 && code != 0x30) ||
             (len == 4 && code != 0x20 && code != 0x50) || code == 0 || len <= 0 || (code & 0x80)) {
-            *(Str8 *)gErrorString = *(Str8 *)D_8010FE38;
+            *(Str8 *)gErrorString = *(Str8 *)mGPUErrorString;
             polys = polys->next;
             continue;
         }
@@ -1269,7 +1257,7 @@ s32 iEGSDisplaySort(EGSCamera *camera, u8 sortHMDs, s32 tick) {
     }
     GsOUT_PACKET_P = pkt;
     if (GetVideoMode() != 0) {
-        box = D_80013724;
+        box = mVideoBorderBox;
         GsSortBoxFill(&box, &gOtbl[gSortBuffer], 0);
     }
     return 0;
@@ -1281,11 +1269,11 @@ void EGSDisplayQueueInterrupt(void (*func)(), s32 delay, s32 arg) {
     s32 i;
     s32 off;
 
-    if (D_8010FE40.clearIrqs) {
+    if (mDisplayInitFlags.clearIrqs) {
         for (off = (s32)(sizeof(gDisplayInterruptArray) - sizeof(DisplayInterrupt)); off >= 0; off -= sizeof(DisplayInterrupt)) {
             ((DisplayInterrupt *)((u8 *)gDisplayInterruptArray + off))->func = NULL;
         }
-        D_8010FE40.clearIrqs = 0;
+        mDisplayInitFlags.clearIrqs = 0;
     }
     for (; node != NULL; node = node->next) {
         irq = node->data;
@@ -1307,7 +1295,7 @@ void EGSDisplayQueueInterrupt(void (*func)(), s32 delay, s32 arg) {
             }
         }
         if (i >= DISPLAY_IRQ_MAX) {
-            EGSDebugAssert(1, 0, D_80013734, 0x425);
+            EGSDebugAssert(1, 0, mEGSDisplaySourceFile, 0x425);
         }
         irq->func = func;
         irq->delay = delay;
@@ -1391,8 +1379,8 @@ void EGSDisplaySetupTransformFrameToScreen(EGSCamera *camera, MATRIX *src) {
 
 void EGSDisplaySortFade(GsOT *ot) {
     u32 *otp = ot->org;
-    TILE *tile = &D_801225C8[gDisplayBuffer];
-    DR_MODE *mode = &D_801225E8[gDisplayBuffer];
+    TILE *tile = &mFadeTiles[gDisplayBuffer];
+    DR_MODE *mode = &mFadeModes[gDisplayBuffer];
     s32 ambient = *(u8 *)&gAmbientLight;
     void (*callback)();
     s32 i;
@@ -1400,12 +1388,12 @@ void EGSDisplaySortFade(GsOT *ot) {
     TILE *t;
     DR_MODE *m;
 
-    if (D_8010FE40.initFade) {
-        D_8010FE40.initFade = 0;
+    if (mDisplayInitFlags.initFade) {
+        mDisplayInitFlags.initFade = 0;
         gFadeRGB = ambient;
         for (i = 0; i < 2; i++) {
-            m = &D_801225E8[i];
-            t = &D_801225C8[i];
+            m = &mFadeModes[i];
+            t = &mFadeTiles[i];
             t->len = 3;
             t->code = 0x60;
             t->x0 = -0xD0;
@@ -1498,11 +1486,11 @@ void EGSDisplaySortFogScrim(GsOT *ot) {
     GsOUT_PACKET_P = pkt;
 }
 
-INCLUDE_RODATA("asm/main/nonmatchings/egsdisp", D_80013734);
+INCLUDE_RODATA("asm/main/nonmatchings/egsdisp", mEGSDisplaySourceFile);
 
 /* Keys: c0 is fd reused (stack 0x30); tags is D_80107B1C[i - 1]; camera and image loops share `i`,
  * `j` is both the % 5 index and the level index; `e = gFLArray; n = gFLCount; e += n;` order. */
-const VECTOR D_80013740 = {0, 0x1000, 0, 0}; /* up vector */
+const VECTOR mDisplayUpVector = {0, 0x1000, 0, 0}; /* up vector */
 
 s32 EGSDisplaySort(u8 run, s32 tick) {
     VECTOR dir;
@@ -1538,7 +1526,7 @@ s32 EGSDisplaySort(u8 run, s32 tick) {
     gRunFlag = run;
     lastCounterTickSort = lastCounterTick;
     if (ref != NULL) {
-        up = D_80013740;
+        up = mDisplayUpVector;
         dir.vx = ref->frame->matrix.m[0][2];
         dir.vy = ref->frame->matrix.m[1][2];
         dir.vz = ref->frame->matrix.m[2][2];
@@ -1589,9 +1577,9 @@ s32 EGSDisplaySort(u8 run, s32 tick) {
         if (gTextureAnimationList != NULL && run) {
             EGSDisplayRunTextureAnimations();
         }
-        if (D_8010FE44) {
+        if (mResetGabeView) {
             gGabeView.view = GsIDMATRIX2;
-            D_8010FE44 = 0;
+            mResetGabeView = 0;
             GsInitCoordinate2(NULL, &gGabeCoord);
             gGabeView.super = &gGabeCoord;
         }
@@ -1731,16 +1719,16 @@ s32 EGSDisplaySort(u8 run, s32 tick) {
     if (!gRunFlag) {
         VSync(2);
     } else {
-        while (VSync(-1) < D_8010FE48 + (run ? gFrameRate : 2)) {
+        while (VSync(-1) < mLastVSync + (run ? gFrameRate : 2)) {
         }
     }
-    D_8010FE48 = VSync(-1);
+    mLastVSync = VSync(-1);
     EGSDeviceRender();
     DrawSyncCallback(DCallback);
     if (gPacketAreaFull) {
-        *(Str8 *)gErrorString = *(Str8 *)D_8010FE4C;
+        *(Str8 *)gErrorString = *(Str8 *)mPacketsFullString;
     } else if (gFaceCache == NULL) {
-        *(Str8 *)gErrorString = *(Str8 *)D_8010FE54;
+        *(Str8 *)gErrorString = *(Str8 *)mFacesFullString;
     }
     dTicks++;
     return 0;
@@ -1768,7 +1756,7 @@ void EGSDisplayFadeOff(void) {
 
 s32 EGSDisplayFade(s32 dir, u32 speed, void (*done)()) {
     if (speed == 0 || speed >= 0xFF) {
-        EGSDebugAssert(1, 0, D_80013734, 0x61D);
+        EGSDebugAssert(1, 0, mEGSDisplaySourceFile, 0x61D);
     }
     gFadeCallback = done;
     gFadeRate = dir * speed;
@@ -1829,7 +1817,7 @@ s32 EGSDisplayDraw(void) {
                 if (!(camera->flags & 1)) {
                     continue;
                 }
-                area = &D_80122600[idx];
+                area = &mOTDrawAreas[idx];
                 SetDrawArea(area, camera->region);
                 AddPrim((u8 *)ot->org + ((4 << ot->length) - 4), area);
                 if (!cleared) {
@@ -1915,22 +1903,22 @@ s32 EGSDisplayMovieMalloc(u8 *buf, s32 size) {
     u32 newSize = (u32)(end - start - 8) >> 1;
 
     if (buf == NULL) {
-        if (D_8010FE64 == 0) {
+        if (mSavedPacketAreaSize == 0) {
             return 0;
         }
-        gPacketAreaSize = D_8010FE64;
-        D_8010FE64 = 0;
-        gOutPacket = D_8010FE5C;
-        D_80110234 = D_8010FE60;
+        gPacketAreaSize = mSavedPacketAreaSize;
+        mSavedPacketAreaSize = 0;
+        gOutPacket = mSavedOutPacket;
+        D_80110234 = mSavedPacketAreaEnd;
         return 1;
     }
     if ((u32)end < (u32)start) {
         return 0;
     }
-    D_8010FE5C = gOutPacket;
+    mSavedOutPacket = gOutPacket;
     gOutPacket = start;
-    D_8010FE60 = D_80110234;
-    D_8010FE64 = gPacketAreaSize;
+    mSavedPacketAreaEnd = D_80110234;
+    mSavedPacketAreaSize = gPacketAreaSize;
     gPacketAreaSize = newSize;
     D_80110234 = (u8 *)((u32)(start + newSize + 3) & ~3);
     return newSize;
@@ -1995,10 +1983,10 @@ u32 *EGSDisplayPacketAreaMalloc(s32 size) {
     size = (size + 8) & ~7;
     half = size >> 1;
     if (gPacketAreaSize < half) {
-        EGSDebugAssert(1, 0, D_80013734, 0x752);
+        EGSDebugAssert(1, 0, mEGSDisplaySourceFile, 0x752);
     }
     if (gPacketAreaMallocSize != 0) {
-        EGSDebugAssert(1, 0, D_80013734, 0x753);
+        EGSDebugAssert(1, 0, mEGSDisplaySourceFile, 0x753);
     }
     gPacketAreaMallocSize = half;
     gPacketAreaSize -= half;
@@ -2275,7 +2263,7 @@ HAnimation *EGSDisplayHAStart3(EGSAnim *anim, s32 animId, s32 loop, s32 type, s3
     }
     ha = FindFreeHAnimation();
     if (ha == NULL) {
-        EGSDebugAssert(1, 0, D_80013734, 0x887);
+        EGSDebugAssert(1, 0, mEGSDisplaySourceFile, 0x887);
     }
     ha->node = (HAnimNode *)EGSListAdd((EGSListNode **)&anim->haList, ha);
     ha->flags = 0x40000000;
@@ -2330,7 +2318,7 @@ void EGSDisplayHMDCache(EGSAnim *anim, s32 add) {
     s32 i;
 
     if (list == NULL) {
-        EGSDebugAssert(1, 0, D_80013734, 0x8C4);
+        EGSDebugAssert(1, 0, mEGSDisplaySourceFile, 0x8C4);
     }
     for (i = 0; i < list->count; i++) {
         e = &list->entries[i];
@@ -2350,7 +2338,7 @@ void EGSDisplayHMDCache(EGSAnim *anim, s32 add) {
             return;
         }
     }
-    EGSDebugAssert(1, 0, D_80013734, 0x8DD);
+    EGSDebugAssert(1, 0, mEGSDisplaySourceFile, 0x8DD);
 }
 
 void EGSDisplayRegisterHMD(HMDHeader *hmd) {
@@ -2403,9 +2391,9 @@ s32 EGSDisplayRegisterHMDDamage(EGSAnim *anim, s32 bone, VECTOR *in, VECTOR *out
     s32 n;
     s32 k;
 
-    if (D_8010FE68.initGabe) {
+    if (mDamageInitFlags.initGabe) {
         InitGabeDamage();
-        D_8010FE68.initGabe = 0;
+        mDamageInitFlags.initGabe = 0;
     }
     if (anim == gCameraArray[0].refAnim) {
         list = (HMDCacheList *)&gGabeCache;
@@ -2571,7 +2559,7 @@ void InitPointSources(void *anim) {
         ps = node->data;
         frame = ps->frame;
         if (frame == NULL) {
-            EGSDebugAssert(1, 0, D_80013734, 0xA1B);
+            EGSDebugAssert(1, 0, mEGSDisplaySourceFile, 0xA1B);
         }
         ps->pos[0] = frame->matrix.t[0];
         ps->pos[1] = frame->matrix.t[1];
@@ -2900,9 +2888,9 @@ void EGSDisplayRegisterDamage(VECTOR *pos, VECTOR *dir, VECTOR *normal, EGSTextu
     if (owner == 666) {
         shift = 8;
     }
-    if (D_8010FE68.initDamage) {
+    if (mDamageInitFlags.initDamage) {
         InitDamagePolys();
-        D_8010FE68.initDamage = 0;
+        mDamageInitFlags.initDamage = 0;
     }
     if (gDamagePolyPtr == DAMAGE_MAX) {
         gDamagePolyPtr = 0;
@@ -3265,10 +3253,10 @@ void EGSDisplayResetOTs(void) {
 }
 
 /*
- * The original reads dTicks with lui/lw, not gp (maybe this was its own TU, dTicks extern
- * there). maspsx gp-converts every symbol defined in this file's .sdata, so reach it through
- * an asm name it doesn't recognise ("dTicks+0+0"; GNU as expands that to lui/lw). Under ccpsx (aspsx
- * gp-converts any operand naming a symbol defined in this TU) the load is an inline asm lui/lw.
+ * TODO: the original reads dTicks (0x8010FDE0) with lui/lw, not $gp, as SortGs does for this
+ * TU's other small data: BillboardAnimate..SortGs were probably built where those symbols were
+ * extern (another TU, or before their definitions). aspsx $gp-converts any operand naming a
+ * symbol defined earlier in this TU, so the load is an inline asm lui/lw for now.
  */
 static inline s32 DTicksLuiLw(void) {
     s32 v;

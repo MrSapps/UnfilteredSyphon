@@ -7,11 +7,14 @@
 #include "damage.h"
 #include "sniper.h"
 #include "weapon.h"
+#include "npc.h"
+#include "egstex.h"
+#include "sprite.h"
 #include "particle.h"
 
 #line 46
 
-/* A group of particles sharing an emitter (0x34 bytes, group[] has D_80110060 of them). */
+/* A group of particles sharing an emitter (0x34 bytes, group[] has mNumGroups of them). */
 typedef struct ParticleGroup {
     /* 0x00 */ u32 fade; /* 0x80000000 | fade steps when fading out */
     /* 0x04 */ u32 flags;
@@ -25,15 +28,15 @@ typedef struct ParticleGroup {
     /* 0x16 */ s16 unk16;
     /* 0x18 */ s16 owner; /* object id of the shooter */
     /* 0x1A */ s16 wind;
-    /* 0x1C */ s16 unk1C;
+    /* 0x1C */ s16 aux; /* floor height, or the texture set of sprite groups */
     /* 0x1E */ s16 head; /* first particle index, -1 when the group is free */
     /* 0x20 */ s16 id;
-    /* 0x22 */ u8 unk22;
-    /* 0x23 */ u8 unk23;
-    /* 0x24 */ u8 unk24;
+    /* 0x22 */ u8 halfLife;
+    /* 0x23 */ u8 size;
+    /* 0x24 */ u8 maxSize;
     /* 0x25 */ u8 unk25;
-    /* 0x26 */ s8 unk26;
-    /* 0x27 */ u8 unk27;
+    /* 0x26 */ s8 depthBias; /* OT depth bias + 16 */
+    /* 0x27 */ u8 count;
     /* 0x28 */ u8 index; /* own index in group[] */
     /* 0x29 */ u8 slot; /* index in groupUpdateList */
     /* 0x2A */ u8 unk2A[2];
@@ -63,8 +66,8 @@ typedef struct Particle {
     /* 0x5C */ s16 unk5C; /* size / 2 + 0x800; triangles: angle of the third vertex */
     /* 0x5E */ s16 unk5E;
     /* 0x60 */ s16 unk60;
-    /* 0x62 */ s16 unk62;
-    /* 0x64 */ s16 unk64;
+    /* 0x62 */ s16 angle; /* sprites: texture set */
+    /* 0x64 */ s16 spin; /* added to angle each frame; sprites: animation frame */
     /* 0x66 */ u8 unk66[2];
 } Particle; /* size 0x68 */
 
@@ -76,64 +79,64 @@ typedef struct Particle {
 
 /* .sbss (0x80110030..0x80110118): particle.c was assembled with aspsx 2.56, which
  * word-aligns every .lcomm, so the u8/s16 statics sit 4 apart. */
-static s32 D_80110030; /* wire sag amplitude */
-static s32 D_80110034; /* wire swing amplitude */
-static s32 D_80110038; /* wire swing phase */
-static s32 D_8011003C; /* wind phases */
-static s32 D_80110040;
-static s32 D_80110044; /* rain wind phase */
-static s32 D_80110048;
-static s32 D_8011004C; /* glow pulse phase */
-static s32 D_80110050; /* glow pulse counter */
-static s32 D_80110054; /* screen size shift of the current triangle group */
-static u8 D_80110058; /* fire light fade */
-static u8 D_8011005C;
-static s32 D_80110060; /* number of groups */
-static ParticleGroup *D_80110064; /* last shell group */
-static ParticleGroup *D_80110068; /* last tracer group */
-static ParticleGroup *D_8011006C; /* snow group */
-static s32 D_80110070; /* groupUpdateList count */
-static s32 D_80110074; /* lowest possibly free particle index */
-static s32 D_80110078; /* groups in use */
-static s32 D_8011007C; /* particles in use */
-static s32 D_80110080; /* triangles drawn */
-static Particle *D_80110084; /* last shell that bounced */
-static s32 D_80110088; /* default floor height */
-static EGSFrame **D_8011008C; /* camera frame */
-static s32 D_80110090; /* group allocation cursor */
-static ParticleGroup *D_80110094; /* group carrying the fire light */
-static ParticleGroup *D_80110098;
-static s32 D_8011009C;
-static s32 D_801100A0; /* XZ plane emitter slope (dz << 8) / dx */
-static s32 D_801100A4; /* emitter mode: 0 point, 1 mask */
-static s32 D_801100A8;
-static s32 D_801100AC;
-static s32 D_801100B0;
-static s32 D_801100B4;
-static s32 D_801100B8; /* life */
-static s32 D_801100BC; /* color */
-static s32 D_801100C0; /* color fade */
-static s32 D_801100C4; /* direction random range >> 8 */
-static s32 D_801100C8; /* direction speed */
-static s16 D_801100CC; /* taser wire length (dist >> 8) */
-static s16 D_801100D0; /* wire segments still flying out */
-static s16 D_801100D4; /* wire sag */
-static s16 D_801100D8; /* initial sag amplitude */
-static ParticleGroup *D_801100DC; /* taser wire group */
-static GameObjectRuntime *D_801100E0;
-static u8 D_801100E4; /* taser target bone */
-static u8 D_801100E8; /* player's target info byte 0x60 when fired */
-static u8 D_801100EC;
-static s16 D_801100F0; /* glass texture mapping, set up by the pane functions: tpage */
-static s16 D_801100F4; /* clut */
-static s16 D_801100F8; /* texture VRAM x */
-static s16 D_801100FC; /* texture VRAM y */
-static s16 D_80110100; /* texture width */
-static s16 D_80110104; /* texture height */
-static s16 D_80110108; /* pane origin x */
-static s16 D_8011010C; /* pane origin y */
-static s16 D_80110110; /* pane width */
-static s16 D_80110114; /* pane height */
+static s32 mWireSagAmplitude; /* wire sag amplitude */
+static s32 mWireSwingAmplitude; /* wire swing amplitude */
+static s32 mWireSwingPhase; /* wire swing phase */
+static s32 mWindPhaseX; /* wind phases */
+static s32 mWindPhaseZ;
+static s32 mRainWindPhase; /* rain wind phase */
+static s32 mRainWindPhase2;
+static s32 mGlowPulsePhase; /* glow pulse phase */
+static s32 mGlowPulseCounter; /* glow pulse counter */
+static s32 mTriangleSizeShift; /* screen size shift of the current triangle group */
+static u8 mFireLightFade; /* fire light fade */
+static u8 mFireLightFlag19;
+static s32 mNumGroups; /* number of groups */
+static ParticleGroup *mLastShellGroup; /* last shell group */
+static ParticleGroup *mLastTracerGroup; /* last tracer group */
+static ParticleGroup *mSnowGroup; /* snow group */
+static s32 mGroupUpdateCount; /* groupUpdateList count */
+static s32 mFirstFreeParticle; /* lowest possibly free particle index */
+static s32 mGroupsInUse; /* groups in use */
+static s32 mParticlesInUse; /* particles in use */
+static s32 mTrianglesDrawn; /* triangles drawn */
+static Particle *mLastBouncedShell; /* last shell that bounced */
+static s32 mDefaultFloorY; /* default floor height */
+static EGSFrame **mCameraFrame; /* camera frame */
+static s32 mGroupAllocCursor; /* group allocation cursor */
+static ParticleGroup *mFireLightGroup; /* group carrying the fire light */
+static ParticleGroup *mFireLightGroupLit;
+static s32 mFireLightSize;
+static s32 mEmitterSlope; /* XZ plane emitter slope (dz << 8) / dx */
+static s32 mEmitterMode; /* emitter mode: 0 point, 1 mask */
+static s32 mStartSize;
+static s32 mStartSizeRange;
+static s32 mStartAngleRange;
+static s32 mStartFlags;
+static s32 mStartLife; /* life */
+static s32 mStartColor; /* color */
+static s32 mStartColorFade; /* color fade */
+static s32 mDirRange; /* direction random range >> 8 */
+static s32 mDirSpeed; /* direction speed */
+static s16 mWireLength; /* taser wire length (dist >> 8) */
+static s16 mWireSegmentsFlying; /* wire segments still flying out */
+static s16 mWireSag; /* wire sag */
+static s16 mWireSagStart; /* initial sag amplitude */
+static ParticleGroup *mWireGroup; /* taser wire group */
+static GameObjectRuntime *mTaserShooter;
+static u8 mTaserTargetBone; /* taser target bone */
+static u8 mTaserTargetInfo60; /* player's target info byte 0x60 when fired */
+static u8 mTaserFromSniper;
+static s16 mGlassTPage; /* glass texture mapping, set up by the pane functions: tpage */
+static s16 mGlassClut; /* clut */
+static s16 mGlassTexX; /* texture VRAM x */
+static s16 mGlassTexY; /* texture VRAM y */
+static s16 mGlassTexW; /* texture width */
+static s16 mGlassTexH; /* texture height */
+static s16 mPaneX; /* pane origin x */
+static s16 mPaneY; /* pane origin y */
+static s16 mPaneW; /* pane width */
+static s16 mPaneH; /* pane height */
 /* commons (psylink places them after every object; tentative definitions so aspsx
  * reaches them through $gp) */
 ParticleGroup *group;
@@ -144,10 +147,10 @@ u8 particleFireWaveFlag;
 #line 147
 
 
-static const VECTOR32 D_80012000; /* {0, 0, 0}: defined below */
-static const VECTOR32 D_80012010; /* {0, 0x1000, 0} */
-extern VECTOR32 D_80012030; /* {7, 7, 7} */
-extern VECTOR32 D_80012050; /* {0x3FF, 0x1FF, 0x3FF} */
+static const VECTOR32 mOriginVector; /* {0, 0, 0}: defined below */
+static const VECTOR32 mUpVector; /* {0, 0x1000, 0} */
+extern VECTOR32 mSmallMask; /* {7, 7, 7} */
+extern VECTOR32 mWeatherMask; /* {0x3FF, 0x1FF, 0x3FF} */
 
 
 
@@ -170,7 +173,7 @@ void ParticleDisplayPolyFlat4(ParticleGroup *g);
 
 /* .data (0x801062C4..0x80106438) */
 /* per level: number of levelFloorY entries */
-static u8 D_801062C4[16] = { 7, 2, 5, 1, 3, 3, 3, 1, 1, 1, 1, 2, 2, 1, 6, 1 };
+static u8 mLevelFloorCount[16] = { 7, 2, 5, 1, 3, 3, 3, 1, 1, 1, 1, 2, 2, 1, 6, 1 };
 s16 levelFloorY[20][7] = {
     { 0x8BC, 0x4B4, 0xEC, 0x66, -0x1B8, -0x3F6, -0x477 },
     { 0xEC, -0x3F5, 0, 0, 0, 0, 0 },
@@ -201,7 +204,7 @@ void (*updateFunc[])(ParticleGroup *) = {
 void (*drawFunc[])(ParticleGroup *) = {
     ParticleDisplayPolyFlat, ParticleDisplayPolyWorld, NULL, NULL, ParticleDisplayPolyFlat4,
 };
-static VECTOR32 D_80106428 = { 0, 0, 0, 0 };
+static VECTOR32 mDirZero = { 0, 0, 0, 0 };
 #line 164
 
 typedef struct PointSourceLight {
@@ -210,19 +213,19 @@ typedef struct PointSourceLight {
     /* 0x2C */ EGSFrame *frame;
 } PointSourceLight;
 /* .bss (0x80118FC0..0x8011D1D0) */
-static VECTOR32 D_80118FC0; /* tracer direction / shell velocity */
-static VECTOR32 D_80118FD0; /* gun tip */
-static PointSourceLight D_80118FE0[2];
-static Particle D_80119040[PARTICLE_MAX];
-static VECTOR32 D_8011D140; /* NPC fire position followed by the fire light */
-static VECTOR32 D_8011D150; /* emitter position */
-static VECTOR32 D_8011D160; /* XZ plane emitter end point */
-static VECTOR32 D_8011D170; /* emitter mask size */
-static VECTOR32 D_8011D180; /* direction base */
-static VECTOR32 D_8011D190; /* taser tip (wire start) */
-static VECTOR32 D_8011D1A0; /* wire end */
-static VECTOR32 D_8011D1B0; /* wire direction */
-static VECTOR32 D_8011D1C0; /* wind (x, z used) */
+static VECTOR32 mShotDir; /* tracer direction / shell velocity */
+static VECTOR32 mGunTip; /* gun tip */
+static PointSourceLight mPointLights[2];
+static Particle mParticles[PARTICLE_MAX];
+static VECTOR32 mFireLightPos; /* NPC fire position followed by the fire light */
+static VECTOR32 mEmitterPos; /* emitter position */
+static VECTOR32 mEmitterEnd; /* XZ plane emitter end point */
+static VECTOR32 mEmitterMask; /* emitter mask size */
+static VECTOR32 mDirBase; /* direction base */
+static VECTOR32 mWireStart; /* taser tip (wire start) */
+static VECTOR32 mWireEnd; /* wire end */
+static VECTOR32 mWireDir; /* wire direction */
+static VECTOR32 mWind; /* wind (x, z used) */
 #line 171
 
 /* View of the player's GameObjectAnim used by the fence sparks. */
@@ -280,7 +283,7 @@ void EGSDisplayTransformWorldToScreen(VECTOR32 *world, VECTOR32 *screen);
 void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR32 *pos);
 void EGSDisplayPointSourceOff(void *source);
 void EGSDisplayPointSourceOn(void *source);
-s32 func_80052D90(s32 x);
+s32 ParticleRangeMask(s32 x);
 void EGSDisplayPointSourceInit(void *source);
 void EGSDisplayPointSourceFrame(void *source, EGSFrame *frame);
 void EGSDisplayPointSourceParams(void *source, s32 radius, s32 color);
@@ -294,67 +297,67 @@ INCLUDE_RODATA("asm/main/nonmatchings/particle", D_80011FE0);
 void ParticleInit(void) {
     s32 i;
 
-    D_80110060 = 40;
+    mNumGroups = 40;
     if (gSysInfo.level == 15 || gSysInfo.level == 1) {
-        D_80110060 = 80;
+        mNumGroups = 80;
     }
-    group = EGSMemMalloc(D_80110060 * sizeof(ParticleGroup));
+    group = EGSMemMalloc(mNumGroups * sizeof(ParticleGroup));
 #line 378
     ASSERT(group != NULL);
-    groupUpdateList = EGSMemMalloc(D_80110060 + 1);
+    groupUpdateList = EGSMemMalloc(mNumGroups + 1);
 #line 380
     ASSERT(groupUpdateList != NULL);
-    for (i = 0; i < D_80110060; i++) {
+    for (i = 0; i < mNumGroups; i++) {
         group[i].head = -1;
-        group[i].unk24 = 0xFF;
-        group[i].unk27 = 0;
+        group[i].maxSize = 0xFF;
+        group[i].count = 0;
         group[i].unk25 = 0;
-        group[i].unk26 = 0;
+        group[i].depthBias = 0;
         group[i].id = -1;
         group[i].unk16 = 0;
         group[i].index = i;
         groupUpdateList[i] = 0xFF;
     }
-    groupUpdateList[D_80110060] = 0xFF;
-    D_80110070 = 0;
-    D_80110074 = 0;
+    groupUpdateList[mNumGroups] = 0xFF;
+    mGroupUpdateCount = 0;
+    mFirstFreeParticle = 0;
     for (i = 0; i < PARTICLE_MAX; i++) {
-        D_80119040[i].state = PARTICLE_FREE;
+        mParticles[i].state = PARTICLE_FREE;
     }
-    D_80110090 = 0;
-    D_80110078 = 0;
-    D_8011007C = 0;
-    D_80110088 = 0;
+    mGroupAllocCursor = 0;
+    mGroupsInUse = 0;
+    mParticlesInUse = 0;
+    mDefaultFloorY = 0;
     particleBreathFlag = 0;
     particleFireWaveFlag = 0;
-    D_80110094 = NULL;
-    D_80110098 = NULL;
+    mFireLightGroup = NULL;
+    mFireLightGroupLit = NULL;
     particleTaserState = 0;
-    D_80110068 = 0;
-    D_80110064 = 0;
-    D_8011006C = NULL;
+    mLastTracerGroup = 0;
+    mLastShellGroup = 0;
+    mSnowGroup = NULL;
     for (i = 0; i < 2; i++) {
-        EGSDisplayPointSourceInit(&D_80118FE0[i]);
-        EGSFrameCreate(&D_80118FE0[i].frame);
-        EGSDisplayPointSourceFrame(&D_80118FE0[i], D_80118FE0[i].frame);
-        EGSDisplayPointSourceParams(&D_80118FE0[i], 100, 0x20FFFFFF);
+        EGSDisplayPointSourceInit(&mPointLights[i]);
+        EGSFrameCreate(&mPointLights[i].frame);
+        EGSDisplayPointSourceFrame(&mPointLights[i], mPointLights[i].frame);
+        EGSDisplayPointSourceParams(&mPointLights[i], 100, 0x20FFFFFF);
     }
     SysPostMessage(0x10, 4, 0xFFFE, 0xFFFE, 0, 0, 0, 0);
 }
 
 void particleGroupAdd(ParticleGroup *g) {
-    groupUpdateList[D_80110070] = g->index;
-    g->slot = D_80110070;
-    D_80110070++;
-    D_80110078++;
+    groupUpdateList[mGroupUpdateCount] = g->index;
+    g->slot = mGroupUpdateCount;
+    mGroupUpdateCount++;
+    mGroupsInUse++;
 }
 
 void particleGroupDelete(ParticleGroup *g) {
-    D_80110078--;
-    D_80110070--;
-    groupUpdateList[g->slot] = groupUpdateList[D_80110070];
-    group[groupUpdateList[D_80110070]].slot = g->slot;
-    groupUpdateList[D_80110070] = 0xFF;
+    mGroupsInUse--;
+    mGroupUpdateCount--;
+    groupUpdateList[g->slot] = groupUpdateList[mGroupUpdateCount];
+    group[groupUpdateList[mGroupUpdateCount]].slot = g->slot;
+    groupUpdateList[mGroupUpdateCount] = 0xFF;
 }
 
 void ParticleFree(ParticleGroup *g, Particle *p, s32 prev, s32 index) {
@@ -369,31 +372,31 @@ void ParticleFree(ParticleGroup *g, Particle *p, s32 prev, s32 index) {
         }
     }
     p->state = PARTICLE_FREE;
-    D_8011007C--;
+    mParticlesInUse--;
     if (index == g->head) {
         g->head = p->next;
         if (g->head < 0) {
             /* divides by the size twice */
-            D_80110090 = (g - group) / sizeof(ParticleGroup);
+            mGroupAllocCursor = (g - group) / sizeof(ParticleGroup);
             g->unk16 = 0;
-            g->unk27 = 0;
+            g->count = 0;
             g->unk25 = 0;
-            g->unk26 = 0;
+            g->depthBias = 0;
             g->drawType = PARTICLE_DRAW_NONE;
-            if (D_80110094 == g) {
-                D_80110094 = NULL;
+            if (mFireLightGroup == g) {
+                mFireLightGroup = NULL;
             }
             g->id = -1;
-            g->unk24 = 0xFF;
+            g->maxSize = 0xFF;
             g->flags = 0;
             particleGroupDelete(g);
         }
     } else {
-        D_80119040[prev].next = p->next;
+        mParticles[prev].next = p->next;
     }
     p->next = -1;
-    if (index < D_80110074) {
-        D_80110074 = index;
+    if (index < mFirstFreeParticle) {
+        mFirstFreeParticle = index;
     }
 }
 
@@ -403,7 +406,7 @@ void ParticleGroupFree(ParticleGroup *g) {
     Particle *p;
 
     for (i = g->head; i >= 0; i = next) {
-        p = &D_80119040[i];
+        p = &mParticles[i];
         next = p->next;
         ParticleFree(g, p, 0, i);
     }
@@ -417,13 +420,13 @@ ParticleGroup *ParticlePoolAllocate(s32 count, ParticleGroup *g) {
     s32 i;
 
     if (g == NULL) {
-        if (D_80110078 < D_80110060) {
-            for (i = 0; i < D_80110060; i++) {
-                if (++D_80110090 >= D_80110060) {
-                    D_80110090 = 0;
+        if (mGroupsInUse < mNumGroups) {
+            for (i = 0; i < mNumGroups; i++) {
+                if (++mGroupAllocCursor >= mNumGroups) {
+                    mGroupAllocCursor = 0;
                 }
-                if (group[D_80110090].head == -1) {
-                    found = &group[D_80110090];
+                if (group[mGroupAllocCursor].head == -1) {
+                    found = &group[mGroupAllocCursor];
                     break;
                 }
             }
@@ -432,21 +435,21 @@ ParticleGroup *ParticlePoolAllocate(s32 count, ParticleGroup *g) {
         found = g;
     }
     if (found != NULL) {
-        if (count > 8 && D_8011007C + count > 0x80) {
+        if (count > 8 && mParticlesInUse + count > 0x80) {
             count >>= 2;
         }
-        if (count > 3 && D_8011007C + count > 0x78) {
+        if (count > 3 && mParticlesInUse + count > 0x78) {
             count >>= 1;
         }
-        for (i = D_80110074; i < PARTICLE_MAX; i++) {
-            if (D_80119040[i].state == PARTICLE_FREE) {
+        for (i = mFirstFreeParticle; i < PARTICLE_MAX; i++) {
+            if (mParticles[i].state == PARTICLE_FREE) {
                 if (first < 0) {
                     first = i;
                 } else {
-                    D_80119040[last].next = i;
+                    mParticles[last].next = i;
                 }
                 n++;
-                D_8011007C++;
+                mParticlesInUse++;
                 last = i;
                 if (n == count) {
                     break;
@@ -455,14 +458,14 @@ ParticleGroup *ParticlePoolAllocate(s32 count, ParticleGroup *g) {
         }
         if (first >= 0) {
             if (g == NULL) {
-                D_80119040[last].next = -1;
+                mParticles[last].next = -1;
                 particleGroupAdd(found);
             } else {
-                D_80119040[last].next = found->head;
+                mParticles[last].next = found->head;
             }
             found->head = first;
-            if (D_80110074 < last) {
-                D_80110074 = last;
+            if (mFirstFreeParticle < last) {
+                mFirstFreeParticle = last;
             }
         } else {
             return NULL;
@@ -472,16 +475,16 @@ ParticleGroup *ParticlePoolAllocate(s32 count, ParticleGroup *g) {
 }
 
 void ParticleInitEmitterPoint(VECTOR32 *pos) {
-    D_801100A4 = 0;
-    D_8011D150 = *pos;
+    mEmitterMode = 0;
+    mEmitterPos = *pos;
 }
 
 void ParticleInitEmitterMask(VECTOR32 *pos, VECTOR32 *mask) {
-    D_801100A4 = 1;
-    D_8011D170 = *mask;
-    D_8011D150.vx = pos->vx - (D_8011D170.vx >> 1);
-    D_8011D150.vy = pos->vy - (D_8011D170.vy >> 1);
-    D_8011D150.vz = pos->vz - (D_8011D170.vz >> 1);
+    mEmitterMode = 1;
+    mEmitterMask = *mask;
+    mEmitterPos.vx = pos->vx - (mEmitterMask.vx >> 1);
+    mEmitterPos.vy = pos->vy - (mEmitterMask.vy >> 1);
+    mEmitterPos.vz = pos->vz - (mEmitterMask.vz >> 1);
 }
 
 
@@ -512,36 +515,36 @@ void ParticleInitEmitterXZPlane(VECTOR32 *from, VECTOR32 *to, VECTOR32 *size) {
     } else {
         s32 slope = (dz << 8) / dx;
 
-        D_801100A4 = 3;
-        D_8011D150 = *from;
-        D_8011D160 = *to;
-        D_8011D170.vx = 0x7F;
-        D_8011D170.vy = size->vy;
-        D_801100A0 = slope;
+        mEmitterMode = 3;
+        mEmitterPos = *from;
+        mEmitterEnd = *to;
+        mEmitterMask.vx = 0x7F;
+        mEmitterMask.vy = size->vy;
+        mEmitterSlope = slope;
     }
 }
 
 void ParticleInitAngle(s32 a, s32 b, s32 c) {
-    D_801100A8 = a;
-    D_801100AC = b;
-    D_801100B0 = c;
+    mStartSize = a;
+    mStartSizeRange = b;
+    mStartAngleRange = c;
 }
 
 void ParticleInitLifeColorNoInfrared(s32 life, s32 color) {
-    D_801100B8 = life;
-    D_801100BC = color;
-    D_801100C0 = 0;
+    mStartLife = life;
+    mStartColor = color;
+    mStartColorFade = 0;
 }
 
 void ParticleInitLifeColor(s32 life, s32 color) {
-    D_801100B8 = life;
+    mStartLife = life;
     if (gSniperMode && gCurrentWeapon == 12) {
         /* infrared scope: grey of the same brightness */
-        D_801100BC = ((s32)((((u32)color >> 16) & 0xFF) + ((color & 0xFF00) >> 8) + (color & 0xFF)) >> 2) << 8;
+        mStartColor = ((s32)((((u32)color >> 16) & 0xFF) + ((color & 0xFF00) >> 8) + (color & 0xFF)) >> 2) << 8;
     } else {
-        D_801100BC = color;
+        mStartColor = color;
     }
-    D_801100C0 = 0;
+    mStartColorFade = 0;
 }
 
 /* Like ParticleInitLifeColor, plus a fade that takes 3/4 of the color off over the life
@@ -549,15 +552,15 @@ void ParticleInitLifeColor(s32 life, s32 color) {
 void ParticleInitLifeColorFade(s32 life, s32 color) {
     s32 shift = 0;
 
-    D_801100B8 = life;
+    mStartLife = life;
     if (gSniperMode && gCurrentWeapon == 12) {
         color = ((s32)((((u32)color >> 16) & 0xFF) + ((color & 0xFF00) >> 8) + (color & 0xFF)) >> 2) << 8;
     }
-    D_801100BC = color;
+    mStartColor = color;
     __asm__ volatile("mtc2 %0, $30" : : "r"(life));
     __asm__ volatile("nop\n\tnop\n\tmfc2 %0, $31" : : "r"(shift));
     shift = 31 - shift;
-    D_801100C0 = ((((color & 0xFF0000) - ((color & 0xFF0000) >> 2)) >> shift) & 0xFF0000) |
+    mStartColorFade = ((((color & 0xFF0000) - ((color & 0xFF0000) >> 2)) >> shift) & 0xFF0000) |
                  ((((color & 0xFF00) - ((color & 0xFF00) >> 2)) >> shift) & 0xFF00) |
                  ((((color & 0xFF) - ((color & 0xFF) >> 2)) >> shift) & 0xFF);
 }
@@ -565,41 +568,33 @@ void ParticleInitLifeColorFade(s32 life, s32 color) {
 void ParticleInitDirection(VECTOR32 *dir, s32 range, s32 speed) {
     s32 half = range >> 1;
 
-    D_8011D180.vx = dir->vx - half;
-    D_8011D180.vy = dir->vy - half;
-    D_801100C4 = range >> 8;
-    D_801100C8 = speed;
-    D_8011D180.vz = dir->vz - half;
+    mDirBase.vx = dir->vx - half;
+    mDirBase.vy = dir->vy - half;
+    mDirRange = range >> 8;
+    mDirSpeed = speed;
+    mDirBase.vz = dir->vz - half;
 }
 
 void ParticleInitNegativeDirection(VECTOR32 *dir, s32 range, s32 speed) {
     s32 half = range >> 1;
 
-    D_8011D180.vx = -dir->vx - half;
-    D_8011D180.vy = -dir->vy - half;
-    D_801100C4 = range >> 8;
-    D_801100C8 = speed;
-    D_8011D180.vz = -dir->vz - half;
+    mDirBase.vx = -dir->vx - half;
+    mDirBase.vy = -dir->vy - half;
+    mDirRange = range >> 8;
+    mDirSpeed = speed;
+    mDirBase.vz = -dir->vz - half;
 }
-/* Particle sprite textures (0x80105E1C..) */
-typedef struct ParticleTextures {
-    /* 0x00 */ void *sprite;
-    /* 0x04 */ u8 unk04[0xC];
-    /* 0x10 */ u16 unk10; /* breath puffs start at this - 1 */
-} ParticleTextures;
-extern ParticleTextures D_80105E1C;
 void EGSDisplayBuildPoly3F(void *prim, s32 color, s32 xy0, s32 xy1, s32 xy2);
 void EGSDisplayBuildPoly3FT(void *prim, s32 color, s32 xy0, s32 uv0, s32 xy1, s32 uv1, s32 xy2, s32 uv2);
 void EGSDisplayBuildLineF(void *prim, s32 color, s32 xy0, s32 xy1);
 void EGSDisplayBuildLineG(void *prim, s32 color0, s32 xy0, s32 xy1, s32 color1);
-void EGSTextureCreateSprite(void *texture, void *sprite, s32 w, s32 h, s32 u, s32 v);
 void EGSDisplayAddPoly(void *display, void *prim);
 
 /* Random velocity component: base + random spread, scaled by the direction speed.
  * (The sign test and the value each draw their own random number.) */
 #define PARTICLE_RAND_VEL(base)                                                                          \
-    ((base) + ((D_801100C4 & rand()) << 8) >= 0 ? ((base) + ((D_801100C4 & rand()) << 8)) >> (12 - D_801100C8) \
-                                                : -(-((base) + ((D_801100C4 & rand()) << 8)) >> (12 - D_801100C8)))
+    ((base) + ((mDirRange & rand()) << 8) >= 0 ? ((base) + ((mDirRange & rand()) << 8)) >> (12 - mDirSpeed) \
+                                                : -(-((base) + ((mDirRange & rand()) << 8)) >> (12 - mDirSpeed)))
 
 /* Spawns every particle of g from the emitter/direction/life/color set up by the ParticleInit* calls. */
 void ParticleStart(ParticleGroup *g, s32 count) {
@@ -613,62 +608,62 @@ void ParticleStart(ParticleGroup *g, s32 count) {
     s32 n = count;
 
     i = g->head;
-    g->flags = D_801100B4;
-    g->unk22 = D_801100B8 >> 1;
-    g->fade = D_801100C0;
+    g->flags = mStartFlags;
+    g->halfLife = mStartLife >> 1;
+    g->fade = mStartColorFade;
     lifeShift = rand1 + 2;
     CameraGetDisplay(gCamera, &display);
     while (i >= 0) {
-        p = &D_80119040[i];
-        if (D_801100A4 == 1) {
-            p->pos.vx = D_8011D150.vx + (D_8011D170.vx & rand());
-            p->pos.vy = D_8011D150.vy + (D_8011D170.vy & rand());
-            p->pos.vz = D_8011D150.vz + (D_8011D170.vz & rand());
-        } else if (D_801100A4 == 0) {
-            p->pos = D_8011D150;
+        p = &mParticles[i];
+        if (mEmitterMode == 1) {
+            p->pos.vx = mEmitterPos.vx + (mEmitterMask.vx & rand());
+            p->pos.vy = mEmitterPos.vy + (mEmitterMask.vy & rand());
+            p->pos.vz = mEmitterPos.vz + (mEmitterMask.vz & rand());
+        } else if (mEmitterMode == 0) {
+            p->pos = mEmitterPos;
         } else {
-            p->pos.vx = D_8011D150.vx + (rand() & D_8011D170.vx) * (D_8011D160.vx - D_8011D150.vx) / D_8011D170.vx;
-            p->pos.vy = D_8011D150.vy - (D_8011D170.vy & rand());
-            p->pos.vz = D_8011D150.vz + (((p->pos.vx - D_8011D150.vx) * D_801100A0) >> 8);
+            p->pos.vx = mEmitterPos.vx + (rand() & mEmitterMask.vx) * (mEmitterEnd.vx - mEmitterPos.vx) / mEmitterMask.vx;
+            p->pos.vy = mEmitterPos.vy - (mEmitterMask.vy & rand());
+            p->pos.vz = mEmitterPos.vz + (((p->pos.vx - mEmitterPos.vx) * mEmitterSlope) >> 8);
         }
-        if (D_801100C4 != 0) {
-            p->vel.vx = PARTICLE_RAND_VEL(D_8011D180.vx);
-            p->vel.vy = (D_8011D180.vy + ((D_801100C4 & rand()) << 8)) << D_801100C8;
-            p->vel.vz = PARTICLE_RAND_VEL(D_8011D180.vz);
+        if (mDirRange != 0) {
+            p->vel.vx = PARTICLE_RAND_VEL(mDirBase.vx);
+            p->vel.vy = (mDirBase.vy + ((mDirRange & rand()) << 8)) << mDirSpeed;
+            p->vel.vz = PARTICLE_RAND_VEL(mDirBase.vz);
         } else {
-            p->vel.vx = D_8011D180.vx >> (12 - D_801100C8);
-            p->vel.vy = D_8011D180.vy << D_801100C8;
-            p->vel.vz = D_8011D180.vz >> (12 - D_801100C8);
+            p->vel.vx = mDirBase.vx >> (12 - mDirSpeed);
+            p->vel.vy = mDirBase.vy << mDirSpeed;
+            p->vel.vz = mDirBase.vz >> (12 - mDirSpeed);
         }
         p->pos.vx += p->vel.vx;
         p->pos.vy += p->vel.vy >> 12;
         p->pos.vz += p->vel.vz;
-        p->state = D_801100B8 + (n >> lifeShift);
+        p->state = mStartLife + (n >> lifeShift);
         n--;
         if ((u32)g->drawType < 2) {
-            p->color = D_801100BC;
-            p->unk62 = rand();
-            size = (D_801100AC & rand()) - (D_801100AC >> 1) + D_801100A8;
+            p->color = mStartColor;
+            p->angle = rand();
+            size = (mStartSizeRange & rand()) - (mStartSizeRange >> 1) + mStartSize;
             p->size = size;
             p->unk5C = (size >> 1) + 0x800;
-            p->unk64 = (D_801100B0 & rand()) - (D_801100B0 >> 1);
+            p->spin = (mStartAngleRange & rand()) - (mStartAngleRange >> 1);
             prim = p->prim;
             if (g->flags & 0x8000) {
                 do {
-                    EGSDisplayBuildPoly3FT(prim, D_801100BC, 0x190, 0, 0x190, 0, 0x190, 0);
+                    EGSDisplayBuildPoly3FT(prim, mStartColor, 0x190, 0, 0x190, 0, 0x190, 0);
                 } while (0);
             } else {
                 do {
-                    EGSDisplayBuildPoly3F(prim, D_801100BC, 0x190, 0x190, 0x190);
+                    EGSDisplayBuildPoly3F(prim, mStartColor, 0x190, 0x190, 0x190);
                 } while (0);
             }
         } else if (g->drawType == 4) {
-            EGSTextureCreateSprite(D_80105E1C.sprite, p->prim, 0x80, 0x80, 0, 0);
-            p->color = D_801100BC;
+            EGSTextureCreateSprite(gMultiTextures[1].textures, (EGSSprite *)p->prim, 0x80, 0x80, 0, 0);
+            p->color = mStartColor;
             *(s32 *)p->prim &= ~0x40;
             goto next;
         } else if (g->drawType == 2) {
-            s32 c = D_801100BC;
+            s32 c = mStartColor;
             /* FAKE: an empty asm that "stores" display keeps combine from merging the color
              * load into `lw a1` (mem_last_set), so sched1 births it after a2 as in the original. */
             __asm__("" : "=m"(display));
@@ -676,8 +671,8 @@ void ParticleStart(ParticleGroup *g, s32 count) {
             EGSDisplayBuildLineF(prim, c, 0x190, 0x190);
         } else if (g->drawType == 3) {
             prim = p->prim;
-            p->color = D_801100BC;
-            EGSDisplayBuildLineG(prim, 0, 0x190, 0x190, D_801100BC);
+            p->color = mStartColor;
+            EGSDisplayBuildLineG(prim, 0, 0x190, 0x190, mStartColor);
         } else {
             goto next;
         }
@@ -708,7 +703,6 @@ void ParticleInitBreath(void) {
 }
 
 
-s32 EGSTextureSetSpriteTransparency(void *sprite, s32 mode);
 
 /* x >> n rounded towards zero */
 #define SHIFT_TO_ZERO(x, n) ((x) >= 0 ? (x) >> (n) : -(-(x) >> (n)))
@@ -735,23 +729,23 @@ void ParticleBreath(s32 id) {
     dir.vz = ((AnimFramesView *)gobj->anim)->frames[0]->m[2][2];
     dir.vy = -dir.vy;
     ParticleInitLifeColorNoInfrared(8, 0x1E1E1E);
-    D_801100B4 = 0x10;
+    mStartFlags = 0x10;
     g = iParticleExplosion(-1, &pos, 1, 0, -1, 0xFFF, 0);
     if (g != NULL) {
-        g->unk23 = 3;
-        p = &D_80119040[g->head];
+        g->size = 3;
+        p = &mParticles[g->head];
         anim = (PlayerAnimView *)gobj->anim;
         if (!(anim->flags0B & 0x20) && anim->unk16 != -1) {
             side = anim->unk16 == 1 ? 0x18 : 0;
         } else {
             side = -0x18;
         }
-        g->unk26 = side;
+        g->depthBias = side;
         if (id == gPlayerOffset) {
-            g->unk26 = side + 0x1E;
+            g->depthBias = side + 0x1E;
         }
-        g->unk1C = 3;
-        p->unk64 = D_80105E1C.unk10 - 1;
+        g->aux = 3;
+        p->spin = gMultiTextures[3].count - 1;
         p->vel.vx = -SHIFT_TO_ZERO(dir.vx, 10);
         p->vel.vy = -dir.vy << 2;
         p->vel.vz = -SHIFT_TO_ZERO(dir.vz, 10);
@@ -760,7 +754,7 @@ void ParticleBreath(s32 id) {
         p->pos.vz = pos.vz + (p->vel.vz << 2);
         p->state = (rand() & 7) + 12;
         p->unk60 = p->state;
-        EGSTextureSetSpriteTransparency(p->prim, 1);
+        EGSTextureSetSpriteTransparency((EGSSprite *)p->prim, 1);
     }
 }
 
@@ -825,32 +819,32 @@ s32 ParticleDamageDelay(s32 id, VECTOR32 *target) {
 void ParticleTaserRetract(void) {
     if (particleTaserState != 3) {
         particleTaserState = 3;
-        if (D_80118FE0[0].on) {
-            EGSDisplayPointSourceOff(&D_80118FE0[0]);
+        if (mPointLights[0].on) {
+            EGSDisplayPointSourceOff(&mPointLights[0]);
         }
     }
 }
 
 void ParticleTaserSetTarget(s32 arg0, s32 target) {
     if (target < 0) {
-        D_801100E4 = 13;
+        mTaserTargetBone = 13;
     } else {
-        D_801100E4 = target;
+        mTaserTargetBone = target;
     }
 }
 
 void ParticleTaserGetDestination(GameObjectRuntime *target, VECTOR32 *out) {
     s16 tmp[4];
 
-    if (D_801100EC) {
+    if (mTaserFromSniper) {
         *out = *SniperGetTarget(tmp);
     } else if (target != NULL) {
-        out->vx = ((AnimFramesView *)target->anim)->frames[D_801100E4]->pos.vx;
-        out->vy = ((AnimFramesView *)target->anim)->frames[D_801100E4]->pos.vy;
-        out->vz = ((AnimFramesView *)target->anim)->frames[D_801100E4]->pos.vz;
+        out->vx = ((AnimFramesView *)target->anim)->frames[mTaserTargetBone]->pos.vx;
+        out->vy = ((AnimFramesView *)target->anim)->frames[mTaserTargetBone]->pos.vy;
+        out->vz = ((AnimFramesView *)target->anim)->frames[mTaserTargetBone]->pos.vz;
         out->vy = -out->vy;
     } else {
-        *out = ((TargetPosView *)D_801100E0->target)->pos;
+        *out = ((TargetPosView *)mTaserShooter->target)->pos;
     }
 }
 
@@ -869,58 +863,58 @@ void ParticleTaser(VECTOR32 *pos) {
     if (gTaserGobjID >= 0) {
         target = gameObjectsInfo[gTaserGobjID].runtime;
     }
-    WeaponGetTip(gObjPlayer, &D_8011D190);
-    D_801100E0 = gObjPlayer;
-    D_801100EC = gSniperMode;
+    WeaponGetTip(gObjPlayer, &mWireStart);
+    mTaserShooter = gObjPlayer;
+    mTaserFromSniper = gSniperMode;
     if (target != NULL) {
-        dest.vx = ((AnimFramesView *)target->anim)->frames[D_801100E4]->pos.vx;
-        dest.vy = ((AnimFramesView *)target->anim)->frames[D_801100E4]->pos.vy;
-        dest.vz = ((AnimFramesView *)target->anim)->frames[D_801100E4]->pos.vz;
+        dest.vx = ((AnimFramesView *)target->anim)->frames[mTaserTargetBone]->pos.vx;
+        dest.vy = ((AnimFramesView *)target->anim)->frames[mTaserTargetBone]->pos.vy;
+        dest.vz = ((AnimFramesView *)target->anim)->frames[mTaserTargetBone]->pos.vz;
         dest.vy = -dest.vy;
     } else {
         dest = *pos;
     }
-    dir.vx = D_8011D190.vx - dest.vx;
-    dir.vy = D_8011D190.vy - dest.vy;
-    dir.vz = D_8011D190.vz - dest.vz;
+    dir.vx = mWireStart.vx - dest.vx;
+    dir.vy = mWireStart.vy - dest.vy;
+    dir.vz = mWireStart.vz - dest.vz;
     GTEMath_VectorNormal(&dir, &dir);
-    EGSGeometry_GetFuzzyDistancePoint2Point(&D_8011D190, &dest, &dist);
+    EGSGeometry_GetFuzzyDistancePoint2Point(&mWireStart, &dest, &dist);
     if (dist > 0xA00) {
-        D_801100D4 = 0x80;
+        mWireSag = 0x80;
     } else {
-        D_801100D4 = dist / 20;
+        mWireSag = dist / 20;
     }
-    D_8011D1B0.vx = -dir.vx >> 4;
-    D_8011D1B0.vy = -dir.vy >> 4;
-    D_8011D1B0.vz = -dir.vz >> 4;
-    D_801100CC = dist >> 8;
-    if (D_801100CC < 0) {
-        D_801100CC = 0;
+    mWireDir.vx = -dir.vx >> 4;
+    mWireDir.vy = -dir.vy >> 4;
+    mWireDir.vz = -dir.vz >> 4;
+    mWireLength = dist >> 8;
+    if (mWireLength < 0) {
+        mWireLength = 0;
     }
-    D_801100D0 = D_801100CC;
+    mWireSegmentsFlying = mWireLength;
     ParticleInitEmitterPoint(&dest);
     ParticleInitLifeColor(1, 0xFFFFFF);
-    ParticleInitDirection(&D_8011D1B0, 0, 0);
+    ParticleInitDirection(&mWireDir, 0, 0);
     g = ParticlePoolAllocate(32, NULL);
     if (g != NULL) {
-        g->unk23 = 10;
+        g->size = 10;
         g->updateType = 6;
-        g->unk1C = 0;
+        g->aux = 0;
         g->wind = 0;
         g->drawType = 3;
         ParticleStart(g, 32);
-        g->unk27 = 0;
-        g->unk26 = -5;
-        D_8011D1A0 = D_8011D190;
+        g->count = 0;
+        g->depthBias = -5;
+        mWireEnd = mWireStart;
         particleTaserState = 1;
-        D_801100DC = g;
-        EGSFrameSetPosition(D_80118FE0[0].frame, 0, &D_8011D190);
-        EGSDisplayPointSourceParams(&D_80118FE0[0], 100, 0xFF0000);
-        if (!D_80118FE0[0].on) {
-            EGSDisplayPointSourceOn(&D_80118FE0[0]);
+        mWireGroup = g;
+        EGSFrameSetPosition(mPointLights[0].frame, 0, &mWireStart);
+        EGSDisplayPointSourceParams(&mPointLights[0], 100, 0xFF0000);
+        if (!mPointLights[0].on) {
+            EGSDisplayPointSourceOn(&mPointLights[0]);
         }
     }
-    D_801100E8 = ((TargetInfo *)gObjPlayer->target)->unk60;
+    mTaserTargetInfo60 = ((TargetInfo *)gObjPlayer->target)->unk60;
 }
 
 
@@ -976,87 +970,87 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
     s32 count;
     ParticleGroup *g;
 
-    if (particleTaserState != 3 && D_801100E0->healthInfo->health <= 0) {
+    if (particleTaserState != 3 && mTaserShooter->healthInfo->health <= 0) {
         particleTaserState = 3;
     }
     if (gTaserGobjID >= 0) {
         target = gameObjectsInfo[gTaserGobjID].runtime;
     }
-    ParticleTaserGetDestination(target, &D_8011D1A0);
-    dir.vx = D_8011D190.vx - D_8011D1A0.vx;
-    dir.vy = D_8011D190.vy - D_8011D1A0.vy;
-    dir.vz = D_8011D190.vz - D_8011D1A0.vz;
+    ParticleTaserGetDestination(target, &mWireEnd);
+    dir.vx = mWireStart.vx - mWireEnd.vx;
+    dir.vy = mWireStart.vy - mWireEnd.vy;
+    dir.vz = mWireStart.vz - mWireEnd.vz;
     GTEMath_VectorNormal(&dir, &dir);
-    D_8011D1B0.vx = -dir.vx >> 4;
-    D_8011D1B0.vy = -dir.vy >> 4;
-    D_8011D1B0.vz = -dir.vz >> 4;
-    EGSDisplayPointSourceParams(&D_80118FE0[0], rand() % 64 + 0x5A, ((rand() & 0x7F) + 0x7F) << 16);
-    idx = D_801100DC->head;
-    cur = D_8011D190;
-    if (D_801100D0 > 0) {
-        D_801100D0--;
-        pos.vx = D_8011D190.vx + D_8011D1B0.vx * (D_801100CC - D_801100D0);
-        pos.vy = D_8011D190.vy + D_8011D1B0.vy * (D_801100CC - D_801100D0);
-        pos.vz = D_8011D190.vz + D_8011D1B0.vz * (D_801100CC - D_801100D0);
+    mWireDir.vx = -dir.vx >> 4;
+    mWireDir.vy = -dir.vy >> 4;
+    mWireDir.vz = -dir.vz >> 4;
+    EGSDisplayPointSourceParams(&mPointLights[0], rand() % 64 + 0x5A, ((rand() & 0x7F) + 0x7F) << 16);
+    idx = mWireGroup->head;
+    cur = mWireStart;
+    if (mWireSegmentsFlying > 0) {
+        mWireSegmentsFlying--;
+        pos.vx = mWireStart.vx + mWireDir.vx * (mWireLength - mWireSegmentsFlying);
+        pos.vy = mWireStart.vy + mWireDir.vy * (mWireLength - mWireSegmentsFlying);
+        pos.vz = mWireStart.vz + mWireDir.vz * (mWireLength - mWireSegmentsFlying);
         angle = 0x200;
-        c = D_801100D4;
+        c = mWireSag;
         t2 = c * 2;
         __asm__("" : "=r"(t2) : "0"(t2));
         sag = t2;
-        D_80110034 = 0;
-        D_80110038 = 0;
-        D_80110030 = sag;
-        D_801100D8 = sag;
-        D_8011D1A0 = pos;
-        angleStep = ((D_801100CC - D_801100D0) << 5) / D_801100CC;
+        mWireSwingAmplitude = 0;
+        mWireSwingPhase = 0;
+        mWireSagAmplitude = sag;
+        mWireSagStart = sag;
+        mWireEnd = pos;
+        angleStep = ((mWireLength - mWireSegmentsFlying) << 5) / mWireLength;
         swing = 0;
         if (particleTaserState == 3) {
-            D_801100D0 = 0;
-        } else if (D_801100D0 <= 0) {
-            D_80110034 = c;
+            mWireSegmentsFlying = 0;
+        } else if (mWireSegmentsFlying <= 0) {
+            mWireSwingAmplitude = c;
             if (!(rand() & 1)) {
-                D_80110034 = -D_80110034;
+                mWireSwingAmplitude = -mWireSwingAmplitude;
             }
             particleTaserState = 2;
-            NPCSoundGobj(1, gPlayerOffset, &D_8011D1A0, 0x1E0);
+            NPCSoundGobj(1, gPlayerOffset, &mWireEnd, 0x1E0);
         }
     } else {
         if (particleTaserState == 1) {
             particleTaserState = 2;
-            NPCSoundGobj(1, gPlayerOffset, &D_8011D1A0, 0x1E0);
+            NPCSoundGobj(1, gPlayerOffset, &mWireEnd, 0x1E0);
         }
         angle = 0x200;
-        pos.vx = D_8011D1A0.vx;
-        pos.vy = D_8011D1A0.vy;
-        pos.vz = D_8011D1A0.vz;
+        pos.vx = mWireEnd.vx;
+        pos.vy = mWireEnd.vy;
+        pos.vz = mWireEnd.vz;
         angleStep = 0x20;
-        if (D_80110030 > 0) {
-            D_80110030 -= D_80110030 >> 4;
+        if (mWireSagAmplitude > 0) {
+            mWireSagAmplitude -= mWireSagAmplitude >> 4;
         }
-        if (D_80110034 > 0) {
-            D_80110034 -= D_80110030 >> 4;
+        if (mWireSwingAmplitude > 0) {
+            mWireSwingAmplitude -= mWireSagAmplitude >> 4;
         }
-        sag = (D_80110030 * rsin(D_80110038)) >> 12;
-        swing = (D_80110034 * rsin(D_80110038)) >> 12;
-        D_80110038 += ((D_801100D4 >> 1) << 12) / 360;
+        sag = (mWireSagAmplitude * rsin(mWireSwingPhase)) >> 12;
+        swing = (mWireSwingAmplitude * rsin(mWireSwingPhase)) >> 12;
+        mWireSwingPhase += ((mWireSag >> 1) << 12) / 360;
     }
-    phase2 = (gSystemTick & 0x7F) * (0x80 - D_801100D4 / 2);
-    phaseStep = ((D_801100D4 >> 2) << 12) / 360;
+    phase2 = (gSystemTick & 0x7F) * (0x80 - mWireSag / 2);
+    phaseStep = ((mWireSag >> 2) << 12) / 360;
     phase = phase2;
-    step.vx = (pos.vx - D_8011D190.vx) / 32;
-    step.vy = (pos.vy - D_8011D190.vy) / 32;
-    step.vz = (pos.vz - D_8011D190.vz) / 32;
+    step.vx = (pos.vx - mWireStart.vx) / 32;
+    step.vy = (pos.vy - mWireStart.vy) / 32;
+    step.vz = (pos.vz - mWireStart.vz) / 32;
     bx = cur.vx;
     by = cur.vy;
     bz = cur.vz;
     while (idx >= 0) {
         s32 next;
-        p = &D_80119040[idx];
+        p = &mParticles[idx];
         next = p->next;
         if (particleTaserState == 3) {
             if (--p->state == 0) {
-                ParticleFree(D_801100DC, p, prev, idx);
-                D_80110034 = 0x100;
+                ParticleFree(mWireGroup, p, prev, idx);
+                mWireSwingAmplitude = 0x100;
             } else {
                 prev = idx;
             }
@@ -1109,7 +1103,7 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
                 if (screen.vz > 0) {
                     line->xy1 = (u16)screen.vx - (screen.vy << 16);
                     c2 = (screen.vz >> 2) - (screen.vz >> 4);
-                    u = D_801100DC->unk26 - 16;
+                    u = mWireGroup->depthBias - 16;
                     c2 += u;
                     if (c2 >= 0) {
                         line->depth = c2;
@@ -1127,7 +1121,7 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
         i++;
         idx = next;
     }
-    if (D_801100DC->head < 0) {
+    if (mWireGroup->head < 0) {
         particleTaserState = 0;
         return;
     }
@@ -1135,60 +1129,49 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
         if (target != NULL) {
             flag = gSystemTick & 1;
         } else {
-            flag = D_801100D4 > 0x40;
+            flag = mWireSag > 0x40;
         }
-        if (D_801100E8 != 25) {
+        if (mTaserTargetInfo60 != 25) {
             if (!flag) {
                 g = ParticleHitWall(-1, &cur, &step, 0xFFC8C8);
             } else {
-                VECTOR32 zero = D_80012000;
+                VECTOR32 zero = mOriginVector;
 
                 if (target != NULL) {
-                    floor = D_8011D1A0.vy - 0x60;
-                    if (D_80110088 < floor) {
-                        floor = D_80110088;
+                    floor = mWireEnd.vy - 0x60;
+                    if (mDefaultFloorY < floor) {
+                        floor = mDefaultFloorY;
                     }
                     count = (rand() & 1) + 1;
                 } else {
-                    floor = D_80110088;
+                    floor = mDefaultFloorY;
                     count = (rand() & 3) + 3;
                 }
-                D_801100B4 = 0x40;
-                ParticleInitEmitterPoint(&D_8011D1A0);
+                mStartFlags = 0x40;
+                ParticleInitEmitterPoint(&mWireEnd);
                 ParticleInitLifeColorFade(0x18, 0xFFC8C8);
                 ParticleInitDirection(&zero, 0x7FF, 0);
                 g = ParticlePoolAllocate(count, NULL);
                 if (g == NULL) {
                     return;
                 }
-                g->unk23 = 3;
+                g->size = 3;
                 g->wind = -0x2916;
-                g->unk1C = floor;
+                g->aux = floor;
                 g->updateType = 10;
                 g->drawType = 0;
                 ParticleStart(g, count);
             }
             if (g != NULL) {
-                g->unk26 = -5;
-                g->unk24 = 3;
+                g->depthBias = -5;
+                g->maxSize = 3;
             }
         }
     }
 }
 
 
-/* Per-weapon info (0x20 bytes each); flags bits 11-13: tracer every n shots */
-typedef struct WeaponInfo {
-    /* 0x00 */ u32 flags;
-    /* 0x04 */ u8 unk04[0x1C];
-} WeaponInfo;
-extern WeaponInfo D_80105F58[];
 
-/* View of NPCInfo's shot counter. */
-typedef struct NPCShotView {
-    /* 0x00 */ u8 unk00[0x36];
-    /* 0x36 */ s16 shots;
-} NPCShotView;
 
 /* Ambient light of the object's sector (GameObjectAnim 0x1C) */
 typedef struct AnimLightView {
@@ -1251,16 +1234,16 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR32 *target) {
     }
     CameraGetDisplay(gCamera, &display);
     if ((gobj->npcState == 1 || gobj->npcState == 2) && *(s32 *)gobj->anim != 0) {
-        WeaponGetTip(gobj, &D_80118FD0);
+        WeaponGetTip(gobj, &mGunTip);
     } else if (GOBJ_TYPE(id) == 3) {
         VECTOR32 dir;
         EGSFrame *gun;
 
         gun = ((AnimFramesView *)gobj->anim)->frames[4];
-        D_80118FD0.vx = gun->pos.vx;
-        D_80118FD0.vy = gun->pos.vy;
-        D_80118FD0.vz = gun->pos.vz;
-        D_80118FD0.vy = -D_80118FD0.vy;
+        mGunTip.vx = gun->pos.vx;
+        mGunTip.vy = gun->pos.vy;
+        mGunTip.vz = gun->pos.vz;
+        mGunTip.vy = -mGunTip.vy;
         dir.vx = gun->m[0][2];
         dir.vy = gun->m[1][2];
         dir.vz = gun->m[2][2];
@@ -1268,49 +1251,49 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR32 *target) {
         dir.vx = EGSMathFIXMul(dir.vx, 0x100);
         dir.vy = EGSMathFIXMul(dir.vy, 0x100);
         dir.vz = EGSMathFIXMul(dir.vz, 0x100);
-        D_80118FD0.vx += dir.vx;
-        D_80118FD0.vy += dir.vy;
-        D_80118FD0.vz += dir.vz;
+        mGunTip.vx += dir.vx;
+        mGunTip.vy += dir.vy;
+        mGunTip.vz += dir.vz;
     } else {
         return;
     }
-    D_80118FC0.vx = D_80118FD0.vx - target->vx;
-    D_80118FC0.vy = D_80118FD0.vy - target->vy;
-    D_80118FC0.vz = D_80118FD0.vz - target->vz;
-    GTEMath_VectorNormal(&D_80118FC0, &D_80118FC0);
-    EGSGeometry_GetFuzzyDistancePoint2Point(&D_80118FD0, target, &dist);
-    D_80118FC0.vx = -D_80118FC0.vx >> 3;
-    D_80118FC0.vy = -D_80118FC0.vy >> 3;
-    D_80118FC0.vz = -D_80118FC0.vz >> 3;
+    mShotDir.vx = mGunTip.vx - target->vx;
+    mShotDir.vy = mGunTip.vy - target->vy;
+    mShotDir.vz = mGunTip.vz - target->vz;
+    GTEMath_VectorNormal(&mShotDir, &mShotDir);
+    EGSGeometry_GetFuzzyDistancePoint2Point(&mGunTip, target, &dist);
+    mShotDir.vx = -mShotDir.vx >> 3;
+    mShotDir.vy = -mShotDir.vy >> 3;
+    mShotDir.vz = -mShotDir.vz >> 3;
     steps = (dist - 0x200) >> 9;
     if (gobj->npc != NULL) {
-        shots = __builtin_abs(((NPCShotView *)gobj->npc)->shots);
-        rate = D_80105F58[GOBJ_NPC_WEAPON(gobj)].flags >> 11;
+        shots = __builtin_abs(NPC_OF(gobj)->shots);
+        rate = gWeaponInfo[GOBJ_NPC_WEAPON(gobj)].flags >> 11;
         rate &= 7;
     } else {
-        rate = D_80105F58[gCurrentWeapon].flags >> 11;
+        rate = gWeaponInfo[gCurrentWeapon].flags >> 11;
         rate &= 7;
-        shots = ((NPCShotView *)gobj->npc)->shots; /* NULL here */
+        shots = NPC_OF(gobj)->shots; /* NULL here */
     }
     if (steps >= 0 && id != gPlayerOffset && rate > 0 && shots % rate == 0) {
-        g = ParticlePoolAllocate(1, D_80110068);
+        g = ParticlePoolAllocate(1, mLastTracerGroup);
         if (g != NULL) {
             g->updateType = 5;
             g->drawType = 3;
-            line = &D_80119040[g->head];
-            line->vel.vx = D_80118FC0.vx;
-            line->vel.vy = D_80118FC0.vy << 12;
-            line->vel.vz = D_80118FC0.vz;
-            D_80110068 = g;
-            g->unk26 = 0;
-            D_80118FD0.vx = target->vx - steps * D_80118FC0.vx;
-            D_80118FD0.vy = target->vy - steps * D_80118FC0.vy;
-            D_80118FD0.vz = target->vz - steps * D_80118FC0.vz;
-            line->wx = D_80118FD0.vx - D_80118FC0.vx;
-            line->wy = D_80118FD0.vy - D_80118FC0.vy;
-            line->wz = D_80118FD0.vz - D_80118FC0.vz;
+            line = &mParticles[g->head];
+            line->vel.vx = mShotDir.vx;
+            line->vel.vy = mShotDir.vy << 12;
+            line->vel.vz = mShotDir.vz;
+            mLastTracerGroup = g;
+            g->depthBias = 0;
+            mGunTip.vx = target->vx - steps * mShotDir.vx;
+            mGunTip.vy = target->vy - steps * mShotDir.vy;
+            mGunTip.vz = target->vz - steps * mShotDir.vz;
+            line->wx = mGunTip.vx - mShotDir.vx;
+            line->wy = mGunTip.vy - mShotDir.vy;
+            line->wz = mGunTip.vz - mShotDir.vz;
             line->state = steps + 2;
-            line->pos = D_80118FD0;
+            line->pos = mGunTip;
             line->color = 0x96C8;
             prim = line->prim;
             if (gSniperMode && gCurrentWeapon == 12) {
@@ -1320,7 +1303,7 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR32 *target) {
             EGSDisplayAddPoly(display, prim);
         }
     }
-    if (id == gPlayerOffset && D_8011007C + 24 < 0x78 && !(gSniperMode && gCurrentWeapon == 12)) {
+    if (id == gPlayerOffset && mParticlesInUse + 24 < 0x78 && !(gSniperMode && gCurrentWeapon == 12)) {
         anim = (FootAnimView *)gobj->anim;
         c = anim->light->r + anim->light->g + anim->light->b;
         light = c >> 1;
@@ -1330,7 +1313,7 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR32 *target) {
         {
             GOBJ_MATRIX mat; /* the shell bone's rotation, y flipped */
 
-            fd = &D_80118FD0;
+            fd = &mGunTip;
             fd->vx = anim->frames[8]->pos.vx;
             fd->vy = ((FootAnimView *)gobj->anim)->frames[8]->pos.vy;
             fd->vz = ((FootAnimView *)gobj->anim)->frames[8]->pos.vz;
@@ -1344,45 +1327,45 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR32 *target) {
             mat.m[2][0] = ((FootAnimView *)gobj->anim)->frames[8]->m[2][0];
             mat.m[2][1] = -((FootAnimView *)gobj->anim)->frames[8]->m[2][1];
             mat.m[2][2] = ((FootAnimView *)gobj->anim)->frames[8]->m[2][2];
-            D_80118FC0.vx = mat.m[0][1];
-            D_80118FC0.vy = mat.m[1][1];
-            D_80118FC0.vz = mat.m[2][1];
+            mShotDir.vx = mat.m[0][1];
+            mShotDir.vy = mat.m[1][1];
+            mShotDir.vz = mat.m[2][1];
         }
-        D_80118FC0.vx = -D_80118FC0.vx;
-        D_80118FC0.vy = -D_80118FC0.vy;
-        D_80118FC0.vz = -D_80118FC0.vz;
-        tmp = D_80118FC0.vz << 3;
+        mShotDir.vx = -mShotDir.vx;
+        mShotDir.vy = -mShotDir.vy;
+        mShotDir.vz = -mShotDir.vz;
+        tmp = mShotDir.vz << 3;
         light9 = light * 9;
-        D_80118FC0.vy = (rand() & 0x1FFF) | 0x8000;
-        D_80118FC0.vz = (rand() & 0x1FFF) - (D_80118FC0.vx << 3);
+        mShotDir.vy = (rand() & 0x1FFF) | 0x8000;
+        mShotDir.vz = (rand() & 0x1FFF) - (mShotDir.vx << 3);
         light = light9 >> 8;
-        D_80118FC0.vx = tmp + (rand() & 0x1FFF);
-        g = ParticlePoolAllocate(1, D_80110064);
+        mShotDir.vx = tmp + (rand() & 0x1FFF);
+        g = ParticlePoolAllocate(1, mLastShellGroup);
         if (g != NULL) {
             VECTOR32 hand;
             register void *pa __asm__("$4");
 
-            p = &D_80119040[g->head];
+            p = &mParticles[g->head];
             hand.vx = ((FootAnimView *)gobj->anim)->frames[7]->pos.vx;
             hand.vy = ((FootAnimView *)gobj->anim)->frames[7]->pos.vy;
             hand.vz = ((FootAnimView *)gobj->anim)->frames[7]->pos.vz;
             hand.vy = -hand.vy;
-            D_80110064 = g;
-            floor = D_80110088;
+            mLastShellGroup = g;
+            floor = mDefaultFloorY;
             if (hand.vy + 0x20 < floor) {
                 floor = hand.vy + 0x20;
             }
             g->wind = -0x2000;
             g->updateType = 7;
-            g->unk1C = floor;
+            g->aux = floor;
             g->drawType = 2;
             p->pos = *fd;
             p->state = 60;
-            p->vel.vx = D_80118FC0.vx >> 12;
-            p->vel.vy = D_80118FC0.vy;
-            p->vel.vz = D_80118FC0.vz >> 12;
-            p->unk62 = rand() & 0x7FF;
-            p->unk64 = 0x100;
+            p->vel.vx = mShotDir.vx >> 12;
+            p->vel.vy = mShotDir.vy;
+            p->vel.vz = mShotDir.vz >> 12;
+            p->angle = rand() & 0x7FF;
+            p->spin = 0x100;
             p->unk60 = 7;
             pa = p->prim;
             c = light9 >> 10;
@@ -1393,9 +1376,9 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR32 *target) {
     __asm__("" : : "r"(steps)); __asm__("" : : "r"(steps)); __asm__("" : : "r"(steps)); __asm__("" : : "r"(steps));
 }
 
-static const VECTOR32 D_80012000 = { 0, 0, 0, 0 };
+static const VECTOR32 mOriginVector = { 0, 0, 0, 0 };
 
-static const VECTOR32 D_80012010 = { 0, 0x1000, 0, 0 };
+static const VECTOR32 mUpVector = { 0, 0x1000, 0, 0 };
 
 #define BONE_LEFT_FOOT 1
 #define BONE_RIGHT_FOOT 7
@@ -1403,7 +1386,7 @@ static const VECTOR32 D_80012010 = { 0, 0x1000, 0, 0 };
 /* Two splashes kicked sideways from the player's foot (right when foot != 0). */
 void ParticleFootSplash(s32 foot) {
     VECTOR32 pos;
-    VECTOR32 dir = D_80012010;
+    VECTOR32 dir = mUpVector;
     VECTOR32 mask = {15, 0, 15};
     FootAnimView *anim;
     ParticleGroup *g;
@@ -1412,7 +1395,7 @@ void ParticleFootSplash(s32 foot) {
     s32 bone;
     s32 tmp;
 
-    if (D_8011007C + 16 < 0x78) {
+    if (mParticlesInUse + 16 < 0x78) {
         anim = (FootAnimView *)gObjPlayer->anim;
         light = (anim->light->r + anim->light->g + anim->light->b) >> 1;
         if (light > 0x1000) {
@@ -1428,7 +1411,7 @@ void ParticleFootSplash(s32 foot) {
         pos.vy = ((FootAnimView *)gObjPlayer->anim)->frames[bone]->pos.vy;
         pos.vz = ((FootAnimView *)gObjPlayer->anim)->frames[bone]->pos.vz;
         pos.vy = -pos.vy;
-        pos.vy = D_80110088; /* the foot height is overridden by the floor */
+        pos.vy = mDefaultFloorY; /* the foot height is overridden by the floor */
         ParticleInitAngle(0x555, 0, 0xFF);
         ParticleInitLifeColorFade(8, color);
         dir.vx = ((FootAnimView *)gObjPlayer->anim)->frame->m[0][2];
@@ -1438,7 +1421,7 @@ void ParticleFootSplash(s32 foot) {
         tmp = dir.vx;
         dir.vx = dir.vz;
         dir.vz = -tmp;
-        D_801100B4 = 0x688;
+        mStartFlags = 0x688;
         dir.vy = (gObjPlayer->cas->flags & 8) ? 0x200 : 0x100;
         pos.vx += dir.vx >> 9;
         pos.vz += dir.vz >> 9;
@@ -1446,13 +1429,13 @@ void ParticleFootSplash(s32 foot) {
         ParticleInitDirection(&dir, 0x7FF, 3);
         g = ParticlePoolAllocate(8, NULL);
         if (g != NULL) {
-            g->unk23 = 2;
+            g->size = 2;
             g->wind = -0x2916;
             g->updateType = 8;
             g->drawType = 3;
-            g->unk1C = D_80110088;
+            g->aux = mDefaultFloorY;
             ParticleStart(g, 8);
-            g->unk26 = -10;
+            g->depthBias = -10;
         }
         dir.vx = -dir.vx;
         dir.vz = -dir.vz;
@@ -1462,13 +1445,13 @@ void ParticleFootSplash(s32 foot) {
         ParticleInitDirection(&dir, 0x7FF, 3);
         g = ParticlePoolAllocate(8, NULL);
         if (g != NULL) {
-            g->unk23 = 2;
+            g->size = 2;
             g->wind = -0x2916;
             g->updateType = 8;
             g->drawType = 3;
-            g->unk1C = D_80110088;
+            g->aux = mDefaultFloorY;
             ParticleStart(g, 8);
-            g->unk26 = -10;
+            g->depthBias = -10;
         }
     }
 }
@@ -1524,59 +1507,59 @@ ParticleGroup *ParticleHitGobj(s32 arg0, s32 id, VECTOR32 *pos, VECTOR32 *normal
             side -= 0x14;
         }
     }
-    D_801100B4 = behind | 0x10430;
+    mStartFlags = behind | 0x10430;
     ParticleInitDirection(&n, 0x1FFF, 1);
     g = ParticlePoolAllocate(20, NULL);
     if (g != NULL) {
-        g->unk23 = 8;
+        g->size = 8;
         g->wind = -0x400;
         g->updateType = update = 8;
         g->drawType = draw = 3;
-        g->unk1C = D_80110088;
+        g->aux = mDefaultFloorY;
         ParticleStart(g, 20);
         if (arg0 >= 0) {
             g->gobjId = id;
             if (id != gPlayerOffset) {
                 unk0C = ((HealthView *)gobj->healthInfo)->unk0C;
-                g->unk26 = side;
+                g->depthBias = side;
                 if (unk0C < 0x33 && unk0C < ((HealthView *)gobj->healthInfo)->health) {
                     return g;
                 }
-                if (D_80110088 < at.vy) {
+                if (mDefaultFloorY < at.vy) {
                     ParticleInitLifeColor(12, 0xC8);
-                    D_801100B4 = 0x10490;
+                    mStartFlags = 0x10490;
                     ParticleInitDirection(&n, 0x7FFF, 0);
                     g2 = ParticlePoolAllocate(8, NULL);
                     if (g2 != NULL) {
-                        g2->unk23 = 3;
+                        g2->size = 3;
                         g2->wind = -0x148B;
                         g2->updateType = update;
                         g2->drawType = draw;
-                        g2->unk1C = D_80110088;
+                        g2->aux = mDefaultFloorY;
                         ParticleStart(g2, 8);
-                        g2->unk26 = side;
+                        g2->depthBias = side;
                         g2->gobjId = id;
                     }
                 }
             } else {
-                g->unk26 = side;
+                g->depthBias = side;
                 if (!(gobj->cas->flags & 2)) {
                     return g;
                 }
                 ParticleInitEmitterPoint(&at);
                 ParticleInitAngle(0x555, 0, 0xFF);
                 ParticleInitLifeColorFade(8, 0x80);
-                D_801100B4 = 0x20228;
+                mStartFlags = 0x20228;
                 ParticleInitDirection(&n, 0x1FF, 0);
                 g2 = ParticlePoolAllocate(6, NULL);
                 if (g2 != NULL) {
-                    g2->unk23 = 6;
+                    g2->size = 6;
                     g2->wind = -0x10;
-                    g2->unk1C = 0;
+                    g2->aux = 0;
                     g2->updateType = 10;
                     g2->drawType = 0;
                     ParticleStart(g2, 6);
-                    g2->unk26 = side;
+                    g2->depthBias = side;
                     g2->gobjId = id;
                 }
             }
@@ -1625,37 +1608,37 @@ ParticleGroup *ParticleHitFlakJacket(s32 arg0, s32 id, VECTOR32 *pos, VECTOR32 *
             side -= 0x14;
         }
     }
-    D_801100B4 = behind | 0x10420;
+    mStartFlags = behind | 0x10420;
     ParticleInitDirection(&n, 0x1FFF, 2);
     g = ParticlePoolAllocate(8, NULL);
     if (g != NULL) {
-        g->unk23 = 5;
+        g->size = 5;
         g->wind = -0x40;
         g->updateType = 8;
-        g->unk1C = 0;
+        g->aux = 0;
         g->drawType = 3;
         ParticleStart(g, 8);
         if (arg0 >= 0) {
             g->gobjId = id;
-            g->unk24 = 3;
-            g->unk26 = side;
+            g->maxSize = 3;
+            g->depthBias = side;
             if (!(gobj->cas->flags & 2)) {
                 return g;
             }
             ParticleInitEmitterPoint(&at);
             ParticleInitAngle(0x555, 0, 0xFF);
             ParticleInitLifeColorFade(5, 0x808080);
-            D_801100B4 = behind | 0x20220;
+            mStartFlags = behind | 0x20220;
             ParticleInitDirection(&n, 0x1FF, 0);
             dust = ParticlePoolAllocate(6, NULL);
             if (dust != NULL) {
-                dust->unk23 = 6;
+                dust->size = 6;
                 dust->wind = -0x10;
-                dust->unk1C = 0;
+                dust->aux = 0;
                 dust->updateType = 10;
                 dust->drawType = 0;
                 ParticleStart(dust, 6);
-                dust->unk26 = side;
+                dust->depthBias = side;
                 dust->gobjId = id;
             }
         }
@@ -1663,54 +1646,11 @@ ParticleGroup *ParticleHitFlakJacket(s32 arg0, s32 id, VECTOR32 *pos, VECTOR32 *
     return g;
 }
 
-/* Texture animation strip (gMultiTextures[], 0xC bytes each) */
-/* libgs GsIMAGE */
-typedef struct ParticleImage {
-    /* 0x00 */ u32 pmode;
-    /* 0x04 */ s16 px, py;
-    /* 0x08 */ u16 pw, ph;
-    /* 0x0C */ u32 *pixel;
-    /* 0x10 */ s16 cx, cy;
-    /* 0x14 */ u16 cw, ch;
-    /* 0x18 */ u32 *clut;
-} ParticleImage;
-
-/* One animation frame (EGSTexture) */
-typedef struct ParticleTexture {
-    /* 0x00 */ u32 *tim;
-    /* 0x04 */ void *slot;
-    /* 0x08 */ u8 animated;
-    /* 0x09 */ u8 loaded;
-    /* 0x0C */ ParticleImage image;
-    /* 0x28 */ s32 unk28;
-} ParticleTexture; /* size 0x2C */
-
-/* Particle display primitive (Particle + 0x28) as an EGSSprite (GsSPRITE) */
-typedef struct ParticleGsSprite {
-    /* 0x00 */ u32 attribute;
-    /* 0x04 */ s16 x, y;
-    /* 0x08 */ u16 w, h;
-    /* 0x0C */ u16 tpage;
-    /* 0x0E */ u8 u, v;
-    /* 0x10 */ s16 cx, cy;
-    /* 0x14 */ u8 r, g, b;
-    /* 0x18 */ s16 mx, my;
-    /* 0x1C */ s16 scalex, scaley;
-    /* 0x20 */ s32 rotate;
-} ParticleGsSprite;
-
-typedef struct MultiTexture {
-    /* 0x00 */ s16 frames;
-    /* 0x02 */ u8 unk02[6];
-    /* 0x08 */ ParticleTexture *tex;
-} MultiTexture;
-
-extern MultiTexture gMultiTextures[];
 
 ParticleGroup *iParticleExplosion(s32 unused, VECTOR32 *pos, s32 count, s32 type, s32 id, s32 size, s32 range) {
     VECTOR32 mask;
     VECTOR32 cam;
-    VECTOR32 dir = D_80012000;
+    VECTOR32 dir = mOriginVector;
     ParticleGroup *g;
     Particle *p;
     s32 i;
@@ -1740,39 +1680,39 @@ ParticleGroup *iParticleExplosion(s32 unused, VECTOR32 *pos, s32 count, s32 type
     ParticleInitDirection(&dir, range, 0);
     g = ParticlePoolAllocate(count, NULL);
     if (g != NULL) {
-        g->unk23 = 0x80;
+        g->size = 0x80;
         g->wind = -size << 8;
-        g->unk1C = 0;
+        g->aux = 0;
         g->updateType = 1;
         g->drawType = 4;
         ParticleStart(g, count);
         i = g->head;
         scale = (size64 + (size << 5)) >> 12;
-        g->unk23 = scale;
+        g->size = scale;
         g->unk25 = 0;
         if (type == 0) {
             if (id < 0) {
-                g->unk1C = 2;
-                base = gMultiTextures[2].frames - 1;
+                g->aux = 2;
+                base = gMultiTextures[2].count - 1;
             } else {
-                g->unk1C = 2;
-                base = gMultiTextures[2].frames - 5;
+                g->aux = 2;
+                base = gMultiTextures[2].count - 5;
             }
             mode = 1;
         } else {
             if (type == 3) {
-                g->unk1C = 1;
-                base = gMultiTextures[1].frames - 1;
+                g->aux = 1;
+                base = gMultiTextures[1].count - 1;
                 mode = 1;
                 g->wind = 0;
             } else {
-                g->unk1C = type == 1 ? 3 : 4;
-                base = gMultiTextures[g->unk1C].frames - 1;
+                g->aux = type == 1 ? 3 : 4;
+                base = gMultiTextures[g->aux].count - 1;
                 mode = 3;
             }
         }
         for (; i >= 0; i = next) {
-            p = &D_80119040[i];
+            p = &mParticles[i];
             next = p->next;
             if (p->pos.vy < pos->vy) {
                 p->pos.vy = pos->vy * 2 - p->pos.vy;
@@ -1780,13 +1720,13 @@ ParticleGroup *iParticleExplosion(s32 unused, VECTOR32 *pos, s32 count, s32 type
             p->vel.vy = p->vel.vy < 0 ? -p->vel.vy : p->vel.vy;
             p->state = (rand() & 7) + base;
             p->unk60 = p->state;
-            EGSTextureSetSpriteTransparency(p->prim, mode);
-            p->unk64 = base;
-            p->unk62 = g->unk1C;
+            EGSTextureSetSpriteTransparency((EGSSprite *)p->prim, mode);
+            p->spin = base;
+            p->angle = g->aux;
         }
-        g->x = D_8011D150.vx;
-        g->y = D_8011D150.vy;
-        g->z = D_8011D150.vz;
+        g->x = mEmitterPos.vx;
+        g->y = mEmitterPos.vy;
+        g->z = mEmitterPos.vz;
         g->id = id;
         g->fade = 0;
     }
@@ -1806,7 +1746,7 @@ ParticleGroup *ParticleExplosion(s32 id, VECTOR32 *pos, s32 unused, s32 size, s3
         objId = -1;
     }
     ParticleInitLifeColorNoInfrared(16, 0x808080);
-    D_801100B4 = 16;
+    mStartFlags = 16;
     count = 1;
     if (big) {
         count = 3;
@@ -1819,19 +1759,19 @@ ParticleGroup *ParticleExplosion(s32 id, VECTOR32 *pos, s32 unused, s32 size, s3
     if (g != NULL) {
         g->fade = 0x80000F00;
         if (onObject) {
-            D_80119040[g->head].pos.vx = pos->vx;
-            D_80119040[g->head].pos.vy = pos->vy;
-            D_80119040[g->head].pos.vz = pos->vz;
-            D_80119040[g->head].vel.vx = 0;
-            D_80119040[g->head].vel.vy = -0x8000;
-            D_80119040[g->head].vel.vz = 0;
+            mParticles[g->head].pos.vx = pos->vx;
+            mParticles[g->head].pos.vy = pos->vy;
+            mParticles[g->head].pos.vz = pos->vz;
+            mParticles[g->head].vel.vx = 0;
+            mParticles[g->head].vel.vy = -0x8000;
+            mParticles[g->head].vel.vz = 0;
         }
         if (big) {
             SysPlaySong(0, 0, 0, (s32)pos);
             g->flags |= 0x80000;
-            if (id == GOBJ_ID_666 && D_8011007C + 24 < 0x78) {
+            if (id == GOBJ_ID_666 && mParticlesInUse + 24 < 0x78) {
                 ParticleInitLifeColorNoInfrared(16, 0xFFFFFF);
-                D_801100B4 = 0x810;
+                mStartFlags = 0x810;
                 for (i = 0; i < (rand() & 1) + 2; i++) {
                     g = iParticleExplosion(-1, pos, 9, 0, GOBJ_ID_666, 0x100, 0);
                     if (g != NULL) {
@@ -1866,7 +1806,7 @@ ParticleGroup *ParticleExplosion(s32 id, VECTOR32 *pos, s32 unused, s32 size, s3
 
 void ParticleSmoke(s32 a0, s32 a1, s32 a2, s32 a3, s32 a4) {
     ParticleInitLifeColorNoInfrared(16, 0x808080);
-    D_801100B4 = 16;
+    mStartFlags = 16;
     iParticleExplosion(a0, a1, 2, a4, -1, a3, 0);
 }
 
@@ -1882,7 +1822,7 @@ ParticleGroup *ParticleFire(s32 a0, s32 a1, s32 a2, s32 color, s32 r, s32 gr, s3
     } else {
         ParticleInitLifeColorNoInfrared(16, color);
     }
-    D_801100B4 = 16;
+    mStartFlags = 16;
     g = iParticleExplosion(a0, a1, 2, flag, GOBJ_ID_666, a2, 0);
     if (g != NULL) {
         if (r >= 0xFF) {
@@ -1903,7 +1843,7 @@ ParticleGroup *ParticleFindGroup(s32 id) {
     s32 i;
     ParticleGroup *found = NULL;
 
-    for (i = 0; i < D_80110060; i++) {
+    for (i = 0; i < mNumGroups; i++) {
         if (group[i].head >= 0 && group[i].id == id) {
             found = &group[i];
             break;
@@ -1944,7 +1884,7 @@ void ParticleFireShow(s16 id, VECTOR32 *pos, s32 size, s32 type) {
         v.vy = path->points[0].y;
         v.vz = path->points[0].z;
         kind = 0;
-        D_801100B4 = 0x41010;
+        mStartFlags = 0x41010;
         if (gSysInfo.level != 18 || type != 0) {
             div = 9;
             if (gSysInfo.level == 18) {
@@ -1954,7 +1894,7 @@ void ParticleFireShow(s16 id, VECTOR32 *pos, s32 size, s32 type) {
             g = iParticleExplosion(-1, &v, 9, type, id, size >> 1, 0);
         } else {
             g = iParticleExplosion(-1, &v, 2, 0, 0, size + size / 2, 0);
-            g->unk27 = (rand() & 0xF) + (rand() & 7);
+            g->count = (rand() & 0xF) + (rand() & 7);
             div = 2;
             g->fade = !(id & 1) ? 0x801F7F7F : 0x80007F7F;
         }
@@ -1964,7 +1904,7 @@ void ParticleFireShow(s16 id, VECTOR32 *pos, s32 size, s32 type) {
             v.vz = (path->points[1].z - v.vz) >> 4;
             life = 1;
             for (i = g->head; i >= 0; i = p->next) {
-                p = &D_80119040[i];
+                p = &mParticles[i];
                 p->vel = v;
                 p->unk60 = 18;
                 p->state = life;
@@ -1975,15 +1915,15 @@ void ParticleFireShow(s16 id, VECTOR32 *pos, s32 size, s32 type) {
             g->dz = v.vz;
             g->wind = 0;
             if (kind) {
-                g->unk26 = kind;
+                g->depthBias = kind;
             }
         }
     } else {
         ParticleInitLifeColorNoInfrared(16, 0x808080);
-        D_801100B4 = 0x1010;
+        mStartFlags = 0x1010;
         g = iParticleExplosion(-1, pos, 2, type, id, size, 0);
         if (g != NULL) {
-            g->unk26 = 16;
+            g->depthBias = 16;
         }
     }
 }
@@ -1996,7 +1936,7 @@ void ParticleFireHide(s16 id) {
 
     if (g != NULL) {
         for (i = g->head; i >= 0; i = next) {
-            p = &D_80119040[i];
+            p = &mParticles[i];
             next = p->next;
             ParticleFree(g, p, 0, i);
         }
@@ -2035,24 +1975,24 @@ void ParticleNPCFireShow(s32 id, s32 a1, s32 a2) {
     PlayerAnimView *anim;
 
     ParticleInitLifeColorNoInfrared(16, 0x808080);
-    D_801100B4 = 16;
+    mStartFlags = 16;
     g = iParticleExplosion(-1, a1, 2, taser, (s16)(id | 0x4000), a2, 0);
     if (g != NULL) {
         gobj = gameObjectsInfo[obj].runtime;
         if (taser == 1) {
             g->fade = 0x8001FF00;
         }
-        g->unk27 = rand() & 0xF;
+        g->count = rand() & 0xF;
         anim = (PlayerAnimView *)gobj->anim;
         if (anim != NULL) {
             if (!(anim->flags0B & 0x20) && anim->unk16 != -1) {
                 if (anim->unk16 == 1) {
-                    g->unk26 = 0x27;
+                    g->depthBias = 0x27;
                 } else {
-                    g->unk26 = 0xF;
+                    g->depthBias = 0xF;
                 }
             } else {
-                g->unk26 = -9;
+                g->depthBias = -9;
             }
         }
     }
@@ -2066,7 +2006,7 @@ void ParticleNPCFireHide(s32 id) {
 
     if (g != NULL) {
         for (i = g->head; i >= 0; i = next) {
-            p = &D_80119040[i];
+            p = &mParticles[i];
             next = p->next;
             ParticleFree(g, p, 0, i);
         }
@@ -2098,11 +2038,11 @@ s32 ParticleNPCFireMove(u16 id, VECTOR32 *pos) {
     g = ParticleFindGroup((s16)(id | 0x4000));
     if (g != NULL) {
         i = g->head;
-        if (g == D_80110094) {
-            D_8011D140 = *pos;
+        if (g == mFireLightGroup) {
+            mFireLightPos = *pos;
         }
         for (; i >= 0; i = p->next) {
-            p = &D_80119040[i];
+            p = &mParticles[i];
             p->pos.vx += (pos->vx - g->x) >> 2;
             p->pos.vy += (pos->vy - g->y) >> 2;
             p->pos.vz += (pos->vz - g->z) >> 2;
@@ -2118,7 +2058,7 @@ s32 ParticleNPCFireMove(u16 id, VECTOR32 *pos) {
             } else {
                 kind = -9;
             }
-            g->unk26 = kind;
+            g->depthBias = kind;
         }
         g->x = pos->vx;
         g->y = pos->vy;
@@ -2163,26 +2103,26 @@ void ParticleGrenadeLauncher(s32 id, VECTOR32 *target) {
         g->updateType = 9;
         g->drawType = 5;
         g->owner = id;
-        g->unk27 = steps;
-        p = &D_80119040[g->head];
+        g->count = steps;
+        p = &mParticles[g->head];
         p->pos.vx = tip.vx << 12;
         p->pos.vy = tip.vy << 12;
         p->pos.vz = tip.vz << 12;
         p->vel = dir;
         p->state = 1;
-        EGSFrameSetPosition(D_80118FE0[0].frame, 0, &tip);
-        EGSDisplayPointSourceParams(&D_80118FE0[0], 100, 0xFFFF);
-        if (!D_80118FE0[0].on) {
-            EGSDisplayPointSourceOn(&D_80118FE0[0]);
+        EGSFrameSetPosition(mPointLights[0].frame, 0, &tip);
+        EGSDisplayPointSourceParams(&mPointLights[0], 100, 0xFFFF);
+        if (!mPointLights[0].on) {
+            EGSDisplayPointSourceOn(&mPointLights[0]);
         }
         g->wind = dist >> 5;
-        p->unk62 = 0;
-        p->unk64 = 0x800 / steps;
+        p->angle = 0;
+        p->spin = 0x800 / steps;
     }
 }
 
 void ParticleUpdateGrenadeLauncher(ParticleGroup *g) {
-    Particle *p = &D_80119040[g->head];
+    Particle *p = &mParticles[g->head];
     VECTOR32 v;
     s32 s;
     s32 color;
@@ -2191,16 +2131,16 @@ void ParticleUpdateGrenadeLauncher(ParticleGroup *g) {
     p->pos.vx += p->vel.vx;
     p->pos.vy += p->vel.vy;
     p->pos.vz += p->vel.vz;
-    angle = p->unk62 + p->unk64;
-    p->unk62 = angle;
+    angle = p->angle + p->spin;
+    p->angle = angle;
     s = g->wind * rsin(angle);
     v.vx = p->pos.vx >> 12;
     v.vy = (p->pos.vy + s) >> 12;
     v.vz = p->pos.vz >> 12;
     color = (((rand() & 0x7F) + 0x20) << 8) + 0xFF;
     ParticleHitWall(-1, &v, &p->vel, color);
-    EGSDisplayPointSourceParams(&D_80118FE0[0], 100, color);
-    EGSFrameSetPosition(D_80118FE0[0].frame, 0, &v);
+    EGSDisplayPointSourceParams(&mPointLights[0], 100, color);
+    EGSFrameSetPosition(mPointLights[0].frame, 0, &v);
 }
 
 void EGSDisplaySetFlashTime(s32 ticks);
@@ -2214,13 +2154,13 @@ ParticleGroup *ParticleHitWall(s32 arg0, VECTOR32 *pos, VECTOR32 *normal, s32 co
     GTEMath_VectorNormal(normal, &n);
     ParticleInitEmitterPoint(pos);
     ParticleInitLifeColorFade((gSystemTick & 1) | 4, color);
-    D_801100B4 = 32;
+    mStartFlags = 32;
     ParticleInitNegativeDirection(&n, 0x7FFF, 0);
     g = ParticlePoolAllocate(8, NULL);
     if (g != NULL) {
-        g->unk23 = 3;
+        g->size = 3;
         g->updateType = 8;
-        g->unk1C = 0;
+        g->aux = 0;
         g->wind = 0;
         g->drawType = 3;
         ParticleStart(g, 8);
@@ -2229,66 +2169,66 @@ ParticleGroup *ParticleHitWall(s32 arg0, VECTOR32 *pos, VECTOR32 *normal, s32 co
 }
 
 void ParticleFuse(VECTOR32 *pos) {
-    VECTOR32 dir = D_80012000;
-    VECTOR32 mask = D_80012030;
+    VECTOR32 dir = mOriginVector;
+    VECTOR32 mask = mSmallMask;
     s32 c;
     ParticleGroup *g;
 
     ParticleInitEmitterMask(pos, &mask);
     c = (rand() & 0x3F) + 100;
     ParticleInitLifeColorFade(3, ((c << 16) + (c << 8)) | c);
-    D_801100B4 = 0x430;
+    mStartFlags = 0x430;
     ParticleInitDirection(&dir, 0x1FF, 0);
     g = ParticlePoolAllocate(4, NULL);
     if (g != NULL) {
-        g->unk23 = 8;
-        g->unk1C = 0;
+        g->size = 8;
+        g->aux = 0;
         g->wind = 0;
         g->updateType = 10;
         g->drawType = 0;
         ParticleStart(g, 4);
-        g->unk24 = 3;
+        g->maxSize = 3;
     }
 }
 
 ParticleGroup *ParticleHitSnow(s32 id, VECTOR32 *pos, s32 unused) {
     s32 big = 0;
     ParticleGroup *g = NULL;
-    VECTOR32 mask = D_80012030;
-    VECTOR32 dir = D_80012010;
+    VECTOR32 mask = mSmallMask;
+    VECTOR32 dir = mUpVector;
     VECTOR32 *pMask = &mask;
     VECTOR32 *pDir = &dir;
     s32 speed;
     s32 count;
 
-    if (pos->vy >= D_80110088 - 0x40) {
+    if (pos->vy >= mDefaultFloorY - 0x40) {
         if (id != GOBJ_ID_666) {
             big = gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == 3;
         }
         ParticleInitEmitterPoint(pos);
         ParticleInitLifeColor(16, 0xA08282);
-        D_801100B4 = 0x692;
+        mStartFlags = 0x692;
         speed = big + 3;
         ParticleInitDirection(pDir, 0x1FFF, speed);
         count = big * 8 + 8;
         g = ParticlePoolAllocate(count, NULL);
         if (g != NULL) {
-            g->unk23 = 3;
+            g->size = 3;
             g->wind = -0x1000;
             g->updateType = 8;
-            g->unk1C = 0;
+            g->aux = 0;
             g->drawType = 3;
             ParticleStart(g, count);
         }
         ParticleInitEmitterMask(pos, pMask);
-        D_801100B4 = 0x610;
+        mStartFlags = 0x610;
         ParticleInitDirection(pDir, 0x1FFF, speed);
         ParticleInitLifeColorFade(4, 0xFFFFFF);
         g = ParticlePoolAllocate(count, NULL);
         if (g != NULL) {
-            g->unk23 = 3;
+            g->size = 3;
             g->updateType = 8;
-            g->unk1C = 0;
+            g->aux = 0;
             g->wind = 0;
             g->drawType = 3;
             ParticleStart(g, count);
@@ -2306,14 +2246,14 @@ ParticleGroup *ParticleHitChopper(s32 arg0, VECTOR32 *pos, VECTOR32 *dir) {
 
     ParticleInitEmitterPoint(pos);
     ParticleInitLifeColorFade(20, 0x50B4FF);
-    D_801100B4 = 16;
+    mStartFlags = 16;
     ParticleInitNegativeDirection(dir, 0x7FFF, 3);
     g = ParticlePoolAllocate(20, NULL);
     if (g != NULL) {
-        g->unk23 = 3;
+        g->size = 3;
         g->wind = -0x1000;
         g->updateType = 8;
-        g->unk1C = 0;
+        g->aux = 0;
         g->drawType = 3;
         ParticleStart(g, 20);
     }
@@ -2327,7 +2267,7 @@ s32 ParticleFindFloor(s32 y) {
     s16 *floors;
 
     if ((u16)gSysInfo.level < 16) {
-        count = D_801062C4[gSysInfo.level];
+        count = mLevelFloorCount[gSysInfo.level];
         floor = y;
         i = 0;
         floors = levelFloorY[gSysInfo.level];
@@ -2338,14 +2278,14 @@ s32 ParticleFindFloor(s32 y) {
             }
         }
     } else {
-        floor = D_80110088;
+        floor = mDefaultFloorY;
     }
     return floor;
 }
 
 ParticleGroup *ParticleSparkShower(VECTOR32 *pos, s32 size, s32 color) {
     ParticleGroup *g = NULL;
-    VECTOR32 dir = D_80012010;
+    VECTOR32 dir = mUpVector;
     VECTOR32 mask;
     s32 floor;
 
@@ -2353,21 +2293,21 @@ ParticleGroup *ParticleSparkShower(VECTOR32 *pos, s32 size, s32 color) {
     mask.vz = size;
     mask.vy = size;
     mask.vx = size;
-    if (D_8011007C + 16 < 0x78) {
+    if (mParticlesInUse + 16 < 0x78) {
         floor = ParticleFindFloor(pos->vy);
         ParticleInitEmitterMask(pos, &mask);
         ParticleInitLifeColorFade((rand() & 0x1F) + 4, color);
-        D_801100B4 = 0x450;
+        mStartFlags = 0x450;
         ParticleInitDirection(&dir, ((rand() & 3) << 15) | 0x7FFF, 0);
         g = ParticlePoolAllocate((rand() & 7) + 1, NULL);
         if (g != NULL) {
-            g->unk23 = 2;
+            g->size = 2;
             g->wind = -0x2916;
             g->updateType = 8;
-            g->unk1C = floor;
+            g->aux = floor;
             g->drawType = 3;
             ParticleStart(g, (rand() & 7) + 1);
-            g->unk26 = -20;
+            g->depthBias = -20;
         }
     }
     return g;
@@ -2380,29 +2320,29 @@ void ParticleSparkShowerTime(VECTOR32 *pos, s32 size, s32 color, s32 count) {
     for (i = 0; i < count; i++) {
         g = ParticleSparkShower(pos, size, color);
         if (g != NULL) {
-            g->unk27 = i;
+            g->count = i;
         }
     }
 }
 
 ParticleGroup *ParticleSparkSphere(VECTOR32 *pos, s32 color) {
-    VECTOR32 dir = D_80012000;
+    VECTOR32 dir = mOriginVector;
     ParticleGroup *g;
 
-    D_801100B4 = 0x4090;
+    mStartFlags = 0x4090;
     ParticleInitEmitterPoint(pos);
     ParticleInitAngle(0x555, 0, 0xFF);
     ParticleInitLifeColorFade(40, color);
     ParticleInitDirection(&dir, ((rand() & 3) << 15) | 0x7FFF, 0);
     g = ParticlePoolAllocate((rand() & 0xF) + 4, NULL);
     if (g != NULL) {
-        g->unk23 = 8;
+        g->size = 8;
         g->wind = -0x148B;
         g->updateType = 10;
         g->drawType = 0;
-        g->unk1C = D_80110088;
+        g->aux = mDefaultFloorY;
         ParticleStart(g, (rand() & 0xF) + 4);
-        g->unk24 = 3;
+        g->maxSize = 3;
     }
     return g;
 }
@@ -2415,13 +2355,13 @@ ParticleGroup *ParticleWood(s32 arg0, VECTOR32 *pos, VECTOR32 *normal, s32 color
     GTEMath_VectorNormal(normal, &n);
     ParticleInitEmitterPoint(pos);
     ParticleInitLifeColorFade(5, color);
-    D_801100B4 = 32;
+    mStartFlags = 32;
     ParticleInitNegativeDirection(&n, 0x7FFF, 0);
     g = ParticlePoolAllocate(8, NULL);
     if (g != NULL) {
-        g->unk23 = 3;
+        g->size = 3;
         g->updateType = 8;
-        g->unk1C = 0;
+        g->aux = 0;
         g->wind = 0;
         g->drawType = 3;
         ParticleStart(g, 8);
@@ -2430,13 +2370,13 @@ ParticleGroup *ParticleWood(s32 arg0, VECTOR32 *pos, VECTOR32 *normal, s32 color
         ParticleInitNegativeDirection(&n, ((rand() & 3) << 16) | 0xFFF, 0);
         g = ParticlePoolAllocate((rand() & 3) + 1, NULL);
         if (g != NULL) {
-            g->unk23 = 10;
+            g->size = 10;
             g->wind = -0x2916;
-            g->unk1C = 0;
+            g->aux = 0;
             g->updateType = 10;
             g->drawType = 0;
             ParticleStart(g, (rand() & 3) + 1);
-            g->unk24 = 3;
+            g->maxSize = 3;
         }
     }
     return g;
@@ -2466,7 +2406,7 @@ void ParticleSparkFence(VECTOR32 *pos) {
     GTEMath_VectorNormal(&dir, &dir);
     g = ParticleHitWall(-1, pos, &dir, 0xFFC8C8);
     if (g != NULL) {
-        g->unk26 = kind;
+        g->depthBias = kind;
     }
 }
 
@@ -2477,7 +2417,7 @@ void ParticleElectricalSparkHide(void) {
 }
 
 ParticleGroup *ParticleElectricalSpark(s32 arg0, VECTOR32 *pos, s32 color) {
-    VECTOR32 dir = D_80012000;
+    VECTOR32 dir = mOriginVector;
     s32 count;
     s32 life;
     ParticleGroup *g;
@@ -2487,14 +2427,14 @@ ParticleGroup *ParticleElectricalSpark(s32 arg0, VECTOR32 *pos, s32 color) {
     life = (rand() & 7) + 5;
     ParticleInitAngle(0x555, 0, 0xFF);
     ParticleInitLifeColorFade(life, color);
-    D_801100B4 = 32;
+    mStartFlags = 32;
     ParticleInitDirection(&dir, 0x7FF, 0);
     g = ParticlePoolAllocate(count, NULL);
     if (g != NULL) {
-        g->unk23 = 8;
+        g->size = 8;
         g->wind = -0x2000;
         g->updateType = 8;
-        g->unk1C = 0;
+        g->aux = 0;
         g->drawType = 3;
         ParticleStart(g, count);
     }
@@ -2504,10 +2444,10 @@ ParticleGroup *ParticleElectricalSpark(s32 arg0, VECTOR32 *pos, s32 color) {
 void ParticleGunFlash(void) {
 }
 
-INCLUDE_RODATA("asm/main/nonmatchings/particle", D_80012030);
+INCLUDE_RODATA("asm/main/nonmatchings/particle", mSmallMask);
 
 ParticleGroup *ParticleGlassPoint(s32 unused, s32 id, VECTOR32 *pos) {
-    VECTOR32 dir = D_80012010;
+    VECTOR32 dir = mUpVector;
     GameObjectRuntime *gobj = gameObjectsInfo[id].runtime;
     ParticleGroup *g;
     ParticleGroup *flash;
@@ -2516,12 +2456,12 @@ ParticleGroup *ParticleGlassPoint(s32 unused, s32 id, VECTOR32 *pos) {
         ParticleInitEmitterPoint(pos);
         ParticleInitAngle(0x200, 0xFF, 0xFF);
         ParticleInitLifeColor(12, 0x204080);
-        D_801100B4 = 0x282;
+        mStartFlags = 0x282;
         ParticleInitDirection(&dir, 0x7FFF, 2);
         g = ParticlePoolAllocate(8, NULL);
         if (g != NULL) {
-            g->unk23 = 4;
-            g->unk1C = pos->vy - 16;
+            g->size = 4;
+            g->aux = pos->vy - 16;
             g->wind = -0x2916;
             g->updateType = 10;
             g->drawType = 0;
@@ -2533,13 +2473,13 @@ ParticleGroup *ParticleGlassPoint(s32 unused, s32 id, VECTOR32 *pos) {
         ParticleInitDirection(&dir, 0xFFF, 1);
         g = ParticlePoolAllocate(8, NULL);
         if (g != NULL) {
-            g->unk23 = 5;
-            g->unk1C = pos->vy - 16;
+            g->size = 5;
+            g->aux = pos->vy - 16;
             g->wind = -0x2916;
             g->updateType = 10;
             g->drawType = 0;
             ParticleStart(g, 8);
-            g->unk24 = 3;
+            g->maxSize = 3;
         }
     } else if (GOBJ_TYPE(id) == 0x55) {
         VECTOR32 mask = { 7, 0x3F, 7 };
@@ -2549,33 +2489,33 @@ ParticleGroup *ParticleGlassPoint(s32 unused, s32 id, VECTOR32 *pos) {
         ParticleInitEmitterMask(pos, &mask);
         ParticleInitAngle(0x555, 0xFF, 0xFF);
         ParticleInitLifeColor(10, 0x102040);
-        D_801100B4 = 0x80;
+        mStartFlags = 0x80;
         floor = pos->vy - 0x40;
-        if (D_80110088 < floor) {
-            floor = D_80110088;
+        if (mDefaultFloorY < floor) {
+            floor = mDefaultFloorY;
         }
         ParticleInitDirection(&dir, 0x7FFF, 1);
         g = ParticlePoolAllocate(20, NULL);
         if (g != NULL) {
-            g->unk23 = 5;
+            g->size = 5;
             g->wind = -0x2916;
-            g->unk1C = floor;
+            g->aux = floor;
             g->updateType = 10;
             g->drawType = 0;
             ParticleStart(g, 20);
-            g->unk26 = -10;
+            g->depthBias = -10;
         }
         ParticleInitLifeColor(10, 0xA152A);
         g = ParticlePoolAllocate(20, NULL);
         if (g != NULL) {
-            g->unk23 = 5;
+            g->size = 5;
             g->wind = -0x2916;
-            g->unk1C = floor;
+            g->aux = floor;
             g->updateType = 10;
             g->drawType = 0;
             ParticleStart(g, 20);
-            g->unk24 = 3;
-            g->unk26 = -10;
+            g->maxSize = 3;
+            g->depthBias = -10;
         }
     } else {
         s32 floor;
@@ -2584,13 +2524,13 @@ ParticleGroup *ParticleGlassPoint(s32 unused, s32 id, VECTOR32 *pos) {
         floor = ParticleFindFloor(pos->vy);
         ParticleInitAngle(0x200, 0xFF, 0xFF);
         ParticleInitLifeColor(12, 0xEF9F9F);
-        D_801100B4 = 0x202;
+        mStartFlags = 0x202;
         ParticleInitDirection(&dir, 0x7FFF, 0);
         g = ParticlePoolAllocate(16, NULL);
         if (g != NULL) {
-            g->unk23 = 8;
+            g->size = 8;
             g->wind = -0x2916;
-            g->unk1C = floor;
+            g->aux = floor;
             g->updateType = 4;
             g->drawType = 0;
             ParticleStart(g, 16);
@@ -2599,13 +2539,13 @@ ParticleGroup *ParticleGlassPoint(s32 unused, s32 id, VECTOR32 *pos) {
         if (gobj->flags0 & 2) {
             ParticleInitAngle(0x555, 0, 0xFF);
             ParticleInitLifeColorFade(8, 0xFFFF);
-            D_801100B4 = 2;
+            mStartFlags = 2;
             ParticleInitDirection(&dir, 0xFFFF, 1);
             flash = ParticlePoolAllocate((rand() & 0xF) + 15, NULL);
             if (flash != NULL) {
-                flash->unk23 = 3;
+                flash->size = 3;
                 flash->wind = -0x148B;
-                flash->unk1C = floor;
+                flash->aux = floor;
                 flash->updateType = 10;
                 flash->drawType = 0;
                 ParticleStart(flash, (rand() & 0xF) + 15);
@@ -2640,21 +2580,21 @@ void particleGlassTexture(GlassPoly *poly, s32 x0, s32 y0, s32 x1, s32 y1, s32 x
     s32 u;
     s32 v;
 
-    u = D_801100F8 + (x0 - D_80110108) * D_80110100 / D_80110110;
-    v = D_801100FC + D_80110104 - (y0 - D_8011010C) * D_80110104 / D_80110114;
+    u = mGlassTexX + (x0 - mPaneX) * mGlassTexW / mPaneW;
+    v = mGlassTexY + mGlassTexH - (y0 - mPaneY) * mGlassTexH / mPaneH;
     uv = &poly->uv0;
-    page = D_801100F0 & 0x1F;
+    page = mGlassTPage & 0x1F;
     uv->u = (u - (page < 16 ? page << 6 : (page - 16) << 6)) * 2;
     uv->v = v;
-    uv->attr = D_801100F4;
-    u = D_801100F8 + (x1 - D_80110108) * D_80110100 / D_80110110;
-    v = D_801100FC + D_80110104 - (y1 - D_8011010C) * D_80110104 / D_80110114;
+    uv->attr = mGlassClut;
+    u = mGlassTexX + (x1 - mPaneX) * mGlassTexW / mPaneW;
+    v = mGlassTexY + mGlassTexH - (y1 - mPaneY) * mGlassTexH / mPaneH;
     uv = &poly->uv1;
     uv->u = (u - (page < 16 ? page << 6 : (page - 16) << 6)) * 2;
     uv->v = v;
-    uv->attr = D_801100F0;
-    u = D_801100F8 + (x2 - D_80110108) * D_80110100 / D_80110110;
-    v = D_801100FC + D_80110104 - (y2 - D_8011010C) * D_80110104 / D_80110114;
+    uv->attr = mGlassTPage;
+    u = mGlassTexX + (x2 - mPaneX) * mGlassTexW / mPaneW;
+    v = mGlassTexY + mGlassTexH - (y2 - mPaneY) * mGlassTexH / mPaneH;
     uv = &poly->uv2;
     uv->u = (u - (page < 16 ? page << 6 : (page - 16) << 6)) * 2;
     uv->v = v;
@@ -2731,7 +2671,7 @@ void ParticleBuildGlass(GlassShard *shard, VECTOR32 *a, VECTOR32 *b, VECTOR32 *c
  * shift = 0 at function scope: the pseudo spans blocks, gets no hard reg and is reloaded
  * from its REG_EQUIV constant (into v1) right before the one asm that uses it, so mtc2 and
  * mfc2 must be one asm statement for the `li v1,0` to land before the mtc2. */
-s32 func_80052D90(s32 x) {
+s32 ParticleRangeMask(s32 x) {
     s32 shift = 0;
     s32 ret = 0;
 
@@ -2754,7 +2694,7 @@ void ParticleInitEmitterXZPlane(VECTOR32 *min, VECTOR32 *max, VECTOR32 *size);
 ParticleGroup *ParticleGlassPaneWall(s32 shooter, s32 id, VECTOR32 *min, VECTOR32 *max, VECTOR32 *dir) {
     VECTOR32 center;
     VECTOR32 size;
-    VECTOR32 push = D_80012000;
+    VECTOR32 push = mOriginVector;
     VECTOR32 delta;
     VECTOR32 pos;
     VECTOR32 edge;
@@ -2780,21 +2720,21 @@ ParticleGroup *ParticleGlassPaneWall(s32 shooter, s32 id, VECTOR32 *min, VECTOR3
 
     if (gSysInfo.level == 0) {
         if ((id >= 9 && id <= 18) || (id >= 0x9D && id <= 0xA0)) {
-            D_801100F8 = 0x240;
-            D_801100FC = 0xC0;
-            D_80110100 = 0xF;
-            D_80110104 = 0x3F;
-            D_801100F0 = GetTPage(1, 1, 0x240, 0xC0);
+            mGlassTexX = 0x240;
+            mGlassTexY = 0xC0;
+            mGlassTexW = 0xF;
+            mGlassTexH = 0x3F;
+            mGlassTPage = GetTPage(1, 1, 0x240, 0xC0);
             textured = 0x8000;
-            D_801100F4 = 0x79B0;
+            mGlassClut = 0x79B0;
         } else if ((id >= 0x21 && id <= 0x24) || (id >= 0xE9 && id <= 0xED)) {
-            D_801100F8 = 0x1B0;
-            D_801100FC = 0xC0;
-            D_80110100 = 0xF;
-            D_80110104 = 0x3F;
-            D_801100F0 = GetTPage(1, 1, 0x1B0, 0xC0);
+            mGlassTexX = 0x1B0;
+            mGlassTexY = 0xC0;
+            mGlassTexW = 0xF;
+            mGlassTexH = 0x3F;
+            mGlassTPage = GetTPage(1, 1, 0x1B0, 0xC0);
             textured = 0x8000;
-            D_801100F4 = 0x7A30;
+            mGlassClut = 0x7A30;
         }
     }
     dx = __builtin_abs(max->vx - min->vx);
@@ -2806,9 +2746,9 @@ ParticleGroup *ParticleGlassPaneWall(s32 shooter, s32 id, VECTOR32 *min, VECTOR3
         floor = ParticleFindFloor(floor);
     }
     dz = __builtin_abs(max->vz - min->vz);
-    size.vx = func_80052D90(dx);
-    size.vy = func_80052D90(dy);
-    size.vz = func_80052D90(dz);
+    size.vx = ParticleRangeMask(dx);
+    size.vy = ParticleRangeMask(dy);
+    size.vz = ParticleRangeMask(dz);
     center.vx = (min->vx + max->vx) >> 1;
     center.vy = (min->vy + max->vy) >> 1;
     center.vz = (min->vz + max->vz) >> 1;
@@ -2830,10 +2770,10 @@ ParticleGroup *ParticleGlassPaneWall(s32 shooter, s32 id, VECTOR32 *min, VECTOR3
             push.vz = delta.vz > 0 ? -0x4000 : 0x4000;
         }
         if (textured) {
-            D_80110110 = dx;
-            D_80110114 = dy;
-            D_80110108 = min->vx;
-            D_8011010C = min->vy;
+            mPaneW = dx;
+            mPaneH = dy;
+            mPaneX = min->vx;
+            mPaneY = min->vy;
         }
     } else {
         plane = 6;
@@ -2841,10 +2781,10 @@ ParticleGroup *ParticleGlassPaneWall(s32 shooter, s32 id, VECTOR32 *min, VECTOR3
             push.vx = delta.vx > 0 ? -0x4000 : 0x4000;
         }
         if (textured) {
-            D_80110110 = dz;
-            D_80110114 = dy;
-            D_80110108 = min->vz;
-            D_8011010C = min->vy;
+            mPaneW = dz;
+            mPaneH = dy;
+            mPaneX = min->vz;
+            mPaneY = min->vy;
         }
     }
     rows = (rand() & 1) + 2;
@@ -2859,36 +2799,36 @@ ParticleGroup *ParticleGlassPaneWall(s32 shooter, s32 id, VECTOR32 *min, VECTOR3
     } else {
         ParticleInitLifeColor(1, 0x3F3F3F);
     }
-    D_801100B4 = textured | 0x202;
+    mStartFlags = textured | 0x202;
     ParticleInitDirection(&push, 0x1FF, 0);
     g = ParticlePoolAllocate((rows + cols) * 2, NULL);
     if (g != NULL) {
-        g->unk23 = 16;
+        g->size = 16;
         g->wind = -0x2916;
         g->updateType = 4;
-        g->unk1C = floor;
+        g->aux = floor;
         g->drawType = 1;
         ParticleStart(g, (rows + cols) * 2);
     }
-    if (D_8011007C + 12 < 0x78) {
+    if (mParticlesInUse + 12 < 0x78) {
         ParticleInitEmitterMask(&center, &size);
         ParticleInitAngle(0x200, 3, 0x1F);
-        D_801100B4 = 0x282;
+        mStartFlags = 0x282;
         ParticleInitDirection(&push, 0, 0);
         dust = ParticlePoolAllocate(6, NULL);
         if (dust != NULL) {
-            dust->unk23 = size.vy >> 3;
+            dust->size = size.vy >> 3;
             dust->wind = -0x2996;
-            dust->unk1C = floor;
+            dust->aux = floor;
             dust->updateType = 10;
             dust->drawType = 0;
             ParticleStart(dust, 6);
         }
         dust = ParticlePoolAllocate(6, NULL);
         if (dust != NULL) {
-            dust->unk23 = size.vy >> 3;
+            dust->size = size.vy >> 3;
             dust->wind = -0x2816;
-            dust->unk1C = floor;
+            dust->aux = floor;
             dust->updateType = 10;
             dust->drawType = 0;
             ParticleStart(dust, 6);
@@ -2900,7 +2840,7 @@ ParticleGroup *ParticleGlassPaneWall(s32 shooter, s32 id, VECTOR32 *min, VECTOR3
         stepY = (max->vy - min->vy) / rows;
         pos.vy = min->vy;
         for (n = 0; n < rows; n++) {
-            p = &D_80119040[i];
+            p = &mParticles[i];
             r = (rand() & 7) + 7;
             pos.vx = min->vx;
             pos.vz = min->vz;
@@ -2910,18 +2850,18 @@ ParticleGroup *ParticleGlassPaneWall(s32 shooter, s32 id, VECTOR32 *min, VECTOR3
             ParticleBuildGlass((GlassShard *)p, &pos, &edge, &center, plane, textured);
             p->vel.vy = ((rand() & 0xF) + 1) << 11;
             s = spin >> (r & 1);
-            p->unk64 = s;
-            i = D_80119040[i].next;
+            p->spin = s;
+            i = mParticles[i].next;
             if (i < 0) {
                 return g;
             }
-            p = &D_80119040[i];
+            p = &mParticles[i];
             pos.vx = max->vx;
             pos.vz = max->vz;
             ParticleBuildGlass((GlassShard *)p, &pos, &edge, &center, plane, textured);
             pos.vy += stepY;
-            p->unk64 = s;
-            i = D_80119040[i].next;
+            p->spin = s;
+            i = mParticles[i].next;
             if (i < 0) {
                 return g;
             }
@@ -2931,7 +2871,7 @@ ParticleGroup *ParticleGlassPaneWall(s32 shooter, s32 id, VECTOR32 *min, VECTOR3
         pos.vx = min->vx;
         pos.vz = min->vz;
         for (n = 0; n < cols; n++) {
-            p = &D_80119040[i];
+            p = &mParticles[i];
             pos.vy = min->vy;
             r = (rand() & 7) + 7;
             edge.vy = 0;
@@ -2940,18 +2880,18 @@ ParticleGroup *ParticleGlassPaneWall(s32 shooter, s32 id, VECTOR32 *min, VECTOR3
             ParticleBuildGlass((GlassShard *)p, &pos, &edge, &center, plane, textured);
             p->vel.vy = ((rand() & 0xF) + 1) << 11;
             s2 = spin >> (r & 1);
-            p->unk64 = s2;
+            p->spin = s2;
             pos.vy = max->vy;
-            i = D_80119040[i].next;
+            i = mParticles[i].next;
             if (i < 0) {
                 return g;
             }
-            p = &D_80119040[i];
+            p = &mParticles[i];
             ParticleBuildGlass((GlassShard *)p, &pos, &edge, &center, plane, textured);
             pos.vx += stepX;
             pos.vz += stepZ;
-            p->unk64 = s2;
-            i = D_80119040[i].next;
+            p->spin = s2;
+            i = mParticles[i].next;
             if (i < 0) {
                 return g;
             }
@@ -3001,51 +2941,51 @@ ParticleGroup *ParticleGlassPaneCeiling(s32 unused, s32 id, VECTOR32 *min, VECTO
     dx = __builtin_abs(max->vx - min->vx);
     dy = __builtin_abs(max->vy - min->vy);
     dz = __builtin_abs(max->vz - min->vz);
-    size.vx = func_80052D90(dx);
-    size.vy = func_80052D90(dy);
-    size.vz = func_80052D90(dz);
+    size.vx = ParticleRangeMask(dx);
+    size.vy = ParticleRangeMask(dy);
+    size.vz = ParticleRangeMask(dz);
     center.vx = (min->vx + max->vx) >> 1;
     center.vy = (min->vy + max->vy) >> 1;
     center.vz = (min->vz + max->vz) >> 1;
     if (textured) {
-        D_80110110 = dx;
-        D_80110114 = dz;
-        D_80110108 = min->vx;
-        D_8011010C = min->vz;
+        mPaneW = dx;
+        mPaneH = dz;
+        mPaneX = min->vx;
+        mPaneY = min->vz;
     }
     rows = (rand() & 3) + 1;
     cols = (rand() & 3) + 1;
     ParticleInitEmitterMask(&center, &size);
     ParticleInitAngle(0x555, 0, 0);
     ParticleInitLifeColor(1, 0xEF9F9F);
-    D_801100B4 = textured | 0x202;
-    ParticleInitDirection(&D_80106428, 0, 0);
+    mStartFlags = textured | 0x202;
+    ParticleInitDirection(&mDirZero, 0, 0);
     g = ParticlePoolAllocate((rows + cols) * 2, NULL);
     if (g != NULL) {
-        g->unk23 = 16;
+        g->size = 16;
         g->wind = -0x2916;
         g->updateType = 4;
-        g->unk1C = floor;
+        g->aux = floor;
         g->drawType = 1;
         ParticleStart(g, (rows + cols) * 2);
     }
-    if (D_8011007C + 12 < 0x78) {
+    if (mParticlesInUse + 12 < 0x78) {
         ParticleInitEmitterMask(&center, &size);
         ParticleInitAngle(0x200, 3, 0x1F);
-        D_801100B4 = 0x282;
+        mStartFlags = 0x282;
         dust = ParticlePoolAllocate(6, NULL);
         if (dust != NULL) {
-            dust->unk23 = size.vx >> 4;
+            dust->size = size.vx >> 4;
             dust->wind = -0x2996;
-            dust->unk1C = floor;
+            dust->aux = floor;
             dust->updateType = 10;
             dust->drawType = 0;
             ParticleStart(dust, 6);
         }
         dust = ParticlePoolAllocate(6, NULL);
         if (dust != NULL) {
-            dust->unk23 = size.vx >> 3;
-            dust->unk1C = floor;
+            dust->size = size.vx >> 3;
+            dust->aux = floor;
             dust->wind = -0x2816;
             dust->updateType = 10;
             dust->drawType = 0;
@@ -3063,7 +3003,7 @@ ParticleGroup *ParticleGlassPaneCeiling(s32 unused, s32 id, VECTOR32 *min, VECTO
         pos.vx = min->vx;
         pos.vy = min->vy;
         for (n = 0; n < rows; n++) {
-            p = &D_80119040[i];
+            p = &mParticles[i];
             pos.vz = min->vz;
             r = (rand() & 7) + 7;
             edge.vz = 0;
@@ -3072,19 +3012,19 @@ ParticleGroup *ParticleGlassPaneCeiling(s32 unused, s32 id, VECTOR32 *min, VECTO
             ParticleBuildGlass((GlassShard *)p, &pos, &edge, &center, 3, textured);
             p->vel.vy = ((rand() & 0xF) + 1) << 11;
             s = spin >> (r & 1);
-            p->unk64 = s;
+            p->spin = s;
             pos.vz = max->vz;
-            i = D_80119040[i].next;
+            i = mParticles[i].next;
             if (i < 0) {
                 return g;
             }
-            p = &D_80119040[i];
+            p = &mParticles[i];
             ParticleBuildGlass((GlassShard *)p, &pos, &edge, &center, 3, textured);
             pos.vx += stepX;
             pos.vy += stepY;
             p->vel.vy = ((rand() & 0xF) + 1) << 11;
-            p->unk64 = s;
-            i = D_80119040[i].next;
+            p->spin = s;
+            i = mParticles[i].next;
             if (i < 0) {
                 return g;
             }
@@ -3094,7 +3034,7 @@ ParticleGroup *ParticleGlassPaneCeiling(s32 unused, s32 id, VECTOR32 *min, VECTO
         pos.vy = min->vy;
         pos.vz = min->vz;
         for (n = 0; n < cols; n++) {
-            p = &D_80119040[i];
+            p = &mParticles[i];
             pos.vx = min->vx;
             r = (rand() & 7) + 7;
             edge.vx = 0;
@@ -3103,19 +3043,19 @@ ParticleGroup *ParticleGlassPaneCeiling(s32 unused, s32 id, VECTOR32 *min, VECTO
             ParticleBuildGlass((GlassShard *)p, &pos, &edge, &center, 6, textured);
             p->vel.vy = ((rand() & 0xF) + 1) << 11;
             s2 = spin >> (r & 1);
-            p->unk64 = s2;
+            p->spin = s2;
             pos.vx = max->vx;
-            i = D_80119040[i].next;
+            i = mParticles[i].next;
             if (i < 0) {
                 return g;
             }
-            p = &D_80119040[i];
+            p = &mParticles[i];
             ParticleBuildGlass((GlassShard *)p, &pos, &edge, &center, 6, textured);
             pos.vy += stepY;
             pos.vz += stepZ;
             p->vel.vy = ((rand() & 0xF) + 1) << 11;
-            p->unk64 = s2;
-            i = D_80119040[i].next;
+            p->spin = s2;
+            i = mParticles[i].next;
             if (i < 0) {
                 return g;
             }
@@ -3125,23 +3065,23 @@ ParticleGroup *ParticleGlassPaneCeiling(s32 unused, s32 id, VECTOR32 *min, VECTO
 }
 
 void ParticleStartRain(void) {
-    VECTOR32 mask = D_80012050;
+    VECTOR32 mask = mWeatherMask;
     VECTOR32 pos;
-    VECTOR32 dir = D_80012000;
+    VECTOR32 dir = mOriginVector;
     ParticleGroup *g;
 
     pos = *(VECTOR32 *)gameObjectsInfo[gPlayerOffset].runtime->move;
     pos.vy += 0xFF;
     ParticleInitEmitterMask(&pos, &mask);
     ParticleInitLifeColor(1, 0x202020);
-    D_801100B4 = 0x200;
+    mStartFlags = 0x200;
     ParticleInitDirection(&dir, 0, 0);
     g = ParticlePoolAllocate(80, NULL);
     if (g != NULL) {
         g->wind = -0x2916;
         g->updateType = 2;
-        g->unk23 = 0;
-        g->unk1C = 0;
+        g->size = 0;
+        g->aux = 0;
         g->drawType = 3;
         ParticleStart(g, 80);
     }
@@ -3154,11 +3094,11 @@ void ParticleStartSnow(void) {
     VECTOR32 dir;
     ParticleGroup *g;
 
-    if (D_8011006C == NULL) {
-        mask = D_80012050;
-        dir = D_80012000;
+    if (mSnowGroup == NULL) {
+        mask = mWeatherMask;
+        dir = mOriginVector;
         pos = *(VECTOR32 *)gameObjectsInfo[gPlayerOffset].runtime->move;
-        D_801100B4 = 0x200;
+        mStartFlags = 0x200;
         pos.vy += 0xFF;
         ParticleInitEmitterMask(&pos, &mask);
         ParticleInitAngle(0x555, 0x3FF, 0xFF);
@@ -3166,48 +3106,48 @@ void ParticleStartSnow(void) {
         ParticleInitDirection(&dir, 0, 0);
         g = ParticlePoolAllocate(80, NULL);
         if (g != NULL) {
-            g->unk23 = 8;
+            g->size = 8;
             g->wind = -0xA46;
-            g->unk1C = 0;
+            g->aux = 0;
             g->updateType = 3;
             g->drawType = 0;
             ParticleStart(g, 80);
             g->drawType = PARTICLE_DRAW_NONE;
-            D_8011006C = g;
+            mSnowGroup = g;
         }
     }
 }
 
 void ParticleStopSnow(void) {
-    if (D_8011006C) {
-        ParticleGroupFree(D_8011006C);
-        D_8011006C = NULL;
+    if (mSnowGroup) {
+        ParticleGroupFree(mSnowGroup);
+        mSnowGroup = NULL;
     }
 }
 
 void ParticleGroupUpdateWind(ParticleGroup *g) {
-    s32 c = rcos(D_8011003C);
-    s32 s = rsin(D_80110040);
+    s32 c = rcos(mWindPhaseX);
+    s32 s = rsin(mWindPhaseZ);
     s32 angle = (s >> 5) + 0x200;
     s32 bias;
     s32 mag = (s + (bias = c + 0x4000)) >> 6;
 
     c = rcos(angle);
     s = rsin(angle);
-    D_8011003C += 3;
-    D_80110040 += 4;
-    D_8011D1C0.vx = (mag * c) >> 12;
-    D_8011D1C0.vz = (mag * s) >> 12;
+    mWindPhaseX += 3;
+    mWindPhaseZ += 4;
+    mWind.vx = (mag * c) >> 12;
+    mWind.vz = (mag * s) >> 12;
 }
 
 void ParticleGroupUpdateRain(ParticleGroup *g) {
-    s32 a = rsin(D_80110044);
-    s32 b = rsin(D_80110048);
+    s32 a = rsin(mRainWindPhase);
+    s32 b = rsin(mRainWindPhase2);
     s32 bias;
 
     g->wind = (a >> 3) + (bias = (b >> 3) - 0x6000);
-    D_80110044 += 0xC0;
-    D_80110048 += 0x100;
+    mRainWindPhase += 0xC0;
+    mRainWindPhase2 += 0x100;
     ParticleGroupUpdateWind(g);
 }
 
@@ -3219,7 +3159,7 @@ void ParticleUpdateFragmentMeterFrictionFloor(ParticleGroup *g) {
     s32 range;
 
     while (i >= 0) {
-        p = &D_80119040[i];
+        p = &mParticles[i];
         next = p->next;
         if (--p->state == 0) {
             ParticleFree(g, p, prev, i);
@@ -3230,14 +3170,14 @@ void ParticleUpdateFragmentMeterFrictionFloor(ParticleGroup *g) {
             p->vel.vy += g->wind;
             p->vel.vx -= (p->vel.vx + 1) >> 4;
             p->vel.vz -= (p->vel.vz + 1) >> 4;
-            if (p->pos.vy < g->unk1C) {
+            if (p->pos.vy < g->aux) {
                 p->vel.vy = -p->vel.vy >> ((rand() & 1) + 2);
-                range = func_80052D90(p->vel.vy >> 11);
+                range = ParticleRangeMask(p->vel.vy >> 11);
                 p->vel.vx = (rand() & range) - (range >> 1);
                 p->vel.vz = (rand() & range) - (range >> 1);
-                p->pos.vy = g->unk1C;
+                p->pos.vy = g->aux;
             }
-            p->unk62 += p->unk64;
+            p->angle += p->spin;
             prev = i;
         }
         i = next;
@@ -3267,8 +3207,8 @@ void ParticleUpdateExplosion(ParticleGroup *g) {
     s32 tpage;
     s32 vy;
     s32 drag;
-    ParticleGsSprite *sprite;
-    ParticleTexture *tex;
+    EGSSprite *sprite;
+    EGSTexture *tex;
 
     if ((s32)fade < 0) {
         if (fade & 0xFF0000) {
@@ -3280,13 +3220,13 @@ void ParticleUpdateExplosion(ParticleGroup *g) {
                 g->fade = fade - 0x100;
             }
             if (!(g->flags & 0x800)) {
-                if ((g->id & 0x3FFF) < 0xFFF && D_80110094 != g) {
-                    D_80110094 = g;
-                    D_8011009C = g->unk23;
-                    D_8011D140 = D_80119040[i].pos;
+                if ((g->id & 0x3FFF) < 0xFFF && mFireLightGroup != g) {
+                    mFireLightGroup = g;
+                    mFireLightSize = g->size;
+                    mFireLightPos = mParticles[i].pos;
                 }
                 if (g->id == 0) {
-                    D_8011D140 = D_80119040[i].pos;
+                    mFireLightPos = mParticles[i].pos;
                 }
             }
         } else {
@@ -3294,8 +3234,8 @@ void ParticleUpdateExplosion(ParticleGroup *g) {
             if ((fade & 0xFF) != 0xFF && fade != 0x80000000) {
                 g->fade = fade - 1;
             }
-            if (D_80110094 == g) {
-                D_80110094 = NULL;
+            if (mFireLightGroup == g) {
+                mFireLightGroup = NULL;
             }
         }
     }
@@ -3304,28 +3244,28 @@ void ParticleUpdateExplosion(ParticleGroup *g) {
         g->y += g->dy >= 0 ? g->dy >> 6 : -(-g->dy >> 6);
         g->z += g->dz >= 0 ? g->dz >> 6 : -(-g->dz >> 6);
         g->dy += g->wind >> 7;
-        if (g->y < D_80110088) {
+        if (g->y < mDefaultFloorY) {
             g->fade = 0x80000000;
-            g->y = D_80110088;
+            g->y = mDefaultFloorY;
         }
         min = 100;
         for (c = j = g->head; c >= 0; c = p->next) {
-            p = &D_80119040[c];
+            p = &mParticles[c];
             if (--p->state < min) {
                 j = c;
                 min = p->state;
             }
         }
-        D_80119040[j].state = 0;
+        mParticles[j].state = 0;
         /* separate from c: reusing c here made c outlive j, so cse took c as the head's class reg */
-        col = (g->y - D_80110088) >> 1;
+        col = (g->y - mDefaultFloorY) >> 1;
         if (col >= 0x100) {
             col = 0xFF;
         }
-        D_80119040[j].color = (col << 16) | (col << 8) | col;
+        mParticles[j].color = (col << 16) | (col << 8) | col;
     }
     while (i >= 0) {
-        p = &D_80119040[i];
+        p = &mParticles[i];
         p->state--;
         next = p->next;
         if (g->id >= 0) {
@@ -3338,35 +3278,35 @@ void ParticleUpdateExplosion(ParticleGroup *g) {
                 continue;
             }
             if ((s32)g->fade < 0) {
-                p->unk62 = set;
+                p->angle = set;
                 if (set == 3) {
-                    EGSTextureSetSpriteTransparency(p->prim, 3);
-                    p->unk64 = gMultiTextures[3].frames - 1;
+                    EGSTextureSetSpriteTransparency((EGSSprite *)p->prim, 3);
+                    p->spin = gMultiTextures[3].count - 1;
                 } else {
                     if (!(g->flags & 0x800)) {
-                        EGSTextureSetSpriteTransparency(p->prim, 1);
+                        EGSTextureSetSpriteTransparency((EGSSprite *)p->prim, 1);
                     } else {
-                        EGSTextureSetSpriteTransparency(p->prim, 3);
+                        EGSTextureSetSpriteTransparency((EGSSprite *)p->prim, 3);
                     }
-                    p->unk64 = gMultiTextures[set].frames - 5;
+                    p->spin = gMultiTextures[set].count - 5;
                 }
                 if (!(g->fade & 0xFFFF00)) {
-                    g->unk23 -= g->unk23 >> 4;
+                    g->size -= g->size >> 4;
                 }
             }
-            p->state = p->unk60 = p->unk64 + (rand() & 7);
-            range = g->unk23 * 127;
+            p->state = p->unk60 = p->spin + (rand() & 7);
+            range = g->size * 127;
             spread = range >> 7;
             p->pos.vx = (spread & rand()) - (offset = range >> 8) + g->x;
             p->pos.vz = (spread & rand()) - offset + g->z;
             if (g->flags & 0x2000) {
-                cam.vx = (*D_8011008C)->pos.vx;
-                cam.vy = (*D_8011008C)->pos.vy;
-                cam.vz = (*D_8011008C)->pos.vz;
+                cam.vx = (*mCameraFrame)->pos.vx;
+                cam.vy = (*mCameraFrame)->pos.vy;
+                cam.vz = (*mCameraFrame)->pos.vz;
                 cam.vy = -cam.vy;
-                dir.vx = (*D_8011008C)->m[0][2];
-                dir.vy = (*D_8011008C)->m[1][2];
-                dir.vz = (*D_8011008C)->m[2][2];
+                dir.vx = (*mCameraFrame)->m[0][2];
+                dir.vy = (*mCameraFrame)->m[1][2];
+                dir.vz = (*mCameraFrame)->m[2][2];
                 dir.vy = -dir.vy;
                 p->pos.vx = cam.vx + (dir.vx >> 4);
                 p->pos.vz = cam.vz + (dir.vz >> 4);
@@ -3383,7 +3323,7 @@ void ParticleUpdateExplosion(ParticleGroup *g) {
                 p->vel.vy = ((rand() & 0xF) - 7) << 12;
                 p->vel.vz = (rand() & 0xF) - 7;
             } else if (g->flags & 0x40000) {
-                if (g->unk1C != 1) {
+                if (g->aux != 1) {
                     p->pos.vy = (spread & rand()) - offset + g->y;
                     spread = range >> 9;
                     p->vel.vx = g->dx + (spread & rand()) - (range >> 10);
@@ -3403,14 +3343,14 @@ void ParticleUpdateExplosion(ParticleGroup *g) {
             continue;
         }
     show:
-        frame = p->unk64 * p->state / p->unk60;
-        sprite = (ParticleGsSprite *)p->prim;
+        frame = p->spin * p->state / p->unk60;
+        sprite = (EGSSprite *)p->prim;
         if ((s32)g->fade >= 0) {
-            set = g->unk1C;
+            set = g->aux;
         } else {
-            set = p->unk62;
+            set = p->angle;
         }
-        tex = &gMultiTextures[set].tex[p->unk64 - frame];
+        tex = &gMultiTextures[set].textures[p->spin - frame];
         mode = tex->image.pmode & 3;
         shift = 2 - mode;
         tpage = GetTPage(mode, 0, tex->image.px, tex->image.py) & 0x1F;
@@ -3532,7 +3472,7 @@ void ParticleDisplayPolyFlat4(ParticleGroup *g) {
 
     CameraGetDisplay(gCamera, display);
     i = g->head;
-    height = g->unk23;
+    height = g->size;
     infrared = ((u8 *)display[0])[6] & 0x10;
     m.m[0][0] = CAMERA_MATRIX->m[0][0];
     m.m[0][1] = -CAMERA_MATRIX->m[0][1];
@@ -3549,7 +3489,7 @@ void ParticleDisplayPolyFlat4(ParticleGroup *g) {
     up.vx = m.m[0][1];
     up.vy = m.m[1][1];
     up.vz = m.m[2][1];
-    p = &D_80119040[i];
+    p = &mParticles[i];
     pos.vx = p->pos.vx + ((up.vx * height) >> 12);
     pos.vy = p->pos.vy + ((up.vy * height) >> 12);
     pos.vz = p->pos.vz + ((up.vz * height) >> 12);
@@ -3563,7 +3503,7 @@ void ParticleDisplayPolyFlat4(ParticleGroup *g) {
         } else {
             top = scale - screen.vy;
             scale = top << 6;
-            if ((s32)g->fade >= 0 && g->unk1C == 3) {
+            if ((s32)g->fade >= 0 && g->aux == 3) {
                 scale = top << 7;
             }
             if (scale > 0x7FFF) {
@@ -3579,14 +3519,14 @@ void ParticleDisplayPolyFlat4(ParticleGroup *g) {
     } else if (scale == 0) {
         CameraGetDisplay(gCamera, display2);
         for (i = g->head; i >= 0; i = e->next) {
-            e = &D_80119040[i];
+            e = &mParticles[i];
             EGSDisplayDeleteSprite(display2[0], e->prim);
         }
         g->unk25 = 0;
         return;
     }
     while (i >= 0) {
-        q = &D_80119040[i];
+        q = &mParticles[i];
         sprite = SPRITE(q);
         if (i != g->head) {
             EGSDisplayTransformWorldToScreen(&q->pos, &screen);
@@ -3597,16 +3537,16 @@ void ParticleDisplayPolyFlat4(ParticleGroup *g) {
                 goto next;
             }
         } else {
-            if (g->unk1C == 1) {
-                D_80110050++;
-                D_8011004C += (rcos(gSystemTick) + 0x2000) >> 6;
-                SPRITE(q)->w = scale + ((scale * rcos(D_8011004C * ((D_80110050 + 1) & 1))) >> 14);
-                SPRITE(q)->h = scale + ((scale * rcos(D_8011004C * ((D_80110050 + 1) & 3))) >> 15);
+            if (g->aux == 1) {
+                mGlowPulseCounter++;
+                mGlowPulsePhase += (rcos(gSystemTick) + 0x2000) >> 6;
+                SPRITE(q)->w = scale + ((scale * rcos(mGlowPulsePhase * ((mGlowPulseCounter + 1) & 1))) >> 14);
+                SPRITE(q)->h = scale + ((scale * rcos(mGlowPulsePhase * ((mGlowPulseCounter + 1) & 3))) >> 15);
                 SPRITE(q)->x = screen.vx - SCREEN_OX;
                 SPRITE(q)->y = ScreenY(screen.vy);
             } else {
                 w = scale;
-                if ((s32)g->fade < 0 && q->unk62 == 3 && w < 0x4000) {
+                if ((s32)g->fade < 0 && q->angle == 3 && w < 0x4000) {
                     w *= 2;
                 }
                 sprite->x = screen.vx - SCREEN_OX;
@@ -3615,7 +3555,7 @@ void ParticleDisplayPolyFlat4(ParticleGroup *g) {
                 sprite->h = w;
             }
             depth = (screen.vz >> 2) - (screen.vz >> 4);
-                depth += (bias = g->unk26 - 16);
+                depth += (bias = g->depthBias - 16);
             if (depth >= 0) {
                 sprite->z = depth;
             } else {
@@ -3637,17 +3577,17 @@ void ParticleDisplayPolyFlat4(ParticleGroup *g) {
         prev = i;
     next:
         i = q->next;
-        D_80110080++;
+        mTrianglesDrawn++;
     }
     if (added) {
         for (i = g->head; i >= 0; i = f->next) {
-            f = &D_80119040[i];
+            f = &mParticles[i];
             EGSDisplayAddSprite(display[0], f->prim);
         }
     }
 }
 
-INCLUDE_RODATA("asm/main/nonmatchings/particle", D_80012050);
+INCLUDE_RODATA("asm/main/nonmatchings/particle", mWeatherMask);
 
 /* Falling glass: shatters into shards when it reaches the floor */
 void ParticleUpdateGlass(ParticleGroup *g) {
@@ -3666,24 +3606,24 @@ void ParticleUpdateGlass(ParticleGroup *g) {
     ParticleGroup *shards;
 
     while (i >= 0) {
-        p = &D_80119040[i];
+        p = &mParticles[i];
         next = p->next;
-        if (p->pos.vy < g->unk1C) {
-            if (!(i & 1) && D_8011007C + 12 < PARTICLE_MAX - 40) {
+        if (p->pos.vy < g->aux) {
+            if (!(i & 1) && mParticlesInUse + 12 < PARTICLE_MAX - 40) {
                 p->vel.vy = ~p->vel.vy >> 3;
                 pos.vx = p->pos.vx;
-                pos.vy = g->unk1C;
+                pos.vy = g->aux;
                 pos.vz = p->pos.vz;
                 ParticleInitEmitterMask(&pos, &mask);
                 ParticleInitAngle(0x555, 3, 0);
                 ParticleInitLifeColor(8, 0xEF9F9F);
-                D_801100B4 = 0x322;
+                mStartFlags = 0x322;
                 ParticleInitDirection(&p->vel, 0x7FF, 0);
                 shards = ParticlePoolAllocate(6, NULL);
                 if (shards != NULL) {
-                    shards->unk23 = 4;
+                    shards->size = 4;
                     shards->wind = -0x2916;
-                    shards->unk1C = 0;
+                    shards->aux = 0;
                     shards->updateType = PARTICLE_UPDATE_NONE;
                     shards->drawType = 0;
                     ParticleStart(shards, 6);
@@ -3691,13 +3631,13 @@ void ParticleUpdateGlass(ParticleGroup *g) {
                     shards->wind = 0;
                     while (j >= 0) {
                         angle = rand();
-                        q = &D_80119040[j];
+                        q = &mParticles[j];
                         q->vel.vx = rcos(angle) >> 8;
                         q->vel.vy = 0;
                         q->vel.vz = rsin(angle) >> 8;
                         EGSDisplayTransformWorldToScreen(&q->pos, &screen);
                         depth = (screen.vz >> 2) - (screen.vz >> 4);
-                depth += (bias = g->unk26 - 16);
+                depth += (bias = g->depthBias - 16);
                         if (depth >= 0) {
                             q->depth = depth;
                         } else {
@@ -3711,7 +3651,7 @@ void ParticleUpdateGlass(ParticleGroup *g) {
         } else {
             prev = i;
             p->pos.vy += p->vel.vy >= 0 ? p->vel.vy >> 12 : -(-p->vel.vy >> 12);
-            p->unk62 += p->unk64;
+            p->angle += p->spin;
             p->unk5E -= 3;
             p->pos.vx += p->vel.vx;
             p->pos.vz += p->vel.vz;
@@ -3773,9 +3713,9 @@ void ParticleDisplayRain(ParticleGroup *g) {
     ParticleGroupUpdateRain(g);
     anim = (SnowAnimView *)gobj->anim;
     size = (anim->box->x + anim->box->y + anim->box->z) >> 1;
-    windX = D_8011D1C0.vx >> 3;
+    windX = mWind.vx >> 3;
     fall = g->wind >> 8;
-    windZ = D_8011D1C0.vz >> 3;
+    windZ = mWind.vz >> 3;
     if (size > 0x1000) {
         size = 0x1000;
     }
@@ -3796,19 +3736,19 @@ void ParticleDisplayRain(ParticleGroup *g) {
     player.vy = ((AnimFramesView *)gobj->anim)->frames[13]->pos.vy;
     player.vz = ((AnimFramesView *)gobj->anim)->frames[13]->pos.vz;
     top = player.vy = -player.vy;
-    floor = ParticleFindFloor(D_80110088);
-    cam.vx = (*D_8011008C)->pos.vx;
-    cam.vy = (*D_8011008C)->pos.vy;
-    cam.vz = (*D_8011008C)->pos.vz;
+    floor = ParticleFindFloor(mDefaultFloorY);
+    cam.vx = (*mCameraFrame)->pos.vx;
+    cam.vy = (*mCameraFrame)->pos.vy;
+    cam.vz = (*mCameraFrame)->pos.vz;
     cam.vy = -cam.vy;
-    dir.vx = (*D_8011008C)->m[0][2];
-    dir.vy = (*D_8011008C)->m[1][2];
-    dir.vz = (*D_8011008C)->m[2][2];
+    dir.vx = (*mCameraFrame)->m[0][2];
+    dir.vy = (*mCameraFrame)->m[1][2];
+    dir.vz = (*mCameraFrame)->m[2][2];
     dir.vy = -dir.vy;
     cam.vx += dir.vx >> 3;
     cam.vz += dir.vz >> 3;
     while (i >= 0) {
-        p = &D_80119040[i];
+        p = &mParticles[i];
         line = (ParticleLine *)p->prim;
         odd = i & 1;
         if (p->state <= odd) {
@@ -3831,7 +3771,7 @@ void ParticleDisplayRain(ParticleGroup *g) {
         if (cam.vz + 0x1FF < p->pos.vz) {
             p->pos.vz -= 0x3FF;
         }
-        D_80110080++;
+        mTrianglesDrawn++;
         old = p->pos;
         p->pos.vy += fall;
         if (p->pos.vy <= floor) {
@@ -3857,7 +3797,7 @@ void ParticleDisplayRain(ParticleGroup *g) {
                 {
                     s32 bias; /* separate temp keeps (unk26 - 16) from reassociating */
 
-                    depth = (screen.vz >> 2) - (screen.vz >> 4) + (bias = g->unk26 - 16);
+                    depth = (screen.vz >> 2) - (screen.vz >> 4) + (bias = g->depthBias - 16);
                 }
                 if (depth >= 0) {
                     line->z = depth;
@@ -3881,7 +3821,7 @@ void ParticleDisplayRain(ParticleGroup *g) {
                     {
                         s32 bias;
 
-                        depth = (screen.vz >> 2) - (screen.vz >> 4) + (bias = g->unk26 - 16);
+                        depth = (screen.vz >> 2) - (screen.vz >> 4) + (bias = g->depthBias - 16);
                     }
                     if (depth >= 0) {
                         p->depth = depth;
@@ -3901,8 +3841,8 @@ void ParticleDisplayRain(ParticleGroup *g) {
 }
 
 
-static s32 D_8010F944 = 0x50; /* snow brightness, follows the player's size */
-static s32 D_8010F948 = 0;    /* .sdata, unreferenced (taken as this file's) */
+static s32 mSnowBrightness = 0x50; /* snow brightness, follows the player's size */
+static s32 mParticleUnused = 0; /* .sdata, unreferenced (taken as this file's) */
 
 
 /* Snow flakes: a box of flat triangles that follows the camera */
@@ -3935,29 +3875,29 @@ void ParticleUpdateSnow(ParticleGroup *g) {
         size = 0x1000;
     }
     delta = (size >> 7) + 0x20;
-    delta -= D_8010F944;
+    delta -= mSnowBrightness;
     if (delta > 8) {
         delta = 8;
     } else if (delta < -8) {
         delta = -8;
     }
-    D_8010F944 += delta;
+    mSnowBrightness += delta;
     floor = 0;
-    if (D_80110088 >= 0) {
+    if (mDefaultFloorY >= 0) {
         floor = levelFloorY[gSysInfo.level][0];
     }
-    center.vx = (*D_8011008C)->pos.vx;
-    center.vy = (*D_8011008C)->pos.vy;
-    center.vz = (*D_8011008C)->pos.vz;
+    center.vx = (*mCameraFrame)->pos.vx;
+    center.vy = (*mCameraFrame)->pos.vy;
+    center.vz = (*mCameraFrame)->pos.vz;
     center.vy = -center.vy;
-    dir.vx = (*D_8011008C)->m[0][2];
-    dir.vy = (*D_8011008C)->m[1][2];
-    dir.vz = (*D_8011008C)->m[2][2];
+    dir.vx = (*mCameraFrame)->m[0][2];
+    dir.vy = (*mCameraFrame)->m[1][2];
+    dir.vz = (*mCameraFrame)->m[2][2];
     dir.vy = -dir.vy;
     center.vx += (dir.vx >> 2) - (dir.vx >> 4);
     center.vz += (dir.vz >> 2) - (dir.vz >> 4);
     while (i >= 0) {
-        p = &D_80119040[i];
+        p = &mParticles[i];
         if (p->pos.vy < floor) {
             p->pos.vx = center.vx + (rand() & 0x3FF) - 0x1FF;
             p->pos.vy = floor + (height = i * 4 + 500);
@@ -3975,20 +3915,20 @@ void ParticleUpdateSnow(ParticleGroup *g) {
         if (center.vz + 0x1FF < p->pos.vz) {
             p->pos.vz -= 0x3FF;
         }
-        p->pos.vx += (D_8011D1C0.vx - i + 40) >> 4;
+        p->pos.vx += (mWind.vx - i + 40) >> 4;
         p->pos.vy += fall - ((i - 40) >> 4);
-        p->pos.vz += (D_8011D1C0.vz - i + 40) >> 4;
-        angle = (s16)(p->unk62 += p->unk64);
+        p->pos.vz += (mWind.vz - i + 40) >> 4;
+        angle = (s16)(p->angle += p->spin);
         EGSDisplayTransformWorldToScreen(&p->pos, &screen);
         poly = (ParticlePolyF3 *)p->prim;
         depth = (screen.vz >> 2) - (screen.vz >> 4);
-                depth += (bias = g->unk26 - 16);
+                depth += (bias = g->depthBias - 16);
         if (depth >= 0) {
             poly->z = depth;
         } else {
             poly->z = 0;
         }
-        c = (D_8010F944 * ((0x7FB - screen.vz) >> 3)) >> 6;
+        c = (mSnowBrightness * ((0x7FB - screen.vz) >> 3)) >> 6;
         color = (c << 16) + (c << 8) + c;
         x = screen.vx + (rcos(angle) >> 11);
         y = (screen.vy + (rsin(angle) >> 11)) << 16;
@@ -4006,7 +3946,7 @@ void ParticleUpdateSnow(ParticleGroup *g) {
         }
         poly->rgbc0.c.code |= 2;
         i = p->next;
-        D_80110080++;
+        mTrianglesDrawn++;
     }
 }
 
@@ -4061,10 +4001,10 @@ void ParticleDisplayPolyWorld(ParticleGroup *g) {
     xy2 = 0x7FFFFFFF;
 
     while (i >= 0) {
-        p = &D_80119040[i];
-        angle = p->unk62;
+        p = &mParticles[i];
+        angle = p->angle;
         if (p->state > 0) {
-            if (p->state < g->unk22) {
+            if (p->state < g->halfLife) {
                 p->color -= g->fade;
             }
             /* do-while(0) keeps its loop notes: a sched barrier that keeps the color load ahead
@@ -4147,7 +4087,7 @@ void ParticleDisplayPolyWorld(ParticleGroup *g) {
                     polyT->xy1 = xy1;
                     polyT->xy2 = xy2;
                     depth = (screen.vz >> 2) - (screen.vz >> 4);
-                depth += (bias = g->unk26 - 16);
+                depth += (bias = g->depthBias - 16);
                     if (depth >= 0) {
                         polyT->z = depth;
                     } else {
@@ -4167,7 +4107,7 @@ void ParticleDisplayPolyWorld(ParticleGroup *g) {
                     poly->xy1 = xy1;
                     poly->xy2 = xy2;
                     depth = (screen.vz >> 2) - (screen.vz >> 4);
-                depth += (bias = g->unk26 - 16);
+                depth += (bias = g->depthBias - 16);
                     if (depth >= 0) {
                         poly->z = depth;
                     } else {
@@ -4177,7 +4117,7 @@ void ParticleDisplayPolyWorld(ParticleGroup *g) {
             }
         }
         i = p->next;
-        D_80110080++;
+        mTrianglesDrawn++;
     }
 }
 
@@ -4205,7 +4145,7 @@ s32 ParticleUpdateMovement(ParticleGroup *g, Particle *p) {
     if (p->state == 0) {
         goto dead;
     }
-    if (p->state < g->unk22) {
+    if (p->state < g->halfLife) {
         p->color -= g->fade;
     }
     if (g->flags & 0x20000) {
@@ -4218,15 +4158,15 @@ s32 ParticleUpdateMovement(ParticleGroup *g, Particle *p) {
     p->pos.vx += p->vel.vx;
     p->pos.vz += p->vel.vz;
     if (flags & 0x4000) {
-        p->pos.vx += D_8011D1C0.vx >> 5;
-        p->pos.vz += D_8011D1C0.vz >> 5;
+        p->pos.vx += mWind.vx >> 5;
+        p->pos.vz += mWind.vz >> 5;
     }
     p->vel.vy += g->wind;
     if (flags & 0x10) {
         p->vel.vx -= (p->vel.vx + 1) >> 4;
         p->vel.vz -= (p->vel.vz + 1) >> 4;
     }
-    if (!(flags & 0x20) && p->pos.vy < g->unk1C) {
+    if (!(flags & 0x20) && p->pos.vy < g->aux) {
         if (flags & 0x80) {
         dead:
             alive = 0;
@@ -4248,9 +4188,9 @@ s32 ParticleUpdateMovement(ParticleGroup *g, Particle *p) {
             vy += r1;
             vy -= quarter;
             p->vel.vy = vy;
-            p->pos.vy = g->unk1C;
+            p->pos.vy = g->aux;
         } else {
-            p->pos.vy = g->unk1C;
+            p->pos.vy = g->aux;
             p->vel.vx = 0;
             p->vel.vy = 0;
             p->vel.vz = 0;
@@ -4273,7 +4213,7 @@ void ParticleUpdateLineMeter(ParticleGroup *g) {
     u32 color;
 
     while (i >= 0) {
-        p = &D_80119040[i];
+        p = &mParticles[i];
         next = p->next;
         if (g->flags & 0x10000) {
             move = (MoveVelView *)gameObjectsInfo[g->gobjId].runtime->move;
@@ -4288,7 +4228,7 @@ void ParticleUpdateLineMeter(ParticleGroup *g) {
         }
         line->xy1 = (u16)screen.vx - (screen.vy << 16);
         depth = (screen.vz >> 2) - (screen.vz >> 4);
-                depth += (bias = g->unk26 - 16);
+                depth += (bias = g->depthBias - 16);
         if (depth >= 0) {
             line->z = depth;
         } else {
@@ -4342,7 +4282,7 @@ void ParticleDisplayPolyFlat(ParticleGroup *g) {
     s32 i = g->head;
     s32 prev;
     s32 next;
-    s32 size = g->unk23;
+    s32 size = g->size;
     s32 depth;
     s32 bias;
     s32 color;
@@ -4350,7 +4290,7 @@ void ParticleDisplayPolyFlat(ParticleGroup *g) {
     s32 x;
     s32 y;
     Particle *p;
-    Particle *first = &D_80119040[i];
+    Particle *first = &mParticles[i];
     ParticlePolyF3 *poly;
 
     EGSDisplayTransformWorldToScreen(&first->pos, &screen);
@@ -4361,13 +4301,13 @@ void ParticleDisplayPolyFlat(ParticleGroup *g) {
     top.vz = first->pos.vz;
     EGSDisplayTransformWorldToScreen(&top, &screen);
     size = screen.vy - size;
-    if (g->unk24 < size) {
-        size = g->unk24;
+    if (g->maxSize < size) {
+        size = g->maxSize;
     }
-    D_80110054 = getShift(size);
+    mTriangleSizeShift = getShift(size);
     while (i >= 0) {
-        p = &D_80119040[i];
-        angle = p->unk62;
+        p = &mParticles[i];
+        angle = p->angle;
         next = p->next;
         if (g->updateType == PARTICLE_UPDATE_NONE && !ParticleUpdateMovement(g, p)) {
             ParticleFree(g, p, prev, i);
@@ -4396,21 +4336,21 @@ void ParticleDisplayPolyFlat(ParticleGroup *g) {
             ParticleFree(g, p, prev, i);
         } else {
             if (!(g->flags & 0x100)) {
-                depth = (center.vz >> 2) - (center.vz >> 4) + (bias = g->unk26 - 16);
+                depth = (center.vz >> 2) - (center.vz >> 4) + (bias = g->depthBias - 16);
                 if (depth >= 0) {
                     poly->z = depth;
                 } else {
                     poly->z = 0;
                 }
             }
-            x = center.vx + (rcos(angle) >> (12 - D_80110054));
-            y = center.vy + (rsin(angle) >> (12 - D_80110054));
+            x = center.vx + (rcos(angle) >> (12 - mTriangleSizeShift));
+            y = center.vy + (rsin(angle) >> (12 - mTriangleSizeShift));
             poly->xy0 = -(y << 16) + (u16)x;
-            x = center.vx + (rcos(angle + p->size) >> (12 - D_80110054));
-            y = center.vy + (rsin(angle + p->size) >> (12 - D_80110054));
+            x = center.vx + (rcos(angle + p->size) >> (12 - mTriangleSizeShift));
+            y = center.vy + (rsin(angle + p->size) >> (12 - mTriangleSizeShift));
             poly->xy1 = -(y << 16) + (u16)x;
-            x = center.vx + (rcos(angle + p->unk5C) >> (12 - D_80110054));
-            y = center.vy + (rsin(angle + p->unk5C) >> (12 - D_80110054));
+            x = center.vx + (rcos(angle + p->unk5C) >> (12 - mTriangleSizeShift));
+            y = center.vy + (rsin(angle + p->unk5C) >> (12 - mTriangleSizeShift));
             poly->xy2 = -(y << 16) + (u16)x;
             if (g->flags & 0x200) {
                 poly->rgbc0.c.code |= 2;
@@ -4419,7 +4359,7 @@ void ParticleDisplayPolyFlat(ParticleGroup *g) {
         }
     cont:
         i = next;
-        D_80110080++;
+        mTrianglesDrawn++;
     }
 }
 
@@ -4435,7 +4375,7 @@ void ParticleUpdateTracer(ParticleGroup *g) {
     s32 dy;
 
     while (i >= 0) {
-        p = &D_80119040[i];
+        p = &mParticles[i];
         next = p->next;
         if (--p->state == 0) {
             ParticleFree(g, p, prev, i);
@@ -4450,7 +4390,7 @@ void ParticleUpdateTracer(ParticleGroup *g) {
                 if (screen.vz > 0) {
                     p->xy0 = (u16)screen.vx - (screen.vy << 16);
                     depth = (screen.vz >> 2) - (screen.vz >> 4);
-                depth += (bias = g->unk26 - 16);
+                depth += (bias = g->depthBias - 16);
                     if (depth >= 0) {
                         p->depth = depth;
                     } else {
@@ -4476,7 +4416,7 @@ void ParticleUpdateTracer(ParticleGroup *g) {
         i = next;
     }
     if (g->head < 0) {
-        D_80110068 = 0;
+        mLastTracerGroup = 0;
     }
 }
 
@@ -4506,17 +4446,17 @@ void ParticleUpdateShell(ParticleGroup *g) {
     s32 half;
 
     while (i >= 0) {
-        p = &D_80119040[i];
+        p = &mParticles[i];
         next = p->next;
         if (--p->state == 0) {
             goto free;
         }
         line = (ParticleLineF2 *)p->prim;
-        p->unk62 += p->unk64;
-        tip.vx = p->pos.vx + (rcos(p->unk62) >> 10);
+        p->angle += p->spin;
+        tip.vx = p->pos.vx + (rcos(p->angle) >> 10);
         tip.vy = p->pos.vy;
-        tip.vz = p->pos.vz + (rsin(p->unk62) >> 10);
-        p->unk62 += p->unk64;
+        tip.vz = p->pos.vz + (rsin(p->angle) >> 10);
+        p->angle += p->spin;
         EGSDisplayTransformWorldToScreen(&p->pos, &screen);
         if (screen.vz > 0) {
             line->xy1 = (u16)screen.vx - (screen.vy << 16);
@@ -4524,7 +4464,7 @@ void ParticleUpdateShell(ParticleGroup *g) {
             if (screen.vz > 0) {
                 line->xy0 = (u16)screen.vx - (screen.vy << 16);
                 depth = (screen.vz >> 2) - (screen.vz >> 4);
-                depth += (bias = g->unk26 - 16);
+                depth += (bias = g->depthBias - 16);
                 if (depth >= 0) {
                     line->z = depth;
                 } else {
@@ -4541,7 +4481,7 @@ void ParticleUpdateShell(ParticleGroup *g) {
             p->vel.vy += g->wind;
             p->pos.vy += p->vel.vy >> 12;
             p->pos.vz += p->vel.vz;
-            if (p->pos.vy < g->unk1C) {
+            if (p->pos.vy < g->aux) {
                 energy = p->unk60;
                 half = energy >> 1;
                 p->unk60 = half;
@@ -4549,10 +4489,10 @@ void ParticleUpdateShell(ParticleGroup *g) {
                     p->vel.vx = 0;
                     p->vel.vy = 0;
                     p->vel.vz = 0;
-                    p->unk64 = 0;
-                    p->pos.vy = g->unk1C;
+                    p->spin = 0;
+                    p->pos.vy = g->aux;
                 } else {
-                    p->pos.vy = g->unk1C * 2 - p->pos.vy;
+                    p->pos.vy = g->aux * 2 - p->pos.vy;
                     if ((rand() & 7) < 2) {
                         p->vel.vx = 0;
                         p->vel.vz = 0;
@@ -4560,8 +4500,8 @@ void ParticleUpdateShell(ParticleGroup *g) {
                     p->vel.vx += -(p->vel.vx >> 2) + (rand() & energy) - half;
                     p->vel.vz += -(p->vel.vz >> 2) + (rand() & energy) - half;
                     p->vel.vy = (-p->vel.vy >> 2) + (rand() & (energy * 4)) - energy * 2;
-                    p->unk64 = (rand() & 0xFF) - 0x7F;
-                    D_80110084 = p;
+                    p->spin = (rand() & 0xFF) - 0x7F;
+                    mLastBouncedShell = p;
                 }
             }
             prev = i;
@@ -4569,7 +4509,7 @@ void ParticleUpdateShell(ParticleGroup *g) {
         }
     }
     if (g->head < 0) {
-        D_80110064 = 0;
+        mLastShellGroup = 0;
     }
 }
 
@@ -4586,43 +4526,43 @@ void ParticleUpdateFireLight(void) {
     s32 r;
     s32 color;
 
-    if (D_80110094 != D_80110098) {
-        if (D_80110094 != NULL) {
-            if (D_80110098 == NULL) {
-                if (!D_80118FE0[1].on) {
-                    EGSDisplayPointSourceOn(&D_80118FE0[1]);
+    if (mFireLightGroup != mFireLightGroupLit) {
+        if (mFireLightGroup != NULL) {
+            if (mFireLightGroupLit == NULL) {
+                if (!mPointLights[1].on) {
+                    EGSDisplayPointSourceOn(&mPointLights[1]);
                 }
-                D_80110058 = 4;
+                mFireLightFade = 4;
             }
         } else {
-            D_80110058 = 16;
+            mFireLightFade = 16;
         }
-        D_80110098 = D_80110094;
+        mFireLightGroupLit = mFireLightGroup;
     }
-    if (D_80110094 != NULL) {
-        if (D_80110058) {
-            D_80110058--;
+    if (mFireLightGroup != NULL) {
+        if (mFireLightFade) {
+            mFireLightFade--;
         }
-        r = (4 - D_80110058) * 32 + (rand() & 0x1F);
-        EGSDisplayPointSourceParams(&D_80118FE0[1], D_8011009C * 2 + 100, ((r / 2 + (rand() & 0x1F)) << 8) + r);
-        EGSFrameSetPosition(D_80118FE0[1].frame, 0, &D_8011D140);
-        D_8011005C = (D_80110094->flags >> 19) & 1;
+        r = (4 - mFireLightFade) * 32 + (rand() & 0x1F);
+        EGSDisplayPointSourceParams(&mPointLights[1], mFireLightSize * 2 + 100, ((r / 2 + (rand() & 0x1F)) << 8) + r);
+        EGSFrameSetPosition(mPointLights[1].frame, 0, &mFireLightPos);
+        mFireLightFlag19 = (mFireLightGroup->flags >> 19) & 1;
     } else {
-        if (D_80110058) {
-            r = D_80110058 * 8 + 15;
+        if (mFireLightFade) {
+            r = mFireLightFade * 8 + 15;
             color = (((u32)r >> 1) << 8) + r;
-            if (D_8011005C) {
+            if (mFireLightFlag19) {
                 color |= 0x80000000;
             }
-            D_80110058--;
-            EGSDisplayPointSourceParams(&D_80118FE0[1], D_8011009C * 2 + 100, color);
-            if (D_80110058) {
+            mFireLightFade--;
+            EGSDisplayPointSourceParams(&mPointLights[1], mFireLightSize * 2 + 100, color);
+            if (mFireLightFade) {
                 return;
             }
         }
-        if (D_80118FE0[1].on) {
-            EGSDisplayPointSourceOff(&D_80118FE0[1]);
-            D_80110098 = NULL;
+        if (mPointLights[1].on) {
+            EGSDisplayPointSourceOff(&mPointLights[1]);
+            mFireLightGroupLit = NULL;
         }
     }
 }
@@ -4656,8 +4596,8 @@ void ParticleUpdate(void) {
     ParticleGroup *g;
     void **camera;
 
-    D_80110080 = 0;
-    D_80110084 = NULL;
+    mTrianglesDrawn = 0;
+    mLastBouncedShell = NULL;
     if (particleBreathFlag && gObjPlayer->healthInfo->health > 0 &&
         (!gSniperMode || (gCurrentWeapon != 12 && gCurrentWeapon != 13 && gCurrentWeapon != 18)) &&
         !((gExeTick + gPlayerOffset * 4) & 0x1F)) {
@@ -4665,21 +4605,21 @@ void ParticleUpdate(void) {
     }
     DamagePacketUpdate();
     ParticleUpdateFireLight();
-    if (D_80110078 > 0) {
+    if (mGroupsInUse > 0) {
         for (i = 0; groupUpdateList[i] != 0xFF; i++) {
             g = &group[groupUpdateList[i]];
             if (g->head >= 0) {
-                if (g->unk27 == 0) {
+                if (g->count == 0) {
                     if (g->unk16 != 0) {
                         if (g->updateType == 9) {
                             id = g->owner;
                             pos.vx = g->x;
                             pos.vy = g->y;
                             pos.vz = g->z;
-                            ParticleFree(g, &D_80119040[g->head], 0, g->head);
+                            ParticleFree(g, &mParticles[g->head], 0, g->head);
                             i--;
-                            if (D_80118FE0[0].on) {
-                                EGSDisplayPointSourceOff(&D_80118FE0[0]);
+                            if (mPointLights[0].on) {
+                                EGSDisplayPointSourceOff(&mPointLights[0]);
                             }
                             DamageExplosion(id, &pos, 1);
                         }
@@ -4692,39 +4632,39 @@ void ParticleUpdate(void) {
         }
         if (particleTaserState) {
             if (!gSniperMode) {
-                WeaponGetTip(gObjPlayer, &D_8011D190);
+                WeaponGetTip(gObjPlayer, &mWireStart);
             } else {
-                D_8011D190.vx = ((TaserAnimView *)gObjPlayer->anim)->frames[11]->pos.vx;
-                D_8011D190.vy = ((TaserAnimView *)gObjPlayer->anim)->frames[11]->pos.vy;
-                D_8011D190.vz = ((TaserAnimView *)gObjPlayer->anim)->frames[11]->pos.vz;
-                D_8011D190.vy = -D_8011D190.vy;
+                mWireStart.vx = ((TaserAnimView *)gObjPlayer->anim)->frames[11]->pos.vx;
+                mWireStart.vy = ((TaserAnimView *)gObjPlayer->anim)->frames[11]->pos.vy;
+                mWireStart.vz = ((TaserAnimView *)gObjPlayer->anim)->frames[11]->pos.vz;
+                mWireStart.vy = -mWireStart.vy;
                 base.vx = ((TaserAnimView *)gObjPlayer->anim)->frames[5]->pos.vx;
                 base.vy = ((TaserAnimView *)gObjPlayer->anim)->frames[5]->pos.vy;
                 base.vz = ((TaserAnimView *)gObjPlayer->anim)->frames[5]->pos.vz;
                 base.vy = -base.vy;
-                D_8011D190.vx += D_8011D190.vx - base.vx;
-                D_8011D190.vz += D_8011D190.vz - base.vz;
-                D_8011D190.vy -= 0x40;
+                mWireStart.vx += mWireStart.vx - base.vx;
+                mWireStart.vz += mWireStart.vz - base.vz;
+                mWireStart.vy -= 0x40;
             }
-            EGSFrameSetPosition(D_80118FE0[0].frame, 0, &D_8011D1A0);
+            EGSFrameSetPosition(mPointLights[0].frame, 0, &mWireEnd);
         }
         floor = ((MoveInfo *)gameObjectsInfo[gPlayerOffset].runtime->move)->unk12C;
         if (floor > -0x7D00) {
-            D_80110088 = floor;
+            mDefaultFloorY = floor;
         }
         if (gCurrentWeapon == 13 && gSniperMode) {
             camera = &gSniperCam;
         } else {
             camera = gCamera;
         }
-        CameraGetDisplay(camera, (void **)&D_8011008C);
-        EGSDisplaySetupTransformWorldToScreen(D_8011008C);
+        CameraGetDisplay(camera, (void **)&mCameraFrame);
+        EGSDisplaySetupTransformWorldToScreen(mCameraFrame);
         for (i = 0; groupUpdateList[i] != 0xFF;) {
             index = groupUpdateList[i];
             g = &group[index];
             if (g->head >= 0) {
-                if (g->unk27) {
-                    g->unk27--;
+                if (g->count) {
+                    g->count--;
                 } else {
                     SCRATCH_CALL1(ssUpdateAndDisplay, g);
                 }
@@ -4733,13 +4673,10 @@ void ParticleUpdate(void) {
                 i++;
             }
         }
-        if (D_80110084) {
-            SysPlaySong(2, 0x17, 0, (s32)D_80110084);
+        if (mLastBouncedShell) {
+            SysPlaySong(2, 0x17, 0, (s32)mLastBouncedShell);
         }
     }
     SysPostMessage(0x10, 4, 0xFFFE, 0xFFFE, 0, 0, 0, 0);
 }
 
-/* $gp commons: let maspsx use $gp for them (kept after the last function, in .text) */
-SDATA_LOCAL(group)
-SDATA_LOCAL(groupUpdateList)

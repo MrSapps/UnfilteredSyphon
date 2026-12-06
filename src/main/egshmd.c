@@ -1,4 +1,5 @@
 #include "common.h"
+#include "egsmisc.h"
 
 #include "game.h"
 #include "egsmath.h"
@@ -153,8 +154,8 @@ s32 gInfraredColorNormal = 0xFF00FF00;
 s32 gInfraredColorSniffer = 0x360087F9;
 s32 gInfraredModes[2] = { 0xFF00FF00, 0x360087F9 };
 s32 gHMDSortCount = 0;
-static u8 D_8010FEA4 = 1; /* reset the infrared images */
-static char D_8010FEA8[7] = "IR ERR"; /* SortHMDs (asm) still refers to it by name */
+static u8 mInfraredReset = 1; /* reset the infrared images */
+static char mIRErrorString[7] = "IR ERR"; /* SortHMDs (asm) still refers to it by name */
 
 /* commons */
 s32 gInfraredColor;
@@ -294,12 +295,6 @@ void InitImages(void)
 
 
 /* Display list node (camera->anims) */
-typedef struct EGSListNode {
-    /* 0x00 */ void *data;
-    /* 0x04 */ struct EGSListNode *prev;
-    /* 0x08 */ struct EGSListNode *next;
-} EGSListNode;
-
 /* View of EGSCamera */
 typedef struct HMDCamera {
     /* 0x00 */ u8 unk00[6];
@@ -452,8 +447,8 @@ void SortHMDs(HMDCamera *camera, EGSListNode *anims, s32 sortBuffer)
     if (anims != NULL && camera->index) {
         anims = D_8012D8CC;
     }
-    if (D_8010FEA4) {
-        D_8010FEA4 = 0;
+    if (mInfraredReset) {
+        mInfraredReset = 0;
         InitImages();
     }
     if (camera->flags & 0x10) {
@@ -638,7 +633,7 @@ void SortHMDs(HMDCamera *camera, EGSListNode *anims, s32 sortBuffer)
         if (infrared || isSniffer) {
             image->end = GsOUT_PACKET_P;
             if (GsOUT_PACKET_P - image->start > 8000) {
-                *(Str7 *)gErrorString = *(Str7 *)D_8010FEA8;
+                *(Str7 *)gErrorString = *(Str7 *)mIRErrorString;
             }
             GsOUT_PACKET_P = savedPacket;
             if (isSniffer) {
@@ -895,5 +890,3 @@ void EGSDisplayHAnimate(EGSHMD *hmd, HMDAnimObj *obj, u8 apply)
     }
 }
 
-/* $gp commons: let maspsx use $gp for them (kept after the last function, in .text) */
-SDATA_LOCAL(gInfraredColor)

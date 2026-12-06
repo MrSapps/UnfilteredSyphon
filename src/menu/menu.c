@@ -14,12 +14,247 @@
 
 /*
  * menu.ovl: the pause menu (options, controller setup, objectives and level map).
+ *
+ * The main menu (right column) stays up; the menu of its current row is shown in the
+ * item window on the left.  Each menu has a set of items (mMenuItems), a move handler
+ * that moves the cursor (mMoveHandlers), and optional select, build (before the item
+ * text is added), built (after) and leave handlers.  Sub-menus entered from the main
+ * menu or from each other are pushed on mMenuStack.
  */
+
+/* Menus (mMenu) */
+enum {
+    MENU_MAIN,
+    MENU_CHEATS,
+    MENU_LEVELS,      /* cheat level select */
+    MENU_SETTINGS,    /* volumes, interface, gamma, centering, controller */
+    MENU_CONTROLLER,
+    MENU_OPTIONS,
+    MENU_DIALOG,      /* message or yes/no question */
+    MENU_WEAPONS,
+    MENU_MAP,
+    MENU_GAMMA,
+    MENU_OBJECTIVES,
+    MENU_PARAMETERS,
+    MENU_BRIEFING,
+    MENU_CENTERING,   /* screen centering */
+    MENU_COUNT
+};
+
+#define MENU_STACK_SIZE 10
+/* move handler argument: drop the highlight and keep the cursor */
+#define MENU_CURSOR_NONE 0x7F
+
+/* Main menu rows (mSubmenus maps them to menus) */
+enum { MAIN_MAP, MAIN_OBJECTIVES, MAIN_PARAMETERS, MAIN_WEAPONS, MAIN_OPTIONS, MAIN_ROWS };
+
+/* Options menu rows */
+enum {
+    OPTION_BRIEFING,
+    OPTION_RESTART_MISSION,
+    OPTION_RESTART_CHECKPOINT,
+    OPTION_PREVIOUS_MISSION,
+    OPTION_SETTINGS,
+    OPTION_QUIT,
+    OPTION_CHEATS
+};
+
+/* Cheats menu rows; the on/off rows are also their bit in MenuCheatFlags() */
+enum {
+    CHEAT_LEVEL_SELECT,
+    CHEAT_ZOOM_POINT,         /* "To first zoom point" */
+    CHEAT_COMPLETE_OBJECTIVES,
+    CHEAT_INVINCIBILITY,
+    CHEAT_COBJ_DRAWING,
+    CHEAT_RESURRECT,
+    CHEAT_DEBUG_DISPLAY,
+    CHEAT_LOTS_OF_BULLETS,
+    CHEAT_POLY_DEBUG,
+    CHEAT_NPCS_ON_RADAR,
+    CHEAT_INVISIBLE,
+    CHEAT_END_LEVEL,
+    CHEAT_ROWS
+};
+
+/* Settings menu rows; the first three are also the SysSoundSetMasterVolume channels */
+enum {
+    SETTING_SFX_VOLUME,
+    SETTING_MUSIC_VOLUME,
+    SETTING_VOICE_VOLUME,
+    SETTING_INTERFACE,
+    SETTING_GAMMA,
+    SETTING_CENTERING,
+    SETTING_CONTROLLER
+};
+
+/* Controller menu rows: three toggles, a heading, one row per action (gJoyMap value), the
+ * cancel/accept/reset row */
+enum {
+    CONTROL_VIBRATION,
+    CONTROL_INVERT_AIM,
+    CONTROL_PRESET,
+    CONTROL_HEADING,
+    CONTROL_FIRST_ACTION,
+    CONTROL_CONFIRM = CONTROL_FIRST_ACTION + 9,
+    CONTROL_ROWS
+};
+#define JOY_MAPPED_BUTTONS 9 /* buttons with an action in gJoyMap */
+#define NO_ACTION 0xFF        /* mJoyMap: button without an action */
+
+/* Choices of the controller menu's confirm row (its text ids in this order) */
+enum { CONFIRM_CANCEL, CONFIRM_ACCEPT, CONFIRM_RESET };
+
+/* Controller presets (mControllerPresetNames); MenuControllerPreset() returns
+ * PRESET_CUSTOM when the edited mapping is neither */
+enum { PRESET_STANDARD, PRESET_ALTERNATE, PRESET_CUSTOM };
+
+/* Help lines (mHelpStrings) */
+enum {
+    HELP_SELECT_EXIT,
+    HELP_SELECT_BACK,
+    HELP_BACK,
+    HELP_NEXT_BACK,
+    HELP_PRESS_BUTTON,
+    HELP_ACCEPT_CANCEL,
+    HELP_CONTINUE,
+    HELP_EQUIP_BACK,
+    HELP_SELECT,
+    HELP_EXIT,
+    HELP_NONE
+};
+
+/* MenuDialog types */
+enum {
+    DIALOG_MESSAGE, /* "Press %x to continue" */
+    DIALOG_TEXT,    /* text only, the caller sets the help line */
+    DIALOG_YES_NO
+};
+
+/* Pad button bits (pad->buttons, 1 = pressed) */
+#define PAD_TRIANGLE 4
+#define PAD_CROSS 6
+#define PAD_START 11
+#define PAD_UP 12
+#define PAD_RIGHT 13
+#define PAD_DOWN 14
+#define PAD_LEFT 15
+#define PAD_DPAD_MASK 0xF000
+#define PAD_NONE 0xFF /* PadState.status of a missing pad */
+#define PAD_BUTTONS_MASK 0x0FFF /* everything but the d-pad */
+
+/* Directions read by MenuInput */
+#define MENU_DIR_NONE 0
+#define MENU_DIR_LEFT 1
+#define MENU_DIR_RIGHT 2
+#define MENU_DIR_UP 3
+#define MENU_DIR_DOWN 4
+
+/* Screen centering: POSITION's range */
+#define CENTER_X_MIN 0xB0
+#define CENTER_X_MAX 0xD0
+#define CENTER_Y_MIN 0x68
+#define CENTER_Y_MAX 0x88
+
+/* Text id of no string (TextAddString failed, or not added yet) */
+#define TEXT_NONE 0xFFFF
+#define TEXT_WINDOW_NONE 0xFF
+#define MENU_TEXT_IDS 35 /* mTextIds.item */
+
+/* TextSetStringIntensity / TextSetWindowColor colours */
+#define RGB_ITEM 0x50, 0x82, 0xF0
+#define RGB_SELECTED 0xB4, 0xB4, 0xF0
+#define RGB_GREEN 0x8C, 0xF0, 0x8C /* on/off choices, accept */
+#define RGB_GREEN_DIM 0x5A, 0xA0, 0x5A
+#define RGB_GREEN_DARK 0x3C, 0x64, 0x3C
+#define RGB_RED 0xF0, 0x78, 0x78
+#define RGB_RED_DIM 0xA0, 0x5A, 0x5A
+#define RGB_RED_DARK 0x64, 0x3C, 0x3C
+#define RGB_HELP 0xA0, 0x60, 0x70
+#define RGB_STATUS 0xF0, 0xB4, 0xB4
+
+/* Primitive colour words (code << 24 | 0xBBGGRR): the same blue and highlight */
+#define BGR_ITEM 0xF08250
+#define BGR_SELECTED 0xF0B4B4
+#define BGR_MARKER 0xC08000 /* map objective markers */
+#define BGR_ARROW 0x5CFFFF  /* the player's arrow on the map */
+#define CODE_LINE_F2 0x40000000
+#define CODE_POLY_F4 0x28000000
+
+/* Menu text windows are filled this many ticks after a menu change */
+#define MENU_BUILD_DELAY 10
+
+/* Main menu layout: rows of MAIN_ROW_HEIGHT from (MAIN_MENU_X, MAIN_MENU_Y), each framed by
+ * four lines from gMenuLines[MAIN_FRAME_LINES] */
+#define MAIN_MENU_X 0x32
+#define MAIN_MENU_Y 0x14
+#define MAIN_ROW_HEIGHT 16
+#define MAIN_FRAME_LINES 112
+
+/* Centre of the item panel (screen coordinates from the centre): map images, sliders */
+#define PANEL_X (-0x39)
+#define PANEL_Y (-5)
+
+#define GAMMA_LEVELS 31
+#define MAP_MARKERS 8 /* objective markers on the map */
+#define MAP_NONE 0xFF  /* MapLocation.map: not on any map */
+#define BACKGROUND_QUADS 15
+#define MENU_POLYS 31     /* gMenuPolys */
+#define HIGHLIGHT_POLY 30 /* gMenuPolys[]: the highlight box */
+#define MENU_LINES 132    /* gMenuLines */
+
+/* InterfaceSetMode modes */
+#define IFACE_MODE_OFF 0
+#define IFACE_MODE_HUD 1
+#define IFACE_MODE_MENU 4
+
+/* Weapon ids (gWeaponInfo) */
+#define WEAPON_GLOCK_SILENCED 1 /* GLOKSIL: first in the selection order */
+#define WEAPON_DEVICE 24        /* DEVICE.ZZZ */
+
+/* Display characters / sprites allocated by MenuOpen */
+#define ITEM_CHARS 300
+#define MAIN_MENU_CHARS 37
+#define HELP_CHARS 25
+#define MENU_SPRITES 16 /* map images, or weapon icons */
+#define WORK_BUFFER_SIZE 0xF000
+#define WEAPON_COUNT 26 /* weapon ids; WEAPDESC.TXT has a description for each */
+
+/* SysHalt mode: back to the title screen */
+#define HALT_TO_TITLE 5
+
+/* Levels (gSysInfo.level; the order of mLevelTitles) */
+#define LEVEL_CATACOMBS 13
+#define LEVEL_COUNT 19
+
+/* CAS (character animation) states of the player */
+#define CAS_DEAD 6
+#define CAS_HANGING 8
+
+/* Volume tests: SFX block sound 0, a voice-over XA; the next one may play this many ticks
+ * later (bits 26-30 of the silenced pistol's gWeaponInfo word 0x14: maybe its sound's length) */
+#define SOUND_BLOCK_SFX 1
+#define XA_VOICE_TEST 0xD0
+#define TEST_SOUND_TICKS (gWeaponInfo[WEAPON_GLOCK_SILENCED].fireDelay)
+#define MAX_VOLUME 0x7F
+
+/* EGSDeviceControllerVibrate commands, and its result */
+#define VIBRATE_STOP 2
+#define VIBRATE_ENABLE 3
+#define VIBRATE_DISABLE 4 /* and stop */
+#define VIBRATE_QUERY 5
+#define VIBRATE_ENABLED 7 /* else 6 */
+
+/* MenuItem.count of an on/off row: label, "on", "off" */
+#define TOGGLE_ITEM 3
+
+/* Menu sounds: SysPlaySong(SOUND_BLOCK_MENU, MENU_SOUND_...) */
+#define SOUND_BLOCK_MENU 5
+#define MENU_SOUND_SWITCH 1
+#define MENU_SOUND_MOVE 2
 
 /* Packs a map position into the two s16 halves of a screen xy word. */
 #define MAP_XY(x, y) (((x) & 0xFFFF) | ((y) << 16))
 
-/* libgpu-style semi-transparency bit in a primitive's code byte */
 /* color plus primitive code, as one word */
 #define setColorCode(p, c) (*(u32 *)&(p)->r = (c))
 
@@ -35,7 +270,7 @@
     }
 
 /* Objective index of a map-menu row (each objective row has two text ids) */
-#define OBJECTIVE_INDEX(row) ((D_8013F7D0[row].textIds - &D_8013FE20[1]) / 2)
+#define OBJECTIVE_INDEX(row) ((mListItems[row].textIds - &mTextIds.item[1]) / 2)
 #define MAP_LOCATION(row) \
     ((row) != 0 ? &mObjectiveMapLocations[gSysInfo.level][OBJECTIVE_INDEX(row)] : &mPlayerMapLocation)
 #define OBJECTIVE_ON_MAP(row) (gObjectives != NULL && (gObjectives->unk1C & (1 << OBJECTIVE_INDEX(row))))
@@ -43,6 +278,7 @@
 /* 20.12 fixed point to int, rounding toward zero */
 #define FIXED_INT(x) ((x) < 0 ? -(-(x) >> 12) : (x) >> 12)
 
+/* libgpu-style semi-transparency bit in a primitive's code byte */
 #define setSemiTrans(p, abe) ((abe) ? ((p)->code |= 2) : ((p)->code &= ~2))
 
 typedef struct {
@@ -113,10 +349,10 @@ typedef struct MenuItem {
     /* 0x08 */ u16 *textIds;
 } MenuItem; /* size 0xC */
 
-/* 4-byte block copy (unaligned) */
-typedef struct MenuExt {
+/* A file extension, copied as one 4-byte block */
+typedef struct FileExt {
     char s[4];
-} MenuExt;
+} FileExt;
 
 typedef struct MenuStackEntry {
     u8 menu;
@@ -143,24 +379,46 @@ typedef struct TextChar {
     /* 0x18 */ s16 mx, my;
     /* 0x1C */ s16 scalex, scaley;
     /* 0x20 */ s32 rotate;
-    /* 0x24 */ s32 unk24;
-    /* 0x28 */ s32 unk28; /* nonzero while displayed */
+    /* 0x24 */ s32 pri;         /* OT depth */
+    /* 0x28 */ EGSListNode *node; /* display list node, NULL while not displayed */
 } TextChar;
 
-/* Layout of what func_8013E98C allocates from the display packet area (0x15058 bytes) */
-typedef struct MenuMemory {
-    /* 0x00000 */ TextChar briefChars[300];
-    /* 0x03390 */ TextChar menuChars[37];
-    /* 0x039EC */ TextChar helpChars[25];
-    /* 0x03E38 */ TextChar icons[16];
-    /* 0x040F8 */ u8 buffer[0xF000];
-    /* 0x130F8 */ u32 clut[0x80];
-    /* 0x132F8 */ MenuQuad background[15];
-    /* 0x13514 */ MenuQuad frame[2];
-    /* 0x1355C */ MenuQuad polys[31];
-    /* 0x139B8 */ MenuQuadPair pairs[8];
-    /* 0x13BF8 */ MenuLine lines[132];
-} MenuMemory;
+/* The EGS display camera (egsdisp.c's EGSCamera, 0xF4 bytes): the members used here */
+typedef struct EGSCamera {
+    /* 0x00 */ EGSFrame *frame;
+    /* 0x04 */ u16 projection;
+    /* 0x06 */ u16 flags; /* CAMERA_DISPLAYED */
+    /* 0x08 */ u8 unk08[0x88];
+    /* 0x90 */ EGSListNode *sprites;
+} EGSCamera;
+
+#define CAMERA_DISPLAYED 1
+
+/* What MenuOpen allocates from the display packet area: MenuChars, the work buffer
+ * (WORK_BUFFER_SIZE), MenuPrims */
+typedef struct MenuChars {
+    /* 0x0000 */ TextChar item[ITEM_CHARS];
+    /* 0x3390 */ TextChar mainMenu[MAIN_MENU_CHARS];
+    /* 0x39EC */ TextChar help[HELP_CHARS];
+    /* 0x3E38 */ TextChar sprites[MENU_SPRITES];
+} MenuChars; /* size 0x40F8 */
+
+typedef struct MenuPrims {
+    /* 0x0000 */ u32 savedClut[0x80];
+    /* 0x0200 */ MenuQuad background[BACKGROUND_QUADS];
+    /* 0x041C */ MenuQuad mapArrow[2];
+    /* 0x0464 */ MenuQuad polys[MENU_POLYS];
+    /* 0x08C0 */ MenuQuadPair mapMarkers[MAP_MARKERS];
+    /* 0x0B00 */ MenuLine lines[MENU_LINES];
+    /* 0x1760 */ u8 unused[0x800];
+} MenuPrims; /* size 0x1F60 */
+
+/* Pad state from EGSDeviceControllerRead (main.c's PadState) */
+typedef struct PadState {
+    /* 0x0 */ u8 status; /* PAD_NONE: no pad */
+    /* 0x1 */ u8 unk1[3];
+    /* 0x4 */ u16 buttons;
+} PadState;
 
 /* Where an objective (or the player) is drawn on the level map */
 typedef struct MapLocation {
@@ -171,19 +429,18 @@ typedef struct MapLocation {
 } MapLocation;
 
 /* "bin/menu.c" (the asserts here don't use the usual "s/..." path), defined below */
-#define ASSERT_MENU(cond, line) if (!(cond)) EGSDebugAssert(1, 0, (char *)D_8013807C, line)
+#define ASSERT_MENU(cond, line) if (!(cond)) EGSDebugAssert(1, 0, (char *)mSourceFile, line)
 
 /* The 0xF000-byte work buffer is reused: slider boxes, or the weapon description strings */
-#define MENU_BOXES ((MenuBox *)D_8013FE78)
-#define MENU_STRINGS ((char **)D_8013FE78)
+#define MENU_BOXES ((MenuBox *)mWorkBuffer)
+#define MENU_STRINGS ((char **)mWorkBuffer)
 
 /* main.exe */
 extern s32 gAmbientLight;
 extern ScreenPos POSITION;
-extern u16 D_8012D846;
+extern EGSCamera gCameraArray[];
 extern MenuLine *gMenuLines;
 extern MenuQuad *gMenuPolys;
-extern u32 D_80105F80;
 extern Briefings *gBriefings;
 void SysChangeLevel(u32 level);
 void InterfaceSetMode(s32 mode);
@@ -204,7 +461,6 @@ u8 LevelZoom(s32 arg0);
 void TextSetWindowColor(u8 window, s32 r, s32 g, s32 b);
 void TextSetWindowMini(u8 window, s32 on);
 s32 ratan2(s32 y, s32 x);
-void func_8013A744(s32 cursor);
 void *EGSDisplayPacketAreaMalloc(u32 size);
 s32 LevelGetMenuHogHeader(void);
 void InterfaceBuildMenuBackgroundPolys(MenuQuad *polys);
@@ -217,12 +473,11 @@ s32 EGSTextureCreateSprite(EGSTexture *tex, TextChar *sprite, s16 x, s16 y, s16 
 s32 EGSTextureLoad(EGSTexture *tex);
 void TextActivateAllWindows(s32 on);
 void EGSDisplayPacketAreaFree(void);
-void func_8013AE8C(void);
 s32 rcos(s32 a);
 u16 TextAddPersistentString(char *str, TextChar *chars, s16 x, s16 y);
 s32 LevelDoEOL(u8 force);
 void CASReset(s16 id);
-void func_801417AC(void); /* level overlay (CATACOMB) */
+void CatacombRescueCheatZoomPoint(void); /* level overlay (CATACOMB) */
 void EGSDisplayAddSprite(void *window, TextChar *sprite);
 void TextAddStringMulti(u8 window, s32 count, char **strs, s32 ticks, TextChar *chars, u16 *ids);
 void WeaponMakeRoundsString(u16 str, s32 weapon);
@@ -233,125 +488,156 @@ void InterfaceAnimate(void);
 void EGSDisplayBuildLineF(MenuLine *line, s32 color, s32 xy0, s32 xy1);
 void EGSDisplayBuildPoly4F(MenuQuad *quad, s32 color, s32 xy0, s32 xy1, s32 xy2, s32 xy3);
 void EGSDisplayBuildPoly4G(MenuQuad *quad, s32 c0, s32 xy0, s32 xy1, s32 xy2, s32 xy3, s32 c1, s32 c2, s32 c3);
-s32 StreamHogBlock(char *name, void *dst, u32 size, s32 tag, void (*done)(s32));
+s32 StreamHogBlock(char *name, void *dst, u32 size, s32 tag, void (*done)());
+void EGSDeviceControllerRead(PadState **pad, s32 port);
+void JoystickSetFlightControls(u8 enable);
+
+/* The game view (display camera 0) behind the menu.  Through a pointer, the flags
+ * access keeps its constant address (gCameraArray[0].flags gets it cse'd into a register). */
+static inline void MenuShowGameView(void) {
+    EGSCamera *camera = gCameraArray;
+
+    camera->flags |= CAMERA_DISPLAYED;
+}
+
+static inline void MenuHideGameView(void) {
+    EGSCamera *camera = gCameraArray;
+
+    camera->flags &= ~CAMERA_DISPLAYED;
+}
 
 /* this file */
-void func_80138AD4(s32 x0, s32 y0, s32 x1, s32 y1);
-void func_80138B1C(s32 menu);
-void func_801389C8(s32 help);
-void func_80139D64(s32 delta);
-void func_80138DE0(s32 menu);
-void func_80138EE4(void);
-void func_80139230(MenuBox *box, s32 y, s32 width, s32 value);
-void func_801394E4(MenuBox *box);
-void func_8013A4F8(s32 page);
-void func_8013B5E4(); /* display interrupt callback; also called with an argument */
-void func_8013EE78(void);
-void func_80138F8C(void);
-void func_80138FD4(void);
-void func_80139004(void);
-void func_8013CD40(u32 tag);
-u32 func_8013BB3C(void);
-s32 func_8013BBA0(void);
-void func_801387B0(void);
-void func_8013C530(void);
-void func_8013E5B0(void);
-void func_8013E98C(void);
-void func_8013F144(void);
+s32 MapLocateSubway(s32 map, VECTOR32 *pos, u32 *xy);
+s32 MapLocatePark(s32 map, VECTOR32 *pos, u32 *xy);
+s32 MapLocateMuseum(s32 map, VECTOR32 *pos, u32 *xy);
+s32 MapLocateMuseum2(s32 map, VECTOR32 *pos, u32 *xy);
+s32 MapLocateBaseExt(s32 map, VECTOR32 *pos, u32 *xy);
+s32 MapLocateChurch(s32 map, VECTOR32 *pos, u32 *xy);
+s32 MapLocateChurch2(s32 map, VECTOR32 *pos, u32 *xy);
+s32 MapLocateWhouse(s32 map, VECTOR32 *pos, u32 *xy);
+s32 MapLocateInWhouse(s32 map, VECTOR32 *pos, u32 *xy);
+s32 MapLocateSilo(s32 map, VECTOR32 *pos, u32 *xy);
+void MenuMapPulseMarkers(void);
+void MenuSetHelp(s32 help);
+void MenuSetHighlight(s32 x, s32 y, s32 w, s32 h);
+void MenuSwitch(s32 menu);
+void MenuPush(s32 menu);
+void MenuPop(void);
+void MenuQuitGame(void);
+void MenuRestartCheckpoint(void);
+void MenuRestartMission(void);
+void MenuDialog(char *msg, u32 type, s32 cursor, void (*done)());
+void MenuSetToggleColors(MenuItem *item, s32 on, s32 enabled);
+void MenuSliderBuild(MenuBox *box, s32 y, s32 width, s32 value);
+void MenuSliderSelect(MenuBox *box, s32 selected);
+void MenuSliderSetValue(MenuBox *box, s32 value);
+void MenuSliderRemove(MenuBox *box);
+void MenuSaveClut(EGSTexture *tex);
+void MenuMainSelect(void);
+void MenuBriefingSelect(void);
+void MenuCheatsSelect(void);
+void MenuOptionsSelect(void);
+void MenuLevelsSelect(void);
+void MenuSettingsSelect(void);
+void MenuWeaponEquip(s32 accepted);
+void MenuWeaponsSelect(void);
+void MenuDialogSelect(void);
+void MenuGammaSelect(void);
+void MenuCenteringSelect(void);
+void MenuListMove(s32 cursor);
+void MenuMainMove(s32 cursor);
+void MenuObjectivesMove(s32 cursor);
+void MenuBriefingPage(s32 page);
+void MenuDialogMove(s32 cursor);
+void MenuMapMove(s32 cursor);
+void MenuGammaMove(s32 cursor);
+void MenuCenteringMove(s32 cursor);
+void MenuWeaponsMove(s32 cursor);
+void MenuSettingsLeave(void);
+void MenuMapLeave(void);
+void MenuGammaLeave(void);
+void MenuCenteringLeave(void);
+s32 MenuCheatFlags(void);
+void MenuCheatsMove(s32 cursor);
+s32 MenuCheatOn(void);
+s32 MenuCheatOff(void);
+void MenuSettingsMove(s32 cursor);
+void MenuSoundTestDone(); /* display interrupt callback; also called with an argument */
+void MenuSfxTest(void);
+void MenuMusicTest(void);
+void MenuVoiceTest(void);
+void MenuVolumeAdjust(s32 delta);
+s32 MenuSettingsChange(s32 delta);
+void MenuControllerMove(s32 cursor);
+u32 MenuControllerPreset(void);
+s32 MenuControllerChanged(void);
+void MenuControllerInput(u16 pressed);
+void MenuInput(void);
+void MenuWeaponStreamDone(u32 tag);
+void MenuWeaponsBuild(void);
+void MenuMapBuild(void);
+void MenuObjectivesBuild(void);
+void MenuParametersBuild(void);
+void MenuBriefingBuild(void);
+void MenuCenteringBuild(void);
+void MenuCheatsBuilt(void);
+void MenuSettingsBuilt(void);
+void MenuLevelsBuild(void);
+void MenuControllerBuilt(void);
+void MenuGammaBuilt(void);
+void MenuHighlightUpdate(void);
+void MenuOpen(void);
+void MenuReset(void);
+void MenuClose(void);
+void MenuBuild(void);
 
-/* this file, for the tables below */
-s32 MapLocateBaseExt(s32 map, VECTOR32 *pos, u32 *out);
-s32 MapLocateChurch(s32 map, VECTOR32 *pos, u32 *out);
-s32 MapLocateChurch2(s32 map, VECTOR32 *pos, u32 *out);
-s32 MapLocateInWhouse(s32 map, VECTOR32 *pos, u32 *out);
-s32 MapLocateMuseum(s32 map, VECTOR32 *pos, u32 *out);
-s32 MapLocateMuseum2(s32 map, VECTOR32 *pos, u32 *out);
-s32 MapLocatePark(s32 map, VECTOR32 *pos, u32 *out);
-s32 MapLocateSilo(s32 map, VECTOR32 *pos, u32 *out);
-s32 MapLocateSubway(s32 map, VECTOR32 *pos, u32 *out);
-s32 MapLocateWhouse(s32 map, VECTOR32 *pos, u32 *out);
-void funcEvSpIOEx(s32 delta);
-void func_801396B4(void);
-void func_80139710(void);
-void func_80139738(void);
-void func_801398A4(void);
-void func_80139994(void);
-void func_801399C4(void);
-void func_80139B54(void);
-void func_80139C54(void);
-void func_80139CE4(void);
-void func_80139D24(void);
-void func_80139FFC(s32 cursor);
-void func_8013A220(s32 cursor);
-void func_8013A60C(s32 cursor);
-void func_8013AC64(u32 value);
-void func_8013ACA4(void);
-void func_8013ACAC(s32 delta);
-void func_8013AE30(void);
-void func_8013AFC8(void);
-void func_8013B04C(void);
-void func_8013B464(s32 delta);
-void func_8013B8F8(s32 cursor);
-void func_8013D04C(void);
-void func_8013D19C(void);
-void func_8013D95C(void);
-void func_8013DC98(void);
-void func_8013DEEC(void);
-void func_8013DFB0(void);
-void func_8013E184(void);
-void func_8013E278(void);
-void func_8013E30C(void);
-void func_8013E324(void);
-void func_8013E480(void);
+/* .rdata starts with "" (word padded) and an unused {1, 1, 1, 0}: one object here */
+static const s32 mEmptyString[5] = {0, 1, 1, 1, 0};
 
-static const s32 D_801377E4[5] = {0, 1, 1, 1, 0}; /* its first word doubles as "" */
-
-/*
- * .bss.  The original assembler word-aligned every .lcomm (docs/data_migration.md);
- * aspsx 2.77 and maspsx align an n-byte .lcomm to n rounded up to a power of two, so
- * the items > 4 bytes that sit at 4-aligned offsets are split into 4-byte pieces.
- */
-static u16 D_8013FE20[36]; /* text ids of the menu strings */
-#define D_8013FE26 (&D_8013FE20[3])
-#define D_8013FE66 D_8013FE20[35] /* status line text id */
-static TextChar *D_8013FE68; /* menu characters */
-static TextChar *D_8013FE6C; /* briefing text characters */
-static TextChar *D_8013FE70; /* help line characters */
-static s32 D_8013FE74; /* EGS file handle */
-static void *D_8013FE78; /* work buffer */
-static s32 D_8013FE7C_xy, D_8013FE7C_wh; /* saved CLUT area */
-#define D_8013FE7C (*(RECT *)&D_8013FE7C_xy)
-static u32 *D_8013FE84; /* CLUT backup */
-static s32 D_8013FE88; /* menu hog header */
-static s32 D_8013FE8C;
-static s32 D_8013FE90;
-static s32 D_8013FE94;
-static s32 D_8013FE98;
-static s32 D_8013FE9C; /* highlight step */
-static s32 D_8013FEA0;
-static s32 D_8013FEA4;
-static s32 D_8013FEA8;
-static s32 D_8013FEAC, D_8013FEB0, D_8013FEB4, D_8013FEB8; /* unused */
-static MenuQuad *D_8013FEBC;
-static MenuQuadPair *D_8013FEC0;
-static MenuQuad *D_8013FEC4;
-static u16 D_8013FEC8[2], D_8013FECC[2], D_8013FED0[2]; /* main menu text ids (D_8013FEC8[0..4]) */
-static MenuStackEntry D_8013FED4[2], D_8013FED8[2], D_8013FEDC[2], D_8013FEE0[2], D_8013FEE4[2]; /* menu stack (D_8013FED4[0..9]) */
-/* commons, laid out by the linker after the .bss */
-u8 mSfxSampleCanBePlayedAgain;
+/* .bss */
+static struct {
+    u16 item[MENU_TEXT_IDS]; /* the menu items' strings (MenuItem.textIds point in here) */
+    u16 status;   /* map status line or centering help */
+} mTextIds;
+static TextChar *mMainMenuChars; /* [MAIN_MENU_CHARS] */
+static TextChar *mItemChars;     /* [ITEM_CHARS], the item window's text */
+static TextChar *mHelpChars;     /* [HELP_CHARS] */
+static s32 mHogFile;             /* MENU.HOG, opened for streaming */
+static void *mWorkBuffer;        /* [WORK_BUFFER_SIZE]: TIM loads, slider boxes or weapon descriptions */
+static RECT mSavedClutRect;      /* the CLUT the menu images overwrite, */
+static u32 *mSavedClut;          /* and its saved contents */
+static s32 mMenuHogHeader;
+/* The highlight box (words of two s16, 10.6 fixed point): target, current, step per frame
+ * and remaining distance (zero: start a new move) */
+static s32 mHighlightPos;
+static s32 mHighlightSize;
+static s32 mHighlightCurPos;
+static s32 mHighlightCurSize;
+static s32 mHighlightPosStep;
+static s32 mHighlightSizeStep;
+static s32 mHighlightPosDelta;
+static s32 mHighlightSizeDelta;
+static s32 mUnused[4]; /* never referenced */
+static MenuQuad *mMapArrow;        /* [2] the player's arrow and its outline */
+static MenuQuadPair *mMapMarkers;  /* [8] objective markers */
+static MenuQuad *mBackground;      /* [15] backdrop; [0] covers the screen */
+static u16 mMainMenuTextIds[MAIN_ROWS];
+static MenuStackEntry mMenuStack[MENU_STACK_SIZE];
+/* commons */
+u8 mSfxSampleCanBePlayedAgain; /* volume test sounds: set again by MenuSoundTestDone */
 s32 mIncomingInterfaceMode;
 MapLocation mPlayerMapLocation;
-TextChar *mMap; /* weapon icons */
+TextChar *mMap; /* [MENU_SPRITES] map images or weapon icons */
 
 /* .data (and the level map tables in .rdata) */
-static char *D_8013F5C8[5] = { /* main menu */
+static char *mMainMenuStrings[5] = { /* main menu */
     "Map\n",
     "Objectives\n",
     "Parameters\n",
     "Weapons\n",
     "Options\n",
 };
-static char *D_8013F5DC[7] = { /* options menu */
+static char *mOptionsStrings[7] = { /* options menu */
     "Review Briefing",
     "Restart Mission",
     "Restart At Last Checkpoint",
@@ -360,7 +646,7 @@ static char *D_8013F5DC[7] = { /* options menu */
     "Quit Game",
     "Cheats",
 };
-static char *D_8013F5F8[23] = { /* debug menu */
+static char *mCheatsStrings[23] = { /* debug menu */
     "Select Level",
     "Invincibility",
     " on",
@@ -385,7 +671,7 @@ static char *D_8013F5F8[23] = { /* debug menu */
     " off",
     "Complete Objectives",
 };
-static char *D_8013F654[19] = { /* level names */
+static char *mLevelTitles[19] = { /* level names */
     "Subway District",
     "Destroyed Subway",
     "Tunnel Chase",
@@ -406,7 +692,7 @@ static char *D_8013F654[19] = { /* level names */
     "Silo Access Tunnels",
     "Missile Silo",
 };
-static char *D_8013F6A0[9] = { /* sound menu */
+static char *mSettingsStrings[9] = { /* sound menu */
     "Sound FX\n",
     "Music\n",
     "Voice-over\n",
@@ -417,7 +703,7 @@ static char *D_8013F6A0[9] = { /* sound menu */
     "off",
     "Screen Centering",
 };
-static char *D_8013F6C4[30] = { /* controller menu */
+static char *mControllerStrings[30] = { /* controller menu */
     "   Aim\t\t\t\t  ",
     "?",
     "   Use\t\t\t\t  ",
@@ -449,13 +735,13 @@ static char *D_8013F6C4[30] = { /* controller menu */
     "Preset config\t",
     "zzzzzzzzz",
 };
-static char *D_8013F73C = "Adjust game lighting levels by moving bar up or down"; /* brightness help */
-static char *D_8013F740 = "Current Location"; /* "you" row text */
-static char *D_8013F744[2] = {
+static char *mGammaString = "Adjust game lighting levels by moving bar up or down"; /* brightness help */
+static char *mCurrentLocationString = "Current Location"; /* "you" row text */
+static char *mYesNoStrings[2] = {
     "\nNo\t",
     "Yes",
 };
-static char *D_8013F74C[10] = { /* help line per mode */
+static char *mHelpStrings[10] = { /* help line per mode */
     "%x select\t%t exit menu",
     "%x select\t%t back",
     "%t back",
@@ -467,117 +753,116 @@ static char *D_8013F74C[10] = { /* help line per mode */
     "%x select",
     "%t exit menu",
 };
-static char *D_8013F774 = "  none"; /* "no objectives" */
-static char *D_8013F778 = "Cannot change weapons while hanging";
-static char *D_8013F77C = "Controller missing.\n\nPlease reinsert controller into controller port 1 and press the START button to continue"; /* "no controller" */
-static char *D_8013F780 = "Do you really want to abort this game?"; /* quit prompt */
-static char *D_8013F784 = "Do you really want to restart this mission?"; /* restart-from-start prompt */
-static char *D_8013F788 = "Do you really want to restart at the last checkpoint?"; /* restart prompt */
-static char *D_8013F78C = "Mission Objectives:";
-static char *D_8013F790 = "\nCompleted Objectives:";
-static char *D_8013F794 = "\nFailed Objectives:";
-static char *D_8013F798 = "Mission Parameters:"; /* objectives heading */
-static char *D_8013F79C = "\nFailed Parameters:"; /* completed heading */
-static char *D_8013F7A0 = "No Reconnaissance\nData Available"; /* map: "you are here" */
-static char *D_8013F7A4 = "Location Unknown"; /* map: objective location */
-static char *D_8013F7A8 = "Use D-Pad to center the image.\n\nHit %x to save  %t to Cancel";
-static char *D_8013F7AC[3] = { /* controller configuration names */
+static char *mNoneString = "  none"; /* "no objectives" */
+static char *mHangingString = "Cannot change weapons while hanging";
+static char *mNoControllerString = "Controller missing.\n\nPlease reinsert controller into controller port 1 and press the START button to continue"; /* "no controller" */
+static char *mQuitPrompt = "Do you really want to abort this game?"; /* quit prompt */
+static char *mRestartMissionPrompt = "Do you really want to restart this mission?"; /* restart-from-start prompt */
+static char *mRestartCheckpointPrompt = "Do you really want to restart at the last checkpoint?"; /* restart prompt */
+static char *mObjectivesHeading = "Mission Objectives:";
+static char *mCompletedObjectivesHeading = "\nCompleted Objectives:";
+static char *mFailedObjectivesHeading = "\nFailed Objectives:";
+static char *mParametersHeading = "Mission Parameters:"; /* objectives heading */
+static char *mFailedParametersHeading = "\nFailed Parameters:"; /* completed heading */
+static char *mNoMapDataString = "No Reconnaissance\nData Available"; /* map: "you are here" */
+static char *mLocationUnknownString = "Location Unknown"; /* map: objective location */
+static char *mCenteringString = "Use D-Pad to center the image.\n\nHit %x to save  %t to Cancel";
+static char *mControllerPresetNames[3] = { /* controller configuration names */
     "Standard",
     "Alternate",
     "Custom",
 };
-static char *D_8013F7B8[2] = {
+static char *mAmmoStrings[2] = {
     "Ammo: ",
     "../...",
 };
-static u8 D_8013F7C0 = 255; /* menu text window */
-static u8 D_8013F7C1 = 255;
-static u8 D_8013F7C2 = 255; /* help line window */
-static u8 D_8013F7C3 = 255; /* weapon rounds window */
-static s32 D_8013F7C4 = 0; /* cursor / current value */
-static s32 D_8013F7C8 = 0; /* first item whose text still has to be built */
-static s32 D_8013F7CC = -1;
-static MenuItem D_8013F7D0[13] = { /* briefing menu */
-    {1, 0, D_8013FE20},
-    {1, 0, &D_8013FE20[3]},
-    {1, 0, &D_8013FE20[6]},
-    {1, 0, &D_8013FE20[9]},
-    {1, 0, &D_8013FE20[12]},
-    {1, 0, &D_8013FE20[15]},
-    {1, 0, &D_8013FE20[18]},
-    {1, 0, &D_8013FE20[21]},
-    {1, 0, &D_8013FE20[24]},
-    {1, 0, &D_8013FE20[27]},
-    {1, 0, &D_8013FE20[30]},
-    {1, 0, &D_8013FE20[33]},
-    {1, 0, &D_8013FE20[34]},
+static u8 mItemWindow = TEXT_WINDOW_NONE;     /* the current menu's items */
+static u8 mMainMenuWindow = TEXT_WINDOW_NONE; /* the main menu column */
+static u8 mHelpWindow = TEXT_WINDOW_NONE;     /* help line at the bottom */
+static u8 mMiniWindow = TEXT_WINDOW_NONE;     /* small text: weapon rounds, map rows */
+static s32 mCursor = 0; /* selected row, or the value being adjusted (gamma; the saved POSITION while centering) */
+static s32 mBuildFrom = 0; /* first item whose text still has to be added */
+static s32 mImagesMenu = -1; /* menu whose images (map or weapon TIMs) are in VRAM, -1: none */
+/* Items of the menus built at run time (weapons, map, objectives, parameters, briefing) */
+static MenuItem mListItems[13] = {
+    {1, 0, mTextIds.item},
+    {1, 0, &mTextIds.item[3]},
+    {1, 0, &mTextIds.item[6]},
+    {1, 0, &mTextIds.item[9]},
+    {1, 0, &mTextIds.item[12]},
+    {1, 0, &mTextIds.item[15]},
+    {1, 0, &mTextIds.item[18]},
+    {1, 0, &mTextIds.item[21]},
+    {1, 0, &mTextIds.item[24]},
+    {1, 0, &mTextIds.item[27]},
+    {1, 0, &mTextIds.item[30]},
+    {1, 0, &mTextIds.item[33]},
+    {1, 0, &mTextIds.item[34]},
 };
-static MenuItem D_8013F86C[5] = { /* main menu */
-    {1, D_8013F5C8, D_8013FEC8},
-    {1, &D_8013F5C8[1], &D_8013FEC8[1]},
-    {1, &D_8013F5C8[2], D_8013FECC},
-    {1, &D_8013F5C8[3], &D_8013FECC[1]},
-    {1, &D_8013F5C8[4], D_8013FED0},
+static MenuItem mMainMenuItems[MAIN_ROWS] = {
+    {1, mMainMenuStrings, mMainMenuTextIds},
+    {1, &mMainMenuStrings[1], &mMainMenuTextIds[1]},
+    {1, &mMainMenuStrings[2], &mMainMenuTextIds[2]},
+    {1, &mMainMenuStrings[3], &mMainMenuTextIds[3]},
+    {1, &mMainMenuStrings[4], &mMainMenuTextIds[4]},
 };
-static MenuItem D_8013F8A8[7] = { /* options menu */
-    {1, D_8013F5DC, D_8013FE20},
-    {1, &D_8013F5DC[1], &D_8013FE20[1]},
-    {1, &D_8013F5DC[2], &D_8013FE20[2]},
-    {1, &D_8013F5DC[3], &D_8013FE20[3]},
-    {1, &D_8013F5DC[4], &D_8013FE20[4]},
-    {1, &D_8013F5DC[5], &D_8013FE20[5]},
-    {1, &D_8013F5DC[6], &D_8013FE20[6]},
+static MenuItem mOptionsItems[7] = {
+    {1, mOptionsStrings, mTextIds.item},
+    {1, &mOptionsStrings[1], &mTextIds.item[1]},
+    {1, &mOptionsStrings[2], &mTextIds.item[2]},
+    {1, &mOptionsStrings[3], &mTextIds.item[3]},
+    {1, &mOptionsStrings[4], &mTextIds.item[4]},
+    {1, &mOptionsStrings[5], &mTextIds.item[5]},
+    {1, &mOptionsStrings[6], &mTextIds.item[6]},
 };
-static MenuItem D_8013F8FC[1] = { /* brightness */
-    {1, &D_8013F73C, D_8013FE20},
+static MenuItem mGammaItems[1] = {
+    {1, &mGammaString, mTextIds.item},
 };
-#define D_8013F904 (D_8013F8FC[0].textIds)
-static MenuItem D_8013F908[12] = { /* debug menu */
-    {1, D_8013F5F8, D_8013FE20},
-    {1, &D_8013F5F8[16], &D_8013FE20[1]},
-    {1, &D_8013F5F8[22], &D_8013FE20[22]},
-    {3, &D_8013F5F8[1], &D_8013FE20[2]},
-    {1, &D_8013F5F8[4], &D_8013FE20[5]},
-    {1, &D_8013F5F8[5], &D_8013FE20[6]},
-    {3, &D_8013F5F8[6], &D_8013FE20[7]},
-    {1, &D_8013F5F8[9], &D_8013FE20[10]},
-    {3, &D_8013F5F8[10], &D_8013FE20[11]},
-    {3, &D_8013F5F8[19], &D_8013FE20[19]},
-    {3, &D_8013F5F8[13], &D_8013FE20[14]},
-    {1, &D_8013F5F8[17], &D_8013FE20[18]},
+static MenuItem mCheatsItems[CHEAT_ROWS] = {
+    {1, mCheatsStrings, mTextIds.item},
+    {1, &mCheatsStrings[16], &mTextIds.item[1]},
+    {1, &mCheatsStrings[22], &mTextIds.item[22]},
+    {3, &mCheatsStrings[1], &mTextIds.item[2]},
+    {1, &mCheatsStrings[4], &mTextIds.item[5]},
+    {1, &mCheatsStrings[5], &mTextIds.item[6]},
+    {3, &mCheatsStrings[6], &mTextIds.item[7]},
+    {1, &mCheatsStrings[9], &mTextIds.item[10]},
+    {3, &mCheatsStrings[10], &mTextIds.item[11]},
+    {3, &mCheatsStrings[19], &mTextIds.item[19]},
+    {3, &mCheatsStrings[13], &mTextIds.item[14]},
+    {1, &mCheatsStrings[17], &mTextIds.item[18]},
 };
-static MenuItem D_8013F998[19] = { /* level select */
-    {1, D_8013F654, D_8013FE20},
-    {1, &D_8013F654[1], &D_8013FE20[1]},
-    {1, &D_8013F654[2], &D_8013FE20[2]},
-    {1, &D_8013F654[3], &D_8013FE20[3]},
-    {1, &D_8013F654[4], &D_8013FE20[4]},
-    {1, &D_8013F654[5], &D_8013FE20[5]},
-    {1, &D_8013F654[6], &D_8013FE20[6]},
-    {1, &D_8013F654[7], &D_8013FE20[7]},
-    {1, &D_8013F654[8], &D_8013FE20[8]},
-    {1, &D_8013F654[9], &D_8013FE20[9]},
-    {1, &D_8013F654[10], &D_8013FE20[10]},
-    {1, &D_8013F654[11], &D_8013FE20[11]},
-    {1, &D_8013F654[12], &D_8013FE20[12]},
-    {1, &D_8013F654[13], &D_8013FE20[13]},
-    {1, &D_8013F654[14], &D_8013FE20[14]},
-    {1, &D_8013F654[15], &D_8013FE20[15]},
-    {1, &D_8013F654[16], &D_8013FE20[16]},
-    {1, &D_8013F654[17], &D_8013FE20[17]},
-    {1, &D_8013F654[18], &D_8013FE20[18]},
+static MenuItem mLevelsItems[LEVEL_COUNT] = {
+    {1, mLevelTitles, mTextIds.item},
+    {1, &mLevelTitles[1], &mTextIds.item[1]},
+    {1, &mLevelTitles[2], &mTextIds.item[2]},
+    {1, &mLevelTitles[3], &mTextIds.item[3]},
+    {1, &mLevelTitles[4], &mTextIds.item[4]},
+    {1, &mLevelTitles[5], &mTextIds.item[5]},
+    {1, &mLevelTitles[6], &mTextIds.item[6]},
+    {1, &mLevelTitles[7], &mTextIds.item[7]},
+    {1, &mLevelTitles[8], &mTextIds.item[8]},
+    {1, &mLevelTitles[9], &mTextIds.item[9]},
+    {1, &mLevelTitles[10], &mTextIds.item[10]},
+    {1, &mLevelTitles[11], &mTextIds.item[11]},
+    {1, &mLevelTitles[12], &mTextIds.item[12]},
+    {1, &mLevelTitles[13], &mTextIds.item[13]},
+    {1, &mLevelTitles[14], &mTextIds.item[14]},
+    {1, &mLevelTitles[15], &mTextIds.item[15]},
+    {1, &mLevelTitles[16], &mTextIds.item[16]},
+    {1, &mLevelTitles[17], &mTextIds.item[17]},
+    {1, &mLevelTitles[18], &mTextIds.item[18]},
 };
-#define D_8013FAA0 (D_8013FA7C[3])
-static MenuItem D_8013FA7C[7] = { /* sound menu */
-    {1, D_8013F6A0, D_8013FE20},
-    {1, &D_8013F6A0[1], &D_8013FE20[1]},
-    {1, &D_8013F6A0[2], &D_8013FE20[2]},
-    {3, &D_8013F6A0[5], &D_8013FE20[5]},
-    {1, &D_8013F6A0[4], &D_8013FE20[4]},
-    {1, &D_8013F6A0[8], &D_8013FE20[8]},
-    {1, &D_8013F6A0[3], &D_8013FE20[3]},
+static MenuItem mSettingsItems[7] = {
+    {1, mSettingsStrings, mTextIds.item},
+    {1, &mSettingsStrings[1], &mTextIds.item[1]},
+    {1, &mSettingsStrings[2], &mTextIds.item[2]},
+    {3, &mSettingsStrings[5], &mTextIds.item[5]},
+    {1, &mSettingsStrings[4], &mTextIds.item[4]},
+    {1, &mSettingsStrings[8], &mTextIds.item[8]},
+    {1, &mSettingsStrings[3], &mTextIds.item[3]},
 };
-static s8 D_8013FAD0[8][6] = {6, 0, -3, 3, -3, -3, 4, 4, -4, 0, 0, -5, -1, 6, -4, -4, 3, -3, -5, 4, 0, -6, 5, 0, -6, 0, 3, -3, 3, 3, -5, -5, 6, 0, 0, 4, -1, -6, 3, 3, -4, 4, 5, -5, 0, 3, -5, 0}; /* player arrow shape per direction */
+static s8 mArrowShapes[8][6] = {6, 0, -3, 3, -3, -3, 4, 4, -4, 0, 0, -5, -1, 6, -4, -4, 3, -3, -5, 4, 0, -6, 5, 0, -6, 0, 3, -3, 3, 3, -5, -5, 6, 0, 0, 4, -1, -6, 3, 3, -4, 4, 5, -5, 0, 3, -5, 0}; /* player arrow shape per direction */
 const MapLocation mSubwayMapLocations[5] = {{0, 0, 1, -84}, {1, 0, 48, 83}, {2, 0, -17, -67}, {3, 1, -11, 3}, {4, 1, 28, -14}};
 const MapLocation mSubway2MapLocations[3] = {{0, 255, 0, 0}, {1, 1, -19, -12}, {2, 1, -32, -78}};
 const MapLocation mParkMapLocations[5] = {{0, 255, 0, 0}, {1, 0, 31, -8}, {2, 0, 14, -24}, {3, 0, 13, -44}, {4, 0, 15, -85}};
@@ -592,17 +877,17 @@ const MapLocation *mObjectiveMapLocations[19] = {
     mMuseumMapLocations, mMuseum2MapLocations, mBaseExtMapLocations, 0, 0,
     mBaseExtMapLocations, 0, 0, 0, mWhouseMapLocations, 0, 0, 0, mSiloMapLocations,
 };
-typedef s32 (*MapLocator)(s32 map, VECTOR32 *pos, ScreenPos *out);
-static MapLocator D_8013FB4C[19] = { /* map locator per level */
-    (MapLocator)MapLocateSubway,   (MapLocator)MapLocateSubway,   0,
-    (MapLocator)MapLocatePark,     (MapLocator)MapLocatePark,     (MapLocator)MapLocateMuseum,
-    (MapLocator)MapLocateMuseum2,  (MapLocator)MapLocateBaseExt,  0,
-    0,                             (MapLocator)MapLocateBaseExt,  (MapLocator)MapLocateChurch,
-    (MapLocator)MapLocateChurch2,  0,                             (MapLocator)MapLocateWhouse,
-    (MapLocator)MapLocateInWhouse, 0,                             0,
-    (MapLocator)MapLocateSilo,
+typedef s32 (*MapLocator)(s32 map, VECTOR32 *pos, u32 *xy);
+static MapLocator mMapLocators[LEVEL_COUNT] = {
+    MapLocateSubway,   MapLocateSubway,   0,
+    MapLocatePark,     MapLocatePark,     MapLocateMuseum,
+    MapLocateMuseum2,  MapLocateBaseExt,  0,
+    0,                             MapLocateBaseExt,  MapLocateChurch,
+    MapLocateChurch2,  0,                             MapLocateWhouse,
+    MapLocateInWhouse, 0,                             0,
+    MapLocateSilo,
 };
-static char *D_8013FB98[8][2] = { /* objective rows: check mark, text */
+static char *mObjectiveRows[8][2] = { /* objective rows: bullet, text */
     {"- ", 0},
     {"- ", 0},
     {"- ", 0},
@@ -612,156 +897,164 @@ static char *D_8013FB98[8][2] = { /* objective rows: check mark, text */
     {"- ", 0},
     {"- ", 0},
 };
-static MenuItem D_8013FBD8[14] = { /* controller menu */
-    {3, &D_8013F6C4[21], &D_8013FE20[21]},
-    {3, &D_8013F6C4[24], &D_8013FE20[24]},
-    {2, &D_8013F6C4[28], &D_8013FE20[28]},
-    {1, &D_8013F6C4[27], &D_8013FE20[27]},
-    {2, D_8013F6C4, D_8013FE20},
-    {2, &D_8013F6C4[2], &D_8013FE20[2]},
-    {2, &D_8013F6C4[4], &D_8013FE20[4]},
-    {2, &D_8013F6C4[6], &D_8013FE20[6]},
-    {2, &D_8013F6C4[8], &D_8013FE20[8]},
-    {2, &D_8013F6C4[10], &D_8013FE20[10]},
-    {2, &D_8013F6C4[12], &D_8013FE20[12]},
-    {2, &D_8013F6C4[14], &D_8013FE20[14]},
-    {2, &D_8013F6C4[16], &D_8013FE20[16]},
-    {3, &D_8013F6C4[18], &D_8013FE20[18]},
+static MenuItem mControllerItems[CONTROL_ROWS] = {
+    {3, &mControllerStrings[21], &mTextIds.item[21]},
+    {3, &mControllerStrings[24], &mTextIds.item[24]},
+    {2, &mControllerStrings[28], &mTextIds.item[28]},
+    {1, &mControllerStrings[27], &mTextIds.item[27]},
+    {2, mControllerStrings, mTextIds.item},
+    {2, &mControllerStrings[2], &mTextIds.item[2]},
+    {2, &mControllerStrings[4], &mTextIds.item[4]},
+    {2, &mControllerStrings[6], &mTextIds.item[6]},
+    {2, &mControllerStrings[8], &mTextIds.item[8]},
+    {2, &mControllerStrings[10], &mTextIds.item[10]},
+    {2, &mControllerStrings[12], &mTextIds.item[12]},
+    {2, &mControllerStrings[14], &mTextIds.item[14]},
+    {2, &mControllerStrings[16], &mTextIds.item[16]},
+    {3, &mControllerStrings[18], &mTextIds.item[18]},
 };
-static char *D_8013FC80 = 0; /* dialog message */
-static MenuItem D_8013FC84[1] = { /* dialog */
-    {1, &D_8013FC80, D_8013FE20},
+static char *mDialogMessage = 0;
+static MenuItem mDialogItems[1] = {
+    {1, &mDialogMessage, mTextIds.item},
 };
-static s32 D_8013FC90 = 0;
-static char **D_8013FC94 = 0;
-static u16 *D_8013FC98 = &D_8013FE20[1];
-static u32 D_8013FC9C = 0; /* dialog type */
-static void (*D_8013FCA0)() = 0; /* dialog callback */
-static u32 D_8013FCA4 = -1; /* tick the menu opened at */
-static u32 D_8013FCA8 = -1; /* tick of the next briefing page turn */
-static u8 D_8013FCAC[5] = {8, 10, 11, 7, 5}; /* submenu per main menu row */
-static s32 D_8013FCB4 = 0; /* current menu */
-static u8 D_8013FCB8 = 0; /* menu stack depth */
-static MenuItem *D_8013FCBC = 0; /* items of the current menu */
-static u8 D_8013FCC0[14] = {5, 12, 19, 7, 14, 7, 2, 0, 0, 1, 0, 0, 0, 0}; /* items per menu */
-static MenuItem *D_8013FCD0[14] = { /* items of each menu */
-    D_8013F86C, D_8013F908, D_8013F998, D_8013FA7C, D_8013FBD8, D_8013F8A8, D_8013FC84,
-    D_8013F7D0, D_8013F7D0, D_8013F8FC, D_8013F7D0, D_8013F7D0, D_8013F7D0, 0,
+static s32 mDialogChoiceCount = 0;
+static char **mDialogChoices = 0;
+static u16 *mDialogChoiceIds = &mTextIds.item[1];
+static u32 mDialogType = 0;
+static void (*mDialogCallback)() = 0; /* called with 1 when the dialog is accepted */
+static u32 mOpenTick = -1;  /* tick the menu opened at; -1: closed */
+static u32 mBuildTick = -1; /* tick the current menu's text is added at */
+static u8 mSubmenus[MAIN_ROWS] = {MENU_MAP, MENU_OBJECTIVES, MENU_PARAMETERS, MENU_WEAPONS, MENU_OPTIONS};
+static s32 mMenu = 0;
+static u8 mMenuDepth = 0;
+static MenuItem *mItems = 0; /* items of mMenu */
+static u8 mItemCounts[MENU_COUNT] = {MAIN_ROWS, CHEAT_ROWS, LEVEL_COUNT, 7, CONTROL_ROWS, 7, 2, 0, 0, 1, 0, 0, 0, 0};
+static MenuItem *mMenuItems[MENU_COUNT] = {
+    mMainMenuItems, mCheatsItems, mLevelsItems, mSettingsItems, mControllerItems, mOptionsItems, mDialogItems,
+    mListItems, mListItems, mGammaItems, mListItems, mListItems, mListItems, 0,
 };
-static void (*D_8013FD08[14])(void) = { /* per-menu select handlers */
-    func_801396B4, func_80139738, func_80139994, func_801399C4, 0, func_801398A4,
-    func_80139C54, func_80139B54, 0, func_80139CE4, 0, 0, func_80139710, func_80139D24,
+static void (*mSelectHandlers[MENU_COUNT])(void) = { /* cross pressed */
+    MenuMainSelect, MenuCheatsSelect, MenuLevelsSelect, MenuSettingsSelect, 0, MenuOptionsSelect,
+    MenuDialogSelect, MenuWeaponsSelect, 0, MenuGammaSelect, 0, 0, MenuBriefingSelect, MenuCenteringSelect,
 };
-static void (*D_8013FD40[14])(void) = { /* per-menu before-build handlers */
-    0, 0, func_8013E30C, 0, 0, 0, 0, func_8013D04C, func_8013D19C, 0, func_8013D95C,
-    func_8013DC98, func_8013DEEC, func_8013DFB0,
+static void (*mBuildHandlers[MENU_COUNT])(void) = { /* before the item text is added */
+    0, 0, MenuLevelsBuild, 0, 0, 0, 0, MenuWeaponsBuild, MenuMapBuild, 0, MenuObjectivesBuild,
+    MenuParametersBuild, MenuBriefingBuild, MenuCenteringBuild,
 };
-static void (*D_8013FD78[14])(void) = { /* per-menu after-build handlers */
-    0, func_8013E184, 0, func_8013E278, func_8013E324, 0, 0, 0, 0, func_8013E480, 0, 0, 0,
+static void (*mBuiltHandlers[MENU_COUNT])(void) = { /* after */
+    0, MenuCheatsBuilt, 0, MenuSettingsBuilt, MenuControllerBuilt, 0, 0, 0, 0, MenuGammaBuilt, 0, 0, 0,
     0,
 };
-static void (*D_8013FDB0[14])(void) = { /* per-menu leave handlers */
-    0, 0, 0, func_8013AE30, 0, 0, 0, 0, func_8013AE8C, func_8013AFC8, 0, 0, 0,
-    func_8013B04C,
+static void (*mLeaveHandlers[MENU_COUNT])(void) = {
+    0, 0, 0, MenuSettingsLeave, 0, 0, 0, 0, MenuMapLeave, MenuGammaLeave, 0, 0, 0,
+    MenuCenteringLeave,
 };
-static s32 D_8013FDE8 = 0xA; /* current help line */
-static u8 D_8013FDEC[9] = {255, 255, 255, 255, 255, 255, 255, 255, 255};
-static u8 D_8013FDF8[2][9] = {3, 4, 0, 2, 1, 5, 6, 7, 8, 1, 2, 7, 6, 5, 4, 0, 3, 8}; /* controller presets */
-static u32 D_8013FE0C = 0; /* accept/default/cancel row selection */
-static s32 D_8013FE10 = 0; /* direction being repeated */
-static u16 mRepeatButtons = 0x840; /* buttons held last read */
-static u16 mRepeatTicks = 0x0; /* reads since the last repeat */
-static u16 mRepeatCount = 0x0; /* repeats so far */
-static u16 mRepeatDelay = 0x4; /* reads between repeats */
-static u16 D_8013FE1C = 0x1; /* slider step */
+static s32 mHelp = HELP_NONE;
+/* The controller menu's mapping being edited: action per button, as gJoyMap; 0xFF: none */
+static u8 mJoyMap[JOY_MAPPED_BUTTONS] = {255, 255, 255, 255, 255, 255, 255, 255, 255};
+static u8 mJoyPresets[2][JOY_MAPPED_BUTTONS] = { /* PRESET_STANDARD, PRESET_ALTERNATE */
+    {3, 4, 0, 2, 1, 5, 6, 7, 8},
+    {1, 2, 7, 6, 5, 4, 0, 3, 8},
+};
+static u32 mConfirmChoice = 0; /* CONFIRM_ */
+/* Pad auto-repeat */
+static s32 mRepeatDir = 0; /* MENU_DIR_ being repeated */
+static u16 mRepeatButtons = (1 << PAD_START) | (1 << PAD_CROSS); /* buttons held; 0xFFFF: no pad */
+static u16 mRepeatTicks = 0; /* reads since the last repeat */
+static u16 mRepeatCount = 0; /* repeats so far */
+static u16 mRepeatDelay = 4; /* reads between repeats */
+static u16 mValueStep = 1;   /* slider step, grows while held */
 
-/* per-menu setup */
-static void (*const D_80138044[14])(s32 cursor) = {
-    func_80139FFC, funcEvSpIOEx, func_80139D64, func_8013B464, func_8013B8F8, func_80139D64, func_8013A60C,
-    func_8013ACAC, func_8013A744, (void (*)(s32))func_8013AC64, func_8013A220, func_8013A220, func_8013A4F8,
-    (void (*)(s32))func_8013ACA4,
+/* Move handlers: called with the new cursor (or MENU_CURSOR_NONE) */
+static void (*const mMoveHandlers[MENU_COUNT])(s32 cursor) = {
+    MenuMainMove, MenuCheatsMove, MenuListMove, MenuSettingsMove, MenuControllerMove, MenuListMove, MenuDialogMove,
+    MenuWeaponsMove, MenuMapMove, MenuGammaMove, MenuObjectivesMove, MenuObjectivesMove, MenuBriefingPage,
+    MenuCenteringMove,
 };
-/* the asserts' file name (the original source path, not the usual "s/..."); asm uses it too */
-static const char D_8013807C[] = "bin/menu.c";
+/* the asserts' file name (the original source path, not the usual "s/...") */
+static const char mSourceFile[] = "bin/menu.c";
+
+/* Stops the volume test sounds (and pauses the music). */
 void iMenuVolumeMusicStop(void) {
     SysPauseSound(1);
-    SysStopSong(1, 0);
+    SysStopSong(SOUND_BLOCK_SFX, 0);
     if (SysSoundIsXAPlaying()) {
         SysStopXA();
     }
 }
 
-
-s32 MapLocateSubway(s32 map, VECTOR32 *pos, u32 *out) {
+/* Map position (MAP_XY, relative to the map image) of a world position on map image
+ * `map` of the level, if it is on that map. */
+s32 MapLocateSubway(s32 map, VECTOR32 *pos, u32 *xy) {
     s32 ret = 0;
 
     if (pos->vy >= 0x79F) {
         if (map == 0) {
             ret = 1;
-            *out = MAP_XY(pos->vz / 114 - 0x3B, pos->vx / 95 - 0x45);
+            *xy = MAP_XY(pos->vz / 114 - 0x3B, pos->vx / 95 - 0x45);
         }
     } else if (pos->vy >= 0x407) {
         if (map == 2) {
             ret = 1;
-            *out = MAP_XY(pos->vx / 33 - 0x25, pos->vz / -34 + 0x6B);
+            *xy = MAP_XY(pos->vx / 33 - 0x25, pos->vz / -34 + 0x6B);
         }
     } else if (pos->vy > 0) {
         if (map == 1) {
             ret = 1;
-            *out = MAP_XY(pos->vx / 110 - 0x17, pos->vz / -138 - 4);
+            *xy = MAP_XY(pos->vx / 110 - 0x17, pos->vz / -138 - 4);
         }
     } else if (map == 1) {
         ret = 1;
-        *out = MAP_XY(pos->vx / 118 + 0x1F, pos->vz / -140 - 6);
+        *xy = MAP_XY(pos->vx / 118 + 0x1F, pos->vz / -140 - 6);
     }
     return ret;
 }
 
-s32 MapLocatePark(s32 map, VECTOR32 *pos, u32 *out) {
-    *out = MAP_XY(pos->vx / 276 - 1, pos->vz / -280 + 3);
+s32 MapLocatePark(s32 map, VECTOR32 *pos, u32 *xy) {
+    *xy = MAP_XY(pos->vx / 276 - 1, pos->vz / -280 + 3);
     return 1;
 }
 
-s32 MapLocateMuseum(s32 map, VECTOR32 *pos, u32 *out) {
-    *out = MAP_XY(pos->vx / 95 + 0x45, pos->vz / -95 - 0x12);
+s32 MapLocateMuseum(s32 map, VECTOR32 *pos, u32 *xy) {
+    *xy = MAP_XY(pos->vx / 95 + 0x45, pos->vz / -95 - 0x12);
     return 1;
 }
 
-s32 MapLocateMuseum2(s32 map, VECTOR32 *pos, u32 *out) {
-    *out = MAP_XY(pos->vx / 51 + 0x22, pos->vz / -61 - 0xD6);
+s32 MapLocateMuseum2(s32 map, VECTOR32 *pos, u32 *xy) {
+    *xy = MAP_XY(pos->vx / 51 + 0x22, pos->vz / -61 - 0xD6);
     return 1;
 }
 
-s32 MapLocateBaseExt(s32 map, VECTOR32 *pos, u32 *out) {
+s32 MapLocateBaseExt(s32 map, VECTOR32 *pos, u32 *xy) {
     if (pos->vy < -0x63) {
         return 0;
     }
-    *out = MAP_XY(pos->vx / 107 - 0xD, pos->vz / -112 - 0x18);
+    *xy = MAP_XY(pos->vx / 107 - 0xD, pos->vz / -112 - 0x18);
     return 1;
 }
 
-s32 MapLocateChurch(s32 map, VECTOR32 *pos, u32 *out) {
-    *out = MAP_XY(pos->vz / 144 + 0x1B, pos->vx / 120 - 0xB);
+s32 MapLocateChurch(s32 map, VECTOR32 *pos, u32 *xy) {
+    *xy = MAP_XY(pos->vz / 144 + 0x1B, pos->vx / 120 - 0xB);
     return 1;
 }
 
-s32 MapLocateChurch2(s32 map, VECTOR32 *pos, u32 *out) {
-    *out = MAP_XY(pos->vz / 133 + 0x36, pos->vx / 133 + 0x26);
+s32 MapLocateChurch2(s32 map, VECTOR32 *pos, u32 *xy) {
+    *xy = MAP_XY(pos->vz / 133 + 0x36, pos->vx / 133 + 0x26);
     return 1;
 }
 
-s32 MapLocateWhouse(s32 map, VECTOR32 *pos, u32 *out) {
-    *out = MAP_XY(pos->vx / 123 - 2, pos->vz / -150 + 0xE);
+s32 MapLocateWhouse(s32 map, VECTOR32 *pos, u32 *xy) {
+    *xy = MAP_XY(pos->vx / 123 - 2, pos->vz / -150 + 0xE);
     return 1;
 }
 
-s32 MapLocateInWhouse(s32 map, VECTOR32 *pos, u32 *out) {
-    *out = MAP_XY(pos->vx / 77 - 0x1B, pos->vz / -94 + 0x2A);
+s32 MapLocateInWhouse(s32 map, VECTOR32 *pos, u32 *xy) {
+    *xy = MAP_XY(pos->vx / 77 - 0x1B, pos->vz / -94 + 0x2A);
     return 1;
 }
 
-s32 MapLocateSilo(s32 map, VECTOR32 *pos, u32 *out) {
-    *out = MAP_XY(pos->vx / 27 - 0x108, pos->vy / -33 + 0x1D);
+s32 MapLocateSilo(s32 map, VECTOR32 *pos, u32 *xy) {
+    *xy = MAP_XY(pos->vx / 27 - 0x108, pos->vy / -33 + 0x1D);
     return 1;
 }
 
@@ -787,191 +1080,195 @@ static inline u32 MenuBlendColour(u32 a, u32 b) {
     return *(u32 *)out;
 }
 
-/* Pulses the colour of quad D_8013F7C4 - 1 (if any) and of D_8013FEBC. */
-void func_801387B0(void) {
-    if (D_8013F7C4 > 0) {
-        setQuadColour(&D_8013FEC0[D_8013F7C4 - 1].q[0], MenuBlendColour(0x5C5CFF, 0xFFFF) | 0x28000000);
-        setQuadColour(D_8013FEBC, MenuBlendColour(0xA4A45C, 0xC05C00) | 0x28000000);
+/* Pulses the colour of quad mCursor - 1 (if any) and of mMapArrow. */
+void MenuMapPulseMarkers(void) {
+    if (mCursor > 0) {
+        setQuadColour(&mMapMarkers[mCursor - 1].q[0], MenuBlendColour(0x5C5CFF, 0xFFFF) | CODE_POLY_F4);
+        setQuadColour(mMapArrow, MenuBlendColour(0xA4A45C, 0xC05C00) | CODE_POLY_F4);
         return;
     }
-    setQuadColour(D_8013FEBC, MenuBlendColour(0x5CFFFF, 0x5CFF) | 0x28000000);
+    setQuadColour(mMapArrow, MenuBlendColour(BGR_ARROW, 0x5CFF) | CODE_POLY_F4);
 }
 
-void func_801389C8(s32 help) {
+void MenuSetHelp(s32 help) {
     TextChar *chars;
     char *str;
 
-    if (D_8013FDE8 != help) {
-        D_8013FDE8 = help;
-        if (D_8013F7C2 != 0xFF) {
-            if (help == 10) {
-                TextRemoveWindow(D_8013F7C2);
+    if (mHelp != help) {
+        mHelp = help;
+        if (mHelpWindow != TEXT_WINDOW_NONE) {
+            if (help == HELP_NONE) {
+                TextRemoveWindow(mHelpWindow);
             } else {
-                TextRemoveWindowNow(D_8013F7C2);
+                TextRemoveWindowNow(mHelpWindow);
             }
         }
-        if (help != 10) {
-            chars = D_8013FE70;
-            str = D_8013F74C[help];
-            TextSetWindowJustification(D_8013F7C2, 0);
-            chars += TextStringLength(TextAddString(D_8013F7C2, str, -1, chars), 1);
-            ASSERT_MENU(chars <= D_8013FE70 + 25, 1165);
+        if (help != HELP_NONE) {
+            chars = mHelpChars;
+            str = mHelpStrings[help];
+            TextSetWindowJustification(mHelpWindow, 0);
+            chars += TextStringLength(TextAddString(mHelpWindow, str, -1, chars), 1);
+            ASSERT_MENU(chars <= mHelpChars + HELP_CHARS, 1165);
         }
     }
 }
 
-void func_80138AD4(s32 x0, s32 y0, s32 x1, s32 y1) {
-    D_8013FE8C = ((x0 << 6) & 0xFFFF) | (y0 << 22);
-    D_8013FE90 = ((x1 << 6) & 0xFFFF) | (y1 << 22);
-    D_8013FEA8 = 0;
-    D_8013FEA4 = 0;
+void MenuSetHighlight(s32 x, s32 y, s32 w, s32 h) {
+    mHighlightPos = ((x << 6) & 0xFFFF) | (y << 22);
+    mHighlightSize = ((w << 6) & 0xFFFF) | (h << 22);
+    mHighlightSizeDelta = 0;
+    mHighlightPosDelta = 0;
 }
 
-void func_80138B1C(s32 menu) {
-    s32 old = D_8013FCB4;
+void MenuSwitch(s32 menu) {
+    s32 old = mMenu;
     u8 sub;
 
-    if (D_8013FDB0[old] != NULL && (menu != 0 || old != D_8013FCAC[D_8013FED4[D_8013FCB8].cursor])) {
-        D_8013FDB0[old]();
+    if (mLeaveHandlers[old] != NULL && (menu != 0 || old != mSubmenus[mMenuStack[mMenuDepth].cursor])) {
+        mLeaveHandlers[old]();
     }
     if (old == 0) {
-        sub = D_8013FCAC[D_8013F7C4];
-        if (D_8013FDB0[sub] != NULL && menu != sub) {
-            D_8013FDB0[sub]();
+        sub = mSubmenus[mCursor];
+        if (mLeaveHandlers[sub] != NULL && menu != sub) {
+            mLeaveHandlers[sub]();
         }
-    } else if (D_8013FE66 != 0xFFFF) {
-        TextRemoveString(D_8013FE66);
-        D_8013FE66 = 0xFFFF;
+    } else if (mTextIds.status != TEXT_NONE) {
+        TextRemoveString(mTextIds.status);
+        mTextIds.status = TEXT_NONE;
     }
-    if ((menu == 0 && old == D_8013FCAC[D_8013FED4[D_8013FCB8].cursor]) ||
-        (old == 0 && menu == D_8013FCAC[D_8013F7C4])) {
+    if ((menu == 0 && old == mSubmenus[mMenuStack[mMenuDepth].cursor]) ||
+        (old == 0 && menu == mSubmenus[mCursor])) {
         if (old == 0) {
-            D_8013F7C4 = 0;
-            D_8013FCB4 = menu;
-            D_8013FCBC = D_8013FCD0[menu];
-            D_80138044[menu](0);
+            mCursor = 0;
+            mMenu = menu;
+            mItems = mMenuItems[menu];
+            mMoveHandlers[menu](0);
         }
         if (menu == 0) {
-            D_80138044[old](0x7F);
+            mMoveHandlers[old](MENU_CURSOR_NONE);
         }
-        D_8013FCB4 = menu;
+        mMenu = menu;
     } else {
-        TextRemoveWindow(D_8013F7C0);
-        TextRemoveWindow(D_8013F7C3);
-        D_8013FCB4 = menu;
-        D_8013F7C4 = 0;
-        D_8013FCA8 = gSystemTick + 10;
+        TextRemoveWindow(mItemWindow);
+        TextRemoveWindow(mMiniWindow);
+        mMenu = menu;
+        mCursor = 0;
+        mBuildTick = gSystemTick + MENU_BUILD_DELAY;
     }
-    D_8013F7C8 = 0;
-    D_8013FCBC = D_8013FCD0[D_8013FCB4];
-    TextSetWindowColor(D_8013F7C0, 0x50, 0x82, 0xF0);
-    if (menu == 6 && D_8013FC9C != 1) {
-        TextSetWindowJustification(D_8013F7C0, 0);
+    mBuildFrom = 0;
+    mItems = mMenuItems[mMenu];
+    TextSetWindowColor(mItemWindow, RGB_ITEM);
+    if (menu == MENU_DIALOG && mDialogType != DIALOG_TEXT) {
+        TextSetWindowJustification(mItemWindow, 0);
     } else {
-        TextSetWindowJustification(D_8013F7C0, -1);
+        TextSetWindowJustification(mItemWindow, -1);
     }
-    SysPlaySong(5, 1, 0, 0);
+    SysPlaySong(SOUND_BLOCK_MENU, MENU_SOUND_SWITCH, 0, 0);
 }
 
-void func_80138DE0(s32 menu) {
+void MenuPush(s32 menu) {
     s32 i;
 
-    while (D_8013FCB8 >= 10) {
-        for (i = 0; i < 10; i++) {
-            D_8013FED4[i].menu = D_8013FED4[i + 1].menu;
-            D_8013FED4[i].cursor = D_8013FED4[i + 1].cursor;
+    while (mMenuDepth >= MENU_STACK_SIZE) {
+        for (i = 0; i < MENU_STACK_SIZE; i++) {
+            mMenuStack[i].menu = mMenuStack[i + 1].menu;
+            mMenuStack[i].cursor = mMenuStack[i + 1].cursor;
         }
-        D_8013FCB8--;
+        mMenuDepth--;
     }
-    D_8013FED4[D_8013FCB8].menu = D_8013FCB4;
-    D_8013FED4[D_8013FCB8].cursor = D_8013F7C4;
-    D_8013FCB8++;
-    func_80138B1C(menu);
+    mMenuStack[mMenuDepth].menu = mMenu;
+    mMenuStack[mMenuDepth].cursor = mCursor;
+    mMenuDepth++;
+    MenuSwitch(menu);
 }
 
-void func_80138EE4(void) {
+void MenuPop(void) {
     iMenuVolumeMusicStop();
-    if (D_8013FCB8 != 0) {
-        D_8013FCB8--;
-        func_80138B1C(D_8013FED4[D_8013FCB8].menu);
-        D_8013F7C4 = D_8013FED4[D_8013FCB8].cursor;
-        D_80138044[D_8013FCB4](D_8013F7C4);
+    if (mMenuDepth != 0) {
+        mMenuDepth--;
+        MenuSwitch(mMenuStack[mMenuDepth].menu);
+        mCursor = mMenuStack[mMenuDepth].cursor;
+        mMoveHandlers[mMenu](mCursor);
     } else {
-        func_8013EE78();
+        MenuClose();
     }
 }
 
-void func_80138F8C(void) {
-    func_8013EE78();
-    InterfaceSetMode(0);
-    D_8012D846 &= ~1;
-    SysHalt(5);
+void MenuQuitGame(void) {
+    MenuClose();
+    InterfaceSetMode(IFACE_MODE_OFF);
+    MenuHideGameView();
+    SysHalt(HALT_TO_TITLE);
 }
 
-void func_80138FD4(void) {
-    func_8013EE78();
-    InterfaceSetMode(0);
+void MenuRestartCheckpoint(void) {
+    MenuClose();
+    InterfaceSetMode(IFACE_MODE_OFF);
     LevelDoRestart();
 }
 
-void func_80139004(void) {
+void MenuRestartMission(void) {
     SaveReturnToSOL();
-    func_8013EE78();
-    InterfaceSetMode(0);
+    MenuClose();
+    InterfaceSetMode(IFACE_MODE_OFF);
     SysChangeLevel(gSysInfo.level);
 }
 
-void func_80139044(char *msg, u32 type, s32 cursor, void (*done)()) {
-    D_8013FC9C = type;
-    if (D_8013FCB4 == 6) {
-        func_80138B1C(6);
+void MenuDialog(char *msg, u32 type, s32 cursor, void (*done)()) {
+    mDialogType = type;
+    if (mMenu == MENU_DIALOG) {
+        MenuSwitch(MENU_DIALOG);
     } else {
-        func_80138DE0(6);
+        MenuPush(MENU_DIALOG);
     }
-    D_8013FCA0 = done;
-    D_8013FC80 = msg;
-    D_8013F7C4 = cursor;
+    mDialogCallback = done;
+    mDialogMessage = msg;
+    mCursor = cursor;
     switch (type) {
-        case 0:
-            func_801389C8(6);
-        case 1:
-            D_8013FCC0[6] = 1;
-            D_8013FC90 = 0;
-            D_8013FC94 = NULL;
+        case DIALOG_MESSAGE:
+            MenuSetHelp(HELP_CONTINUE);
+        case DIALOG_TEXT:
+            mItemCounts[MENU_DIALOG] = 1;
+            mDialogChoiceCount = 0;
+            mDialogChoices = NULL;
             break;
-        case 2:
-            func_801389C8(1);
-            D_8013FCC0[6] = 2;
-            D_8013FC90 = 2;
-            D_8013FC94 = D_8013F744;
+        case DIALOG_YES_NO:
+            MenuSetHelp(HELP_SELECT_BACK);
+            mItemCounts[MENU_DIALOG] = 2;
+            mDialogChoiceCount = 2;
+            mDialogChoices = mYesNoStrings;
             break;
     }
 }
 
-void func_80139150(MenuItem *item, s32 on, s32 enabled) {
+/* Colours the two choices of an on/off row: the active one green (on) or red (off), bright
+ * when the row is selected. */
+void MenuSetToggleColors(MenuItem *item, s32 on, s32 enabled) {
     if (enabled) {
         if (on) {
-            TextSetStringIntensity(item->textIds[1], 0x8C, 0xF0, 0x8C);
-            TextSetStringIntensity(item->textIds[2], 0xA0, 0x5A, 0x5A);
+            TextSetStringIntensity(item->textIds[1], RGB_GREEN);
+            TextSetStringIntensity(item->textIds[2], RGB_RED_DIM);
         } else {
-            TextSetStringIntensity(item->textIds[1], 0x5A, 0xA0, 0x5A);
-            TextSetStringIntensity(item->textIds[2], 0xF0, 0x78, 0x78);
+            TextSetStringIntensity(item->textIds[1], RGB_GREEN_DIM);
+            TextSetStringIntensity(item->textIds[2], RGB_RED);
         }
     } else if (on) {
-        TextSetStringIntensity(item->textIds[1], 0x5A, 0xA0, 0x5A);
-        TextSetStringIntensity(item->textIds[2], 0x64, 0x3C, 0x3C);
+        TextSetStringIntensity(item->textIds[1], RGB_GREEN_DIM);
+        TextSetStringIntensity(item->textIds[2], RGB_RED_DARK);
     } else {
-        TextSetStringIntensity(item->textIds[1], 0x3C, 0x64, 0x3C);
-        TextSetStringIntensity(item->textIds[2], 0xA0, 0x5A, 0x5A);
+        TextSetStringIntensity(item->textIds[1], RGB_GREEN_DARK);
+        TextSetStringIntensity(item->textIds[2], RGB_RED_DIM);
     }
 }
 
-/* half = width; half /= 2; (two sets of half give it the refs to outrank x1/quad/top for s3) */
-void func_80139230(MenuBox *box, s32 y, s32 width, s32 value) {
+/* Builds a volume slider: a bar from the left end to `value` and its knob, at row y of the
+ * item panel.  (half = width; half /= 2: the two sets give it the refs to outrank
+ * x1/quad/top for s3.) */
+void MenuSliderBuild(MenuBox *box, s32 y, s32 width, s32 value) {
     MenuQuad *quad = box->quads;
     MenuLine *line = box->lines;
     s32 i = 0;
-    s32 top = (y - 5) << 16;
+    s32 top = (y + PANEL_Y) << 16;
     s32 half = width;
     s32 xy0;
     s32 x1;
@@ -979,49 +1276,51 @@ void func_80139230(MenuBox *box, s32 y, s32 width, s32 value) {
     half /= 2;
     for (; i < 2; i++, line++) {
         if (i == 0) {
-            xy0 = ((-half - 0x39) & 0xFFFF) | top;
+            xy0 = ((-half + PANEL_X) & 0xFFFF) | top;
         } else {
-            xy0 = ((half - 0x39) & 0xFFFF) | top;
+            xy0 = ((half + PANEL_X) & 0xFFFF) | top;
         }
-        x1 = value - half - 0x39;
-        EGSDisplayBuildLineF(line, 0xF08250, xy0, (x1 & 0xFFFF) | top);
+        x1 = value - half + PANEL_X;
+        EGSDisplayBuildLineF(line, BGR_ITEM, xy0, (x1 & 0xFFFF) | top);
         setSemiTrans(line, 1);
         line->z = 5;
         EGSDisplayAddPoly(gInterfaceWindow, line);
     }
     for (i = 0; i < 2; i++, quad++) {
-        EGSDisplayBuildPoly4F(quad, 0xF08250, 0, 0, 0, 0);
+        EGSDisplayBuildPoly4F(quad, BGR_ITEM, 0, 0, 0, 0);
         quad->z = i + 3;
         setSemiTrans(quad, 1);
         EGSDisplayAddPoly(gInterfaceWindow, quad);
-        InterfacePlaceQuad(quad, MAP_XY(x1, y - 5), i * 2 + 3, i + 1);
+        InterfacePlaceQuad(quad, MAP_XY(x1, y + PANEL_Y), i * 2 + 3, i + 1);
     }
 }
 
-void func_801393C4(MenuBox *box, s32 selected) {
-    u32 color = 0xF08250;
+/* Colours a slider as selected or not. */
+void MenuSliderSelect(MenuBox *box, s32 selected) {
+    u32 color = BGR_ITEM;
     MenuLine *line;
     MenuQuad *quad;
     s32 trans;
 
     if (selected) {
-        color = 0xF0B4B4;
+        color = BGR_SELECTED;
     }
     line = box->lines;
     quad = box->quads;
     trans = selected == 0;
-    setColorCode(line, color | 0x40000000);
+    setColorCode(line, color | CODE_LINE_F2);
     setSemiTrans(line, trans);
     line++;
-    setColorCode(line, color | 0x40000000);
+    setColorCode(line, color | CODE_LINE_F2);
     setSemiTrans(line, 1);
     setSemiTrans(quad, 1);
     quad++;
-    setColorCode(quad, color | 0x28000000);
+    setColorCode(quad, color | CODE_POLY_F4);
     setSemiTrans(quad, trans);
 }
 
-void func_80139470(MenuBox *box, s32 value) {
+/* Moves a slider's bar end and knob to `value`. */
+void MenuSliderSetValue(MenuBox *box, s32 value) {
     s32 xy;
     s32 x = box->lines[0].x0 + value;
 
@@ -1032,7 +1331,7 @@ void func_80139470(MenuBox *box, s32 value) {
     InterfacePlaceQuad(&box->quads[1], xy, 5, 2);
 }
 
-void func_801394E4(MenuBox *box) {
+void MenuSliderRemove(MenuBox *box) {
     MenuQuad *quad = box->quads;
     MenuLine *line;
 
@@ -1052,377 +1351,382 @@ void func_801394E4(MenuBox *box) {
     }
 }
 
-void func_80139590(EGSTexture *tex) {
-    if (D_8013F7CC != -1) {
-        if (D_8013FE7C.x != tex->image.cx || D_8013FE7C.y != D_8013FE7C.x || D_8013FE7C.w != tex->image.cw ||
-            D_8013FE7C.h != tex->image.ch) {
+/* Saves the CLUT area a menu image is about to overwrite (restored by MenuClose), once;
+ * restores the previous one first if a different area was saved. */
+void MenuSaveClut(EGSTexture *tex) {
+    if (mImagesMenu != -1) {
+        if (mSavedClutRect.x != tex->image.cx || mSavedClutRect.y != mSavedClutRect.x /* sic */ || mSavedClutRect.w != tex->image.cw ||
+            mSavedClutRect.h != tex->image.ch) {
             DrawSync(0);
-            LoadImage(&D_8013FE7C, D_8013FE84);
-            D_8013F7CC = -1;
+            LoadImage(&mSavedClutRect, mSavedClut);
+            mImagesMenu = -1;
         }
-        if (D_8013F7CC != -1) {
+        if (mImagesMenu != -1) {
             return;
         }
     }
-    D_8013FE7C.x = tex->image.cx;
-    D_8013FE7C.y = tex->image.cy;
-    D_8013FE7C.w = tex->image.cw;
-    D_8013FE7C.h = tex->image.ch;
+    mSavedClutRect.x = tex->image.cx;
+    mSavedClutRect.y = tex->image.cy;
+    mSavedClutRect.w = tex->image.cw;
+    mSavedClutRect.h = tex->image.ch;
     DrawSync(0);
-    StoreImage(&D_8013FE7C, D_8013FE84);
+    StoreImage(&mSavedClutRect, mSavedClut);
 }
 
-void func_801396B4(void) {
-    s32 cursor = D_8013F7C4;
+void MenuMainSelect(void) {
+    s32 cursor = mCursor;
 
-    if (cursor != 1 && cursor != 2 && (cursor != 0 || D_8013FCC0[8])) {
-        func_80138DE0(D_8013FCAC[cursor]);
+    if (cursor != MAIN_OBJECTIVES && cursor != MAIN_PARAMETERS && (cursor != MAIN_MAP || mItemCounts[MENU_MAP])) {
+        MenuPush(mSubmenus[cursor]);
     }
 }
 
-void func_80139710(void) {
-    func_8013A4F8(D_8013F7C4 + 1);
+void MenuBriefingSelect(void) {
+    MenuBriefingPage(mCursor + 1);
 }
 
 
-void func_80139738(void) {
+void MenuCheatsSelect(void) {
     Gobj *player;
     s32 v;
 
-    v = D_8013F7C4;
+    v = mCursor;
     switch (v) {
-        case 0:
-            func_80138DE0(2);
+        case CHEAT_LEVEL_SELECT:
+            MenuPush(MENU_LEVELS);
             break;
-        case 1:
-        case 2:
-            v = 0xFF;
+        case CHEAT_ZOOM_POINT:
+        case CHEAT_COMPLETE_OBJECTIVES:
+            v = 0xFF; /* all objectives */
             gObjectives->unk24 = gObjectives->completed = gObjectives->unk18 = gObjectives->unk1C = v;
-            gObjectives->unk20 = gObjectives->unk14 = ((struct { u8 v; } *)&gMissionFailed)->v = 0;
-            if (D_8013F7C4 == 1 && LevelZoom(0) && gSysInfo.level == 13) {
-                func_801417AC();
+            gObjectives->unk20 = gObjectives->unk14 = gMissionFailed = 0;
+            if (mCursor == CHEAT_ZOOM_POINT && LevelZoom(0) && gSysInfo.level == LEVEL_CATACOMBS) {
+                CatacombRescueCheatZoomPoint();
             }
-            func_8013EE78();
+            MenuClose();
             break;
-        case 5:
+        case CHEAT_RESURRECT:
             player = gameObjectsInfo[gPlayerOffset].runtime;
             player->healthInfo->health = 150;
             player->healthInfo->armor = 600;
-            if (player->cas->active == 6) {
+            if (player->cas->active == CAS_DEAD) {
                 CASReset(player->id);
             }
-            func_8013EE78();
+            MenuClose();
             break;
-        case 7:
+        case CHEAT_LOTS_OF_BULLETS:
             WeaponUnlimitedAmmo();
-        case 4:
-            func_8013EE78();
+        case CHEAT_COBJ_DRAWING:
+            MenuClose();
             break;
-        case 11:
-            func_8013EE78();
+        case CHEAT_END_LEVEL:
+            MenuClose();
             LevelDoEOL(1);
             break;
     }
 }
 
-void func_801398A4(void) {
-    switch (D_8013F7C4) {
-        case 0:
+void MenuOptionsSelect(void) {
+    switch (mCursor) {
+        case OPTION_BRIEFING:
             if (gBriefings != NULL) {
-                func_80138DE0(12);
+                MenuPush(MENU_BRIEFING);
             } else {
-                func_80138B1C(5);
+                MenuSwitch(MENU_OPTIONS);
             }
             break;
-        case 1:
-            func_80139044(D_8013F784, 2, 0, func_80139004);
+        case OPTION_RESTART_MISSION:
+            MenuDialog(mRestartMissionPrompt, DIALOG_YES_NO, 0, MenuRestartMission);
             break;
-        case 2:
-            func_80139044(D_8013F788, 2, 0, func_80138FD4);
+        case OPTION_RESTART_CHECKPOINT:
+            MenuDialog(mRestartCheckpointPrompt, DIALOG_YES_NO, 0, MenuRestartCheckpoint);
             break;
-        case 4:
-            func_80138DE0(3);
+        case OPTION_SETTINGS:
+            MenuPush(MENU_SETTINGS);
             break;
-        case 5:
-            func_80139044(D_8013F780, 2, 0, func_80138F8C);
+        case OPTION_QUIT:
+            MenuDialog(mQuitPrompt, DIALOG_YES_NO, 0, MenuQuitGame);
             break;
-        case 3:
-            func_80138DE0(2);
+        case OPTION_PREVIOUS_MISSION:
+            MenuPush(MENU_LEVELS);
             break;
-        case 6:
-            func_80138DE0(1);
-            break;
-    }
-}
-
-void func_80139994(void) {
-    func_8013EE78();
-    SysChangeLevel(D_8013F7C4);
-}
-
-void func_801399C4(void) {
-    switch (D_8013F7C4) {
-        case 6:
-            func_80138DE0(4);
-            break;
-        case 4:
-            func_80138DE0(9);
-            break;
-        case 5:
-            func_80138DE0(13);
-            func_80138AD4(0, 0, 0, 0);
+        case OPTION_CHEATS:
+            MenuPush(MENU_CHEATS);
             break;
     }
 }
 
-void func_80139A50(s32 arg0) {
-    s32 n = D_8013FED4[D_8013FCB8].cursor;
-    s32 weapon = 1;
+void MenuLevelsSelect(void) {
+    MenuClose();
+    SysChangeLevel(mCursor);
+}
 
-    if (gObjPlayer->cas->active != 8) {
-        if (mMap[n].unk28 != 0) {
+void MenuSettingsSelect(void) {
+    switch (mCursor) {
+        case SETTING_CONTROLLER:
+            MenuPush(MENU_CONTROLLER);
+            break;
+        case SETTING_GAMMA:
+            MenuPush(MENU_GAMMA);
+            break;
+        case SETTING_CENTERING:
+            MenuPush(MENU_CENTERING);
+            MenuSetHighlight(0, 0, 0, 0);
+            break;
+    }
+}
+
+void MenuWeaponEquip(s32 accepted) {
+    s32 n = mMenuStack[mMenuDepth].cursor;
+    s32 weapon = WEAPON_GLOCK_SILENCED;
+
+    if (gObjPlayer->cas->active != CAS_HANGING) {
+        if (mMap[n].node != NULL) {
             EGSDisplayDeleteSprite(gInterfaceWindow, &mMap[n]);
         }
         for (n--; n != -1; n--) {
             weapon = WeaponGetNextID(weapon);
         }
-        func_8013EE78();
+        MenuClose();
         WeaponSelect(gObjPlayer, weapon, 0);
     } else {
-        func_80139044(D_8013F778, 0, 0, NULL);
+        MenuDialog(mHangingString, DIALOG_MESSAGE, 0, NULL);
     }
 }
 
-void func_80139B54(void) {
+/* Shows the weapon's description (once WEAPDESC.TXT is loaded); accepting it equips it. */
+void MenuWeaponsSelect(void) {
     s32 i;
 
-    for (i = 0; i < 26; i++) {
+    for (i = 0; i < WEAPON_COUNT; i++) {
         do {
-            if (MENU_STRINGS[i] < (char *)D_8013FE78 || MENU_STRINGS[i] > (char *)D_8013FE78 + 0xF000) {
+            if (MENU_STRINGS[i] < (char *)mWorkBuffer || MENU_STRINGS[i] > (char *)mWorkBuffer + WORK_BUFFER_SIZE) {
                 StreamSynchronous();
             }
         } while (0);
     }
-    func_80139044(MENU_STRINGS[D_8013F7D0[D_8013F7C4].textIds - D_8013FE20], 1, 0, func_80139A50);
-    func_801389C8(gObjPlayer->cas->active != 8 ? 7 : 2);
+    MenuDialog(MENU_STRINGS[mListItems[mCursor].textIds - mTextIds.item], DIALOG_TEXT, 0, MenuWeaponEquip);
+    MenuSetHelp(gObjPlayer->cas->active != CAS_HANGING ? HELP_EQUIP_BACK : HELP_BACK);
 }
 
-void func_80139C54(void) {
-    s32 cursor = D_8013F7C4;
+void MenuDialogSelect(void) {
+    s32 cursor = mCursor;
 
-    func_80138EE4();
-    switch (D_8013FC9C) {
-        case 0:
-        case 1:
-            if (D_8013FCA0 != NULL) {
-                D_8013FCA0(1);
+    MenuPop();
+    switch (mDialogType) {
+        case DIALOG_MESSAGE:
+        case DIALOG_TEXT:
+            if (mDialogCallback != NULL) {
+                mDialogCallback(1);
             }
             break;
-        case 2:
+        case DIALOG_YES_NO:
             if (cursor != 0) {
-                D_8013FCA0(1);
+                mDialogCallback(1);
             }
             break;
     }
 }
 
-void func_80139CE4(void) {
-    gAmbientLight = (D_8013F7C4 << 16) + (D_8013F7C4 << 8) + D_8013F7C4;
-    func_80138EE4();
+void MenuGammaSelect(void) {
+    gAmbientLight = (mCursor << 16) + (mCursor << 8) + mCursor;
+    MenuPop();
 }
 
-void func_80139D24(void) {
-    ((ScreenPos *)&D_8013F7C4)->x = POSITION.x;
-    ((ScreenPos *)&D_8013F7C4)->y = POSITION.y;
-    func_80138EE4();
+void MenuCenteringSelect(void) {
+    ((ScreenPos *)&mCursor)->x = POSITION.x;
+    ((ScreenPos *)&mCursor)->y = POSITION.y;
+    MenuPop();
 }
 
-void func_80139D64(s32 cursor) {
+void MenuListMove(s32 cursor) {
     MenuItem *item;
     RECT *rect;
     s32 i;
 
-    if (D_80138044[D_8013FCB4] == func_80139D64) {
-        func_801389C8(1);
+    if (mMoveHandlers[mMenu] == MenuListMove) {
+        MenuSetHelp(HELP_SELECT_BACK);
     }
-    if (gSystemTick >= D_8013FCA8) {
-        if (D_8013F7C4 < D_8013FCC0[D_8013FCB4]) {
-            MenuItem *cur = &D_8013FCBC[D_8013F7C4];
+    if (gSystemTick >= mBuildTick) {
+        if (mCursor < mItemCounts[mMenu]) {
+            MenuItem *cur = &mItems[mCursor];
 
-            if (*cur->textIds != 0xFFFF) {
-                TextSetStringIntensity(*cur->textIds, 0x50, 0x82, 0xF0);
+            if (*cur->textIds != TEXT_NONE) {
+                TextSetStringIntensity(*cur->textIds, RGB_ITEM);
             }
         }
     }
-    if (cursor != 0x7F) {
+    if (cursor != MENU_CURSOR_NONE) {
         if (cursor < 0) {
-            cursor = D_8013FCC0[D_8013FCB4] - 1;
-        } else if (cursor >= D_8013FCC0[D_8013FCB4]) {
+            cursor = mItemCounts[mMenu] - 1;
+        } else if (cursor >= mItemCounts[mMenu]) {
             cursor = 0;
         }
-        D_8013F7C4 = cursor;
-        if (gSystemTick >= D_8013FCA8) {
-            item = &D_8013FCBC[cursor];
-            if (*item->textIds != 0xFFFF) {
+        mCursor = cursor;
+        if (gSystemTick >= mBuildTick) {
+            item = &mItems[cursor];
+            if (*item->textIds != TEXT_NONE) {
                 rect = TextStringRect(*item->textIds, 0);
                 rect->x -= 3;
                 rect->y -= 2;
                 rect->w += 6;
                 rect->h += 4;
-                func_80138AD4(rect->x, rect->y, rect->w, rect->h);
-                TextSetStringIntensity(*item->textIds, 0xB4, 0xB4, 0xF0);
+                MenuSetHighlight(rect->x, rect->y, rect->w, rect->h);
+                TextSetStringIntensity(*item->textIds, RGB_SELECTED);
             } else {
                 for (i = cursor; i >= 0; i--) {
-                    if (*D_8013FCBC[i].textIds != 0xFFFF) {
+                    if (*mItems[i].textIds != TEXT_NONE) {
                         break;
                     }
                 }
-                D_8013F7C8 = i + 1;
+                mBuildFrom = i + 1;
                 for (; i >= 0; i--) {
-                    *D_8013FCBC[i].textIds = 0xFFFF;
+                    *mItems[i].textIds = TEXT_NONE;
                 }
-                TextRemoveWindowNow(D_8013F7C0);
-                TextRemoveWindowNow(D_8013F7C3);
-                func_8013F144();
+                TextRemoveWindowNow(mItemWindow);
+                TextRemoveWindowNow(mMiniWindow);
+                MenuBuild();
             }
         }
     }
 }
 
-void func_80139FFC(s32 cursor) {
+void MenuMainMove(s32 cursor) {
     s32 i;
-    s32 first = 0x70; /* main menu frame lines in gMenuLines */
+    s32 first = MAIN_FRAME_LINES;
     s32 row;
     MenuLine *lines;
 
     if (cursor < 0) {
-        cursor = 4;
-    } else if ((u32)cursor >= 5) {
+        cursor = MAIN_ROWS - 1;
+    } else if ((u32)cursor >= MAIN_ROWS) {
         cursor = 0;
     }
-    func_801389C8(cursor == 1 || cursor == 2 || (cursor == 0 && !D_8013FCC0[8]) ? 9 : 0);
-    if (cursor != D_8013F7C4) {
-        if (D_8013FDB0[D_8013FCAC[D_8013F7C4]] != NULL) {
-            D_8013FDB0[D_8013FCAC[D_8013F7C4]]();
+    MenuSetHelp(cursor == MAIN_OBJECTIVES || cursor == MAIN_PARAMETERS || (cursor == MAIN_MAP && !mItemCounts[MENU_MAP])
+                    ? HELP_EXIT
+                    : HELP_SELECT_EXIT);
+    if (cursor != mCursor) {
+        if (mLeaveHandlers[mSubmenus[mCursor]] != NULL) {
+            mLeaveHandlers[mSubmenus[mCursor]]();
         }
-        TextSetStringIntensity(D_8013F86C[D_8013F7C4].textIds[0], 0x50, 0x82, 0xF0);
-        row = D_8013F7C4 * 4;
+        TextSetStringIntensity(mMainMenuItems[mCursor].textIds[0], RGB_ITEM);
+        row = mCursor * 4;
         lines = gMenuLines;
         for (i = 0; i < 4; i++) {
-            setColorCode(&lines[row + (first + i)], 0x40F08250);
+            setColorCode(&lines[row + (first + i)], CODE_LINE_F2 | BGR_ITEM);
         }
-        D_8013F7C4 = cursor;
-        TextRemoveWindow(D_8013F7C0);
-        TextRemoveWindow(D_8013F7C3);
-        D_8013FCA8 = gSystemTick + 10;
+        mCursor = cursor;
+        TextRemoveWindow(mItemWindow);
+        TextRemoveWindow(mMiniWindow);
+        mBuildTick = gSystemTick + MENU_BUILD_DELAY;
     }
-    TextSetStringIntensity(D_8013F86C[D_8013F7C4].textIds[0], 0xB4, 0xB4, 0xF0);
-    row = D_8013F7C4 * 4;
+    TextSetStringIntensity(mMainMenuItems[mCursor].textIds[0], RGB_SELECTED);
+    row = mCursor * 4;
     lines = gMenuLines;
     for (i = 0; i < 4; i++) {
-        setColorCode(&lines[row + (first + i)], 0x40F0B4B4);
+        setColorCode(&lines[row + (first + i)], CODE_LINE_F2 | BGR_SELECTED);
     }
-    func_80138AD4(0x32, D_8013F7C4 * 16 + 0x14, 0x6E, 0xB);
+    MenuSetHighlight(MAIN_MENU_X, mCursor * MAIN_ROW_HEIGHT + MAIN_MENU_Y, 0x6E, 0xB);
 }
 
-void func_8013A220(s32 cursor) {
-    s32 dir = cursor - D_8013F7C4;
+void MenuObjectivesMove(s32 cursor) {
+    s32 dir = cursor - mCursor;
     MenuItem *item;
     RECT *rect;
 
-    func_801389C8(2);
-    if (D_8013FCC0[D_8013FCB4] == 1) {
+    MenuSetHelp(HELP_BACK);
+    if (mItemCounts[mMenu] == 1) {
         goto reset;
     }
     if (dir != 0) {
-        if (D_8013F7C4 < D_8013FCC0[D_8013FCB4]) {
-            item = &D_8013FCBC[D_8013F7C4];
-            if (item->textIds[0] != 0xFFFF) {
-                TextSetStringIntensity(item->textIds[0], 0x50, 0x82, 0xF0);
+        if (mCursor < mItemCounts[mMenu]) {
+            item = &mItems[mCursor];
+            if (item->textIds[0] != TEXT_NONE) {
+                TextSetStringIntensity(item->textIds[0], RGB_ITEM);
             }
-            if (item->textIds[1] != 0xFFFF) {
-                TextSetStringIntensity(item->textIds[1], 0x50, 0x82, 0xF0);
+            if (item->textIds[1] != TEXT_NONE) {
+                TextSetStringIntensity(item->textIds[1], RGB_ITEM);
             }
         }
     } else {
         dir = 1;
     }
-    if (cursor == 0x7F) {
+    if (cursor == MENU_CURSOR_NONE) {
     reset:
-        func_80138AD4(0, 0, 0, 0);
+        MenuSetHighlight(0, 0, 0, 0);
         return;
     }
     if (cursor < 0) {
-        cursor = D_8013FCC0[D_8013FCB4] - 1;
-    } else if (cursor >= D_8013FCC0[D_8013FCB4]) {
+        cursor = mItemCounts[mMenu] - 1;
+    } else if (cursor >= mItemCounts[mMenu]) {
         cursor = 0;
     }
-    if (D_8013F7D0[cursor].count == 1) {
+    if (mListItems[cursor].count == 1) {
         do {
             cursor += dir;
             if (cursor <= 0) {
-                cursor = D_8013FCC0[D_8013FCB4] - 1;
-            } else if (cursor >= D_8013FCC0[D_8013FCB4]) {
+                cursor = mItemCounts[mMenu] - 1;
+            } else if (cursor >= mItemCounts[mMenu]) {
                 cursor = 0;
             }
-        } while (D_8013F7D0[cursor].count == 1);
+        } while (mListItems[cursor].count == 1);
     }
-    item = &D_8013FCBC[cursor];
-    D_8013F7C4 = cursor;
-    ASSERT_MENU(item->textIds[1] != 0xFFFF, 2117);
+    item = &mItems[cursor];
+    mCursor = cursor;
+    ASSERT_MENU(item->textIds[1] != TEXT_NONE, 2117);
     rect = TextStringRect(item->textIds[1], 0);
     rect->x -= 3;
     rect->y -= 2;
     rect->w += 6;
     rect->h += 4;
-    func_80138AD4(rect->x, rect->y, rect->w, rect->h);
-    TextSetStringIntensity(item->textIds[0], 0xB4, 0xB4, 0xF0);
-    TextSetStringIntensity(item->textIds[1], 0xB4, 0xB4, 0xF0);
+    MenuSetHighlight(rect->x, rect->y, rect->w, rect->h);
+    TextSetStringIntensity(item->textIds[0], RGB_SELECTED);
+    TextSetStringIntensity(item->textIds[1], RGB_SELECTED);
 }
 
-void func_8013A4F8(s32 page) {
-    if (D_8013FCA8 < gSystemTick) {
+void MenuBriefingPage(s32 page) {
+    if (mBuildTick < gSystemTick) {
         if (page < 0 || page >= gBriefings->count) {
-            func_80138EE4();
+            MenuPop();
             return;
         }
-        D_8013F7C4 = page;
-        TextRemoveString(*D_8013F7D0[D_8013FCC0[12] - 1].textIds);
-        D_8013FCC0[12] = 1;
-        D_8013FCA8 = gSystemTick + 10;
-        D_8013F7D0[0].strings = &gBriefings->texts[D_8013F7C4];
-        SysPlaySong(5, 2, 0, 0);
+        mCursor = page;
+        TextRemoveString(*mListItems[mItemCounts[MENU_BRIEFING] - 1].textIds);
+        mItemCounts[MENU_BRIEFING] = 1;
+        mBuildTick = gSystemTick + MENU_BUILD_DELAY;
+        mListItems[0].strings = &gBriefings->texts[mCursor];
+        SysPlaySong(SOUND_BLOCK_MENU, MENU_SOUND_MOVE, 0, 0);
     } else {
-        func_801389C8(3);
+        MenuSetHelp(HELP_NEXT_BACK);
     }
 }
 
-void func_8013A60C(s32 cursor) {
+void MenuDialogMove(s32 cursor) {
     u16 *ids;
     RECT *rect;
 
-    if (D_8013FC9C < 2) {
-        func_80138AD4(0, 0, 0, 0);
+    if (mDialogType < DIALOG_YES_NO) {
+        MenuSetHighlight(0, 0, 0, 0);
     } else {
-        ids = D_8013FC98;
-        if (cursor >= D_8013FC90) {
+        ids = mDialogChoiceIds;
+        if (cursor >= mDialogChoiceCount) {
             cursor = 0;
         } else if (cursor < 0) {
-            cursor = D_8013FC90 - 1;
+            cursor = mDialogChoiceCount - 1;
         }
-        TextSetStringIntensity(ids[D_8013F7C4], 0x50, 0x82, 0xF0);
-        D_8013F7C4 = cursor;
-        TextSetStringIntensity(ids[cursor], 0xB4, 0xB4, 0xF0);
-        rect = TextStringRect(ids[D_8013F7C4], 0);
+        TextSetStringIntensity(ids[mCursor], RGB_ITEM);
+        mCursor = cursor;
+        TextSetStringIntensity(ids[cursor], RGB_SELECTED);
+        rect = TextStringRect(ids[mCursor], 0);
         rect->x -= 3;
         rect->y -= 2;
         rect->w += 6;
         rect->h += 4;
-        func_80138AD4(rect->x, rect->y, rect->w, rect->h);
+        MenuSetHighlight(rect->x, rect->y, rect->w, rect->h);
     }
 }
 
-void func_8013A744(s32 cursor) {
+void MenuMapMove(s32 cursor) {
     s32 old;
     const MapLocation *loc;
     s32 map;
@@ -1430,280 +1734,283 @@ void func_8013A744(s32 cursor) {
     s32 xy;
     TextChar *chars;
 
-    if (D_8013F7C4 > 0 && D_8013F7C4 < D_8013FCC0[8]) {
-        setColorCode(&D_8013FEC0[D_8013F7C4 - 1].q[0], 0x28C08000);
+    if (mCursor > 0 && mCursor < mItemCounts[MENU_MAP]) {
+        setColorCode(&mMapMarkers[mCursor - 1].q[0], CODE_POLY_F4 | BGR_MARKER);
     }
-    old = D_8013F7C4;
-    func_8013A220(cursor);
-    if (cursor == 0x7F) {
+    old = mCursor;
+    MenuObjectivesMove(cursor);
+    if (cursor == MENU_CURSOR_NONE) {
         return;
     }
-    loc = MAP_LOCATION(D_8013F7C4);
+    loc = MAP_LOCATION(mCursor);
     map = loc->map;
-    if (map != 0xFF && (D_8013F7C4 == 0 || OBJECTIVE_ON_MAP(D_8013F7C4))) {
-        func_8013AE8C();
-        mMap[map].unk28 = (s32)EGSListAdd((EGSListNode **)((u8 *)gInterfaceWindow + 0x90), &mMap[map]);
-        for (i = 0; i < D_8013FCC0[8]; i++) {
-            if (D_8013F7D0[i].count > 0) {
+    if (map != MAP_NONE && (mCursor == 0 || OBJECTIVE_ON_MAP(mCursor))) {
+        MenuMapLeave();
+        mMap[map].node = EGSListAdd(&((EGSCamera *)gInterfaceWindow)->sprites, &mMap[map]);
+        for (i = 0; i < mItemCounts[MENU_MAP]; i++) {
+            if (mListItems[i].count > 0) {
                 loc = MAP_LOCATION(i);
                 if (loc->map == map) {
-                    xy = MAP_XY(loc->x - 0x39, loc->y - 5);
+                    xy = MAP_XY(loc->x + PANEL_X, loc->y + PANEL_Y);
                     if (i != 0 && OBJECTIVE_ON_MAP(i)) {
-                        if (D_8013F7C4 == i) {
-                            D_8013FEC0[i - 1].q[0].z = 0;
+                        if (mCursor == i) {
+                            mMapMarkers[i - 1].q[0].z = 0;
                         } else {
-                            setColorCode(&D_8013FEC0[i - 1].q[0], 0x28C08000);
-                            D_8013FEC0[i - 1].q[0].z = 1;
+                            setColorCode(&mMapMarkers[i - 1].q[0], CODE_POLY_F4 | BGR_MARKER);
+                            mMapMarkers[i - 1].q[0].z = 1;
                         }
-                        InterfacePlaceQuad(&D_8013FEC0[i - 1].q[0], xy, 1, 1);
-                        InterfacePlaceQuad(&D_8013FEC0[i - 1].q[1], xy, 2, 2);
-                    } else if (D_8013FEBC->data == 0) {
-                        EGSDisplayAddPoly(gInterfaceWindow, &D_8013FEBC[0]);
-                        EGSDisplayAddPoly(gInterfaceWindow, &D_8013FEBC[1]);
+                        InterfacePlaceQuad(&mMapMarkers[i - 1].q[0], xy, 1, 1);
+                        InterfacePlaceQuad(&mMapMarkers[i - 1].q[1], xy, 2, 2);
+                    } else if (mMapArrow->data == 0) {
+                        EGSDisplayAddPoly(gInterfaceWindow, &mMapArrow[0]);
+                        EGSDisplayAddPoly(gInterfaceWindow, &mMapArrow[1]);
                     }
                 }
             }
         }
-        if (D_8013FE66 != 0xFFFF) {
-            TextRemoveString(D_8013FE66);
-            D_8013FE66 = 0xFFFF;
+        if (mTextIds.status != TEXT_NONE) {
+            TextRemoveString(mTextIds.status);
+            mTextIds.status = TEXT_NONE;
         }
-    } else if (D_8013FE66 == 0xFFFF) {
-        chars = &D_8013FE6C[271];
-        if (D_8013F7C4 == 0) {
-            D_8013FE66 = TextAddPersistentString(D_8013F7A0, chars, -0x39, -0x11);
+    } else if (mTextIds.status == TEXT_NONE) {
+        chars = &mItemChars[ITEM_CHARS - 29];
+        if (mCursor == 0) {
+            mTextIds.status = TextAddPersistentString(mNoMapDataString, chars, PANEL_X, PANEL_Y - 12);
         } else {
-            D_8013FE66 = TextAddPersistentString(D_8013F7A4, chars, -0x39, -0xD);
+            mTextIds.status = TextAddPersistentString(mLocationUnknownString, chars, PANEL_X, PANEL_Y - 8);
         }
-        if (D_8013FE66 != 0xFFFF) {
-            TextSetStringSpeed(D_8013FE66, 0x2000);
-            TextSetStringJustification(D_8013FE66, 0);
-            TextSetStringIntensity(D_8013FE66, 0xF0, 0xB4, 0xB4);
+        if (mTextIds.status != TEXT_NONE) {
+            TextSetStringSpeed(mTextIds.status, 0x2000);
+            TextSetStringJustification(mTextIds.status, 0);
+            TextSetStringIntensity(mTextIds.status, RGB_STATUS);
         }
-    } else if (old == 0 || D_8013F7C4 == 0) {
-        if (D_8013F7C4 == 0) {
-            D_8013FE66 = TextReplaceString(D_8013FE66, D_8013F7A0);
+    } else if (old == 0 || mCursor == 0) {
+        if (mCursor == 0) {
+            mTextIds.status = TextReplaceString(mTextIds.status, mNoMapDataString);
         } else {
-            D_8013FE66 = TextReplaceString(D_8013FE66, D_8013F7A4);
+            mTextIds.status = TextReplaceString(mTextIds.status, mLocationUnknownString);
         }
     }
 }
 
-void func_8013AC64(u32 value) {
-    MenuBox *box = D_8013FE78;
+void MenuGammaMove(s32 cursor) {
+    MenuBox *box = mWorkBuffer;
 
-    if (value < 31) {
-        D_8013F7C4 = value;
-        *(s32 *)&box->lines[0].x0 = MAP_XY(-0x91, value * 5 - 0x5F);
-        *(s32 *)&box->lines[0].x1 = MAP_XY(0x1F, value * 5 - 0x5F);
+    if ((u32)cursor < GAMMA_LEVELS) {
+        mCursor = cursor;
+        *(s32 *)&box->lines[0].x0 = MAP_XY(-0x91, (u32)cursor * 5 - 0x5F);
+        *(s32 *)&box->lines[0].x1 = MAP_XY(0x1F, (u32)cursor * 5 - 0x5F);
     }
 }
 
-void func_8013ACA4(void) {
+void MenuCenteringMove(s32 cursor) {
 }
 
-void func_8013ACAC(s32 delta) {
+void MenuWeaponsMove(s32 cursor) {
     u16 ids[2];
     s32 n;
     s32 weapon;
 
-    if (mMap[D_8013F7C4].unk28 != 0) {
-        EGSDisplayDeleteSprite(gInterfaceWindow, &mMap[D_8013F7C4]);
+    if (mMap[mCursor].node != NULL) {
+        EGSDisplayDeleteSprite(gInterfaceWindow, &mMap[mCursor]);
     }
-    TextRemoveWindowNow(D_8013F7C3);
-    func_80139D64(delta);
-    func_801389C8(1);
-    if (delta != 0x7F) {
-        n = D_8013F7C4;
-        weapon = 1;
+    TextRemoveWindowNow(mMiniWindow);
+    MenuListMove(cursor);
+    MenuSetHelp(HELP_SELECT_BACK);
+    if (cursor != MENU_CURSOR_NONE) {
+        n = mCursor;
+        weapon = WEAPON_GLOCK_SILENCED;
         for (n--; n != -1; n--) {
             weapon = WeaponGetNextID(weapon);
         }
-        EGSDisplayAddSprite(gInterfaceWindow, &mMap[D_8013F7C4]);
-        if (weapon == 24 || gWeaponInfo[weapon].clipSize * ((gWeaponInfo[weapon].flags & 7) + 1) != 0) {
-            TextAddStringMulti(D_8013F7C3, 2, D_8013F7B8, -1, &D_8013FE6C[285], ids);
+        EGSDisplayAddSprite(gInterfaceWindow, &mMap[mCursor]);
+        if (weapon == WEAPON_DEVICE || gWeaponInfo[weapon].clipSize * ((gWeaponInfo[weapon].flags & 7) + 1) != 0) {
+            TextAddStringMulti(mMiniWindow, 2, mAmmoStrings, -1, &mItemChars[ITEM_CHARS - 15], ids);
             WeaponMakeRoundsString(ids[1], weapon);
         }
     }
 }
 
-void func_8013AE30(void) {
+void MenuSettingsLeave(void) {
     s32 i;
 
-    D_8013F7CC = -1;
-    for (i = 0; i < 3; i++) {
-        func_801394E4(&MENU_BOXES[i]);
+    mImagesMenu = -1;
+    for (i = 0; i < 3; i++) { /* the volume sliders */
+        MenuSliderRemove(&MENU_BOXES[i]);
     }
 }
 
-void func_8013AE8C(void) {
+void MenuMapLeave(void) {
     s32 i;
 
-    for (i = 0; i < 16; i++) {
-        if (mMap[i].unk28 != 0) {
+    for (i = 0; i < MENU_SPRITES; i++) {
+        if (mMap[i].node != NULL) {
             EGSDisplayDeleteSprite(gInterfaceWindow, &mMap[i]);
         }
     }
-    if (D_8013FEBC->data != 0) {
-        EGSDisplayDeletePoly(gInterfaceWindow, &D_8013FEBC[0]);
-        EGSDisplayDeletePoly(gInterfaceWindow, &D_8013FEBC[1]);
+    if (mMapArrow->data != 0) {
+        EGSDisplayDeletePoly(gInterfaceWindow, &mMapArrow[0]);
+        EGSDisplayDeletePoly(gInterfaceWindow, &mMapArrow[1]);
     }
-    for (i = 0; i < 8; i++) {
-        if (D_8013FEC0[i].q[0].data != 0) {
-            EGSDisplayDeletePoly(gInterfaceWindow, &D_8013FEC0[i].q[0]);
-            EGSDisplayDeletePoly(gInterfaceWindow, &D_8013FEC0[i].q[1]);
+    for (i = 0; i < MAP_MARKERS; i++) {
+        if (mMapMarkers[i].q[0].data != 0) {
+            EGSDisplayDeletePoly(gInterfaceWindow, &mMapMarkers[i].q[0]);
+            EGSDisplayDeletePoly(gInterfaceWindow, &mMapMarkers[i].q[1]);
         }
     }
-    if (D_8013FE66 != 0xFFFF) {
-        TextRemoveString(D_8013FE66);
-        D_8013FE66 = 0xFFFF;
+    if (mTextIds.status != TEXT_NONE) {
+        TextRemoveString(mTextIds.status);
+        mTextIds.status = TEXT_NONE;
     }
 }
 
-void func_8013AFC8(void) {
-    MenuBox *box = D_8013FE78;
+void MenuGammaLeave(void) {
+    MenuBox *box = mWorkBuffer;
     MenuLine *line = &box->lines[1];
 
     EGSDisplayDeletePoly(gInterfaceWindow, &box->lines[0]);
     EGSDisplayDeletePoly(gInterfaceWindow, line);
-    gAmbientLight = (D_8013F7C4 << 16) + (D_8013F7C4 << 8) + D_8013F7C4;
-    setSemiTrans(D_8013FEC4, 1);
+    gAmbientLight = (mCursor << 16) + (mCursor << 8) + mCursor;
+    setSemiTrans(mBackground, 1);
 }
 
-void func_8013B04C(void) {
+void MenuCenteringLeave(void) {
     s32 i;
 
-    InterfaceSetMode(4);
-    *(s32 *)&D_8013FEC4->x0 = MAP_XY(-0xC0, -0x78);
-    *(s32 *)&D_8013FEC4->x1 = MAP_XY(0xC0, -0x78);
-    *(s32 *)&D_8013FEC4->x2 = MAP_XY(-0xC0, 0x78);
-    *(s32 *)&D_8013FEC4->x3 = MAP_XY(0xC0, 0x78);
-    for (i = 1; i < 15; i++) {
-        EGSDisplayAddPoly(gInterfaceWindow, &D_8013FEC4[i]);
+    InterfaceSetMode(IFACE_MODE_MENU);
+    *(s32 *)&mBackground->x0 = MAP_XY(-0xC0, -0x78);
+    *(s32 *)&mBackground->x1 = MAP_XY(0xC0, -0x78);
+    *(s32 *)&mBackground->x2 = MAP_XY(-0xC0, 0x78);
+    *(s32 *)&mBackground->x3 = MAP_XY(0xC0, 0x78);
+    for (i = 1; i < BACKGROUND_QUADS; i++) {
+        EGSDisplayAddPoly(gInterfaceWindow, &mBackground[i]);
     }
-    for (i = 0; i < 5; i++) {
-        TextSetStringIntensity(D_8013FEC8[i], 0x50, 0x82, 0xF0);
+    for (i = 0; i < MAIN_ROWS; i++) {
+        TextSetStringIntensity(mMainMenuTextIds[i], RGB_ITEM);
     }
-    POSITION.x = ((ScreenPos *)&D_8013F7C4)->x;
-    POSITION.y = ((ScreenPos *)&D_8013F7C4)->y;
-    D_8012D846 &= ~1;
+    POSITION.x = ((ScreenPos *)&mCursor)->x;
+    POSITION.y = ((ScreenPos *)&mCursor)->y;
+    MenuHideGameView();
 }
 
-s32 func_8013B14C(void) {
-    s32 flags = (NPCDebugGetNoDamageFlag() != 0) << 3;
+/* The cheats that are on, a bit per cheats menu row. */
+s32 MenuCheatFlags(void) {
+    s32 flags = (NPCDebugGetNoDamageFlag() != 0) << CHEAT_INVINCIBILITY;
 
     if (gNpcAllOnRadarFlag) {
-        flags |= 0x200;
+        flags |= 1 << CHEAT_NPCS_ON_RADAR;
     }
     if (!gSystemStopDebugDisplay) {
-        flags |= 0x40;
+        flags |= 1 << CHEAT_DEBUG_DISPLAY;
     }
     if (gColorCollisionFaces) {
-        flags |= 0x100;
+        flags |= 1 << CHEAT_POLY_DEBUG;
     }
     if (npcPCInvisibleFlag) {
-        flags |= 0x400;
+        flags |= 1 << CHEAT_INVISIBLE;
     }
     return flags;
 }
 
-void funcEvSpIOEx(s32 delta) {
-    s32 flags = func_8013B14C();
-    MenuItem *item = &D_8013F908[D_8013F7C4];
+void MenuCheatsMove(s32 cursor) {
+    s32 flags = MenuCheatFlags();
+    MenuItem *item = &mCheatsItems[mCursor];
 
-    if (item->count == 3) {
-        func_80139150(item, (flags & (1 << D_8013F7C4)) == (1 << D_8013F7C4), 0);
+    if (item->count == TOGGLE_ITEM) {
+        MenuSetToggleColors(item, (flags & (1 << mCursor)) == (1 << mCursor), 0);
     }
-    func_80139D64(delta);
-    func_801389C8(1);
-    item = &D_8013F908[D_8013F7C4];
-    if (item->count == 3) {
-        func_80139150(item, (flags & (1 << D_8013F7C4)) == (1 << D_8013F7C4), 1);
+    MenuListMove(cursor);
+    MenuSetHelp(HELP_SELECT_BACK);
+    item = &mCheatsItems[mCursor];
+    if (item->count == TOGGLE_ITEM) {
+        MenuSetToggleColors(item, (flags & (1 << mCursor)) == (1 << mCursor), 1);
     }
 }
 
-s32 func_8013B2B0(void) {
-    MenuItem *item = &D_8013F908[D_8013F7C4];
+/* Left on an on/off cheat: turns it on. */
+s32 MenuCheatOn(void) {
+    MenuItem *item = &mCheatsItems[mCursor];
 
-    if (item->count != 3) {
+    if (item->count != TOGGLE_ITEM) {
         return 0;
     }
-    func_80139150(item, 1, 1);
-    switch (D_8013F7C4) {
-        case 3:
+    MenuSetToggleColors(item, 1, 1);
+    switch (mCursor) {
+        case CHEAT_INVINCIBILITY:
             NPCSetShooting(0);
             break;
-        case 9:
+        case CHEAT_NPCS_ON_RADAR:
             NPCPutAllOnRadar(1);
             break;
-        case 6:
+        case CHEAT_DEBUG_DISPLAY:
             gSystemStopDebugDisplay = 0;
             break;
-        case 8:
+        case CHEAT_POLY_DEBUG:
             gColorCollisionFaces = 1;
             break;
-        case 10:
+        case CHEAT_INVISIBLE:
             npcPCInvisibleFlag = 1;
             break;
     }
     return 1;
 }
 
-s32 func_8013B38C(void) {
-    MenuItem *item = &D_8013F908[D_8013F7C4];
+/* Right on an on/off cheat: turns it off. */
+s32 MenuCheatOff(void) {
+    MenuItem *item = &mCheatsItems[mCursor];
 
-    if (item->count != 3) {
+    if (item->count != TOGGLE_ITEM) {
         return 0;
     }
-    func_80139150(item, 0, 1);
-    switch (D_8013F7C4) {
-        case 3:
+    MenuSetToggleColors(item, 0, 1);
+    switch (mCursor) {
+        case CHEAT_INVINCIBILITY:
             NPCSetShooting(1);
             break;
-        case 9:
+        case CHEAT_NPCS_ON_RADAR:
             NPCPutAllOnRadar(0);
             break;
-        case 6:
+        case CHEAT_DEBUG_DISPLAY:
             gSystemStopDebugDisplay = 1;
             break;
-        case 8:
+        case CHEAT_POLY_DEBUG:
             gColorCollisionFaces = 0;
             break;
-        case 10:
+        case CHEAT_INVISIBLE:
             npcPCInvisibleFlag = 0;
             break;
     }
     return 1;
 }
 
-void func_8013B464(s32 delta) {
+void MenuSettingsMove(s32 cursor) {
     MenuItem *item;
     u8 stop = 1;
 
-    item = &D_8013FA7C[D_8013F7C4];
-    switch (D_8013F7C4) {
-        case 0:
-        case 1:
-        case 2:
-            func_801393C4(&MENU_BOXES[D_8013F7C4], 0);
+    item = &mSettingsItems[mCursor];
+    switch (mCursor) {
+        case SETTING_SFX_VOLUME:
+        case SETTING_MUSIC_VOLUME:
+        case SETTING_VOICE_VOLUME:
+            MenuSliderSelect(&MENU_BOXES[mCursor], 0);
             break;
-        case 3:
-            func_80139150(item, gInterfaceOn, 0);
+        case SETTING_INTERFACE:
+            MenuSetToggleColors(item, gInterfaceOn, 0);
             break;
     }
-    func_80139D64(delta);
-    if (delta != 0x7F) {
-        func_801389C8(D_8013F7C4 >= 4 ? 1 : 2);
-        item = &D_8013FA7C[D_8013F7C4];
-        switch (D_8013F7C4) {
-            case 0:
-            case 1:
-            case 2:
+    MenuListMove(cursor);
+    if (cursor != MENU_CURSOR_NONE) {
+        MenuSetHelp(mCursor >= SETTING_GAMMA ? HELP_SELECT_BACK : HELP_BACK);
+        item = &mSettingsItems[mCursor];
+        switch (mCursor) {
+            case SETTING_SFX_VOLUME:
+            case SETTING_MUSIC_VOLUME:
+            case SETTING_VOICE_VOLUME:
                 stop = 0;
-                func_801393C4(&MENU_BOXES[D_8013F7C4], 1);
+                MenuSliderSelect(&MENU_BOXES[mCursor], 1);
                 break;
-            case 3:
-                func_80139150(item, gInterfaceOn, 1);
+            case SETTING_INTERFACE:
+                MenuSetToggleColors(item, gInterfaceOn, 1);
                 break;
         }
         if (stop) {
@@ -1714,194 +2021,184 @@ void func_8013B464(s32 delta) {
     }
 }
 
-void func_8013B5E4() {
+/* Display interrupt callback: the volume test sound may play again. */
+void MenuSoundTestDone() {
     mSfxSampleCanBePlayedAgain = 1;
 }
 
-void func_8013B5F8(void) {
+/* Plays SFX sound 0 at the player to try the SFX volume. */
+void MenuSfxTest(void) {
     VECTOR32 pos;
 
     SysPauseSound(0);
     if (mSfxSampleCanBePlayedAgain) {
         pos = gObjPlayer->move->pos;
-        SysPlaySong(1, 0, 0, (s32)&pos);
+        SysPlaySong(SOUND_BLOCK_SFX, 0, 0, (s32)&pos);
         mSfxSampleCanBePlayedAgain = 0;
-        EGSDisplayQueueInterrupt(func_8013B5E4, (D_80105F80 >> 26) & 0x1F, 0xE0C00000);
+        EGSDisplayQueueInterrupt(MenuSoundTestDone, TEST_SOUND_TICKS, 0xE0C00000);
     }
     if (SysSoundIsXAPlaying()) {
         SysStopXA();
     }
 }
 
-void func_8013B6AC(void) {
+/* Resumes the music to try the music volume. */
+void MenuMusicTest(void) {
     SysPauseSound(0);
-    SysStopSong(1, 0);
+    SysStopSong(SOUND_BLOCK_SFX, 0);
     if (SysSoundIsXAPlaying()) {
         SysStopXA();
     }
 }
 
-void func_8013B6F4(void) {
+/* Plays a voice-over XA to try the voice volume. */
+void MenuVoiceTest(void) {
     SysPauseSound(0);
     if (mSfxSampleCanBePlayedAgain && !SysSoundIsXAPlaying()) {
-        SysStopSong(1, 0);
-        SysPlayXA(0xD0, 0, 0);
+        SysStopSong(SOUND_BLOCK_SFX, 0);
+        SysPlayXA(XA_VOICE_TEST, 0, 0);
         mSfxSampleCanBePlayedAgain = 0;
-        EGSDisplayQueueInterrupt(func_8013B5E4, ((D_80105F80 >> 26) & 0x1F) + 10, 0xE0C00000);
+        EGSDisplayQueueInterrupt(MenuSoundTestDone, TEST_SOUND_TICKS + 10, 0xE0C00000);
     }
 }
 
-void func_8013B780(s32 delta) {
-    s32 channel = D_8013F7C4;
+void MenuVolumeAdjust(s32 delta) {
+    s32 channel = mCursor;
     s16 vol = SysSoundGetMasterVolume(channel) + delta;
 
     if (vol < 0) {
         vol = 0;
     }
-    if (vol >= 0x80) {
-        vol = 0x7F;
+    if (vol > MAX_VOLUME) {
+        vol = MAX_VOLUME;
     }
     SysSoundSetMasterVolume(channel, vol);
-    func_80139470(&MENU_BOXES[channel], vol);
+    MenuSliderSetValue(&MENU_BOXES[channel], vol);
 }
 
-s32 func_8013B820(s32 delta) {
-    MenuItem *item = &D_8013FA7C[D_8013F7C4];
+/* Left/right on a settings row: adjusts a volume (negative delta: left), or turns the
+ * interface on (left) or off. */
+s32 MenuSettingsChange(s32 delta) {
+    MenuItem *item = &mSettingsItems[mCursor];
 
-    switch (D_8013F7C4) {
-        case 0:
-            func_8013B780(delta);
-            func_8013B5F8();
+    switch (mCursor) {
+        case SETTING_SFX_VOLUME:
+            MenuVolumeAdjust(delta);
+            MenuSfxTest();
             return 1;
-        case 1:
-            func_8013B780(delta);
-            func_8013B6AC();
+        case SETTING_MUSIC_VOLUME:
+            MenuVolumeAdjust(delta);
+            MenuMusicTest();
             return 1;
-        case 2:
-            func_8013B780(delta);
-            func_8013B6F4();
+        case SETTING_VOICE_VOLUME:
+            MenuVolumeAdjust(delta);
+            MenuVoiceTest();
             return 1;
-        case 3:
+        case SETTING_INTERFACE:
             gInterfaceOn = (u32)delta >> 31;
-            func_80139150(item, (u32)delta >> 31, 1);
+            MenuSetToggleColors(item, (u32)delta >> 31, 1);
             return 1;
     }
     return 0;
 }
 
-void func_8013B8F8(s32 cursor) {
-    MenuItem *item = &D_8013FBD8[D_8013F7C4];
+void MenuControllerMove(s32 cursor) {
+    MenuItem *item = &mControllerItems[mCursor];
     s32 help;
 
-    switch (D_8013F7C4) {
-        case 0:
-            func_80139150(item, EGSDeviceControllerVibrate(5, 0, 0) == 7, 0);
+    switch (mCursor) {
+        case CONTROL_VIBRATION:
+            MenuSetToggleColors(item, EGSDeviceControllerVibrate(VIBRATE_QUERY, 0, 0) == VIBRATE_ENABLED, 0);
             break;
-        case 1:
-            func_80139150(item, JoystickGetFlightControls(), 0);
+        case CONTROL_INVERT_AIM:
+            MenuSetToggleColors(item, JoystickGetFlightControls(), 0);
             break;
-        case 13:
-            TextSetStringIntensity(item->textIds[2], 0x50, 0x82, 0xF0);
+        case CONTROL_CONFIRM:
+            TextSetStringIntensity(item->textIds[2], RGB_ITEM);
         default:
-            TextSetStringIntensity(item->textIds[1], 0x50, 0x82, 0xF0);
+            TextSetStringIntensity(item->textIds[1], RGB_ITEM);
             break;
     }
-    if (cursor == 12) {
-        cursor = 24 - D_8013F7C4;
-    } else if (func_8013BBA0()) {
-        if (cursor < 4) {
-            cursor = 13;
-        } else if (cursor >= 14) {
-            cursor = 4;
+    /* Up and down skip the heading and the last action row (Change Weapon); with the
+     * mapping changed, they stay in the action and confirm rows */
+    if (cursor == CONTROL_FIRST_ACTION + 8) {
+        cursor = 24 - mCursor;
+    } else if (MenuControllerChanged()) {
+        if (cursor < CONTROL_FIRST_ACTION) {
+            cursor = CONTROL_CONFIRM;
+        } else if (cursor >= CONTROL_ROWS) {
+            cursor = CONTROL_FIRST_ACTION;
         }
-    } else if (cursor == 3) {
-        cursor = 6 - D_8013F7C4;
+    } else if (cursor == CONTROL_HEADING) {
+        cursor = 6 - mCursor;
     }
-    func_80139D64(cursor);
-    if (D_8013F7C4 == 13) {
-        help = 8;
+    MenuListMove(cursor);
+    if (mCursor == CONTROL_CONFIRM) {
+        help = HELP_SELECT;
     } else {
-        help = 2;
-        if (D_8013F7C4 >= 4) {
-            help = 4;
+        help = HELP_BACK;
+        if (mCursor >= CONTROL_FIRST_ACTION) {
+            help = HELP_PRESS_BUTTON;
         }
     }
-    func_801389C8(help);
-    item = &D_8013FBD8[D_8013F7C4];
-    switch (D_8013F7C4) {
-        case 0:
-            func_80139150(item, EGSDeviceControllerVibrate(5, 0, 0) == 7, 1);
+    MenuSetHelp(help);
+    item = &mControllerItems[mCursor];
+    switch (mCursor) {
+        case CONTROL_VIBRATION:
+            MenuSetToggleColors(item, EGSDeviceControllerVibrate(VIBRATE_QUERY, 0, 0) == VIBRATE_ENABLED, 1);
             break;
-        case 1:
-            func_80139150(item, JoystickGetFlightControls(), 1);
+        case CONTROL_INVERT_AIM:
+            MenuSetToggleColors(item, JoystickGetFlightControls(), 1);
             break;
-        case 13:
-            TextSetStringIntensity(item->textIds[0], 0xF0, 0x78, 0x78);
+        case CONTROL_CONFIRM:
+            TextSetStringIntensity(item->textIds[CONFIRM_CANCEL], RGB_RED);
             break;
-        case 2:
-        case 4:
-        case 5:
-        case 6:
-        case 7:
-        case 8:
-        case 9:
-        case 10:
-        case 11:
-        case 12:
-            TextSetStringIntensity(item->textIds[1], 0xB4, 0xB4, 0xF0);
+        case CONTROL_PRESET:
+        case CONTROL_FIRST_ACTION + 0:
+        case CONTROL_FIRST_ACTION + 1:
+        case CONTROL_FIRST_ACTION + 2:
+        case CONTROL_FIRST_ACTION + 3:
+        case CONTROL_FIRST_ACTION + 4:
+        case CONTROL_FIRST_ACTION + 5:
+        case CONTROL_FIRST_ACTION + 6:
+        case CONTROL_FIRST_ACTION + 7:
+        case CONTROL_FIRST_ACTION + 8:
+            TextSetStringIntensity(item->textIds[1], RGB_SELECTED);
             break;
     }
 }
 
-u32 func_8013BB3C(void) {
+/* The preset the edited mapping is, or PRESET_CUSTOM. */
+u32 MenuControllerPreset(void) {
     u32 n;
     s32 i;
 
-    for (n = 0; n < 2; n++) {
-        for (i = 0; i < 9; i++) {
-            if (D_8013FDEC[i] != D_8013FDF8[n][i]) {
+    for (n = 0; n < PRESET_CUSTOM; n++) {
+        for (i = 0; i < JOY_MAPPED_BUTTONS; i++) {
+            if (mJoyMap[i] != mJoyPresets[n][i]) {
                 break;
             }
         }
-        if (i == 9) {
+        if (i == JOY_MAPPED_BUTTONS) {
             break;
         }
     }
     return n;
 }
 
-s32 func_8013BBA0(void) {
+/* Whether the edited mapping differs from gJoyMap. */
+s32 MenuControllerChanged(void) {
     s32 i;
 
-    for (i = 0; i < 9; i++) {
-        if (D_8013FDEC[i] != gJoyMap[i]) {
+    for (i = 0; i < JOY_MAPPED_BUTTONS; i++) {
+        if (mJoyMap[i] != gJoyMap[i]) {
             return 1;
         }
     }
     return 0;
 }
 
-/* Menu pad state */
-typedef struct MenuPad {
-    /* 0x0 */ u8 status; /* 0xFF: no pad */
-    /* 0x1 */ u8 unk1[3];
-    /* 0x4 */ u16 buttons;
-} MenuPad;
 
-
-#define MENU_DIR_LEFT 1
-#define MENU_DIR_RIGHT 2
-#define MENU_DIR_UP 3
-#define MENU_DIR_DOWN 4
-
-void EGSDeviceControllerRead(MenuPad **pad, s32 port);
-s32 func_8013B2B0(void);
-s32 func_8013B38C(void);
-s32 func_8013B820(s32 delta);
-void func_8013A60C(s32 cursor);
-void func_801396B4(void);
-void func_80139044(char *msg, u32 type, s32 cursor, void (*done)());
-void func_8013BBE4(u16 pressed);
 
 /* Bit-string access tolerant of an unaligned base (the pad buttons are tested
  * through the address of a u16).  The two test variants differ only in whether
@@ -1954,196 +2251,197 @@ static inline void BitSet(void *base, s32 n) {
     words[word] |= mask;
 }
 
-void JoystickSetFlightControls(u8 enable);
-void func_8013E324(void);
 
 /* Controller menu input: vibration and flight-control toggles, preset layouts,
  * button assignment and the accept/default/cancel row. */
-void func_8013BBE4(u16 pressed) {
-    MenuItem *item = &D_8013FBD8[D_8013F7C4];
+void MenuControllerInput(u16 pressed) {
+    MenuItem *item = &mControllerItems[mCursor];
     u32 used;
     s32 i;
     u32 n;
     s32 action;
     RECT *rect;
 
-    if (D_8013F7C4 < 4) {
-        if (BitTest(&pressed, 11)) {
-            func_8013EE78();
+    if (mCursor < CONTROL_FIRST_ACTION) {
+        if (BitTest(&pressed, PAD_START)) {
+            MenuClose();
             return;
         }
-        if (BitTest(&pressed, 4)) {
-            func_80138EE4();
+        if (BitTest(&pressed, PAD_TRIANGLE)) {
+            MenuPop();
             return;
         }
     }
-    switch (D_8013F7C4) {
-        case 4:
-        case 5:
-        case 6:
-        case 7:
-        case 8:
-        case 9:
-        case 10:
-        case 11:
-        case 12:
-            action = D_8013F7C4 - 4;
-            for (i = 0; i < 9; i++) {
+    switch (mCursor) {
+        case CONTROL_FIRST_ACTION + 0:
+        case CONTROL_FIRST_ACTION + 1:
+        case CONTROL_FIRST_ACTION + 2:
+        case CONTROL_FIRST_ACTION + 3:
+        case CONTROL_FIRST_ACTION + 4:
+        case CONTROL_FIRST_ACTION + 5:
+        case CONTROL_FIRST_ACTION + 6:
+        case CONTROL_FIRST_ACTION + 7:
+        case CONTROL_FIRST_ACTION + 8:
+            /* the buttons pressed now do this row's action (and lose theirs) */
+            action = mCursor - CONTROL_FIRST_ACTION;
+            for (i = 0; i < JOY_MAPPED_BUTTONS; i++) {
                 if (BitTest(&pressed, i)) {
-                    u8 old = D_8013FDEC[i];
+                    u8 old = mJoyMap[i];
                     s32 j;
 
-                    if (old != action && old != 0xFF) {
-                        D_8013FBD8[old + 4].textIds[1] = TextReplaceString(D_8013FBD8[old + 4].textIds[1], (char *)D_801377E4);
+                    if (old != action && old != NO_ACTION) {
+                        mControllerItems[old + CONTROL_FIRST_ACTION].textIds[1] =
+                            TextReplaceString(mControllerItems[old + CONTROL_FIRST_ACTION].textIds[1], (char *)mEmptyString);
                     }
-                    for (j = 0; j < 9; j++) {
-                        if (D_8013FDEC[j] == action) {
-                            D_8013FDEC[j] = 0xFF;
+                    for (j = 0; j < JOY_MAPPED_BUTTONS; j++) {
+                        if (mJoyMap[j] == action) {
+                            mJoyMap[j] = NO_ACTION;
                         }
                     }
-                    D_8013FDEC[i] = action;
+                    mJoyMap[i] = action;
                     item->textIds[1] = TextReplaceString(item->textIds[1], gButtonStrings[i]);
-                    item = &D_8013FBD8[2];
-                    item->textIds[1] = TextReplaceString(item->textIds[1], D_8013F7AC[func_8013BB3C()]);
+                    item = &mControllerItems[CONTROL_PRESET];
+                    item->textIds[1] = TextReplaceString(item->textIds[1], mControllerPresetNames[MenuControllerPreset()]);
                 }
             }
-            D_8013FE0C = 0;
+            mConfirmChoice = CONFIRM_CANCEL;
             break;
-        case 0:
-            if (BitTest(&pressed, 13)) {
-                EGSDeviceControllerVibrate(4, 0, 0);
-                func_80139150(item, 0, 1);
-            } else if (BitTest(&pressed, 15)) {
-                EGSDeviceControllerVibrate(3, 0, 0);
-                func_80139150(item, 1, 1);
+        case CONTROL_VIBRATION:
+            if (BitTest(&pressed, PAD_RIGHT)) {
+                EGSDeviceControllerVibrate(VIBRATE_DISABLE, 0, 0);
+                MenuSetToggleColors(item, 0, 1);
+            } else if (BitTest(&pressed, PAD_LEFT)) {
+                EGSDeviceControllerVibrate(VIBRATE_ENABLE, 0, 0);
+                MenuSetToggleColors(item, 1, 1);
             }
-            D_8013FE0C = 0;
+            mConfirmChoice = CONFIRM_CANCEL;
             break;
-        case 1:
-            if (BitTest(&pressed, 13)) {
+        case CONTROL_INVERT_AIM:
+            if (BitTest(&pressed, PAD_RIGHT)) {
                 JoystickSetFlightControls(0);
-                func_80139150(item, 0, 1);
-            } else if (BitTest(&pressed, 15)) {
+                MenuSetToggleColors(item, 0, 1);
+            } else if (BitTest(&pressed, PAD_LEFT)) {
                 JoystickSetFlightControls(1);
-                func_80139150(item, 1, 1);
+                MenuSetToggleColors(item, 1, 1);
             }
-            D_8013FE0C = 0;
+            mConfirmChoice = CONFIRM_CANCEL;
             break;
-        case 2:
-            D_8013FE0C = 0;
-            n = func_8013BB3C();
-            if (BitTest(&pressed, 13)) {
+        case CONTROL_PRESET:
+            mConfirmChoice = CONFIRM_CANCEL;
+            n = MenuControllerPreset();
+            if (BitTest(&pressed, PAD_RIGHT)) {
                 n++;
             }
-            if (BitTest(&pressed, 15)) {
+            if (BitTest(&pressed, PAD_LEFT)) {
                 n--;
             }
-            if (n < 2) {
-                for (i = 0; i < 9; i++) {
-                    gJoyMap[i] = D_8013FDF8[n][i];
+            if (n < PRESET_CUSTOM) {
+                for (i = 0; i < JOY_MAPPED_BUTTONS; i++) {
+                    gJoyMap[i] = mJoyPresets[n][i];
                 }
                 GameSysJoystickInit();
-                func_8013E324();
+                MenuControllerBuilt();
             }
             break;
-        case 3:
+        case CONTROL_HEADING:
             break;
-        case 13:
-            if (BitTest(&pressed, 6)) {
-                switch (D_8013FE0C) {
-                    case 2:
-                        for (i = 0; i < 9; i++) {
-                            gJoyMap[i] = D_8013FDF8[0][i];
+        case CONTROL_CONFIRM:
+            if (BitTest(&pressed, PAD_CROSS)) {
+                switch (mConfirmChoice) {
+                    case CONFIRM_RESET:
+                        for (i = 0; i < JOY_MAPPED_BUTTONS; i++) {
+                            gJoyMap[i] = mJoyPresets[PRESET_STANDARD][i];
                         }
-                        func_8013E324();
+                        MenuControllerBuilt();
                         break;
-                    case 1:
+                    case CONFIRM_ACCEPT:
+                        /* only once every action has a button */
                         used = 0;
-                        for (i = 0; i < 9; i++) {
-                            if (D_8013FDEC[i] != 0xFF) {
-                                BitSet(&used, D_8013FDEC[i]);
+                        for (i = 0; i < JOY_MAPPED_BUTTONS; i++) {
+                            if (mJoyMap[i] != NO_ACTION) {
+                                BitSet(&used, mJoyMap[i]);
                             }
                         }
-                        for (i = 0; i < 9; i++) {
+                        for (i = 0; i < JOY_MAPPED_BUTTONS; i++) {
                             if (!BitTestAt(&used, i)) {
                                 break;
                             }
                         }
-                        if (i == 9) {
-                            for (i = 0; i < 9; i++) {
-                                gJoyMap[i] = D_8013FDEC[i];
+                        if (i == JOY_MAPPED_BUTTONS) {
+                            for (i = 0; i < JOY_MAPPED_BUTTONS; i++) {
+                                gJoyMap[i] = mJoyMap[i];
                             }
                             GameSysJoystickInit();
-                            func_80138EE4();
+                            MenuPop();
                         } else {
-                            func_8013B8F8(i + 4);
+                            MenuControllerMove(i + CONTROL_FIRST_ACTION);
                         }
                         break;
-                    case 0:
-                        func_8013E324();
-                        func_8013B8F8(2);
+                    case CONFIRM_CANCEL:
+                        MenuControllerBuilt();
+                        MenuControllerMove(CONTROL_PRESET);
                         break;
                 }
                 break;
             }
-            if (BitTest(&pressed, 13)) {
-                switch (D_8013FE0C) {
-                    case 0:
-                        D_8013FE0C = 1;
-                        TextSetStringIntensity(item->textIds[0], 0x50, 0x82, 0xF0);
-                        TextSetStringIntensity(item->textIds[1], 0x8C, 0xF0, 0x8C);
+            if (BitTest(&pressed, PAD_RIGHT)) {
+                switch (mConfirmChoice) {
+                    case CONFIRM_CANCEL:
+                        mConfirmChoice = CONFIRM_ACCEPT;
+                        TextSetStringIntensity(item->textIds[CONFIRM_CANCEL], RGB_ITEM);
+                        TextSetStringIntensity(item->textIds[CONFIRM_ACCEPT], RGB_GREEN);
                         break;
-                    case 1:
-                        D_8013FE0C = 2;
-                        TextSetStringIntensity(item->textIds[1], 0x50, 0x82, 0xF0);
-                        TextSetStringIntensity(item->textIds[2], 0xF0, 0x78, 0x78);
+                    case CONFIRM_ACCEPT:
+                        mConfirmChoice = CONFIRM_RESET;
+                        TextSetStringIntensity(item->textIds[CONFIRM_ACCEPT], RGB_ITEM);
+                        TextSetStringIntensity(item->textIds[CONFIRM_RESET], RGB_RED);
                         break;
                 }
-            } else if (BitTest(&pressed, 15)) {
-                switch (D_8013FE0C) {
-                    case 1:
-                        D_8013FE0C = 0;
-                        TextSetStringIntensity(item->textIds[0], 0xF0, 0x78, 0x78);
-                        TextSetStringIntensity(item->textIds[1], 0x50, 0x82, 0xF0);
+            } else if (BitTest(&pressed, PAD_LEFT)) {
+                switch (mConfirmChoice) {
+                    case CONFIRM_ACCEPT:
+                        mConfirmChoice = CONFIRM_CANCEL;
+                        TextSetStringIntensity(item->textIds[CONFIRM_CANCEL], RGB_RED);
+                        TextSetStringIntensity(item->textIds[CONFIRM_ACCEPT], RGB_ITEM);
                         break;
-                    case 2:
-                        D_8013FE0C = 1;
-                        TextSetStringIntensity(item->textIds[1], 0x8C, 0xF0, 0x8C);
-                        TextSetStringIntensity(item->textIds[2], 0x50, 0x82, 0xF0);
+                    case CONFIRM_RESET:
+                        mConfirmChoice = CONFIRM_ACCEPT;
+                        TextSetStringIntensity(item->textIds[CONFIRM_ACCEPT], RGB_GREEN);
+                        TextSetStringIntensity(item->textIds[CONFIRM_RESET], RGB_ITEM);
                         break;
                 }
             }
-            rect = TextStringRect(item->textIds[D_8013FE0C], 0);
+            rect = TextStringRect(item->textIds[mConfirmChoice], 0);
             rect->x -= 3;
             rect->y -= 2;
             rect->w += 6;
             rect->h += 4;
-            func_80138AD4(rect->x, rect->y, rect->w, rect->h);
+            MenuSetHighlight(rect->x, rect->y, rect->w, rect->h);
             break;
     }
 }
 
 /* Reads the pad and drives the menu: cursor moves, value changes, auto-repeat. */
-void func_8013C530(void) {
-    MenuPad *pad;
+void MenuInput(void) {
+    PadState *pad;
     u16 pressed;
-    s32 dir = 0;
+    s32 dir = MENU_DIR_NONE;
     s32 handled;
     u16 buttons;
 
-    if (gSystemTick < D_8013FCA8) {
+    if (gSystemTick < mBuildTick) {
         return;
     }
     EGSDeviceControllerRead(&pad, 0);
-    if (pad->status == 0xFF) {
+    if (pad->status == PAD_NONE) {
         if (mRepeatButtons != 0xFFFF) {
             mRepeatButtons = 0xFFFF;
-            func_80139044(D_8013F77C, 0, 0, NULL);
+            MenuDialog(mNoControllerString, DIALOG_MESSAGE, 0, NULL);
         }
         return;
     }
     buttons = pad->buttons;
-    if (gSystemTick == D_8013FCA8) {
+    if (gSystemTick == mBuildTick) {
         mRepeatButtons = buttons;
         return;
     }
@@ -2153,23 +2451,23 @@ void func_8013C530(void) {
         pressed = 0;
     }
 
-    if (BitTest(&pressed, 14)) {
+    if (BitTest(&pressed, PAD_DOWN)) {
         dir = MENU_DIR_DOWN;
     }
-    if (BitTest(&pressed, 12)) {
+    if (BitTest(&pressed, PAD_UP)) {
         if (dir == MENU_DIR_DOWN) {
-            dir = 0;
+            dir = MENU_DIR_NONE;
         } else {
             dir = MENU_DIR_UP;
         }
     }
-    if (dir == 0) {
-        if (BitTest(&pressed, 15)) {
+    if (dir == MENU_DIR_NONE) {
+        if (BitTest(&pressed, PAD_LEFT)) {
             dir = MENU_DIR_LEFT;
         }
-        if (BitTest(&pressed, 13)) {
+        if (BitTest(&pressed, PAD_RIGHT)) {
             if (dir == MENU_DIR_LEFT) {
-                dir = 0;
+                dir = MENU_DIR_NONE;
             } else {
                 dir = MENU_DIR_RIGHT;
             }
@@ -2179,62 +2477,62 @@ void func_8013C530(void) {
     if (pressed != 0) {
         handled = 0;
         if (dir == MENU_DIR_DOWN) {
-            D_80138044[D_8013FCB4](D_8013F7C4 + 1);
+            mMoveHandlers[mMenu](mCursor + 1);
         }
         if (dir == MENU_DIR_UP) {
-            D_80138044[D_8013FCB4](D_8013F7C4 - 1);
+            mMoveHandlers[mMenu](mCursor - 1);
         }
-        switch (D_8013FCB4) {
-            case 1:
+        switch (mMenu) {
+            case MENU_CHEATS:
                 if (dir == MENU_DIR_RIGHT) {
-                    handled = func_8013B38C();
+                    handled = MenuCheatOff();
                 }
                 if (dir == MENU_DIR_LEFT) {
-                    handled = func_8013B2B0();
+                    handled = MenuCheatOn();
                 }
                 break;
-            case 3:
+            case MENU_SETTINGS:
                 if (dir == MENU_DIR_RIGHT) {
-                    handled = func_8013B820(D_8013FE1C);
+                    handled = MenuSettingsChange(mValueStep);
                 }
                 if (dir == MENU_DIR_LEFT) {
-                    handled = func_8013B820(-D_8013FE1C);
+                    handled = MenuSettingsChange(-mValueStep);
                 }
                 break;
-            case 6:
+            case MENU_DIALOG:
                 if (dir == MENU_DIR_RIGHT) {
-                    func_8013A60C(D_8013F7C4 + 1);
+                    MenuDialogMove(mCursor + 1);
                 }
                 if (dir == MENU_DIR_LEFT) {
-                    func_8013A60C(D_8013F7C4 - 1);
+                    MenuDialogMove(mCursor - 1);
                 }
                 handled = 1;
                 break;
-            case 4:
-            case 9:
+            case MENU_CONTROLLER:
+            case MENU_GAMMA:
                 handled = 1;
                 break;
-            case 13:
+            case MENU_CENTERING:
                 switch (dir) {
-                    case 0:
+                    case MENU_DIR_NONE:
                         break;
                     case MENU_DIR_UP:
-                        if (POSITION.y > 0x68) {
+                        if (POSITION.y > CENTER_Y_MIN) {
                             POSITION.y--;
                         }
                         break;
                     case MENU_DIR_DOWN:
-                        if (POSITION.y < 0x88) {
+                        if (POSITION.y < CENTER_Y_MAX) {
                             POSITION.y++;
                         }
                         break;
                     case MENU_DIR_LEFT:
-                        if (POSITION.x > 0xB0) {
+                        if (POSITION.x > CENTER_X_MIN) {
                             POSITION.x--;
                         }
                         break;
                     case MENU_DIR_RIGHT:
-                        if (POSITION.x < 0xD0) {
+                        if (POSITION.x < CENTER_X_MAX) {
                             POSITION.x++;
                         }
                         break;
@@ -2243,49 +2541,49 @@ void func_8013C530(void) {
                 break;
         }
         if (!handled) {
-            if (D_8013FCB4 == 0) {
+            if (mMenu == MENU_MAIN) {
                 if (dir == MENU_DIR_LEFT) {
-                    func_801396B4();
+                    MenuMainSelect();
                 }
             } else if (dir == MENU_DIR_RIGHT) {
-                while (D_8013FCB8 != 0) {
-                    func_80138EE4();
+                while (mMenuDepth != 0) {
+                    MenuPop();
                 }
-                if (D_8013FCB4 != 0) {
-                    func_80138B1C(0);
+                if (mMenu != MENU_MAIN) {
+                    MenuSwitch(MENU_MAIN);
                 }
             }
         }
         mRepeatTicks = 0;
-        if (D_8013FCB4 == 4) {
-            func_8013BBE4(pressed);
+        if (mMenu == MENU_CONTROLLER) {
+            MenuControllerInput(pressed);
         } else {
-            if (BitTest(&pressed, 11)) {
-                func_8013EE78();
+            if (BitTest(&pressed, PAD_START)) {
+                MenuClose();
             }
-            if (dir == 0) {
-                if (BitTest(&pressed, 4)) {
-                    if (D_8013FCB4 == 12 && D_8013F7C4 > 0) {
-                        func_8013A4F8(D_8013F7C4 - 1);
+            if (dir == MENU_DIR_NONE) {
+                if (BitTest(&pressed, PAD_TRIANGLE)) {
+                    if (mMenu == MENU_BRIEFING && mCursor > 0) {
+                        MenuBriefingPage(mCursor - 1);
                     } else {
-                        func_80138EE4();
+                        MenuPop();
                     }
                 }
-                if (D_8013FD08[D_8013FCB4] != NULL && BitTest(&pressed, 6)) {
-                    buttons |= 0x800;
-                    D_8013FD08[D_8013FCB4]();
+                if (mSelectHandlers[mMenu] != NULL && BitTest(&pressed, PAD_CROSS)) {
+                    buttons |= 1 << PAD_START;
+                    mSelectHandlers[mMenu]();
                 }
             }
         }
     }
 
-    if (buttons & 0xF000) {
-        if (mRepeatButtons != 0 || D_8013FE10 == dir) {
+    if (buttons & PAD_DPAD_MASK) {
+        if (mRepeatButtons != 0 || mRepeatDir == dir) {
             mRepeatButtons = buttons;
             mRepeatTicks++;
             if (mRepeatTicks > mRepeatDelay) {
                 mRepeatTicks = 0;
-                mRepeatButtons = buttons & 0xFFF;
+                mRepeatButtons = buttons & PAD_BUTTONS_MASK;
                 mRepeatCount++;
             }
             if (mRepeatCount >= 5) {
@@ -2293,17 +2591,17 @@ void func_8013C530(void) {
                     mRepeatCount = 0;
                     mRepeatDelay--;
                 } else {
-                    D_8013FE1C = (mRepeatCount >> 4) + 2;
+                    mValueStep = (mRepeatCount >> 4) + 2;
                 }
             }
         } else {
             mRepeatButtons = buttons;
             mRepeatTicks = 0;
             mRepeatCount = 0;
-            D_8013FE1C = 1;
-            D_8013FE10 = dir;
-            if ((dir == MENU_DIR_LEFT || dir == MENU_DIR_RIGHT || D_8013FCB4 == 13) && D_8013FCB4 != 6 &&
-                D_8013FCB4 != 4) {
+            mValueStep = 1;
+            mRepeatDir = dir;
+            if ((dir == MENU_DIR_LEFT || dir == MENU_DIR_RIGHT || mMenu == MENU_CENTERING) && mMenu != MENU_DIALOG &&
+                mMenu != MENU_CONTROLLER) {
                 mRepeatDelay = 1;
             } else {
                 mRepeatDelay = 6;
@@ -2311,15 +2609,18 @@ void func_8013C530(void) {
         }
     } else {
         mRepeatButtons = buttons;
-        D_8013FE10 = 0;
+        mRepeatDir = MENU_DIR_NONE;
         mRepeatCount = 0;
     }
     if (dir == MENU_DIR_UP || dir == MENU_DIR_DOWN) {
-        SysPlaySong(5, 2, 0, 0);
+        SysPlaySong(SOUND_BLOCK_MENU, MENU_SOUND_MOVE, 0, 0);
     }
 }
 
-void func_8013CD40(u32 tag) {
+/* StreamHogBlock callback of the weapons menu's loads: a weapon icon TIM (tag: its row + 1,
+ * starting with GLOKSIL.TIM) becomes mMap[row] and the next one is requested; after the last
+ * one, WEAPDESC.TXT is loaded behind the strings table, then split into it (tag -1). */
+void MenuWeaponStreamDone(u32 tag) {
     char name[24];
     EGSTexture tex;
     s32 weapon;
@@ -2329,26 +2630,26 @@ void func_8013CD40(u32 tag) {
     char *p;
     char **strings;
 
-    if (tag < 26) {
-        weapon = D_8013F7D0[tag].textIds - D_8013FE20;
+    if (tag < WEAPON_COUNT) {
+        weapon = mListItems[tag].textIds - mTextIds.item;
         icon = &mMap[tag];
-        tex.tim = D_8013FE78;
+        tex.tim = mWorkBuffer;
         EGSTextureCreate(&tex);
         EGSTextureCreateSprite(&tex, icon, POSITION.x + 99, POSITION.y - 45, 0, 0);
-        if (weapon == 1) {
-            func_80139590(&tex);
-            D_8013F7CC = 7;
+        if (weapon == WEAPON_GLOCK_SILENCED) {
+            MenuSaveClut(&tex);
+            mImagesMenu = MENU_WEAPONS;
             DrawSync(0);
         } else {
             tex.image.cx = tex.image.cy = tex.image.cw = tex.image.ch = 0;
         }
         EGSTextureLoad(&tex);
-        icon->unk24 = 3;
+        icon->pri = 3;
         DrawSync(0);
         do {
-            if (D_8013F7CC == 7) {
+            if (mImagesMenu == MENU_WEAPONS) {
                 weapon = WeaponGetNextID(weapon);
-                if (weapon != 1) {
+                if (weapon != WEAPON_GLOCK_SILENCED) {
                     strcpy(name, gWeaponInfo[weapon].name);
                     i = 0;
                     while (name[i] != '.') {
@@ -2356,19 +2657,19 @@ void func_8013CD40(u32 tag) {
                         i++;
                     }
                     i++;
-                    *(MenuExt *)&name[i] = *(MenuExt *)"TIM";
-                    busy = StreamHogBlock(name, D_8013FE78, 0xF000, tag + 1, func_8013CD40);
+                    *(FileExt *)&name[i] = *(FileExt *)"TIM";
+                    busy = StreamHogBlock(name, mWorkBuffer, WORK_BUFFER_SIZE, tag + 1, MenuWeaponStreamDone);
                 } else {
-                    busy = StreamHogBlock("WEAPDESC.TXT", MENU_STRINGS + 26, 0xF000, -1, func_8013CD40);
+                    busy = StreamHogBlock("WEAPDESC.TXT", MENU_STRINGS + WEAPON_COUNT, WORK_BUFFER_SIZE, -1, MenuWeaponStreamDone);
                 }
             } else {
                 busy = 0;
             }
-        } while (busy != 0 && weapon != 1);
+        } while (busy != 0 && weapon != WEAPON_GLOCK_SILENCED);
     } else {
-        p = (char *)(MENU_STRINGS + 26);
+        p = (char *)(MENU_STRINGS + WEAPON_COUNT);
         strings = MENU_STRINGS;
-        for (i = 0; i < 26; i++) {
+        for (i = 0; i < WEAPON_COUNT; i++) {
             while (!(*p >= '0' && *p <= '9') && !(*p >= 'A' && *p <= 'Z') && *p != '.') {
                 p++;
             }
@@ -2381,40 +2682,42 @@ void func_8013CD40(u32 tag) {
     }
 }
 
-void func_8013D04C(void) {
-    MenuItem *item = D_8013F7D0;
-    s32 weapon = 1;
+/* Weapons menu: a row per weapon the player has, then the icons are streamed in. */
+void MenuWeaponsBuild(void) {
+    MenuItem *item = mListItems;
+    s32 weapon = WEAPON_GLOCK_SILENCED;
     s32 i;
 
     do {
         item->count = 1;
         item->strings = &gUseMsgs[gWeaponInfo[weapon].nameMsg];
-        item->textIds = &D_8013FE20[weapon];
+        item->textIds = &mTextIds.item[weapon];
         item++;
-    } while ((weapon = WeaponGetNextID(weapon)) != 1);
-    D_8013FCC0[7] = item - D_8013F7D0;
-    if (D_8013F7CC != 7) {
-        for (i = 0; i < 16; i++) {
+    } while ((weapon = WeaponGetNextID(weapon)) != WEAPON_GLOCK_SILENCED);
+    mItemCounts[MENU_WEAPONS] = item - mListItems;
+    if (mImagesMenu != MENU_WEAPONS) {
+        for (i = 0; i < MENU_SPRITES; i++) {
             mMap[i].h = 0;
             mMap[i].w = 0;
         }
-        D_8013F7CC = 7;
-        StreamHogBlock("GLOKSIL.TIM", D_8013FE78, 0xF000, 0, func_8013CD40);
+        mImagesMenu = MENU_WEAPONS;
+        StreamHogBlock("GLOKSIL.TIM", mWorkBuffer, WORK_BUFFER_SIZE, 0, MenuWeaponStreamDone);
     }
 }
 
 /* Sized 12 (padding included): as a plain literal, ccpsx packs the next string with no word padding. */
-static const char D_mapFmt[12] = "MAP%d.TIM";
+static const char mMapFileFormat[12] = "MAP%d.TIM";
 
-/* Map screen: load the level maps and place the player arrow. */
-void func_8013D19C(void) {
+/* Map menu: loads the level's map images (MAP1.TIM...), places the player's arrow, and lists
+ * the player ("Current Location") and the open primary objectives. */
+void MenuMapBuild(void) {
     char name[24];
     EGSTexture tex;
     ScreenPos pt[2];
     VECTOR32 pos;
     s32 arrow[6];
-    MenuItem *item = D_8013F7D0;
-    char **row = D_8013FB98[0];
+    MenuItem *item = mListItems;
+    char **row = mObjectiveRows[0];
     s32 maps = 0;
     s32 i;
     s32 j;
@@ -2424,61 +2727,61 @@ void func_8013D19C(void) {
     EGSFrame *frame;
     s32 cursor;
 
-    row[1] = D_8013F740;
+    row[1] = mCurrentLocationString;
     item->count = 2;
     item->strings = row;
     row += 2;
-    item->textIds = D_8013FE20;
+    item->textIds = mTextIds.item;
     item++;
     ASSERT_MENU(gObjectives != NULL, 3666);
-    ASSERT_MENU(gObjectives->primaryCount < 9, 3667);
-    if (D_8013F7CC != 8) {
-        for (i = 0; i < 16; i++) {
+    ASSERT_MENU(gObjectives->primaryCount <= MAP_MARKERS, 3667);
+    if (mImagesMenu != MENU_MAP) {
+        for (i = 0; i < MENU_SPRITES; i++) {
             mMap[i].h = 0;
             mMap[i].w = 0;
         }
-        EGSDisplayBuildPoly4F(&D_8013FEBC[0], 0x5CFFFF, 0, 0, 0, 0);
-        EGSDisplayBuildPoly4F(&D_8013FEBC[1], 0, 0, 0, 0, 0);
-        D_8013FEBC[0].z = 1;
-        D_8013FEBC[1].z = 2;
-        for (i = 0; i < 8; i++) {
-            EGSDisplayBuildPoly4F(&D_8013FEC0[i].q[0], 0, 0, 0, 0, 0);
-            EGSDisplayBuildPoly4F(&D_8013FEC0[i].q[1], 0, 0, 0, 0, 0);
-            D_8013FEC0[i].q[1].z = 2;
+        EGSDisplayBuildPoly4F(&mMapArrow[0], BGR_ARROW, 0, 0, 0, 0);
+        EGSDisplayBuildPoly4F(&mMapArrow[1], 0, 0, 0, 0, 0);
+        mMapArrow[0].z = 1;
+        mMapArrow[1].z = 2;
+        for (i = 0; i < MAP_MARKERS; i++) {
+            EGSDisplayBuildPoly4F(&mMapMarkers[i].q[0], 0, 0, 0, 0, 0);
+            EGSDisplayBuildPoly4F(&mMapMarkers[i].q[1], 0, 0, 0, 0, 0);
+            mMapMarkers[i].q[1].z = 2;
         }
-        tex.tim = D_8013FE78;
+        tex.tim = mWorkBuffer;
         FlushAllStreamRequests();
-        for (i = 0; i < 16; i++) {
-            sprintf(name, D_mapFmt, i + 1);
-            D_8013F7CC = 8;
-            if (StreamHogBlock(name, D_8013FE78, 0xF000, 0, NULL) == 0) {
+        for (i = 0; i < MENU_SPRITES; i++) {
+            sprintf(name, mMapFileFormat, i + 1);
+            mImagesMenu = MENU_MAP;
+            if (StreamHogBlock(name, mWorkBuffer, WORK_BUFFER_SIZE, 0, NULL) == 0) {
                 StreamSynchronous();
                 EGSTextureCreate(&tex);
-                EGSTextureCreateSprite(&tex, &mMap[i], POSITION.x - 0x39, POSITION.y - 5, 0, 0);
+                EGSTextureCreateSprite(&tex, &mMap[i], POSITION.x + PANEL_X, POSITION.y + PANEL_Y, 0, 0);
                 if (i == 0) {
-                    func_80139590(&tex);
+                    MenuSaveClut(&tex);
                 } else {
                     tex.image.cx = tex.image.cy = tex.image.cw = tex.image.ch = 0;
                 }
                 DrawSync(0);
                 EGSTextureLoad(&tex);
-                mMap[i].unk24 = 3;
+                mMap[i].pri = 3;
             } else {
                 maps = i;
                 break;
             }
         }
-        D_8013F7CC = 8;
-        if (maps > 0 && D_8013FB4C[gSysInfo.level] != NULL) {
+        mImagesMenu = MENU_MAP;
+        if (maps > 0 && mMapLocators[gSysInfo.level] != NULL) {
             for (i = 0; i < maps; i++) {
                 pos = gObjPlayer->move->pos;
-                quad = D_8013FEBC;
-                if (D_8013FB4C[gSysInfo.level](i, &pos, &pt[0])) {
+                quad = mMapArrow;
+                if (mMapLocators[gSysInfo.level](i, &pos, (u32 *)&pt[0])) {
                     mPlayerMapLocation.map = i;
                     frame = gObjPlayer->anim->frame;
                     pos.vx += frame->m[0][2];
                     pos.vz += frame->m[2][2];
-                    D_8013FB4C[gSysInfo.level](i, &pos, &pt[1]);
+                    mMapLocators[gSysInfo.level](i, &pos, (u32 *)&pt[1]);
                     pos.vy = pt[1].y - pt[0].y;
                     pos.vx = pt[1].x - pt[0].x;
                     angle = ratan2(pos.vy, pos.vx);
@@ -2486,15 +2789,16 @@ void func_8013D19C(void) {
                     if (angle < 0) {
                         angle += 0x1000;
                     }
-                    angle = FIXED_INT(angle * 8);
+                    angle = FIXED_INT(angle * 8); /* octant */
                     for (k = 0; k < 6; k++) {
-                        arrow[k] = D_8013FAD0[angle][k];
+                        arrow[k] = mArrowShapes[angle][k];
                     }
+                    /* the arrow, then its outline one pixel larger */
                     for (k = 0; k < 2; k++) {
-                        *(s32 *)&quad[k].x0 = MAP_XY(pt[0].x + arrow[2] - 0x39, pt[0].y + arrow[3] - 5);
-                        *(s32 *)&quad[k].x1 = MAP_XY(pt[0].x + arrow[0] - 0x39, pt[0].y + arrow[1] - 5);
-                        *(s32 *)&quad[k].x2 = MAP_XY(pt[0].x - 0x39, pt[0].y - 5);
-                        *(s32 *)&quad[k].x3 = MAP_XY(pt[0].x + arrow[4] - 0x39, pt[0].y + arrow[5] - 5);
+                        *(s32 *)&quad[k].x0 = MAP_XY(pt[0].x + arrow[2] + PANEL_X, pt[0].y + arrow[3] + PANEL_Y);
+                        *(s32 *)&quad[k].x1 = MAP_XY(pt[0].x + arrow[0] + PANEL_X, pt[0].y + arrow[1] + PANEL_Y);
+                        *(s32 *)&quad[k].x2 = MAP_XY(pt[0].x + PANEL_X, pt[0].y + PANEL_Y);
+                        *(s32 *)&quad[k].x3 = MAP_XY(pt[0].x + arrow[4] + PANEL_X, pt[0].y + arrow[5] + PANEL_Y);
                         for (j = 0; j < 6; j++) {
                             if (arrow[j] > 0) {
                                 arrow[j]++;
@@ -2507,13 +2811,13 @@ void func_8013D19C(void) {
                 }
             }
             if (i == maps) {
-                mPlayerMapLocation.map = 0xFF;
+                mPlayerMapLocation.map = MAP_NONE;
             }
         } else {
-            mPlayerMapLocation.map = 0xFF;
+            mPlayerMapLocation.map = MAP_NONE;
         }
     } else {
-        setColorCode(D_8013FEBC, 0x285CFFFF);
+        setColorCode(mMapArrow, CODE_POLY_F4 | BGR_ARROW);
     }
     if (mObjectiveMapLocations[gSysInfo.level] != NULL) {
         for (i = 0; i < gObjectives->primaryCount; i++) {
@@ -2523,39 +2827,39 @@ void func_8013D19C(void) {
                 item->count = 2;
                 item->strings = row;
                 row += 2;
-                item->textIds = &D_8013FE20[(i + 1) * 2];
+                item->textIds = &mTextIds.item[(i + 1) * 2];
                 item++;
             }
         }
     }
     if (mMap[0].w != 0) {
-        D_8013FCC0[8] = item - D_8013F7D0;
+        mItemCounts[MENU_MAP] = item - mListItems;
     } else {
-        D_8013FCC0[8] = 0;
+        mItemCounts[MENU_MAP] = 0;
     }
-    cursor = D_8013F7C4;
-    func_8013A744(0);
-    func_8013A744(0x7F);
-    D_8013F7C4 = cursor;
-    D_80138044[D_8013FCB4](cursor);
+    cursor = mCursor;
+    MenuMapMove(0);
+    MenuMapMove(MENU_CURSOR_NONE);
+    mCursor = cursor;
+    mMoveHandlers[mMenu](cursor);
 }
 
-void func_8013D95C(void) {
-    MenuItem *item = D_8013F7D0;
-    u16 *ids = D_8013FE20;
+void MenuObjectivesBuild(void) {
+    MenuItem *item = mListItems;
+    u16 *ids = mTextIds.item;
     s32 i;
     s32 done;
 
     item->count = 1;
     item->textIds = ids++;
-    item->strings = &D_8013F78C;
+    item->strings = &mObjectivesHeading;
     item++;
     for (i = 0; i < gObjectives->primaryCount; i++) {
         if (gObjectives != NULL && (gObjectives->unk18 & (1 << i)) && !(gObjectives->completed & (1 << i)) &&
             !(gObjectives->unk14 & (1 << i))) {
-            D_8013FB98[i][1] = gObjectives->primaryTexts[i];
+            mObjectiveRows[i][1] = gObjectives->primaryTexts[i];
             item->count = 2;
-            item->strings = D_8013FB98[i];
+            item->strings = mObjectiveRows[i];
             item->textIds = ids;
             ids += 2;
             item++;
@@ -2568,13 +2872,13 @@ void func_8013D95C(void) {
             if (done == 0) {
                 item->count = 1;
                 item->textIds = ids++;
-                item->strings = &D_8013F790;
+                item->strings = &mCompletedObjectivesHeading;
                 item++;
             }
             done++;
-            D_8013FB98[i][1] = gObjectives->primaryTexts[i];
+            mObjectiveRows[i][1] = gObjectives->primaryTexts[i];
             item->count = 2;
-            item->strings = D_8013FB98[i];
+            item->strings = mObjectiveRows[i];
             item->textIds = ids;
             ids += 2;
             item++;
@@ -2586,36 +2890,36 @@ void func_8013D95C(void) {
             if (done == 0) {
                 item->count = 1;
                 item->textIds = ids++;
-                item->strings = &D_8013F794;
+                item->strings = &mFailedObjectivesHeading;
                 item++;
             }
             done++;
-            D_8013FB98[i][1] = gObjectives->primaryTexts[i];
+            mObjectiveRows[i][1] = gObjectives->primaryTexts[i];
             item->count = 2;
-            item->strings = D_8013FB98[i];
+            item->strings = mObjectiveRows[i];
             item->textIds = ids;
             ids += 2;
             item++;
         }
     }
-    D_8013FCC0[10] = item - D_8013F7D0;
+    mItemCounts[MENU_OBJECTIVES] = item - mListItems;
 }
 
-void func_8013DC98(void) {
-    MenuItem *item = D_8013F7D0;
-    u16 *ids = D_8013FE20;
+void MenuParametersBuild(void) {
+    MenuItem *item = mListItems;
+    u16 *ids = mTextIds.item;
     s32 i;
     s32 done;
 
     item->count = 1;
     item->textIds = ids++;
-    item->strings = &D_8013F798;
+    item->strings = &mParametersHeading;
     item++;
     for (i = 0; i < gObjectives->count; i++) {
         if (gObjectives != NULL && (gObjectives->unk24 & (1 << i)) && !(gObjectives->unk20 & (1 << i))) {
-            D_8013FB98[i][1] = gObjectives->texts[i];
+            mObjectiveRows[i][1] = gObjectives->texts[i];
             item->count = 2;
-            item->strings = D_8013FB98[i];
+            item->strings = mObjectiveRows[i];
             item->textIds = ids;
             ids += 2;
             item++;
@@ -2627,156 +2931,164 @@ void func_8013DC98(void) {
             if (done == 0) {
                 item->count = 1;
                 item->textIds = ids++;
-                item->strings = &D_8013F79C;
+                item->strings = &mFailedParametersHeading;
                 item++;
             }
             done++;
-            D_8013FB98[i][1] = gObjectives->texts[i];
+            mObjectiveRows[i][1] = gObjectives->texts[i];
             item->count = 2;
-            item->strings = D_8013FB98[i];
+            item->strings = mObjectiveRows[i];
             item->textIds = ids;
             ids += 2;
             item++;
         }
     }
-    if (item == &D_8013F7D0[1]) {
+    if (item == &mListItems[1]) {
         item->count = 1;
         item++;
-        D_8013F7D0[1].strings = &D_8013F774;
-        D_8013F7D0[1].textIds = ids;
+        mListItems[1].strings = &mNoneString;
+        mListItems[1].textIds = ids;
     }
-    D_8013FCC0[11] = item - D_8013F7D0;
+    mItemCounts[MENU_PARAMETERS] = item - mListItems;
 }
 
-void func_8013DEEC(void) {
-    MenuItem *items = D_8013F7D0;
+/* Briefing menu: the three name lines and the current page. */
+void MenuBriefingBuild(void) {
+    MenuItem *items = mListItems;
     u16 *ids;
     char **names;
     s32 i;
 
-    if (D_8013FE6C->unk28 == 0) {
+    if (mItemChars->node == NULL) {
         s32 one;
 
         i = 0;
         one = 1;
-        ids = D_8013FE20;
+        ids = mTextIds.item;
         names = gBriefings->names;
-        D_8013FE90 = 0;
-        D_8013FE8C = 0;
-        D_8013FEA8 = 0;
-        D_8013FEA4 = 0;
+        mHighlightSize = 0;
+        mHighlightPos = 0;
+        mHighlightSizeDelta = 0;
+        mHighlightPosDelta = 0;
         for (; i < 3; i++) {
             items[i].textIds = ids++;
             items[i].strings = names++;
             items[i].count = one;
         }
         items[3].count = 1;
-        items[3].strings = &gBriefings->texts[D_8013F7C4];
-        items[3].textIds = D_8013FE26;
-        D_8013FCC0[12] = 4;
+        items[3].strings = &gBriefings->texts[mCursor];
+        items[3].textIds = &mTextIds.item[3];
+        mItemCounts[MENU_BRIEFING] = 4;
     }
 }
 
-void func_8013DFB0(void) {
+/* Screen centering: shows the game view with only the help text boxed by mBackground[0],
+ * and saves POSITION (in mCursor) for cancelling. */
+void MenuCenteringBuild(void) {
     s32 i;
     u16 id;
     RECT *rect;
 
-    InterfaceSetMode(1);
-    func_801389C8(10);
-    for (i = 1; i < 15; i++) {
-        EGSDisplayDeletePoly(gInterfaceWindow, &D_8013FEC4[i]);
+    InterfaceSetMode(IFACE_MODE_HUD);
+    MenuSetHelp(HELP_NONE);
+    for (i = 1; i < BACKGROUND_QUADS; i++) {
+        EGSDisplayDeletePoly(gInterfaceWindow, &mBackground[i]);
     }
-    for (i = 0; i < 5; i++) {
-        TextSetStringIntensity(D_8013FEC8[i], 0, 0, 0);
+    for (i = 0; i < MAIN_ROWS; i++) {
+        TextSetStringIntensity(mMainMenuTextIds[i], 0, 0, 0);
     }
-    id = TextAddPersistentString(D_8013F7A8, D_8013FE6C, 0, 0);
+    id = TextAddPersistentString(mCenteringString, mItemChars, 0, 0);
     TextSetStringJustification(id, 0);
-    TextSetStringIntensity(id, 0xA0, 0x60, 0x70);
+    TextSetStringIntensity(id, RGB_HELP);
     rect = TextStringRect(id, 0);
-    *(s32 *)&D_8013FEC4->x0 = MAP_XY(rect->x - 5, rect->y - 4);
-    *(s32 *)&D_8013FEC4->x1 = MAP_XY(rect->x + rect->w + 5, rect->y - 4);
-    *(s32 *)&D_8013FEC4->x2 = MAP_XY(rect->x - 5, rect->y + rect->h + 4);
-    *(s32 *)&D_8013FEC4->x3 = MAP_XY(rect->x + rect->w + 5, rect->y + rect->h + 4);
-    D_8013FE66 = id;
-    ((ScreenPos *)&D_8013F7C4)->x = POSITION.x;
-    ((ScreenPos *)&D_8013F7C4)->y = POSITION.y;
-    D_8012D846 |= 1;
+    *(s32 *)&mBackground->x0 = MAP_XY(rect->x - 5, rect->y - 4);
+    *(s32 *)&mBackground->x1 = MAP_XY(rect->x + rect->w + 5, rect->y - 4);
+    *(s32 *)&mBackground->x2 = MAP_XY(rect->x - 5, rect->y + rect->h + 4);
+    *(s32 *)&mBackground->x3 = MAP_XY(rect->x + rect->w + 5, rect->y + rect->h + 4);
+    mTextIds.status = id;
+    ((ScreenPos *)&mCursor)->x = POSITION.x;
+    ((ScreenPos *)&mCursor)->y = POSITION.y;
+    MenuShowGameView();
 }
 
-void func_8013E184(void) {
-    MenuItem *item = D_8013F908;
-    s32 flags = func_8013B14C();
+void MenuCheatsBuilt(void) {
+    MenuItem *item = mCheatsItems;
+    s32 flags = MenuCheatFlags();
     u32 i;
 
-    for (i = 0; i < 12; i++, item++) {
+    for (i = 0; i < CHEAT_ROWS; i++, item++) {
         switch (item->count) {
             case 1:
                 break;
-            case 3:
+            case TOGGLE_ITEM:
                 if ((flags & (1 << i)) == (1 << i)) {
-                    TextSetStringIntensity(item->textIds[1], 0x5A, 0xA0, 0x5A);
-                    TextSetStringIntensity(item->textIds[2], 0x64, 0x3C, 0x3C);
+                    TextSetStringIntensity(item->textIds[1], RGB_GREEN_DIM);
+                    TextSetStringIntensity(item->textIds[2], RGB_RED_DARK);
                 } else {
-                    TextSetStringIntensity(item->textIds[1], 0x3C, 0x64, 0x3C);
-                    TextSetStringIntensity(item->textIds[2], 0xA0, 0x5A, 0x5A);
+                    TextSetStringIntensity(item->textIds[1], RGB_GREEN_DARK);
+                    TextSetStringIntensity(item->textIds[2], RGB_RED_DIM);
                 }
                 break;
         }
     }
 }
 
-void func_8013E278(void) {
+void MenuSettingsBuilt(void) {
     s32 i;
 
-    func_8013B5E4(0);
-    for (i = 0; i < 3; i++) {
-        func_80139230(&MENU_BOXES[i], i * 16 - 0x47, 0x80, SysSoundGetMasterVolume(i));
+    MenuSoundTestDone(0);
+    for (i = 0; i < 3; i++) { /* SETTING_SFX_VOLUME... */
+        MenuSliderBuild(&MENU_BOXES[i], i * 16 - 0x47, MAX_VOLUME + 1, SysSoundGetMasterVolume(i));
     }
-    func_80139150(&D_8013FAA0, gInterfaceOn, 0);
+    MenuSetToggleColors(&mSettingsItems[SETTING_INTERFACE], gInterfaceOn, 0);
 }
 
-void func_8013E30C(void) {
-    D_8013F7C4 = gSysInfo.level;
+/* Level select starts at the current level. */
+void MenuLevelsBuild(void) {
+    mCursor = gSysInfo.level;
 }
 
-void func_8013E324(void) {
+/* Controller menu: (re)starts editing from gJoyMap and shows its toggles and buttons. */
+void MenuControllerBuilt(void) {
     s32 i;
     s32 action;
     MenuItem *item;
     u16 id;
 
-    for (i = 0; i < 9; i++) {
-        D_8013FDEC[i] = gJoyMap[i];
+    for (i = 0; i < JOY_MAPPED_BUTTONS; i++) {
+        mJoyMap[i] = gJoyMap[i];
     }
-    D_8013FBD8[2].textIds[1] = TextReplaceString(D_8013FBD8[2].textIds[1], D_8013F7AC[func_8013BB3C()]);
-    item = D_8013FBD8;
-    func_80139150(item, EGSDeviceControllerVibrate(5, 0, 0) == 7, 0);
+    mControllerItems[CONTROL_PRESET].textIds[1] =
+        TextReplaceString(mControllerItems[CONTROL_PRESET].textIds[1], mControllerPresetNames[MenuControllerPreset()]);
+    item = mControllerItems;
+    MenuSetToggleColors(item, EGSDeviceControllerVibrate(VIBRATE_QUERY, 0, 0) == VIBRATE_ENABLED, 0);
     item++;
-    func_80139150(item, JoystickGetFlightControls(), 0);
-    for (i = 0; i < 9; i++) {
-        action = D_8013FDEC[i];
+    MenuSetToggleColors(item, JoystickGetFlightControls(), 0);
+    for (i = 0; i < JOY_MAPPED_BUTTONS; i++) {
+        action = mJoyMap[i];
         if (action >= 0) {
-            id = TextReplaceString(D_8013FBD8[action + 4].textIds[1], gButtonStrings[i]);
+            id = TextReplaceString(mControllerItems[action + CONTROL_FIRST_ACTION].textIds[1], gButtonStrings[i]);
             do {
                 TextSetStringJustification(id, 0);
-                D_8013FBD8[action + 4].textIds[1] = id;
+                mControllerItems[action + CONTROL_FIRST_ACTION].textIds[1] = id;
             } while (0);
         }
     }
 }
 
-void func_8013E480(void) {
-    MenuLine *line = D_8013FE78;
+/* Gamma menu: the level bar over a dark-to-light ramp; the game is shown at full
+ * ambient light while adjusting (mCursor holds the level). */
+void MenuGammaBuilt(void) {
+    MenuLine *line = mWorkBuffer;
     MenuQuad *quad;
     s32 level;
 
-    func_80139D64(0);
-    func_801389C8(5);
+    MenuListMove(0);
+    MenuSetHelp(HELP_ACCEPT_CANCEL);
     level = gAmbientLight & 0xFF;
-    D_8013F7CC = -1;
+    mImagesMenu = -1;
     gAmbientLight = 0;
-    D_8013F7C4 = level;
+    mCursor = level;
     EGSDisplayBuildLineF(line, 0xFF5C00, 0, 0);
     quad = (MenuQuad *)(line + 1);
     EGSDisplayBuildPoly4G(quad, 0x5A1E1E, MAP_XY(-0x89, -0x5F), MAP_XY(0x17, -0x5F), MAP_XY(-0x89, 0x37),
@@ -2785,40 +3097,40 @@ void func_8013E480(void) {
     quad->z = 2;
     EGSDisplayAddPoly(gInterfaceWindow, line);
     EGSDisplayAddPoly(gInterfaceWindow, quad);
-    setSemiTrans(D_8013FEC4, 0);
-    TextSetStringIntensity(*D_8013F904, 0xB4, 0xB4, 0xF0);
+    setSemiTrans(mBackground, 0);
+    TextSetStringIntensity(*mGammaItems[0].textIds, RGB_SELECTED);
 }
 
 /* Eases the highlight box toward its target. The same four locals hold the deltas and then the
  * box's x, y, width and height (so they live to the end and cse keeps them, not expand_divmod's
  * copy, as the /4 operands); the corner sums are inline. */
-void func_8013E5B0(void) {
+void MenuHighlightUpdate(void) {
     s32 x, y, w, h;
     MenuQuad *quad;
 
-    if (*(s32 *)&XY(D_8013FEA4) == 0 && D_8013FEA8 == 0) {
-        x = XY(D_8013FE8C).x - XY(D_8013FE94).x;
-        y = XY(D_8013FE8C).y - XY(D_8013FE94).y;
-        w = XY(D_8013FE90).x - XY(D_8013FE98).x;
-        h = XY(D_8013FE90).y - XY(D_8013FE98).y;
-        XY(D_8013FEA4).x = x;
-        XY(D_8013FEA4).y = y;
-        XY(D_8013FEA8).x = w;
-        XY(D_8013FEA8).y = h;
-        XY(D_8013FE9C).x = x / 4;
-        XY(D_8013FE9C).y = y / 4;
-        XY(D_8013FEA0).x = w / 4;
-        XY(D_8013FEA0).y = h / 4;
+    if (*(s32 *)&XY(mHighlightPosDelta) == 0 && mHighlightSizeDelta == 0) {
+        x = XY(mHighlightPos).x - XY(mHighlightCurPos).x;
+        y = XY(mHighlightPos).y - XY(mHighlightCurPos).y;
+        w = XY(mHighlightSize).x - XY(mHighlightCurSize).x;
+        h = XY(mHighlightSize).y - XY(mHighlightCurSize).y;
+        XY(mHighlightPosDelta).x = x;
+        XY(mHighlightPosDelta).y = y;
+        XY(mHighlightSizeDelta).x = w;
+        XY(mHighlightSizeDelta).y = h;
+        XY(mHighlightPosStep).x = x / 4;
+        XY(mHighlightPosStep).y = y / 4;
+        XY(mHighlightSizeStep).x = w / 4;
+        XY(mHighlightSizeStep).y = h / 4;
     }
-    HILITE_STEP(XY(D_8013FE94).x, XY(D_8013FE8C).x, XY(D_8013FE9C).x);
-    HILITE_STEP(((s16 *)&D_8013FE94)[1], XY(D_8013FE8C).y, XY(D_8013FE9C).y);
-    HILITE_STEP(XY(D_8013FE98).x, XY(D_8013FE90).x, XY(D_8013FEA0).x);
-    HILITE_STEP(((s16 *)&D_8013FE98)[1], XY(D_8013FE90).y, XY(D_8013FEA0).y);
-    x = XY(D_8013FE94).x >> 6;
-    y = XY(D_8013FE94).y >> 6;
-    w = XY(D_8013FE98).x >> 6;
-    h = XY(D_8013FE98).y >> 6;
-    quad = &gMenuPolys[30];
+    HILITE_STEP(XY(mHighlightCurPos).x, XY(mHighlightPos).x, XY(mHighlightPosStep).x);
+    HILITE_STEP(((s16 *)&mHighlightCurPos)[1], XY(mHighlightPos).y, XY(mHighlightPosStep).y);
+    HILITE_STEP(XY(mHighlightCurSize).x, XY(mHighlightSize).x, XY(mHighlightSizeStep).x);
+    HILITE_STEP(((s16 *)&mHighlightCurSize)[1], XY(mHighlightSize).y, XY(mHighlightSizeStep).y);
+    x = XY(mHighlightCurPos).x >> 6;
+    y = XY(mHighlightCurPos).y >> 6;
+    w = XY(mHighlightCurSize).x >> 6;
+    h = XY(mHighlightCurSize).y >> 6;
+    quad = &gMenuPolys[HIGHLIGHT_POLY];
     *(s32 *)&quad->x0 = MAP_XY(x, y);
     *(s32 *)&quad->x1 = MAP_XY(x + w, y);
     *(s32 *)&quad->x2 = MAP_XY(x, y + h);
@@ -2826,11 +3138,13 @@ void func_8013E5B0(void) {
 }
 
 /* the original's padding byte after the terminator is 0x01 */
-static const char D_80138204[16] = "\\%s\\MENU.HOG;1\0\1";
+static const char mHogPathFormat[16] = "\\%s\\MENU.HOG;1\0\1";
 
-void func_8013E98C(void) {
+/* Sets the menu up: carves its memory out of the display packet area, the text windows,
+ * the main menu and its frame, and opens the level's MENU.HOG for streaming. */
+void MenuOpen(void) {
     char path[32];
-    u8 *mem;
+    MenuChars *mem;
     TextChar *chars;
     MenuLine *lines;
     MenuItem *item;
@@ -2839,225 +3153,235 @@ void func_8013E98C(void) {
     s32 top;
     s32 bottom;
     s32 a, b;
-    u8 *p;
-    u8 *base;
+    TextChar *p;
+    u8 *buffer;
+    MenuPrims *prims;
 
-    mem = EGSDisplayPacketAreaMalloc(0x15058);
-    chars = D_8013FE68 = (TextChar *)(mem + 0x3390);
-    p = mem + 0x39EC;
-    D_8013FE70 = (TextChar *)p;
-    p = mem + 0x3E38;
-    D_8013FE6C = (TextChar *)mem;
-    mem += 0x40F8;
-    mMap = (TextChar *)p;
-    D_8013FE78 = mem;
-    base = mem + 0xF000;
-    D_8013FEC4 = (MenuQuad *)(base + 0x200);
-    D_8013FEBC = (MenuQuad *)(base + 0x41C);
-    gMenuPolys = (MenuQuad *)(base + 0x464);
-    D_8013FEC0 = (MenuQuadPair *)(base + 0x8C0);
-    D_8013FE84 = (u32 *)base;
-    gMenuLines = (MenuLine *)(base + 0xB00);
-    lines = (MenuLine *)(base + 0x1580);
-    D_8013FE88 = LevelGetMenuHogHeader();
-    InterfaceBuildMenuBackgroundPolys(D_8013FEC4);
-    TextSpriteInitialize(D_8013FE68, 37);
-    TextSpriteInitialize(D_8013FE6C, 300);
-    TextSpriteInitialize(D_8013FE70, 25);
+    mem = EGSDisplayPacketAreaMalloc(sizeof(MenuChars) + WORK_BUFFER_SIZE + sizeof(MenuPrims));
+    chars = mMainMenuChars = mem->mainMenu;
+    p = mem->help;
+    mHelpChars = p;
+    p = mem->sprites;
+    mItemChars = mem->item;
+    buffer = (u8 *)(mem + 1);
+    mMap = p;
+    mWorkBuffer = buffer;
+    prims = (MenuPrims *)(buffer + WORK_BUFFER_SIZE);
+    mBackground = prims->background;
+    mMapArrow = prims->mapArrow;
+    gMenuPolys = prims->polys;
+    mMapMarkers = prims->mapMarkers;
+    mSavedClut = prims->savedClut;
+    gMenuLines = prims->lines;
+    lines = &prims->lines[MAIN_FRAME_LINES];
+    mMenuHogHeader = LevelGetMenuHogHeader();
+    InterfaceBuildMenuBackgroundPolys(mBackground);
+    TextSpriteInitialize(mMainMenuChars, MAIN_MENU_CHARS);
+    TextSpriteInitialize(mItemChars, ITEM_CHARS);
+    TextSpriteInitialize(mHelpChars, HELP_CHARS);
     TextActivateAllWindows(0);
-    D_8013F7C0 = TextAddWindow(-0x8C, -0x55, 0xA5, 0x96);
-    D_8013F7C1 = TextAddWindow(0x32, 0x16, 0x6E, 0x64);
-    D_8013F7C3 = TextAddWindow(0x2C, -0x50, 0x6D, 0x46);
-    D_8013F7C2 = TextAddWindow(-0x8C, 0x50, 0xA5, 0xA);
-    TextSetWindowColor(D_8013F7C0, 0x50, 0x82, 0xF0);
-    TextSetWindowColor(D_8013F7C3, 0x50, 0x82, 0xF0);
-    TextSetWindowColor(D_8013F7C1, 0x50, 0x82, 0xF0);
-    TextSetWindowColor(D_8013F7C2, 0xA0, 0x60, 0x70);
-    TextSetWindowJustification(D_8013F7C1, 0);
-    TextSetWindowMini(D_8013F7C3, 1);
-    item = D_8013FCBC = D_8013F86C;
-    for (i = 0, top = 0x14, bottom = 0x1F; i < 5; top += 16, bottom += 16, i++, item++) {
-        *item->textIds = TextAddString(D_8013F7C1, *item->strings, -1, chars);
-        if (*item->textIds == 0xFFFF) {
-            func_8013EE78();
+    mItemWindow = TextAddWindow(-0x8C, -0x55, 0xA5, 0x96);
+    mMainMenuWindow = TextAddWindow(0x32, 0x16, 0x6E, 0x64);
+    mMiniWindow = TextAddWindow(0x2C, -0x50, 0x6D, 0x46);
+    mHelpWindow = TextAddWindow(-0x8C, 0x50, 0xA5, 0xA);
+    TextSetWindowColor(mItemWindow, RGB_ITEM);
+    TextSetWindowColor(mMiniWindow, RGB_ITEM);
+    TextSetWindowColor(mMainMenuWindow, RGB_ITEM);
+    TextSetWindowColor(mHelpWindow, RGB_HELP);
+    TextSetWindowJustification(mMainMenuWindow, 0);
+    TextSetWindowMini(mMiniWindow, 1);
+    item = mItems = mMainMenuItems;
+    for (i = 0, top = MAIN_MENU_Y, bottom = MAIN_MENU_Y + 0xB; i < MAIN_ROWS;
+         top += MAIN_ROW_HEIGHT, bottom += MAIN_ROW_HEIGHT, i++, item++) {
+        *item->textIds = TextAddString(mMainMenuWindow, *item->strings, -1, chars);
+        if (*item->textIds == TEXT_NONE) {
+            MenuClose();
             break;
         }
         TextSetStringSpeed(*item->textIds, 0x800);
         chars += TextStringLength(*item->textIds, 1);
+        /* the row's frame */
         for (j = 0; j < 4; j++) {
-            a = ((j & 2) ? 0xA0 : 0x32) | ((j & 2) ? bottom << 16 : top << 16);
-            b = ((j & 1) ? 0xA0 : 0x32) | (!(j & 1) ? bottom << 16 : top << 16);
-            EGSDisplayBuildLineF(&lines[j + i * 4], 0xF08250, a, b);
+            a = ((j & 2) ? MAIN_MENU_X + 0x6E : MAIN_MENU_X) | ((j & 2) ? bottom << 16 : top << 16);
+            b = ((j & 1) ? MAIN_MENU_X + 0x6E : MAIN_MENU_X) | (!(j & 1) ? bottom << 16 : top << 16);
+            EGSDisplayBuildLineF(&lines[j + i * 4], BGR_ITEM, a, b);
         }
     }
-    EGSDisplayBuildPoly4F(&gMenuPolys[30], 0, 0, 0, 0, 0);
-    gMenuPolys[30].z = 5;
-    sprintf(path, D_80138204, gLevelNames[gSysInfo.level]);
-    OpenHogForStreaming(path, D_8013FE88);
-    func_80139FFC(0);
-    XY(D_8013FE94).x = 0x32;
-    XY(D_8013FE94).y = 0x17;
-    D_8013FEA0 = 0;
-    D_8013FE9C = 0;
-    D_8013FEA8 = 0;
-    D_8013FEA4 = 0;
-    XY(D_8013FE98).x = 0;
-    XY(D_8013FE98).y = 0xB;
+    EGSDisplayBuildPoly4F(&gMenuPolys[HIGHLIGHT_POLY], 0, 0, 0, 0, 0);
+    gMenuPolys[HIGHLIGHT_POLY].z = 5;
+    sprintf(path, mHogPathFormat, gLevelNames[gSysInfo.level]);
+    OpenHogForStreaming(path, mMenuHogHeader);
+    MenuMainMove(0);
+    XY(mHighlightCurPos).x = MAIN_MENU_X;
+    XY(mHighlightCurPos).y = 0x17;
+    mHighlightSizeStep = 0;
+    mHighlightPosStep = 0;
+    mHighlightSizeDelta = 0;
+    mHighlightPosDelta = 0;
+    XY(mHighlightCurSize).x = 0;
+    XY(mHighlightCurSize).y = 0xB;
     EGSDisplayFadeOff();
 }
 
-void func_8013EDC8(void) {
-    D_8012D846 &= ~1;
-    EGSDeviceControllerVibrate(2, 0, 0);
+/* First tick of the menu: resets its state. */
+void MenuReset(void) {
+    MenuHideGameView();
+    EGSDeviceControllerVibrate(VIBRATE_STOP, 0, 0);
     SysStopXA();
     SysPauseSound(1);
-    D_8013F7C0 = 0xFF;
-    D_8013F7C1 = 0xFF;
-    D_8013F7C2 = 0xFF;
-    D_8013F7C3 = 0xFF;
-    D_8013FDE8 = 10;
-    D_8013FE66 = 0xFFFF;
-    D_8013FCB4 = 0;
-    D_8013F7C4 = 0;
-    D_8013FCB8 = 0;
-    D_8013FCA4 = gSystemTick;
+    mItemWindow = TEXT_WINDOW_NONE;
+    mMainMenuWindow = TEXT_WINDOW_NONE;
+    mHelpWindow = TEXT_WINDOW_NONE;
+    mMiniWindow = TEXT_WINDOW_NONE;
+    mHelp = HELP_NONE;
+    mTextIds.status = TEXT_NONE;
+    mMenu = MENU_MAIN;
+    mCursor = 0;
+    mMenuDepth = 0;
+    mOpenTick = gSystemTick;
 }
 
-void func_8013EE78(void) {
+/* Leaves the menu: removes everything, frees its memory, restores the saved CLUT and the
+ * game view and pops back to the game state. */
+void MenuClose(void) {
     void (*leave)(void);
     MenuQuad *quad;
     MenuLine *line;
 
-    if (D_8013FE66 != 0xFFFF) {
-        TextRemoveString(TextReplaceString(D_8013FE66, (char *)D_801377E4));
-        D_8013FE66 = 0xFFFF;
+    if (mTextIds.status != TEXT_NONE) {
+        TextRemoveString(TextReplaceString(mTextIds.status, (char *)mEmptyString));
+        mTextIds.status = TEXT_NONE;
     }
-    TextRemoveWindowNow(D_8013F7C0);
-    TextRemoveWindowNow(D_8013F7C1);
-    leave = D_8013FDB0[D_8013FCB4];
-    if (leave != NULL || (D_8013FCB4 == 0 && (leave = D_8013FDB0[D_8013FCAC[D_8013F7C4]]) != NULL)) {
+    TextRemoveWindowNow(mItemWindow);
+    TextRemoveWindowNow(mMainMenuWindow);
+    leave = mLeaveHandlers[mMenu];
+    if (leave != NULL || (mMenu == MENU_MAIN && (leave = mLeaveHandlers[mSubmenus[mCursor]]) != NULL)) {
         leave();
     }
-    for (quad = gMenuPolys; quad < gMenuPolys + 31; quad++) {
+    for (quad = gMenuPolys; quad < gMenuPolys + MENU_POLYS; quad++) {
         EGSDisplayDeletePoly(gInterfaceWindow, quad);
     }
-    for (quad = D_8013FEC4; quad < D_8013FEC4 + 15; quad++) {
+    for (quad = mBackground; quad < mBackground + BACKGROUND_QUADS; quad++) {
         EGSDisplayDeletePoly(gInterfaceWindow, quad);
     }
-    for (line = gMenuLines; line < gMenuLines + 132; line++) {
+    for (line = gMenuLines; line < gMenuLines + MENU_LINES; line++) {
         EGSDisplayDeletePoly(gInterfaceWindow, line);
     }
-    TextRemoveWindowNow(D_8013F7C2);
-    TextRemoveWindowNow(D_8013F7C3);
-    func_8013AE8C();
-    D_8013FCA4 = -1;
-    D_8013FCA8 = -1;
-    D_8013FE6C = NULL;
+    TextRemoveWindowNow(mHelpWindow);
+    TextRemoveWindowNow(mMiniWindow);
+    MenuMapLeave();
+    mOpenTick = -1;
+    mBuildTick = -1;
+    mItemChars = NULL;
     gMenuPolys = NULL;
     gMenuLines = NULL;
     TextActivateAllWindows(1);
-    InterfaceSetMode(1);
+    InterfaceSetMode(IFACE_MODE_HUD);
     EGSDisplayPacketAreaFree();
     InterfaceWeaponChange();
     SysStatePop();
-    LoadImage(&D_8013FE7C, D_8013FE84);
+    LoadImage(&mSavedClutRect, mSavedClut);
     StreamVramPage(14, 0);
     StreamVramPage(15, 0);
     StreamVramPage(30, 0);
-    D_8013F7CC = -1;
-    EGSDisplayQueueInterrupt(func_8013B5E4, 0, 0xE0C00000);
-    EGSFileClose(&D_8013FE74);
-    D_8012D846 |= 1;
+    mImagesMenu = -1;
+    EGSDisplayQueueInterrupt(MenuSoundTestDone, 0, 0xE0C00000);
+    EGSFileClose(&mHogFile);
+    MenuShowGameView();
     EGSDisplayFadeFull();
     EGSDisplayFade(-1, 30, NULL);
 }
 
-void func_8013F144(void) {
-    TextChar *chars = D_8013FE6C;
+/* Adds the text of the current menu (or, on the main menu, of its row's menu) from item
+ * mBuildFrom on, with its build and built handlers around. */
+void MenuBuild(void) {
+    TextChar *chars = mItemChars;
     MenuItem *item;
     s32 menu;
     s32 i;
     s32 window;
 
-    if (D_8013F7C0 != 0xFF) {
-        u16 none = 0xFFFF;
-        for (i = 34; i >= 0; i--) {
-            D_8013FE20[i] = none;
+    if (mItemWindow != TEXT_WINDOW_NONE) {
+        u16 none = TEXT_NONE;
+        for (i = MENU_TEXT_IDS - 1; i >= 0; i--) {
+            mTextIds.item[i] = none;
         }
-        if (D_8013FCB4 == 0) {
-            menu = D_8013FCAC[D_8013F7C4];
+        if (mMenu == MENU_MAIN) {
+            menu = mSubmenus[mCursor];
         } else {
-            menu = D_8013FCB4;
+            menu = mMenu;
         }
-        if (D_8013FD40[menu] != NULL) {
-            D_8013FD40[menu]();
+        if (mBuildHandlers[menu] != NULL) {
+            mBuildHandlers[menu]();
         }
-        item = &D_8013FCD0[menu][D_8013F7C8];
-        if (menu == 8 || menu == 9) {
-            window = D_8013F7C3;
+        item = &mMenuItems[menu][mBuildFrom];
+        if (menu == MENU_MAP || menu == MENU_GAMMA) {
+            window = mMiniWindow;
             TextSetWindowMini(window, 1);
         } else {
-            window = D_8013F7C0;
+            window = mItemWindow;
         }
-        if (D_8013FCB4 == 12 && chars->unk28 != 0) {
+        if (mMenu == MENU_BRIEFING && chars->node != NULL) {
             do {
                 chars++;
-            } while (chars->unk28 != 0);
+            } while (chars->node != NULL);
         }
         if (item != NULL) {
-            for (i = D_8013F7C8; i < D_8013FCC0[menu]; i++, item++) {
+            for (i = mBuildFrom; i < mItemCounts[menu]; i++, item++) {
                 if (item->count != 0) {
                     if (item->count == 1) {
                         *item->textIds = TextAddString(window, *item->strings, -1, chars);
                     } else {
                         TextAddStringMulti(window, item->count, item->strings, -1, chars, item->textIds);
                     }
-                    if (*item->textIds == 0xFFFF) {
-                        if (D_8013FCB4 == 8 || (D_8013FCB4 == 0 && D_8013FCAC[D_8013F7C4] == 8)) {
-                            i = D_8013FCC0[menu];
+                    if (*item->textIds == TEXT_NONE) {
+                        if (mMenu == MENU_MAP || (mMenu == MENU_MAIN && mSubmenus[mCursor] == MENU_MAP)) {
+                            i = mItemCounts[menu];
                             continue;
                         }
-                        func_8013EE78();
+                        MenuClose();
                         return;
                     }
                     chars += TextStringLength(*item->textIds, 1);
-                    ASSERT_MENU(chars < D_8013FE6C + 300, 4686);
+                    ASSERT_MENU(chars < mItemChars + ITEM_CHARS, 4686);
                 }
             }
         }
-        if (D_8013FD78[menu] != NULL) {
-            D_8013FD78[menu]();
+        if (mBuiltHandlers[menu] != NULL) {
+            mBuiltHandlers[menu]();
         }
-        if (D_8013FCB4 != 0) {
-            D_80138044[D_8013FCB4](D_8013F7C4);
+        if (mMenu != MENU_MAIN) {
+            mMoveHandlers[mMenu](mCursor);
         }
     }
 }
 
+/* SYS_STATE_MENU's tick: opens the menu on the first one, then builds the menu text when
+ * due, animates and reads the pad. */
 void MenuExecute(void) {
-    if (gSystemTick < D_8013FCA4) {
+    if (gSystemTick < mOpenTick) {
         mIncomingInterfaceMode = 0;
-        func_8013EDC8();
+        MenuReset();
         if (gPacketAreaMallocSize != 0) {
-            InterfaceSetMode(0);
+            InterfaceSetMode(IFACE_MODE_OFF);
         }
     }
     if (gPacketAreaMallocSize == 0) {
-        InterfaceSetMode(4);
-        func_8013E98C();
-        D_8013FCA8 = gSystemTick;
+        InterfaceSetMode(IFACE_MODE_MENU);
+        MenuOpen();
+        mBuildTick = gSystemTick;
     }
-    if (gSystemTick == D_8013FCA8) {
-        func_8013F144();
+    if (gSystemTick == mBuildTick) {
+        MenuBuild();
     }
-    if (gSystemTick >= D_8013FCA4) {
-        if (D_8013FCB4 == 8) {
-            func_801387B0();
+    if (gSystemTick >= mOpenTick) {
+        if (mMenu == MENU_MAP) {
+            MenuMapPulseMarkers();
         }
-        if (D_8013FE94 != D_8013FE8C || D_8013FE98 != D_8013FE90) {
-            func_8013E5B0();
+        if (mHighlightCurPos != mHighlightPos || mHighlightCurSize != mHighlightSize) {
+            MenuHighlightUpdate();
         }
-        func_8013C530();
+        MenuInput();
         TextUpdate();
         InterfaceAnimate();
     }

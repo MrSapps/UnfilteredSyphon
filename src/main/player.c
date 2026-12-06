@@ -20,9 +20,11 @@
 /* player.c's data, defined in original order (docs/data_migration.md). */
 static const s32 D_8001040C[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
-u16 mUseInfo;            /* (common, $gp) message id of the pending use action, 0 for none */
-SDATA_LOCAL(mUseInfo)
-extern s16 D_801103BE;   /* object the pending use action targets, -1 for none */
+u16 mUseInfo; /* (common, $gp) message id of the pending use action, 0 for none */
+/* TODO: the object the pending use action targets (-1 for none) is the halfword after the
+ * mUseInfo common, which no symbol in the map names. The original reaches it with lui/at
+ * (not $gp), which a struct/array mUseInfo doesn't reproduce, so it stays a psylink equate. */
+extern s16 D_801103BE;
 extern s32 gPlayerOffset;
 /* Player flashlight (EGS display light); the first word is nonzero while it is on */
 typedef struct PlayerFlashlight {
@@ -85,28 +87,28 @@ typedef struct CollisionDetectorDesc {
     /* 0x14 */ s32 radius;
     /* 0x18 */ s32 minY;
     /* 0x1C */ s32 maxY;
-    /* 0x20 */ s32 unk30;
-    /* 0x24 */ s32 unk34;
-    /* 0x28 */ s32 unk38;
-    /* 0x2C */ s32 unk3C;
-    /* 0x30 */ s32 unk40;
-    /* 0x34 */ s32 unk44;
+    /* 0x20 */ s32 slopeCos;
+    /* 0x24 */ s32 unk24;
+    /* 0x28 */ s32 unk28;
+    /* 0x2C */ s32 unk2C;
+    /* 0x30 */ s32 unk30;
+    /* 0x34 */ s32 unk34;
     /* 0x38 */ PlayerContact **contacts;
 } CollisionDetectorDesc;
 
-extern PlayerContact *D_80113D88[15]; /* body contacts */
-extern PlayerContact *D_80113DC4[15]; /* head contacts */
-extern PlayerContact *D_80113E00[15]; /* feet contacts */
-extern PlayerContact D_80113E3C[15];
-extern PlayerContact D_80114634[15];
-extern PlayerContact D_80114E2C[15];
-static s32 D_8010FF80; /* .sbss: body collision detector */
-static s32 D_8010FF84; /* .sbss: head collision detector */
+extern PlayerContact *mBodyContacts[15]; /* body contacts */
+extern PlayerContact *mHeadContacts[15]; /* head contacts */
+extern PlayerContact *mFeetContacts[15]; /* feet contacts */
+extern PlayerContact mBodyContactPool[15];
+extern PlayerContact mHeadContactPool[15];
+extern PlayerContact mFeetContactPool[15];
+static s32 mBodyCollisionDetector; /* .sbss: body collision detector */
+static s32 mHeadCollisionDetector; /* .sbss: head collision detector */
 s32 mPlayerFeetCollisionDetector_Left; /* commons, $gp */
 s32 mPlayerFeetCollisionDetector_Right;
 
 void CollisionGobjInit(Gobj *gobj, s32 *kind);
-s32 func_80025F18(Gobj *gobj);
+s32 PlayerCollisionInit(Gobj *gobj);
 
 /* Level data header: flashlight colour */
 typedef struct PlayerLevData {
@@ -118,9 +120,7 @@ typedef struct PlayerLevData {
 
 extern PlayerLevData *gLevData;
 void *mGabeAnim;      /* common, $gp */
-SDATA_LOCAL(mGabeAnim)
 Gobj *mGrenadeGobj[2]; /* common, $gp */
-SDATA_LOCAL(mGrenadeGobj)
 extern struct EGSFrame *mGrenadeFrame[2];
 /* Fire button state */
 typedef struct PlayerShootState {
@@ -130,7 +130,6 @@ typedef struct PlayerShootState {
 } PlayerShootState;
 extern PlayerShootState mShootInfo;
 s32 gPlayerNumConsecutiveHits; /* common, $gp */
-SDATA_LOCAL(gPlayerNumConsecutiveHits)
 extern u8 gPlayerOnFireFlag;
 
 void LevelGetHMDModel(char *name, void **out);
@@ -187,14 +186,12 @@ typedef struct PlayerAnimFrames {
 
 extern u8 gSoundFootstep[];
 s32 mFootFx; /* common, $gp */
-SDATA_LOCAL(mFootFx)
 
 s32 SpriteFootFxTextureGet(s32 foot);
 void EGSDisplayRegisterFootprint(void *frame, s32 tex, VECTOR32 *pos);
 void SysPlaySong(s32 arg0, s32 song, void *arg2, s32 arg3);
 
 u8 mShootReqFlag; /* (common, $gp) 1: shot requested, 2: shot queued, 3: shot queued unrequested */
-SDATA_LOCAL(mShootReqFlag)
 extern s32 gCurrentWeapon;
 extern u8 iAnimationArray[];
 
@@ -275,7 +272,7 @@ void iWeaponShootCB(void);
 void SysSoundPlayRandXA(void *list);
 void PlayerFootCB(s16 id, s32 arg1, s32 arg2, u8 right);
 void ParticleFootSplash(u8 right);
-void func_800265FC(Gobj *gobj, u32 action);
+void PlayerJumpFeet(Gobj *gobj, u32 action);
 void SniperSetMode(s32 mode);
 void WeaponTaser(Gobj *gobj, s32 arg1);
 void InterfaceWeaponSelect(s32 arg0, s32 arg1);
@@ -290,7 +287,7 @@ void LevelRemoveContactMeiXingMsgForRadio(void);
 u8 PickupObjectIsNotMaxed(s32 objId);
 void ObjectTeleportPlayer(s16 id, s32 sector);
 s32 ObjectInvisibleMatchToRefID(s16 id, s16 type);
-extern struct GameCamSlot D_80115624; /* camera slot used while operating an object */
+extern struct GameCamSlot mUseCameraSlot; /* camera slot used while operating an object */
 void MovementGobjTeleport_ByXZLookAtPoint(Gobj *gobj, VECTOR32 *pos, VECTOR32 *lookAt, s32 arg3);
 VECTOR32 *SniperGetTarget(s32 *outId);
 void WeaponThrowGrenade(Gobj *gobj, Gobj *target, s32 power, VECTOR32 *aim);
@@ -350,7 +347,7 @@ void EGSAnimGunFlash2(GameObjectAnim *anim, s32 time, u32 color);
 u8 GameSysIsTime(s32 since, u32 ticks);
 void DamageGOBJ(s16 from, s16 by, s16 to, s16 amount, s16 type);
 void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR32 *a, VECTOR32 *b, s32 *dist);
-void func_80025EA8(u8 on);
+void PlayerFlashlightSet(u8 on);
 extern void (*gHitNPCCallback)(s16 id, s32 bones);
 
 extern VECTOR32 grenadePos; /* NPC grenade target */
@@ -412,16 +409,15 @@ char *gAddlLevelAnimFiles[20][8] = {
 };
 
 /* .sdata (0x8010F7B0-0x8010F7B8, unreferenced, player or cas, stays in the blob) */
-/* (defined before the probe tables: maspsx needs non-.sdata before the next asm) */
-static u8 D_8010F7A8 = 0; /* set while the player stands in a hazard (0x40000 movement flag) */
-static PlayerFeetState D_8010F7AC = { 1, 1, 1, 0 }; /* feet state set on jump */
+static u8 mInHazard = 0; /* set while the player stands in a hazard (0x40000 movement flag) */
+static PlayerFeetState mJumpFeetState = { 1, 1, 1, 0 }; /* feet state set on jump */
 
 /* Collision probe used while hanging on an edge, one per animation frame */
 typedef struct EdgeGrabProbe {
     /* 0x00 */ s32 unk00[0x12];
 } EdgeGrabProbe;
 
-static EdgeGrabProbe D_80104D5C[4] = { /* grab */
+static EdgeGrabProbe mEdgeGrabProbes[4] = { /* grab */
     { { 0xE, 0, 0, 0, 0, -1, 0, 0, 0,
         0, 0, 0, 0, 0, 0, 0, 0, 1 } },
     { { 2, 0, 0, 0, 0, -1, 0, 0, 0,
@@ -431,13 +427,13 @@ static EdgeGrabProbe D_80104D5C[4] = { /* grab */
     { { 1, 0, 0, 0, 0, -1, 0, 0, 0,
         0, 0, 0, 0, 0, 0, 0, 0, 0 } },
 };
-static EdgeGrabProbe D_80104E7C[2] = {
+static EdgeGrabProbe mEdgeProbesAction1A[2] = {
     { { 0xE, 0, 0, 0, 0, -1, 0, 0, 0,
         0, 0, 0, 0, 0, 0, 0, 0, 1 } },
     { { 2, 0, 0, 0, 0, -1, 0, 0, 0,
         0, 0, 0, 0, -4, -3, 0, 1, 0 } },
 };
-static EdgeGrabProbe D_80104F0C[4] = {
+static EdgeGrabProbe mEdgeProbesAction1B[4] = {
     { { 0xA, 0, 0, 0, 0, -1, 0, 0, 0,
         0, 0, 0, 0, 0, 0, 0, 0, 2 } },
     { { 4, 0, 0, 0, 0, -1, 0, 0, 0,
@@ -447,32 +443,32 @@ static EdgeGrabProbe D_80104F0C[4] = {
     { { 2, 0, 0, 0, 0, -1, 0, 0, 0,
         0, 0, 0, 0, 0, 0, 0, 1, 0 } },
 };
-static EdgeGrabProbe D_8010502C[2] = {
+static EdgeGrabProbe mEdgeProbesAction1D[2] = {
     { { 2, 0, 0, 0, 0, -1, 0, 0, 0,
         0, 0, 0, 0, 0, 0, 0, 0, 0 } },
     { { 8, 0, 0, 0, 0, -1, 0, 0, 0,
         0, 0, 0, 0, -4, 6, 0, 1, 1 } },
 };
-static EdgeGrabProbe D_801050BC[2] = {
+static EdgeGrabProbe mEdgeProbesAction1E[2] = {
     { { 8, 0, 0, 0, 0, -1, 0, 0, 0,
         0, 0, 0, 0, -4, 6, 0, 1, 1 } },
     { { 2, 0, 0, 0, 0, -1, 0, 0, 0,
         0, 0, 0, 0, 0, 0, 0, 0, 0 } },
 };
-static EdgeGrabProbe D_8010514C[1] = {
+static EdgeGrabProbe mEdgeHangProbes[1] = {
     { { 2, 0, 0, 0, 0, -1, 0, 0, 0,
         0, 0, 0, 0, -4, 6, 0, 1, 1 } },
 };
-static s16 D_80105194[0x22] = { /* "orders confirmed" XA list */
+static s16 mOrdersConfirmedXA[0x22] = { /* "orders confirmed" XA list */
     0, 0, 0xCE, 0xCF, 0xD0, 0xD1, 0xD2, 0xD3, 0xD4, 0xD5, 0xD6, 0xD7, 0xD8, -1, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 };
-static s16 D_801051D8[0x22] = { /* "mission failed" XA list */
+static s16 mMissionFailedXA[0x22] = { /* "mission failed" XA list */
     0, 0, 0xE3, 0xE4, 0xE5, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 };
 
-void func_80025A98(Gobj *gobj, struct EGSFrame **frameOut, MoveInfo *move);
+void PlayerCreate(Gobj *gobj, struct EGSFrame **frameOut, MoveInfo *move);
 void TargetInitGobj(Gobj *gobj, TargetInfo *target, s32 kind, u8 arg3);
 void SniperSetupCamera(void);
 u16 TextAddMarker(u16 id, char *str, s32 ticks, void *sprites);
@@ -525,7 +521,7 @@ void PLAYERObjDispatch(SysMsg *msg) {
     move = gobj->move;
     switch (msg->id) {
     case 2:
-        func_80025A98(gobj, &frame, move);
+        PlayerCreate(gobj, &frame, move);
         if (gSysInfo.level == 9) {
             TargetInitGobj(gobj, NULL, 3, 1);
         } else {
@@ -562,10 +558,10 @@ void PLAYERObjDispatch(SysMsg *msg) {
         } else {
             gobj->anim->unk00[0xB] &= ~1;
         }
-        if (D_8010F7A8 == 0 && (gobj->move->collFlags & 0x40000)) {
+        if (mInHazard == 0 && (gobj->move->collFlags & 0x40000)) {
             gobj->move->collFlags &= ~0x40000;
         }
-        D_8010F7A8 = 0;
+        mInHazard = 0;
         SysPostMessage(10, 4, gobj->id, gobj->id, 0, 0, 0, 0);
         break;
     case 11:
@@ -593,7 +589,7 @@ void PLAYERObjDispatch(SysMsg *msg) {
     case 35:
     case 36:
         mUseInfo = msg->id;
-        D_801103BE = *(s32 *)((u8 *)msg + 4); /* not msg->from: keeps the load after the mUseInfo store */
+        D_801103BE = *(s32 *)((u8 *)msg + 4); /* not msg->from: keeps the load after the msg store */
         break;
     case 25:
         mUseInfo = 0;
@@ -646,7 +642,7 @@ void PLAYERObjDispatch(SysMsg *msg) {
         break;
     case 26:
         if (GOBJ_TYPE(msg->from) == 0x20 || gameObjectsInfo[msg->from].runtime->npcState == 9) {
-            D_8010F7A8 = 1;
+            mInHazard = 1;
             gobj->move->collFlags |= 0x40000;
         }
         break;
@@ -732,7 +728,7 @@ typedef struct PlayerCamHolder {
 } PlayerCamHolder;
 
 /* Create the player object: Gabe's model, collision, flashlight and the two grenade objects. */
-void func_80025A98(Gobj *gobj, struct EGSFrame **frameOut, MoveInfo *move) {
+void PlayerCreate(Gobj *gobj, struct EGSFrame **frameOut, MoveInfo *move) {
     GOBJ_MATRIX m;
     VECTOR32 pos;
     void *model;
@@ -763,7 +759,7 @@ void func_80025A98(Gobj *gobj, struct EGSFrame **frameOut, MoveInfo *move) {
     MovementGobjInit(gobj, &m, 0, 0, 1);
     MovementGobjInitCAS(gobj, 0x75C0, 0x18500, 0x1000, 0xE66, 0x599, 1);
     PhysicsGobjBasicInit(gobj, 0x1000, 1);
-    func_80025F18(gobj);
+    PlayerCollisionInit(gobj);
     for (i = 0; i < 2; i++) {
         mGrenadeGobj[i] = EGSMemMalloc(sizeof(Gobj));
 #line 1027
@@ -815,7 +811,7 @@ void func_80025A98(Gobj *gobj, struct EGSFrame **frameOut, MoveInfo *move) {
     gPlayerOnFireFlag = 0;
 }
 
-void func_80025EA8(u8 on) {
+void PlayerFlashlightSet(u8 on) {
     if (on) {
         EGSDisplayFlashlightOn(&gPlayerFlashlight);
         EGSDisplayPointSourceOn(mPlayerFlashlightPS);
@@ -826,16 +822,16 @@ void func_80025EA8(u8 on) {
     UseMsgUpdate4FlashlightChange();
 }
 
-s32 func_80025F18(Gobj *gobj) {
+s32 PlayerCollisionInit(Gobj *gobj) {
     CollisionDetectorDesc desc;
     s32 kind = 3;
     s32 list;
     s32 i;
 
     for (i = 0; i < 15; i++) {
-        D_80113D88[i] = &D_80113E3C[i];
-        D_80113DC4[i] = &D_80114634[i];
-        D_80113E00[i] = &D_80114E2C[i];
+        mBodyContacts[i] = &mBodyContactPool[i];
+        mHeadContacts[i] = &mHeadContactPool[i];
+        mFeetContacts[i] = &mFeetContactPool[i];
     }
     CollisionGobjInit(gobj, &kind);
 
@@ -846,14 +842,14 @@ s32 func_80025F18(Gobj *gobj) {
     desc.radius = 0x20;
     desc.minY = 0x80000001;
     desc.maxY = 0x7FFFFFFF;
-    desc.unk30 = 0xB50;
-    desc.unk34 = 0x7FFFFFFF;
-    desc.unk38 = 0;
-    desc.unk3C = 0;
-    desc.unk40 = 0x1000;
-    desc.unk44 = 0x1000;
-    desc.contacts = D_80113D88;
-    CollisionDetectorCreate(&D_8010FF80, &desc, gobj);
+    desc.slopeCos = 0xB50;
+    desc.unk24 = 0x7FFFFFFF;
+    desc.unk28 = 0;
+    desc.unk2C = 0;
+    desc.unk30 = 0x1000;
+    desc.unk34 = 0x1000;
+    desc.contacts = mBodyContacts;
+    CollisionDetectorCreate(&mBodyCollisionDetector, &desc, gobj);
 
     desc.frame = gobj->anim->frames[0xE];
     desc.offset.vx = 0;
@@ -862,14 +858,14 @@ s32 func_80025F18(Gobj *gobj) {
     desc.radius = 0x14;
     desc.minY = 0x80000001;
     desc.maxY = 0x7FFFFFFF;
-    desc.unk30 = 0xB50;
-    desc.unk34 = 0x7FFFFFFF;
-    desc.unk38 = 0;
-    desc.unk3C = 0;
-    desc.unk40 = 0x1000;
-    desc.unk44 = 0x1000;
-    desc.contacts = D_80113DC4;
-    CollisionDetectorCreate(&D_8010FF84, &desc, gobj);
+    desc.slopeCos = 0xB50;
+    desc.unk24 = 0x7FFFFFFF;
+    desc.unk28 = 0;
+    desc.unk2C = 0;
+    desc.unk30 = 0x1000;
+    desc.unk34 = 0x1000;
+    desc.contacts = mHeadContacts;
+    CollisionDetectorCreate(&mHeadCollisionDetector, &desc, gobj);
 
     desc.frame = gobj->anim->frames[7];
     desc.offset.vx = 0;
@@ -878,13 +874,13 @@ s32 func_80025F18(Gobj *gobj) {
     desc.radius = 0x10;
     desc.minY = 0x80000001;
     desc.maxY = 0x7FFFFFFF;
-    desc.unk30 = 0xB50;
-    desc.unk34 = 0x7FFFFFFF;
-    desc.unk38 = 0;
-    desc.unk3C = 0;
-    desc.unk40 = 0x1000;
-    desc.unk44 = 0x1000;
-    desc.contacts = D_80113E00;
+    desc.slopeCos = 0xB50;
+    desc.unk24 = 0x7FFFFFFF;
+    desc.unk28 = 0;
+    desc.unk2C = 0;
+    desc.unk30 = 0x1000;
+    desc.unk34 = 0x1000;
+    desc.contacts = mFeetContacts;
     CollisionDetectorCreate(&mPlayerFeetCollisionDetector_Right, &desc, gobj);
 
     desc.frame = gobj->anim->frames[1];
@@ -894,22 +890,22 @@ s32 func_80025F18(Gobj *gobj) {
     desc.radius = 0x10;
     desc.minY = 0x80000001;
     desc.maxY = 0x7FFFFFFF;
-    desc.unk30 = 0xB50;
-    desc.unk34 = 0x7FFFFFFF;
-    desc.unk38 = 0;
-    desc.unk3C = 0;
-    desc.unk40 = 0x1000;
-    desc.unk44 = 0x1000;
-    desc.contacts = D_80113E00;
+    desc.slopeCos = 0xB50;
+    desc.unk24 = 0x7FFFFFFF;
+    desc.unk28 = 0;
+    desc.unk2C = 0;
+    desc.unk30 = 0x1000;
+    desc.unk34 = 0x1000;
+    desc.contacts = mFeetContacts;
     CollisionDetectorCreate(&mPlayerFeetCollisionDetector_Left, &desc, gobj);
 
     ((PlayerMoveInfo *)gobj->move)->feet->unk30 = 0;
-    ((PlayerMoveInfo *)gobj->move)->feet->unk28 = D_8010FF80;
+    ((PlayerMoveInfo *)gobj->move)->feet->unk28 = mBodyCollisionDetector;
     list = 0;
-    ((PlayerMoveInfo *)gobj->move)->feet->unk2C = D_8010FF80;
+    ((PlayerMoveInfo *)gobj->move)->feet->unk2C = mBodyCollisionDetector;
     CollisionDetectorAddToList(mPlayerFeetCollisionDetector_Right, 0, &list);
     CollisionDetectorAddToList(mPlayerFeetCollisionDetector_Left, 1, &list);
-    CollisionDetectorAddToList(D_8010FF84, 2, &list);
+    CollisionDetectorAddToList(mHeadCollisionDetector, 2, &list);
     CollisionGobjSetPushDetectorList(gobj, list);
     CollisionGobjSetPushDetector(gobj, -1);
     ((PlayerMoveInfo *)gobj->move)->feet->mode = 3;
@@ -993,9 +989,9 @@ void PlayerFootCASAnimCB(s16 id) {
 }
 
 /* Jump/land feet callback: 0x18 starts a jump whose height reaches the grabbed edge. */
-void func_800265FC(Gobj *gobj, u32 action) {
+void PlayerJumpFeet(Gobj *gobj, u32 action) {
     VECTOR32 vel = { 0, 0, 0, 0 };
-    PlayerFeetState state = D_8010F7AC;
+    PlayerFeetState state = mJumpFeetState;
     PlayerFeet *feet = ((PlayerMoveInfo *)gobj->move)->feet;
     PlayerCollPhys *phys;
     s32 top;
@@ -1059,7 +1055,7 @@ void func_800265FC(Gobj *gobj, u32 action) {
 }
 
 void PlayerJumpCASAnimCB(s16 id, u32 action) {
-    func_800265FC(gameObjectsInfo[id].runtime, action);
+    PlayerJumpFeet(gameObjectsInfo[id].runtime, action);
 }
 
 
@@ -1071,28 +1067,28 @@ void PlayerEdgeGrabCASAnimCB(s16 id, s32 action, s32 frame) {
 
     switch (action) {
     case 0x19:
-        CollisionGobjSetModeEdgeGrab(gobj, &D_80104D5C[frame]);
+        CollisionGobjSetModeEdgeGrab(gobj, &mEdgeGrabProbes[frame]);
         break;
     case 0x1A:
-        CollisionGobjSetModeEdgeGrab(gobj, &D_80104E7C[frame]);
+        CollisionGobjSetModeEdgeGrab(gobj, &mEdgeProbesAction1A[frame]);
         break;
     case 0x1B:
     case 0x5D:
-        CollisionGobjSetModeEdgeGrab(gobj, &D_80104F0C[frame]);
+        CollisionGobjSetModeEdgeGrab(gobj, &mEdgeProbesAction1B[frame]);
         break;
     case 0x1D:
         if (gobj->cas->active == 8) {
-            CollisionGobjSetModeEdgeGrab(gobj, &D_8010502C[frame]);
+            CollisionGobjSetModeEdgeGrab(gobj, &mEdgeProbesAction1D[frame]);
         }
         break;
     case 0x1E:
         if (gobj->cas->active == 8) {
-            CollisionGobjSetModeEdgeGrab(gobj, &D_801050BC[frame]);
+            CollisionGobjSetModeEdgeGrab(gobj, &mEdgeProbesAction1E[frame]);
         }
         break;
     case 0x1C:
     case 0x1F:
-        CollisionGobjSetModeEdgeGrab(gobj, &D_8010514C[frame]);
+        CollisionGobjSetModeEdgeGrab(gobj, &mEdgeHangProbes[frame]);
         break;
     }
 }
@@ -1139,7 +1135,7 @@ static inline u8 PlayerObjectIsInactive(s16 id) {
 }
 
 /* Use action start: fix the camera on a camera object, turn to face the used object. */
-void func_80026B84(Gobj *gobj, Gobj *used, struct GameCamSlot *slot, s32 camera) {
+void PlayerUseStart(Gobj *gobj, Gobj *used, struct GameCamSlot *slot, s32 camera) {
     VECTOR32 pos;
 
     if (camera != -1 && GOBJ_TYPE(camera) == 0x77) {
@@ -1281,10 +1277,10 @@ void PlayerUseCAS(s16 id, s32 action) {
                     camera = gameObjectsInfo[camera].refId;
                 }
                 if (GOBJ_TYPE(camera) == 0x77) {
-                    func_80026B84(gobj, used, &D_80115624, camera);
+                    PlayerUseStart(gobj, used, &mUseCameraSlot, camera);
                 }
             } else if (used->npcState == 2) {
-                func_80026B84(gobj, used, &D_80115624, ObjectInvisibleMatchToRefID(used->id, 0x77));
+                PlayerUseStart(gobj, used, &mUseCameraSlot, ObjectInvisibleMatchToRefID(used->id, 0x77));
             }
             JoystickDirInputDeactivate(-1, 0);
         } else {
@@ -1292,7 +1288,7 @@ void PlayerUseCAS(s16 id, s32 action) {
             if (GameCameraCheckMode(0xD)) {
                 GameCameraRequestGetBehind();
             }
-            GameCameraSetModeFixed(0, 0, NULL, &D_80115624, 1);
+            GameCameraSetModeFixed(0, 0, NULL, &mUseCameraSlot, 1);
         }
     }
 }
@@ -1317,7 +1313,7 @@ void PlayerChangeWpnCAS(s16 id, s32 action) {
         WeaponReplace(gobj);
         hold = gWeaponInfo[GOBJINFO_NPC_WEAPON(&gameObjectsInfo[gobj->id])].holdType;
         if (gPlayerFlashlight.on) {
-            func_80025EA8(0);
+            PlayerFlashlightSet(0);
         }
         switch (hold) {
         case 0:
@@ -1329,7 +1325,7 @@ void PlayerChangeWpnCAS(s16 id, s32 action) {
         case 1:
             if (GOBJINFO_NPC_WEAPON(&gameObjectsInfo[gobj->id]) == 0x15) {
                 CASRequestAction(gobj->id, 0x2B);
-                func_80025EA8(1);
+                PlayerFlashlightSet(1);
             }
             CASRequestAction(id, 0x28);
             break;
@@ -1399,11 +1395,6 @@ void PlayerShootCASAnimCB(s16 id, s32 action, s32 frame) {
     }
 }
 
-/* NPCInfo fields used here */
-typedef struct PlayerNPCInfo {
-    /* 0x00 */ u8 unk00[0x28];
-    /* 0x28 */ s16 playerDist; /* distance to the player, updated by the NPC brain */
-} PlayerNPCInfo;
 
 #define WEAPON_IS_GRENADE(w) ((u32)((w) - 0x13) < 2)
 
@@ -1492,7 +1483,7 @@ void iPlayerShoot(Gobj *gobj, s32 action) {
                         s32 dist;
 
                         if (target->npc != NULL) {
-                            dist = ((PlayerNPCInfo *)target->npc)->playerDist;
+                            dist = NPC_OF(target)->pcDist;
                         } else {
                             pos.vx = target->anim->frame->pos.vx;
                             pos.vy = target->anim->frame->pos.vy;
@@ -1529,10 +1520,10 @@ void iPlayerShoot(Gobj *gobj, s32 action) {
         if (weapon == 0x15) {
             if (gPlayerFlashlight.on) {
                 CASRequestAction(gobj->id, 0x2C);
-                func_80025EA8(0);
+                PlayerFlashlightSet(0);
             } else {
                 CASRequestAction(gobj->id, 0x2B);
-                func_80025EA8(1);
+                PlayerFlashlightSet(1);
             }
         }
         if (weapon == WEAPON_TASER) {
@@ -1918,12 +1909,12 @@ void PlayerReinit(void) {
 
 void PlayerConfirmOrders(void) {
     SysStopXA();
-    SysSoundPlayRandXA(D_80105194);
+    SysSoundPlayRandXA(mOrdersConfirmedXA);
     if (gPlayerRadioFlag) {
         SysPostMessage(0x2C, 4, gPlayerOffset, gPlayerOffset, 0, 0, 0, 0);
     }
 }
 
 void PlayerFailMission(void) {
-    SysSoundPlayRandXA(D_801051D8);
+    SysSoundPlayRandXA(mMissionFailedXA);
 }

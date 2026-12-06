@@ -662,7 +662,7 @@ void SniperShoot(void) {
     if (sWindowCount != 0) {
         for (i = 0; i < sWindowCount; i++) {
             DamageGOBJ(gPlayerOffset, gPlayerOffset, ((GameObjectRuntime *)sWindowArray[i])->id,
-                       (gWeaponInfo[weapon].unk14 >> 6) & 0x3FF, DAMAGE_ACTION_ARMOR);
+                       gWeaponInfo[weapon].damageNear, DAMAGE_ACTION_ARMOR);
         }
     }
     if (mLOSNoHit == 0) {

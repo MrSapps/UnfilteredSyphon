@@ -58,15 +58,15 @@ typedef struct WeaponState {
 #define WEAPON_TASER 0xE
 
 /* .sdata; the "" comes first, so it is a named array the table points at */
-static char D_8010F8FC[1] = "";
-static WeaponFiredCallback D_8010F900 = NULL; /* weapon fired callback */
-static WeaponCallback D_8010F904 = NULL;      /* taser hit NPC callback */
+static char mWeaponNoName[1] = "";
+static WeaponFiredCallback mWeaponFiredCallback = NULL; /* weapon fired callback */
+static WeaponCallback mTaserHitNpcCallback = NULL; /* taser hit NPC callback */
 /* .data (the long names go to .rdata, the short ones to .sdata) */
 WeaponInfo gWeaponInfo[0x1A] = {
-    { D_8010F8FC, NULL, 0, 0, 0, 0, 0, 0, -1, -1, 0, 0, 0xF, 0xF, 0, 0, 0, { 0, 0 }, 0, 0, { 0, 0, 0, 0 } },
+    { mWeaponNoName, NULL, 0, 0, 0, 0, 0, 0, -1, -1, 0, 0, 0xF, 0xF, 0, 0, 0, { 0, 0 }, 0, 0, { 0, 0, 0, 0 } },
     { "GLOKSIL.GMD", NULL, 1, 0xF, 0xF, 5, 5, 0xB01, 0, -2, 0x1E0, 0xF, 0xA, 0x32, 0x19, 4, 0, { 5, 0 }, -0x27, -9, { 8, 6, 4, 0 } },
     { "GLOCK17.GMD", NULL, 0, 0xF, 0xF, 0xA, 5, 0x301, 1, -2, 0x960, 0xF, 0xA, 0x32, 0x19, 0xC, 0, { 6, 0 }, -0x17, -9, { 0x50, 0x40, 0x30, 0 } },
-    { D_8010F8FC, NULL, 0, 0, 0, 0, 0, 0, -1, -2, 0, 0, 0xF, 0xF, 0, 0, 0, { 0, 0 }, 0, 0, { 0x50, 0x40, 0x30, 0 } },
+    { mWeaponNoName, NULL, 0, 0, 0, 0, 0, 0, -1, -2, 0, 0, 0xF, 0xF, 0, 0, 0, { 0, 0 }, 0, 0, { 0x50, 0x40, 0x30, 0 } },
     { "COLT45.GMD", NULL, 2, 0xA, 0xA, 0xA, 5, 0x101, 2, -2, 0x960, 0xF, 5, 0x96, 0x4B, 8, 0, { 7, 0 }, -0x18, -8, { 0x50, 0x40, 0x30, 0 } },
     { "GLOCK18.GMD", NULL, 3, 0x21, 0x21, 0x21, 5, 0x241, 0x25, 0x1F, 0x960, 0xF, 5, 0x32, 0x19, 1, 0, { 0xD, 0 }, -0x17, -9, { 0x50, 0x40, 0x30, 0 } },
     { "BERELLI.GMD", NULL, 4, 0x1E, 5, 5, 0, 2, 0xC, -2, 0x960, 0x11, 0x1E, 0x12C, 0x96, 0x12, 0, { 9, 0 }, -0x4E, -0xF, { 0x50, 0x40, 0x30, 0 } },
@@ -90,24 +90,24 @@ WeaponInfo gWeaponInfo[0x1A] = {
     { "DEVICE.ZZZ", NULL, 0x15, 0, 0, 0, 0, 4, -1, -1, 0, 0, 0x28, 0, 0, 0, 0, { 0x1A, 0 }, 0x22, 0, { 0, 0, 0, 0 } },
     { "SYRINGE.ZZZ", NULL, 0x16, 0, 0, 0, 0, 4, -1, -1, 0, 0, 0x28, 0, 0, 0, 0, { 0x1B, 0 }, 0x22, 0, { 0, 0, 0, 0 } },
 };
-static u8 D_8010628C[0x1C] = { /* next weapon in the selection order */
+static u8 mWeaponNext[0x1C] = { /* next weapon in the selection order */
     1, 4, 0, 0, 9, 0xA, 5, 6, 7, 0xB, 0x11, 8, 0x13, 0xC, 0x15, 0, 0xE, 0xD, 0x17, 0x14, 0x10, 0x12, 0, 0x18, 0x19, 1, 0, 0,
 };
-static u8 D_801062A8[0x1C] = { /* previous weapon in the selection order */
+static u8 mWeaponPrevious[0x1C] = { /* previous weapon in the selection order */
     1, 0x19, 0, 0, 1, 6, 7, 8, 0xB, 4, 5, 9, 0xD, 0x11, 0x10, 0, 0x14, 0xA, 0x15, 0xC, 0x13, 0xE, 0, 0x12, 0x17, 0x18, 0, 0,
 };
 /* .sdata */
 s32 gCurrentWeapon = 1;
 u32 gWeaponsAvailable[1] = { 0 }; /* bit per weapon */
-static s32 D_8010F928 = 0;        /* last allocated weapon anim slot */
+static s32 mLastWeaponAnimSlot = 0; /* last allocated weapon anim slot */
 s16 gTaserGobjID = -1;
-static s16 D_8010F92E = -1;       /* taser hum song, -1 when not playing */
-static s32 D_8010F930 = -1;       /* taser shock ticks, -1 before the first */
-static char D_8010F934[2] = " ";  /* first used by WeaponMakeRoundsString (still asm) */
+static s16 mTaserHumSong = -1; /* taser hum song, -1 when not playing */
+static s32 mTaserShockTicks = -1; /* taser shock ticks, -1 before the first */
+static char mRoundsSeparator[2] = " "; /* first used by WeaponMakeRoundsString (still asm) */
 /* 0x8010F938 (unreferenced, weapon or movement) stays in the blob */
 /* .sbss */
-static u8 D_80110028;
-static WeaponMasterAnim *D_8011002C; /* body armour (VEST.GMD) */
+static u8 mTaserReady;
+static WeaponMasterAnim *mVestMasterAnim; /* body armour (VEST.GMD) */
 
 extern WeaponState gWeaponState[];
 extern s32 gPermHogFile;
@@ -168,15 +168,15 @@ typedef struct WeaponAnim {
     /* 0x09 */ u8 unk09;
     /* 0x0A */ u8 unk0A; /* 0x10: held */
     /* 0x0B */ u8 unk0B;
-    /* 0x0C */ s32 unk0C; /* nonzero while in use */
+    /* 0x0C */ struct WeaponFrame *frame; /* hand bone while held, its mWeaponFrames slot when dropped, NULL while unused */
     /* 0x10 */ WeaponMasterAnim *masterAnim;
     /* 0x14 */ u8 unk14[2];
-    /* 0x16 */ u16 unk16; /* pickup data (low byte) */
-    /* 0x18 */ GameObjectAnim *unk18; /* owner's anim while held */
+    /* 0x16 */ u16 pickupData; /* low byte */
+    /* 0x18 */ GameObjectAnim *holder; /* owner's anim while held */
 } WeaponAnim;
 
-extern s32 D_80118F40[WEAPON_ANIM_MAX];      /* owner per slot: -1 free, negative = dropped */
-extern WeaponAnim *D_80118A8C[WEAPON_ANIM_MAX];
+extern s32 mWeaponAnimOwner[WEAPON_ANIM_MAX]; /* owner per slot: -1 free, negative = dropped */
+extern WeaponAnim *mWeaponAnims[WEAPON_ANIM_MAX];
 
 /* Placement frame of each weapon anim slot (0x24 bytes each). */
 typedef struct WeaponFrame {
@@ -185,7 +185,7 @@ typedef struct WeaponFrame {
     /* 0x14 */ s32 x, y, z;
     /* 0x20 */ s32 unk20;
 } WeaponFrame; /* size 0x24 */
-extern WeaponFrame D_80118B08[WEAPON_ANIM_MAX];
+extern WeaponFrame mWeaponFrames[WEAPON_ANIM_MAX];
 
 /* Saved dropped weapon (8 bytes). */
 typedef struct WeaponSaveInfo {
@@ -201,7 +201,7 @@ WeaponAnim *iWeaponAllocateAnim(s32 owner, s32 *slotOut);
 /* Weapons that don't use ammo (clip size 0) */
 #define WEAPON_NO_AMMO(w) (gWeaponInfo[w].clipSize * (gWeaponInfo[w].clipShift + 1) == 0)
 
-extern Gobj *D_80118FB8[]; /* [0]: first object to select a weapon, -1 until then */
+extern Gobj *mFirstWeaponSelector[]; /* [0]: first object to select a weapon, -1 until then (an unsized array: a scalar extern would be $gp) */
 
 s32 WeaponGetPreviousID(s32 weapon);
 u8 WeaponReload(s32 weapon);
@@ -215,18 +215,6 @@ void WeaponSelect(Gobj *gobj, s32 weapon, s32 arg2);
 void SysPlayWpnSnd(s32 arg0, s32 snd, Gobj *gobj, s32 arg3);
 void NPCSoundGobj(s32 arg0, s32 id, void *arg2, s32 snd);
 
-/* NPC state (GameObjectRuntime.npc) fields used here */
-typedef struct WeaponNPC {
-    /* 0x00 */ u8 unk00[0x20];
-    /* 0x20 */ s32 flags;
-    /* 0x24 */ u8 unk24[0x12];
-    /* 0x36 */ s16 burst; /* shots left before the reload animation */
-    /* 0x38 */ u8 unk38[4];
-    /* 0x3C */ s32 reloadAction;
-    /* 0x40 */ u8 unk40[0xC];
-    /* 0x4C */ s8 unk4C;
-} WeaponNPC;
-
 /* Terrain sector (gTerrSector[], 0x3C bytes); a dropped weapon shows while its model is loaded */
 typedef struct WeaponTerrSector {
     /* 0x00 */ s32 *model;
@@ -238,7 +226,7 @@ void EGSDisplayAddAnim(void *display, void *anim);
 void EGSDisplayDeleteAnim(void *display, void *anim);
 void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR32 *a, void *b, s32 *dist);
 
-extern MATRIX D_80118A58; /* hand matrix with Y flipped, for WeaponGetTip */
+extern MATRIX mWeaponHandMatrix; /* hand matrix with Y flipped, for WeaponGetTip */
 void PickupObjectSet(); /* (s16 objId, u8 armor, u8 weapon, s16 amount, u8 showMsg), called unprototyped */
 void MatrixNormal_0(void *in, void *out);
 
@@ -284,22 +272,22 @@ void WeaponInit(void) {
     LevelGetModel("VEST.GMD", &model);
 #line 333
     ASSERT(model != NULL);
-    D_8011002C = EGSAnimCreateMasterAnim(model, 0x04010000);
+    mVestMasterAnim = EGSAnimCreateMasterAnim(model, 0x04010000);
     LevelGetModel("XEST.GMD", &model);
 #line 336
     ASSERT(model != NULL);
-    D_8011002C->dropModel = model;
-    /* one past the end: also resets D_80118FB8 */
+    mVestMasterAnim->dropModel = model;
+    /* one past the end: also resets mFirstWeaponSelector */
     for (i = 0; i <= WEAPON_ANIM_MAX; i++) {
         if (model != NULL) {
-            EGSAnimSimpleCreate(model, 0, 0x04010000, &D_80118A8C[i]);
-            D_80118A8C[i]->unk18 = NULL;
-            D_80118A8C[i]->unk09 = 0x11;
+            EGSAnimSimpleCreate(model, 0, 0x04010000, &mWeaponAnims[i]);
+            mWeaponAnims[i]->holder = NULL;
+            mWeaponAnims[i]->unk09 = 0x11;
         }
-        D_80118F40[i] = -1;
+        mWeaponAnimOwner[i] = -1;
     }
     gTaserGobjID = -1;
-    D_80110028 = 1;
+    mTaserReady = 1;
 }
 
 /* Dropped weapons: show them while their sector is visible, and let the player walk over them. */
@@ -313,18 +301,18 @@ void WeaponUpdate(void) {
     u8 amount;
 
     for (i = 0; i < WEAPON_ANIM_MAX; i++) {
-        anim = D_80118A8C[i];
-        if (D_80118F40[i] >= 0) {
-            if (*(s32 *)gTerrSector[D_80118F40[i]].model != 0) {
-                if (anim->unk0C == 0) {
-                    anim->unk0C = (s32)&D_80118B08[i];
+        anim = mWeaponAnims[i];
+        if (mWeaponAnimOwner[i] >= 0) {
+            if (*(s32 *)gTerrSector[mWeaponAnimOwner[i]].model != 0) {
+                if (anim->frame == NULL) {
+                    anim->frame = &mWeaponFrames[i];
                     EGSDisplayAddAnim(*gCamera, anim);
                 }
                 pos = gObjPlayer->move->pos;
                 pos.vy = -pos.vy;
-                EGSGeometry_GetFuzzyDistancePoint2Point(&pos, &((WeaponFrame *)anim->unk0C)->x, &dist);
+                EGSGeometry_GetFuzzyDistancePoint2Point(&pos, &anim->frame->x, &dist);
                 if (dist < 0xC0) {
-                    PickupSetDataIDs(anim->unk16, &armor, &weapon);
+                    PickupSetDataIDs(anim->pickupData, &armor, &weapon);
                     if (weapon != 0) {
                         amount = gWeaponInfo[weapon].unk0B;
                     } else {
@@ -333,13 +321,13 @@ void WeaponUpdate(void) {
                     if (weapon != 0xF) {
                         PickupObjectSet(-1, armor, weapon, amount, 0);
                         if (PickupObjectTake(0)) {
-                            D_80118F40[i] = -1;
+                            mWeaponAnimOwner[i] = -1;
                             EGSDisplayDeleteAnim(*gCamera, anim);
                         }
                     }
                 }
-            } else if (anim->unk0C != 0) {
-                anim->unk0C = 0;
+            } else if (anim->frame != NULL) {
+                anim->frame = NULL;
                 EGSDisplayDeleteAnim(*gCamera, anim);
             }
         }
@@ -475,27 +463,27 @@ s32 WeaponGetTip(Gobj *gobj, VECTOR32 *tip) {
     tip->vx = 0;
     tip->vy = info->tipY;
     tip->vz = info->tipZ;
-    D_80118A58.m[0][0] = gobj->anim->frames[8]->m[0][0];
-    D_80118A58.m[0][1] = -gobj->anim->frames[8]->m[0][1];
-    D_80118A58.m[0][2] = gobj->anim->frames[8]->m[0][2];
-    D_80118A58.m[1][0] = -gobj->anim->frames[8]->m[1][0];
-    D_80118A58.m[1][1] = gobj->anim->frames[8]->m[1][1];
-    D_80118A58.m[1][2] = -gobj->anim->frames[8]->m[1][2];
-    D_80118A58.m[2][0] = gobj->anim->frames[8]->m[2][0];
-    D_80118A58.m[2][1] = -gobj->anim->frames[8]->m[2][1];
-    D_80118A58.m[2][2] = gobj->anim->frames[8]->m[2][2];
-    D_80118A58.t[0] = gobj->anim->frames[8]->pos.vx;
-    D_80118A58.t[1] = -gobj->anim->frames[8]->pos.vy;
-    D_80118A58.t[2] = gobj->anim->frames[8]->pos.vz;
-    ApplyMatrixLV(&D_80118A58, (VECTOR *)tip, (VECTOR *)tip);
-    tip->vx += D_80118A58.t[0];
-    tip->vy += D_80118A58.t[1];
-    tip->vz += D_80118A58.t[2];
+    mWeaponHandMatrix.m[0][0] = gobj->anim->frames[8]->m[0][0];
+    mWeaponHandMatrix.m[0][1] = -gobj->anim->frames[8]->m[0][1];
+    mWeaponHandMatrix.m[0][2] = gobj->anim->frames[8]->m[0][2];
+    mWeaponHandMatrix.m[1][0] = -gobj->anim->frames[8]->m[1][0];
+    mWeaponHandMatrix.m[1][1] = gobj->anim->frames[8]->m[1][1];
+    mWeaponHandMatrix.m[1][2] = -gobj->anim->frames[8]->m[1][2];
+    mWeaponHandMatrix.m[2][0] = gobj->anim->frames[8]->m[2][0];
+    mWeaponHandMatrix.m[2][1] = -gobj->anim->frames[8]->m[2][1];
+    mWeaponHandMatrix.m[2][2] = gobj->anim->frames[8]->m[2][2];
+    mWeaponHandMatrix.t[0] = gobj->anim->frames[8]->pos.vx;
+    mWeaponHandMatrix.t[1] = -gobj->anim->frames[8]->pos.vy;
+    mWeaponHandMatrix.t[2] = gobj->anim->frames[8]->pos.vz;
+    ApplyMatrixLV(&mWeaponHandMatrix, (VECTOR *)tip, (VECTOR *)tip);
+    tip->vx += mWeaponHandMatrix.t[0];
+    tip->vy += mWeaponHandMatrix.t[1];
+    tip->vz += mWeaponHandMatrix.t[2];
     return 1;
 }
 
 s32 WeaponGetPreviousID(s32 weapon) {
-    s32 id = D_801062A8[weapon];
+    s32 id = mWeaponPrevious[weapon];
     u32 *words;
     s32 bit;
     s32 word;
@@ -508,13 +496,13 @@ s32 WeaponGetPreviousID(s32 weapon) {
         if (words[word] & mask) {
             break;
         }
-        id = D_801062A8[id];
+        id = mWeaponPrevious[id];
     }
     return id;
 }
 
 s32 WeaponGetNextID(s32 weapon) {
-    s32 id = D_8010628C[weapon];
+    s32 id = mWeaponNext[weapon];
     u32 *words;
     s32 bit;
     s32 word;
@@ -527,23 +515,23 @@ s32 WeaponGetNextID(s32 weapon) {
         if (words[word] & mask) {
             break;
         }
-        id = D_8010628C[id];
+        id = mWeaponNext[id];
     }
     return id;
 }
 
 WeaponAnim *iWeaponAllocateAnim(s32 owner, s32 *slotOut) {
-    s32 i = D_8010F928 + 1;
+    s32 i = mLastWeaponAnimSlot + 1;
     s32 reuse = -1;
 
     if (i >= WEAPON_ANIM_MAX) {
         i = 0;
     }
-    while (i != D_8010F928) {
-        if (D_80118F40[i] == -1) {
+    while (i != mLastWeaponAnimSlot) {
+        if (mWeaponAnimOwner[i] == -1) {
             break;
         }
-        if (!(D_80118F40[i] & 0x80000000) && reuse < 0) {
+        if (!(mWeaponAnimOwner[i] & 0x80000000) && reuse < 0) {
             reuse = i;
         }
         i++;
@@ -551,18 +539,18 @@ WeaponAnim *iWeaponAllocateAnim(s32 owner, s32 *slotOut) {
             i = 0;
         }
     }
-    if (i == D_8010F928 && D_80118A8C[i]->unk0C != 0) {
+    if (i == mLastWeaponAnimSlot && mWeaponAnims[i]->frame != NULL) {
         i++;
         if (reuse >= 0) {
             i = reuse;
         }
     }
-    D_80118F40[i] = owner;
-    D_8010F928 = i;
+    mWeaponAnimOwner[i] = owner;
+    mLastWeaponAnimSlot = i;
     if (slotOut != NULL) {
         *slotOut = i;
     }
-    return D_80118A8C[i];
+    return mWeaponAnims[i];
 }
 
 /* Show the object's current weapon in its hand (or hide it when it has none). */
@@ -574,30 +562,30 @@ void WeaponReplace(Gobj *gobj) {
 
     info = &gWeaponInfo[GOBJINFO_NPC_WEAPON(&gameObjectsInfo[gobj->id])];
     for (i = WEAPON_ANIM_MAX; i >= 0; i--) {
-        if (D_80118F40[i] == (s32)gobj) {
+        if (mWeaponAnimOwner[i] == (s32)gobj) {
             break;
         }
     }
     if (i >= 0) {
-        anim = D_80118A8C[i];
+        anim = mWeaponAnims[i];
     } else {
         anim = iWeaponAllocateAnim((s32)gobj, NULL);
     }
     if (info->masterAnim != 0) {
-        anim->unk18 = NULL;
+        anim->holder = NULL;
         anim->unk09 = 0x11;
-        anim->unk18 = gobj->anim;
+        anim->holder = gobj->anim;
         frame = gobj->anim->frames;
-        anim->unk0C = (s32)*(gobj->npcState != 8 ? &frame[8] : &frame[4]);
+        anim->frame = (WeaponFrame *)*(gobj->npcState != 8 ? &frame[8] : &frame[4]);
         anim->masterAnim = info->masterAnim;
-        anim->unk16 = GOBJINFO_NPC_WEAPON(&gameObjectsInfo[gobj->id]);
+        anim->pickupData = GOBJINFO_NPC_WEAPON(&gameObjectsInfo[gobj->id]);
         EGSDisplayAddAnim(*gCamera, anim);
     } else {
         void *cam;
-        anim->unk0C = 0;
-        D_80118F40[D_8010F928] = -1;
+        anim->frame = NULL;
+        mWeaponAnimOwner[mLastWeaponAnimSlot] = -1;
         cam = *gCamera;
-        D_8010F928--;
+        mLastWeaponAnimSlot--;
         EGSDisplayDeleteAnim(cam, anim);
     }
 }
@@ -625,8 +613,8 @@ void WeaponSelect(Gobj *gobj, s32 weapon, s32 quiet) {
             WeaponReload(weapon);
             CASRequestAction(gobj->id, 0x25);
         }
-        if (D_80118FB8[0] == (Gobj *)-1) {
-            D_80118FB8[0] = gobj;
+        if (mFirstWeaponSelector[0] == (Gobj *)-1) {
+            mFirstWeaponSelector[0] = gobj;
         }
     }
     GOBJINFO_WEAPON(&gameObjectsInfo[gobj->id]) = weapon;
@@ -643,47 +631,47 @@ void WeaponDrop(Gobj *gobj, u8 keep) {
     WeaponFrame *frame;
 
     for (i = 0; i < WEAPON_ANIM_MAX; i++) {
-        if (D_80118F40[i] == (s32)gobj) {
-            anim = D_80118A8C[i];
+        if (mWeaponAnimOwner[i] == (s32)gobj) {
+            anim = mWeaponAnims[i];
             anim->unk0A &= ~0x10;
             if (!keep) {
-                D_80118F40[i] = -1;
-                anim->unk0C = 0;
+                mWeaponAnimOwner[i] = -1;
+                anim->frame = NULL;
                 EGSDisplayDeleteAnim(*gCamera, anim);
             } else {
-                sector = EGSDisplayGetPointSector(&((WeaponFrame *)anim->unk0C)->x);
+                sector = EGSDisplayGetPointSector(&anim->frame->x);
                 if (sector != NULL) {
-                    D_80118F40[i] = sector->model->display->id;
-                    D_80118B08[i] = *(WeaponFrame *)anim->unk0C;
-                    frame = &D_80118B08[i];
-                    D_80118B08[i].unk20 = 0;
-                    anim->unk0C = (s32)frame;
-                    anim->unk18 = NULL;
+                    mWeaponAnimOwner[i] = sector->model->display->id;
+                    mWeaponFrames[i] = *anim->frame;
+                    frame = &mWeaponFrames[i];
+                    mWeaponFrames[i].unk20 = 0;
+                    anim->frame = frame;
+                    anim->holder = NULL;
                     anim->unk09 = 0x11;
-                    anim->unk18 = NULL;
+                    anim->holder = NULL;
                     frame->m[0][0] = 0;
                     frame->m[2][0] = 0;
                     frame->m[1][1] = 0;
                     frame->m[1][2] = 0;
                     MatrixNormal_0(frame, frame);
                     frame->y = -(((MoveInfo *)gobj->move)->unk12C + 0x28);
-                    anim->unk16 = GOBJINFO_NPC_WEAPON(&gameObjectsInfo[gobj->id]);
+                    anim->pickupData = GOBJINFO_NPC_WEAPON(&gameObjectsInfo[gobj->id]);
                     if ((gobj->id == gPlayerOffset || (GOBJINFO_WORD24(&gameObjectsInfo[gobj->id]) & 0x4000)) &&
                         gobj->healthInfo->armor != 0) {
-                        vest = iWeaponAllocateAnim(D_80118F40[i], &slot);
-                        D_80118B08[slot] = *(WeaponFrame *)gobj->anim->frames[0xD];
-                        D_80118B08[slot].y = frame->y;
-                        D_80118B08[slot].unk20 = 0;
-                        vest->unk16 = 0x80;
+                        vest = iWeaponAllocateAnim(mWeaponAnimOwner[i], &slot);
+                        mWeaponFrames[slot] = *(WeaponFrame *)gobj->anim->frames[0xD];
+                        mWeaponFrames[slot].y = frame->y;
+                        mWeaponFrames[slot].unk20 = 0;
+                        vest->pickupData = 0x80;
                         if (gobj->id != gPlayerOffset) {
                             GOBJINFO_WORD24(&gameObjectsInfo[gobj->id]) &= ~0x4000;
                         }
-                        vest->masterAnim = D_8011002C;
+                        vest->masterAnim = mVestMasterAnim;
                         EGSDisplayAddAnim(*gCamera, vest);
                     }
                 } else {
-                    D_80118F40[i] = -1;
-                    anim->unk0C = 0;
+                    mWeaponAnimOwner[i] = -1;
+                    anim->frame = NULL;
                     EGSDisplayDeleteAnim(*gCamera, anim);
                 }
                 GOBJINFO_WEAPON(&gameObjectsInfo[gobj->id]) = 0;
@@ -728,14 +716,14 @@ void WeaponPlayReloadSndCASAnimCB(s16 id, s32 arg1, s32 quiet) {
 }
 
 void WeaponDoFiredCallback(s16 id, s16 weapon) {
-    if (D_8010F900 != NULL) {
-        D_8010F900(id, weapon);
+    if (mWeaponFiredCallback != NULL) {
+        mWeaponFiredCallback(id, weapon);
     }
 }
 
 static inline void WeaponFired(s32 id, s32 weapon) {
-    if (D_8010F900 != NULL) {
-        D_8010F900(id, weapon);
+    if (mWeaponFiredCallback != NULL) {
+        mWeaponFiredCallback(id, weapon);
     }
 }
 
@@ -750,15 +738,15 @@ void WeaponSubRound(Gobj *gobj) {
         if (gWeaponInfo[weapon].npcFireSnd == -2) {
             SysPlaySong(1, gWeaponInfo[weapon].fireSong, gobj, 0);
         } else if (gWeaponInfo[weapon].npcFireSnd >= 0) {
-            SysPlayWpnSnd(1, gWeaponInfo[weapon].npcFireSnd, gobj, ((WeaponNPC *)gobj->npc)->unk4C);
+            SysPlayWpnSnd(1, gWeaponInfo[weapon].npcFireSnd, gobj, NPC_OF(gobj)->slot);
         }
         WeaponFired(gobj->id, weapon);
-        if (!(((WeaponNPC *)gobj->npc)->flags & 0x100000)) {
+        if (!(NPC_OF(gobj)->flags & 0x100000)) {
             if (gWeaponInfo[weapon].clipShift) {
-                ((WeaponNPC *)gobj->npc)->burst--;
-                if (gWeaponInfo[weapon].clipShift && ((WeaponNPC *)gobj->npc)->burst == 0) {
+                NPC_OF(gobj)->shots--;
+                if (gWeaponInfo[weapon].clipShift && NPC_OF(gobj)->shots == 0) {
                     reload = 1;
-                    ((WeaponNPC *)gobj->npc)->burst = gWeaponInfo[weapon].clipSize;
+                    NPC_OF(gobj)->shots = gWeaponInfo[weapon].clipSize;
                 } else {
                     reload = 0;
                 }
@@ -767,11 +755,11 @@ void WeaponSubRound(Gobj *gobj) {
             }
             if (gobj->cas != NULL && reload) {
                 if ((u32)(weapon - 6) >= 2 && weapon != 0x10) {
-                    ((WeaponNPC *)gobj->npc)->reloadAction = 0x3D;
+                    NPC_OF(gobj)->casAction = 0x3D;
                 } else {
-                    ((WeaponNPC *)gobj->npc)->reloadAction = 0x54;
+                    NPC_OF(gobj)->casAction = 0x54;
                 }
-                CASRequestAction(gobj->id, ((WeaponNPC *)gobj->npc)->reloadAction);
+                CASRequestAction(gobj->id, NPC_OF(gobj)->casAction);
             }
         }
     } else {
@@ -829,14 +817,14 @@ s32 WeaponGetDeathAction(s32 weapon) {
 }
 
 WeaponFiredCallback WeaponSetWeaponFiredCallback(WeaponFiredCallback cb) {
-    WeaponFiredCallback old = D_8010F900;
-    D_8010F900 = cb;
+    WeaponFiredCallback old = mWeaponFiredCallback;
+    mWeaponFiredCallback = cb;
     return old;
 }
 
 WeaponCallback WeaponSetTaserHitNpcCallback(WeaponCallback cb) {
-    WeaponCallback old = D_8010F904;
-    D_8010F904 = cb;
+    WeaponCallback old = mTaserHitNpcCallback;
+    mTaserHitNpcCallback = cb;
     return old;
 }
 
@@ -865,7 +853,7 @@ void AnimateGobjElectrocute(Gobj *gobj);
 void EGSGeometry_VectorRotateYXZ(VECTOR32 *in, VECTOR32 *angle, VECTOR32 *out);
 void NPCPutFireOnNPCShow(s32 id);
 extern Gobj *sWindowArray[];
-extern struct GameCamSlot D_80118A78; /* camera slot for the taser close-up */
+extern struct GameCamSlot mTaserCameraSlot; /* camera slot for the taser close-up */
 
 #define GOBJ_TYPE_WINDOW 0x6D
 
@@ -882,9 +870,9 @@ void WeaponTaser(Gobj *gobj, u8 fire) {
     s32 id;
 
     if (fire) {
-        if (particleTaserState == 0 && D_80110028 != 0) {
-            D_8010F930 = -1;
-            D_80110028 = 0;
+        if (particleTaserState == 0 && mTaserReady != 0) {
+            mTaserShockTicks = -1;
+            mTaserReady = 0;
             target = NULL;
             if (gSniperMode != 0) {
                 aim = SniperGetTarget(&hitId);
@@ -895,7 +883,7 @@ void WeaponTaser(Gobj *gobj, u8 fire) {
                     ((target->id != gPlayerOffset && !(GOBJINFO_WORD24(&gameObjectsInfo[target->id]) & 0x4000)) ||
                      !(gSniperBonesHit & 0x6000)) &&
                     !(target->cas->flags & 0x400) &&
-                    (target->npc == NULL || !(((WeaponNPC *)target->npc)->flags & 2)) && GOBJ_TYPE(hitId) != 2 &&
+                    (target->npc == NULL || !(NPC_OF(target)->flags & 2)) && GOBJ_TYPE(hitId) != 2 &&
                     target->healthInfo->health > 0) {
                     bone = -1;
                     gTaserGobjID = hitId;
@@ -910,8 +898,8 @@ void WeaponTaser(Gobj *gobj, u8 fire) {
                     ParticleTaserSetTarget(target, bone);
                     ParticleTaser(aim);
                     NPCDamagedByPC(gTaserGobjID);
-                    if (D_8010F904 != NULL) {
-                        D_8010F904(target->id);
+                    if (mTaserHitNpcCallback != NULL) {
+                        mTaserHitNpcCallback(target->id);
                     }
                 } else {
                     gTaserGobjID = -1;
@@ -934,12 +922,12 @@ void WeaponTaser(Gobj *gobj, u8 fire) {
                 if (gobj->target->targetId >= 0 && gTaserGobjID == -1) {
                     hit = gameObjectsInfo[gobj->target->targetId].runtime;
                     if ((u32)(hit->npcState - 1) < 2 && !(hit->cas->flags & 0x400) &&
-                        (hit->npc == NULL || !(((WeaponNPC *)hit->npc)->flags & 2)) && hit->target->targetId >= 0 &&
+                        (hit->npc == NULL || !(NPC_OF(hit)->flags & 2)) && hit->target->targetId >= 0 &&
                         GOBJ_TYPE(hit->target->targetId) != 2) {
                         if (hit->id != gPlayerOffset && !(GOBJINFO_WORD24(&gameObjectsInfo[hit->id]) & 0x4000)) {
                             target = hit;
-                            if (D_8010F904 != NULL) {
-                                D_8010F904(hit->id);
+                            if (mTaserHitNpcCallback != NULL) {
+                                mTaserHitNpcCallback(hit->id);
                             }
                         } else {
                             DamageShowFlakJacketMsg(hit->id);
@@ -963,11 +951,11 @@ void WeaponTaser(Gobj *gobj, u8 fire) {
             SysPlaySong(1, 0x11, gobj, 0);
         } else if (particleTaserState == 2) {
             if (gTaserGobjID != -1) {
-                if (D_8010F930 == -1) {
+                if (mTaserShockTicks == -1) {
                     if (gameObjectsInfo[gTaserGobjID].runtime->healthInfo->health > 0) {
                         CASRequestAction(gTaserGobjID, 0x50);
                         NPCSoundGobj(1, gTaserGobjID, NULL, 0xC80);
-                        D_8010F930 = 0;
+                        mTaserShockTicks = 0;
                     }
                 } else {
                     if (gSniperMode == 0) {
@@ -1000,16 +988,16 @@ void WeaponTaser(Gobj *gobj, u8 fire) {
                             cam.vy += to.vy;
                             cam.vz += to.vz;
                         }
-                        GameCameraSetModeInteraction(1, gameObjectsInfo[gTaserGobjID].runtime, &cam, &D_80118A78, 1);
+                        GameCameraSetModeInteraction(1, gameObjectsInfo[gTaserGobjID].runtime, &cam, &mTaserCameraSlot, 1);
                     } else {
                         JoystickDirInputDeactivate(-1, 0);
                     }
-                    if (++D_8010F930 == 0x29) {
+                    if (++mTaserShockTicks == 0x29) {
                         NPCPutFireOnNPCShow(gTaserGobjID);
                         NPCSoundGobj(1, gTaserGobjID, NULL, 0x3E80);
                     }
-                    if (D_8010F92E == -1) {
-                        D_8010F92E = SysPlaySong(1, 0x19, gameObjectsInfo[gTaserGobjID].runtime, 0);
+                    if (mTaserHumSong == -1) {
+                        mTaserHumSong = SysPlaySong(1, 0x19, gameObjectsInfo[gTaserGobjID].runtime, 0);
                     }
                     AnimateGobjElectrocute(gameObjectsInfo[gTaserGobjID].runtime);
                     if (!(gobj->target->flags & 2)) {
@@ -1021,20 +1009,20 @@ void WeaponTaser(Gobj *gobj, u8 fire) {
                 ParticleTaserRetract();
             }
         }
-        if (D_80110028 != 0) {
+        if (mTaserReady != 0) {
             JoystickDirInputDeactivate(-1, 0);
         }
     }
     if (!fire) {
         if (particleTaserState != 0) {
             if (gSniperMode == 0) {
-                GameCameraSetModeInteraction(0, gobj, NULL, &D_80118A78, 1);
+                GameCameraSetModeInteraction(0, gobj, NULL, &mTaserCameraSlot, 1);
                 GameCameraRequestGetBehind();
             }
             ParticleTaserRetract();
             if (gTaserGobjID != -1) {
                 if (gameObjectsInfo[gTaserGobjID].runtime->healthInfo->health > 0) {
-                    if (D_8010F930 >= 0x28) {
+                    if (mTaserShockTicks >= 0x28) {
                         DamageGOBJ(gobj->id, gobj->id, gTaserGobjID, 0x7FFF, 0x51);
                     } else {
                         CASRequestAction(gTaserGobjID, 0x52);
@@ -1042,12 +1030,12 @@ void WeaponTaser(Gobj *gobj, u8 fire) {
                 }
                 gTaserGobjID = -1;
             }
-            SysStopSong(1, D_8010F92E);
-            D_8010F92E = -1;
+            SysStopSong(1, mTaserHumSong);
+            mTaserHumSong = -1;
         }
         JoystickDirInputDeactivate(0, 0);
-        D_80110028 = 1;
-        D_8010F930 = -1;
+        mTaserReady = 1;
+        mTaserShockTicks = -1;
     }
 }
 
@@ -1059,20 +1047,20 @@ s32 WeaponGetSaveInfo(WeaponSaveInfo *out) {
     WeaponAnim *anim;
 
     for (i = 0; i < WEAPON_ANIM_MAX; i++) {
-        gobj = (Gobj *)D_80118F40[i];
+        gobj = (Gobj *)mWeaponAnimOwner[i];
         if (((s32)gobj & 0x80000000) && (s32)gobj != -1 && gobj->healthInfo->health <= 0) {
             WeaponDrop(gobj, 1);
         }
     }
     for (i = 0; i < WEAPON_ANIM_MAX; i++) {
-        anim = D_80118A8C[i];
-        owner = D_80118F40[i];
-        frame = &D_80118B08[i];
+        anim = mWeaponAnims[i];
+        owner = mWeaponAnimOwner[i];
+        frame = &mWeaponFrames[i];
         if (!(owner & 0x80000000)) {
             out[i].x = frame->x;
             out[i].y = frame->y;
             out[i].z = frame->z;
-            out[i].info = (anim->unk16 & 0xFF) | ((owner & 0xFF) << 8);
+            out[i].info = (anim->pickupData & 0xFF) | ((owner & 0xFF) << 8);
         } else {
             out[i].info = 0;
         }
@@ -1090,14 +1078,14 @@ s32 WeaponRestoreSaveInfo(WeaponSaveInfo *in) {
     s32 info;
 
     for (i = 0; i < WEAPON_ANIM_MAX; i++) {
-        anim = D_80118A8C[i];
+        anim = mWeaponAnims[i];
         if ((s16)in[i].info != 0) {
-            frame = &D_80118B08[i];
+            frame = &mWeaponFrames[i];
             frame->x = in[i].x;
             frame->y = in[i].y;
             frame->z = in[i].z;
-            anim->unk16 = in[i].info & 0xFF;
-            D_80118F40[i] = (s16)in[i].info >> 8;
+            anim->pickupData = in[i].info & 0xFF;
+            mWeaponAnimOwner[i] = (s16)in[i].info >> 8;
             m = frame->m;
             if (m[1][0] != 1 && m[1][0] != -1) {
                 side.vx = 0;
@@ -1122,11 +1110,11 @@ s32 WeaponRestoreSaveInfo(WeaponSaveInfo *in) {
             if (info != 0) {
                 anim->masterAnim = gWeaponInfo[info].masterAnim;
             } else {
-                anim->masterAnim = D_8011002C;
+                anim->masterAnim = mVestMasterAnim;
             }
         } else {
-            anim->unk0C = 0;
-            D_80118F40[i] = -1;
+            anim->frame = NULL;
+            mWeaponAnimOwner[i] = -1;
         }
 
     }
@@ -1157,7 +1145,7 @@ u16 WeaponMakeRoundsString(u16 textId, s32 weapon) {
     char *p;
 
     if (weapon != 0x18 && WEAPON_NO_AMMO(weapon)) {
-        return TextReplaceString(textId, D_8010F934, loaded, reserve);
+        return TextReplaceString(textId, mRoundsSeparator, loaded, reserve);
     }
     if (loaded >= 100) {
         loaded = 99;

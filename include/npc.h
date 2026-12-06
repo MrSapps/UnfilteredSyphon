@@ -4,6 +4,63 @@
 #include "common.h"
 #include "gobj.h"
 
+/* NPC state hanging off GameObjectRuntime.npc (level.h's NPCInfo, filled in). */
+typedef struct NPC {
+    /* 0x00 */ VECTOR32 dir; /* direction of travel along the path */
+    /* 0x10 */ VECTOR32 lastSeenPos; /* where the player was last seen */
+    /* 0x20 */ s32 flags;
+    /* 0x24 */ struct NPCScriptStep *script; /* point action script */
+    /* 0x28 */ s16 pcDist; /* sound radius threshold */
+    /* 0x2A */ s16 pcDistFromPoint; /* player distance from the current path point */
+    /* 0x2C */ s16 actionTimer;
+    /* 0x2E */ s16 groundY;
+    /* 0x30 */ s16 restoreTick; /* tick of the last restore */
+    /* 0x32 */ s16 alertTimer;
+    /* 0x34 */ s16 soundRadius; /* sound radius */
+    /* 0x36 */ s16 shots;
+    /* 0x38 */ s16 shotDelay; /* ticks between shots */
+    /* 0x3A */ u8 pad3A[2];
+    /* 0x3C */ s32 casAction; /* CAS action in progress, 0 when done */
+    /* 0x40 */ u8 soundKind; /* sound kind */
+    /* 0x41 */ u8 burstShots;
+    /* 0x42 */ u8 scriptStep;
+    /* 0x43 */ u8 curPoint;
+    /* 0x44 */ u8 nextPoint;
+    /* 0x45 */ u8 pathTicks;
+    /* 0x46 */ u8 moveMode;
+    /* 0x47 */ u8 nameMsgId;
+    /* 0x48 */ u8 awareness;
+    /* 0x49 */ u8 actionPoint;
+    /* 0x4A */ u8 idleTicks;
+    /* 0x4B */ u8 pointStance;
+    /* 0x4C */ s8 slot; /* index into npcList and the per-slot pools */
+    /* 0x4D */ u8 hitTimer;
+    /* 0x4E */ u8 activeTicks;
+    /* 0x4F */ u8 xaTimer; /* ticks until the next random XA line */
+    /* 0x50 */ u8 unk50;
+    /* 0x51 */ u8 voice; /* row of mNPCXALines */
+    /* 0x52 */ u8 pad52[2];
+} NPC; /* size 0x54 */
+
+#define NPC_OF(obj) ((NPC *)(obj)->npc)
+
+/* NPC.flags */
+#define NPC_FLAG_HOSTAGE_TAKER 0x10      /* targets its hostage (NPCPickHostageTarget) */
+#define NPC_FLAG_GENERATED 0x20          /* made by a generator; deactivated when far away */
+#define NPC_FLAG_SEES_PC 0x100           /* the player is in its view cone */
+#define NPC_FLAG_ACTIVE 0x200            /* in npcList, thinks every frame */
+#define NPC_FLAG_POINT_ACTION 0x400      /* running a point action script */
+#define NPC_FLAG_NEXT_POINT 0x800        /* pick the next path point */
+#define NPC_FLAG_SCRIPT_SHOOT 0x80000    /* the script step shoots */
+#define NPC_FLAG_KNEEL_REQUESTED 0x200000
+#define NPC_FLAG_LEAVE_PATH 0x4000000    /* alerted: leave the path */
+
+/* NPC.awareness */
+#define NPC_AWARE_NONE 0
+#define NPC_AWARE_SUSPICIOUS 1
+#define NPC_AWARE_ALERT 2
+
+
 /* Defined in npc.c */
 extern u8 NPCEndActivationFlag;
 extern u8 copKilledByPCFlag;

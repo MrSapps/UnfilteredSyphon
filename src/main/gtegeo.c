@@ -734,9 +734,6 @@ s32 GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b) {
     return dx + ((dy + dz) >> 2);
 }
 
-/* __FILE__ of the assert below, kept word-padded for the Psy-Q rodata layout */
-static const char D_80012300[12] = "s/gtegeo.c";
-
 /* The early `node = node->next; continue;` exits are what the original had: the duplicated
  * advances give node enough (loop-weighted) refs to get s4 ahead of the other loop values. */
 void GobjCollideLoop(GameObjectRuntime *gobj) {
@@ -808,7 +805,7 @@ void GobjCollideLoop(GameObjectRuntime *gobj) {
                     modelFlags = model->flags;
                     isCharacter = (u32)(target->npcState - 1) < 2;
 #line 645
-                    if (!(boxCount < 15)) EGSDebugAssert(1, 0, (char *)D_80012300, __LINE__);
+                    ASSERT(boxCount < 15);
                     if (isCharacter) {
                         saved = model->bounds;
                         model->bounds.max.vz = 0x80;
