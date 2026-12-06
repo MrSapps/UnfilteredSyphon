@@ -408,14 +408,7 @@ s32 CobjInit(s32 unused) {
 }
 
 /* Hot box shapes (CobjInfo.type): 1 a sector rotated box, 2 a game object, 3 an animated model */
-typedef struct CobjRotBox {
-    /* 0x00 */ u32 flags;
-    /* 0x04 */ VECTOR center;
-    /* 0x14 */ MATRIX mtx;
-    /* 0x34 */ VECTOR size;
-} CobjRotBox;
-
-#define HB_ROT(node) ((CobjRotBox *)(node)->gobj)
+#define HB_ROT(node) ((Hotbox *)(node)->gobj)
 #define HB_GOBJ(node) ((node)->gobj->anim)
 #define HB_MODEL(node) ((EGSAnim *)(node)->gobj)
 #define HALVE(x) ((x) >= 0 ? (x) >> 1 : -(-(x) >> 1))
