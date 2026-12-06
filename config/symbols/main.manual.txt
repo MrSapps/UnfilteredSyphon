@@ -2,3 +2,10 @@ gSysMsgTable = 0x800FCB10; // size:0x0 (message id -> SysMsgDesc)
 mSysMsgQueue = 0x80110560; // size:0xAF4
 mSysMsgQueueNext = 0x80111054; // size:0xAF4
 SysEnterState = 0x80015A64; // type:func
+// Scratchpad addresses the hand-written GTE/sort asm forms as constants (buffer ends, work
+// areas), not variables: keep them numeric instead of D_ labels.
+D_1F80000C = 0x1F80000C; // ignore:true
+D_1F800018 = 0x1F800018; // ignore:true
+D_1F800024 = 0x1F800024; // ignore:true
+D_1F8000BC = 0x1F8000BC; // ignore:true
+D_1F8000C0 = 0x1F8000C0; // ignore:true
