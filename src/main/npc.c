@@ -136,7 +136,7 @@ typedef struct NPCGenBits {
     u16 perm : 1;
 } NPCGenBits;
 
-extern Gobj *gGrenadeGobj[]; /* player.c; unsized, as npc.c reaches it without $gp */
+extern Gobj *mGrenadeGobj[]; /* player.c; unsized, as npc.c reaches it without $gp */
 extern s16 gGabeSector;
 
 static inline void *TerrGetSector(s32 id) {
@@ -1072,7 +1072,7 @@ void npcGrenadeLanded(s32 which) {
     if (!(npcGrenadeLandedCheck & (which + 1))) {
         safe = 1;
         obj = NULL;
-        grenade = &gGrenadeGobj[which]->move->translation.cur.pos;
+        grenade = &mGrenadeGobj[which]->move->translation.cur.pos;
         id = NPCGetFirstID();
         while (id >= 0) {
             obj = gameObjectsInfo[id].runtime;
@@ -1129,17 +1129,17 @@ NPCPathPoint *path;
 
     if (npcGrenadeLandedCheck) {
         if (npcGrenadeLandedCheck & 1) {
-            EGSGeometry_GetFuzzyDistancePoint2Point(&gGrenadeGobj[0]->move->translation.cur.pos, &mNPCPos, &dist);
+            EGSGeometry_GetFuzzyDistancePoint2Point(&mGrenadeGobj[0]->move->translation.cur.pos, &mNPCPos, &dist);
             if (dist < 0xA00) {
-                goal = &gGrenadeGobj[0]->move->translation.cur.pos;
+                goal = &mGrenadeGobj[0]->move->translation.cur.pos;
                 do {
                     range = 0x780;
                 } while (0);
             }
         } else if (npcGrenadeLandedCheck & 2) {
-            EGSGeometry_GetFuzzyDistancePoint2Point(&gGrenadeGobj[1]->move->translation.cur.pos, &mNPCPos, &dist);
+            EGSGeometry_GetFuzzyDistancePoint2Point(&mGrenadeGobj[1]->move->translation.cur.pos, &mNPCPos, &dist);
             if (dist < 0x500) {
-                goal = &gGrenadeGobj[1]->move->translation.cur.pos;
+                goal = &mGrenadeGobj[1]->move->translation.cur.pos;
                 range = 0x3C0;
             }
         }
@@ -1827,9 +1827,9 @@ void NPCThrowGrenade(Gobj *obj) {
     s32 r;
     s32 w;
 
-    if (gGrenadeGobj[1]->flags0 && !(obj->cas->flags & 0x1000000)) {
+    if (mGrenadeGobj[1]->flags0 && !(obj->cas->flags & 0x1000000)) {
         if (NPCGetGrenadeLink(obj) >= 0) {
-            gGrenadeGobj[1]->flags0 = 0;
+            mGrenadeGobj[1]->flags0 = 0;
             npcGrenadeThrowerID = obj->id;
             npc->burstShots = 0;
             if (grenadePos.vy - mNPCPos.vy < 0x280) {
@@ -1838,7 +1838,7 @@ void NPCThrowGrenade(Gobj *obj) {
             } else {
                 grenadePos.vy += 0x80;
             }
-            gGrenadeGobj[1]->typeData = (GOBJ_INFO_WORD(&gameObjectsInfo[obj->id]) & GOBJ_INFO_WEAPON_KIND) != GOBJ_INFO_GAS_GRENADES ? 19 : 20;
+            mGrenadeGobj[1]->typeData = (GOBJ_INFO_WORD(&gameObjectsInfo[obj->id]) & GOBJ_INFO_WEAPON_KIND) != GOBJ_INFO_GAS_GRENADES ? 19 : 20;
             NPCPathDeltaToAction(mPath, obj, &grenadePos, &npc->dir);
             CASRequestAction(obj->id, 0x3A);
             npc->lastShotTick = gExeTick;
@@ -2115,7 +2115,7 @@ void initPointAction(NPCPathPoint *path, Gobj *obj, s32 kind) {
             mStrafingNPCId = obj->id;
             break;
         case 3:
-            if (npc->awareness != NPC_AWARE_ALERT || !gGrenadeGobj[1]->flags0 || NPCGetGrenadeLink(obj) < 0) {
+            if (npc->awareness != NPC_AWARE_ALERT || !mGrenadeGobj[1]->flags0 || NPCGetGrenadeLink(obj) < 0) {
                 goto skip;
             }
             npcGrenadeThrowerID = obj->id;
