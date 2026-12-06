@@ -18,19 +18,9 @@ int strcmp(const char *, const char *);
 void *EGSMemMalloc(u32 size);
 void EGSMiscMemcpy(void *dst, void *src, s32 words);
 
-#define EGS_FILE_FREE 0xCACACACA
 #define EGS_FILE_MAX 5
 #define FOG_ENTRY_MAX 16
 #define CD_TRIES 10
-
-/* An open file (0x14 bytes). */
-typedef struct EGSFile {
-    /* 0x00 */ CdlLOC pos; /* first sector */
-    /* 0x04 */ u32 size; /* EGS_FILE_FREE when the slot is unused */
-    /* 0x08 */ s32 last; /* last sector on CD; <= 0: -(PC file handle) */
-    /* 0x0C */ CdlLOC cur; /* read position */
-    /* 0x10 */ u32 remaining; /* bytes left to read */
-} EGSFile;
 
 /* FOG: a directory of files packed together on the CD (0x190 bytes). */
 typedef struct FogEntry {

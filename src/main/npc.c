@@ -4793,13 +4793,13 @@ void NPCCopDamagedCallback(s16 id, s16 by) {
 
 void NPCCopKilledWashington(s16 id, s16 by, s32 refId, s32 objective, s32 objective2) {
     if (by == gPlayerOffset) {
-        if (gObjectives == NULL || !(gObjectives->unk20 & (1 << objective))) {
+        if (gObjectives == NULL || !(gObjectives->parametersFailed & (1 << objective))) {
             if (++gLevelInnocentsKilled == 1) {
                 if (refId != -1 && !(gameObjectsInfo[refId].runtime->flags1 & 0x80) && refId != GOBJ_ID_666
                     && gameObjectsModelInfo[gameObjectsInfo[refId].modelIndex].type == GOBJ_TYPE_BOMB) {
                     NPCHazmatKill(id, by);
                     if (gObjectives != NULL) {
-                        gObjectives->unk14 |= 1 << objective2;
+                        gObjectives->objectivesFailed |= 1 << objective2;
                     }
                 }
                 if (SysSoundIsXAPlaying()) {
@@ -4811,7 +4811,7 @@ void NPCCopKilledWashington(s16 id, s16 by, s32 refId, s32 objective, s32 object
     } else if (refId != -1) {
         if (!(gameObjectsInfo[refId].runtime->flags1 & 0x80) && refId != GOBJ_ID_666
             && gameObjectsModelInfo[gameObjectsInfo[refId].modelIndex].type == GOBJ_TYPE_BOMB
-            && (gObjectives == NULL || !(gObjectives->unk14 & (1 << objective2)))) {
+            && (gObjectives == NULL || !(gObjectives->objectivesFailed & (1 << objective2)))) {
             if (SysSoundIsXAPlaying()) {
                 SysStopXA();
             }

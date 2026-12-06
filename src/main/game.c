@@ -20,7 +20,7 @@ static void GameSysLevelStart(SysMsg *msg);
 static void GameSysMsg3(SysMsg *msg);
 
 /* .data: the message table installed as gSysInfo.levelMsgTable (level overlays post to it) */
-static SysMsgDesc mGameMsgTable[46] = {
+static SysMsgDesc mGameMsgTable[MSG_COUNT] = {
     { 0, NULL, NULL }, { MSG_START, GameSysLevelStart, NULL }, { 2, NULL, NULL },
     { 3, GameSysMsg3, NULL }, { MSG_FRAME, (SysMsgHandler)GameSysJoystick, NULL },
     { 5, NULL, NULL }, { 6, NULL, NULL }, { 7, NULL, NULL }, { 8, NULL, NULL }, { 9, NULL, NULL },

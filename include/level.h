@@ -27,19 +27,92 @@ void NPCHazmatStart(s32 id);
 void SysPlayXA(s32 track, s32 arg1, s32 arg2);
 void InterfaceCountdownAbort(void);
 
-/* Two lists: the primary objectives (flags 0x10/0x14/0x18) and a second list (flags 0x20/0x24) */
+/*
+ * Objectives and mission parameters of a level (SaveObjectivesNTimersReinit installs the
+ * overlay's table as gObjectives; the bit masks are saved in continue points). Objectives
+ * must be done, parameters must not be broken; each list has one bit per entry in the masks.
+ */
 typedef struct LevelObjectives {
-    /* 0x00 */ s32 primaryCount;
-    /* 0x04 */ char **primaryTexts;
-    /* 0x08 */ s32 count;
-    /* 0x0C */ char **texts;
-    /* 0x10 */ u32 completed; /* bit per objective */
-    /* 0x14 */ u32 unk14;     /* bit per objective */
-    /* 0x18 */ u32 unk18;     /* bit per objective */
-    /* 0x1C */ u32 unk1C;     /* bit per objective */
-    /* 0x20 */ u32 unk20;     /* bit per objective */
-    /* 0x24 */ u32 unk24;     /* bit per objective */
+    /* 0x00 */ s32 objectiveCount;
+    /* 0x04 */ char **objectiveTexts;
+    /* 0x08 */ s32 parameterCount;
+    /* 0x0C */ char **parameterTexts;
+    /* 0x10 */ u32 completed;        /* objectives done */
+    /* 0x14 */ u32 objectivesFailed; /* objectives that can no longer be done */
+    /* 0x18 */ u32 objectivesAdded;  /* objectives given to the player so far (listed in the menu) */
+    /* 0x1C */ u32 objectivesOnMap;  /* objectives with a marker on the menu's map */
+    /* 0x20 */ u32 parametersFailed; /* parameters broken */
+    /* 0x24 */ u32 parametersAdded;  /* parameters given to the player so far */
 } LevelObjectives;
+
+#define OBJ_BIT(n) (1 << (n)) /* LevelObjectives mask bit of objective/parameter n */
+
+/* LevelMissionFailed() isObjective: what failed */
+#define FAILED_PARAM 0     /* a mission parameter was broken */
+#define FAILED_OBJECTIVE 1 /* a primary objective can no longer be done */
+
+/* LevelMissionFailed() xa: an XA_* line, or */
+#define LEVEL_XA_NONE -1    /* no voice-over */
+#define LEVEL_XA_DEFAULT -2 /* the generic mission-failed voice-over */
+
+/* Mission briefing shown while the level loads (gBriefings; the menu shows it too). */
+typedef struct Briefing {
+    /* 0x00 */ char *heading[3]; /* place, location, date and time */
+    /* 0x0C */ s32 pageCount;
+    /* 0x10 */ char **pages;
+} Briefing;
+
+extern Briefing *gBriefings;
+
+#define LEVEL_ZOOM_POINTS 4
+#define LEVEL_MAX_SECTORS 128
+#define LEVEL_SECTOR_LINKS 15
+
+/* Sector table at the end of LevelData */
+typedef struct LevelSectors {
+    /* 0x00 */ u8 unk00[0xC];
+    /* 0x0C */ s32 count;
+    /* 0x10 */ s32 gabeSector; /* the player's sector (start, then saved by continue points) */
+    /* 0x14 */ u8 links[LEVEL_MAX_SECTORS][LEVEL_SECTOR_LINKS]; /* per sector: linked sectors,
+                                                                   0xFF = itself, 0xFE = none */
+} LevelSectors; /* size 0x794 */
+
+/* Level data: \<LEVEL>\<LEVEL>.DAT, or its copy in DLF.RFF (gLevData, the levdata buffer) */
+typedef struct LevelData {
+    /* 0x00 */ u8 fogOn;            /* camera depth cue fog */
+    /* 0x01 */ u8 terrainFogShift;  /* EGSDisplaySetTerrainFog */
+    /* 0x02 */ s16 terrainFogStart; /* 0: 0x7FF */
+    /* 0x04 */ u8 fogColor[4];
+    /* 0x08 */ u8 flashlightColor[3];
+    /* 0x0B */ u8 terrain; /* SetupTerrain kind */
+    /* 0x0C */ s32 zoomPoints[LEVEL_ZOOM_POINTS][4]; /* x, y, z, sector */
+    /* 0x4C */ s16 engageStep; /* target score step of the NPC profile */
+    /* 0x4E */ s16 collideX;
+    /* 0x50 */ s16 collideZ;
+    /* 0x52 */ s16 maxActiveNPCs;
+    /* 0x54 */ s16 scrimSrcX; /* VRAM of the scrim texture, 0: no scrolling */
+    /* 0x56 */ s16 scrimSrcY;
+    /* 0x58 */ s16 scrimDstX; /* VRAM scratch column for the scroll */
+    /* 0x5A */ s16 scrimDstY;
+    /* 0x5C */ u8 unk5C[0x10];
+    /* 0x6C */ LevelSectors sectors;
+} LevelData; /* size 0x800 */
+
+/* Header of \<LEVEL>\DLF.RFF (the level's data file); the offsets are from its start. */
+typedef struct LevelLoadHeader {
+    /* 0x00 */ s32 permHog;     /* permanent hog; everything from here on is freed on restart */
+    /* 0x04 */ s32 hanHog;      /* level animations hog ... */
+    /* 0x08 */ s32 cacheOffset; /* ... up to the terrain cache (equal: no animations) */
+    /* 0x0C */ s32 worldOffset; /* <LEVEL>.BIN */
+    /* 0x10 */ s32 levData;     /* <LEVEL>.DAT */
+    /* 0x14 */ u8 unk14[0x18];
+    /* 0x2C */ s32 headerCopy;  /* where the header is kept once loaded */
+    /* 0x30 */ u8 *base;        /* set when loaded: address of the file */
+    /* 0x34 */ u32 preloadCount;
+    /* 0x38 */ u8 preload[0x30]; /* sector of each preloaded terrain cache block */
+    /* 0x68 */ s32 menuHogOffset;
+    /* 0x6C */ u8 unk6C[0x4C];
+} LevelLoadHeader; /* size 0xB8 */
 
 extern LevelObjectives *gObjectives;
 extern u8 gMissionFailed;
@@ -82,7 +155,7 @@ extern s32 gLevelKeycardsTaken;
 extern u32 gWeaponsAvailable[];
 void npcSetLevelAlert(void);
 void WeaponSetWeaponFiredCallback(void (*cb)());
-void LevelMissionFailed(s16 reason, s32 xa, u8 secondary);
+void LevelMissionFailed(s16 reason, s32 xa, u8 isObjective);
 void StringMissionFailedMsg();
 void LevelObjectivesIncomplete(void *msg);
 void DamageDestroyImmediately(s32 by, s32 id);

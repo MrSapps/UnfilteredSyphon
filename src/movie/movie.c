@@ -25,17 +25,8 @@ typedef struct DrawEnv {
     /* 0x00 */ MovieRect clip;
 } DrawEnv;
 
-/* Head of an EGS file handle (egsfile.c's EGSFile). */
-typedef struct MovieFile {
-    /* 0x00 */ u32 pos;
-    /* 0x04 */ u32 size;
-} MovieFile;
-
 /* STR sector type of a video frame sector */
 #define ST_TYPE_VIDEO 0x8001
-
-/* bytes per CD sector */
-#define CD_SECTOR_SIZE 0x800
 
 /* Error codes returned by the player (EGS error numbers). */
 #define MOVIE_OK 0
@@ -56,7 +47,7 @@ static const char mMovieSourceFile[] = "bin/movie.c";
 #define ASSERT_MOVIE(cond) if (!(cond)) EGSDebugAssert(1, 0, mMovieSourceFile, __LINE__)
 
 /* Player state; the library modules linked after this TU own the rest of movie.ovl's data */
-static s32 mMovieFile = 0;                  /* EGS file handle (MovieFile *) */
+static s32 mMovieFile = 0;                  /* EGS file handle (EGSFile *) */
 static s32 mMovieX = 0;                     /* screen position */
 static s32 mMovieY = 0;
 static s32 mMovieLastFrame = -1;            /* -1: play the whole stream */
@@ -231,7 +222,7 @@ s32 MovieGetNextFrame(u32 **addr, StHeader **hdr) {
             } else if (mMovieLastFrame > 0) {
                 mMovieFrameCount = mMovieLastFrame;
             } else {
-                mMovieFrameCount = ((MovieFile *)mMovieFile)->size / ((*hdr)->sectors * CD_SECTOR_SIZE);
+                mMovieFrameCount = ((EGSFile *)mMovieFile)->size / ((*hdr)->sectors * CD_SECTOR_SIZE);
             }
             if (mMovieEndOfStream) {
                 frame = 0;

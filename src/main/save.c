@@ -9,6 +9,7 @@
 #include "weapon.h"
 #include "save.h"
 #include "level.h"
+#include "egsdev.h"
 #include "main.h"
 
 /* .sdata */
@@ -67,8 +68,7 @@ typedef struct ContinueData {
     /* 0x090 */ s32 countdown;
     /* 0x094 */ s32 internalTimer;
     /* 0x098 */ s32 exeTick;
-    /* 0x09C */ s32 orient[3];
-    /* 0x0A8 */ s32 unkA8;
+    /* 0x09C */ s32 orient[4]; /* the player's facing (frame z axis), y negated; [3] unused */
     /* 0x0AC */ s32 position[4]; /* x, y, z, sector for TerrainZoomAndOrient */
     /* 0x0BC */ u16 health;
     /* 0x0BE */ u16 armor;
@@ -93,7 +93,7 @@ typedef struct PlayerSave {
 typedef struct GameObjectWeaponInfo {
     /* 0x00 */ u8 unk00[0x24];
     /* 0x24 */ u32 weapon : 8;
-    u32 unk24 : 4;
+    u32 flags24 : 4;
     u32 kind : 2;
 } GameObjectWeaponInfo;
 
@@ -133,11 +133,11 @@ void SaveObjectivesNTimersReinit(LevelObjectives *objectives, s32 *timer) {
     gObjectives = objectives;
     if (objectives != NULL) {
         objectives->completed = mContinueData.objectives[0];
-        objectives->unk14 = mContinueData.objectives[1];
-        objectives->unk18 = mContinueData.objectives[2];
-        objectives->unk1C = mContinueData.objectives[3];
-        objectives->unk20 = mContinueData.objectives[4];
-        objectives->unk24 = mContinueData.objectives[5];
+        objectives->objectivesFailed = mContinueData.objectives[1];
+        objectives->objectivesAdded = mContinueData.objectives[2];
+        objectives->objectivesOnMap = mContinueData.objectives[3];
+        objectives->parametersFailed = mContinueData.objectives[4];
+        objectives->parametersAdded = mContinueData.objectives[5];
     }
     if (mContinueData.countdown == 0) {
         InterfaceCountdownAbort();
@@ -218,44 +218,10 @@ s32 SavePlayerRestore(void) {
 #define SAVE_OBJECT_MAX 0x280
 #define SAVE_GENERATOR_MAX 100
 
-/* Bit n of a bit array that may start at any byte (the code allows for an unaligned base). */
-#define BITARRAY_SET(base, n)                               \
-    {                                                       \
-        u8 *p_ = (u8 *)(base);                              \
-        s32 b_ = (n);                                       \
-        s32 w_;                                             \
-        u32 m_;                                             \
-        if ((u32)p_ & 3) {                                  \
-            b_ = (n) + ((u32)p_ & 3) * 8;                   \
-            p_ = (u8 *)((u32)p_ & ~3);                      \
-        }                                                   \
-        w_ = b_ >> 5;                                       \
-        m_ = 1 << (b_ & 0x1F);                              \
-        ((u32 *)p_)[w_] |= m_;                              \
-    }
-#define BITARRAY_CLEAR(base, n)                             \
-    {                                                       \
-        u8 *p_ = (u8 *)(base);                              \
-        s32 b_ = (n);                                       \
-        s32 w_;                                             \
-        u32 m_;                                             \
-        if ((u32)p_ & 3) {                                  \
-            b_ = (n) + ((u32)p_ & 3) * 8;                   \
-            p_ = (u8 *)((u32)p_ & ~3);                      \
-        }                                                   \
-        w_ = b_ >> 5;                                       \
-        m_ = 1 << (b_ & 0x1F);                              \
-        ((u32 *)p_)[w_] &= ~m_;                             \
-    }
-
-typedef struct LevData {
-    /* 0x00 */ u8 unk00[0x7C];
-    /* 0x7C */ s32 sector;
-} LevData;
 
 extern u8 gMissionFailed;
 extern s16 gGabeSector;
-extern LevData *gLevData;
+extern LevelData *gLevData;
 extern s32 gNPCGeneratorCount;
 extern u16 *generatorInfo; /* 0x10-byte records, id first */
 extern s32 gSaveLevelData[1];
@@ -289,7 +255,7 @@ void SaveStoreContinue(void) {
     ASSERT(gLevelGameObjCount < SAVE_OBJECT_MAX);
 #line 311
     ASSERT(gNPCGeneratorCount < SAVE_GENERATOR_MAX);
-    gLevData->sector = mContinueData.sector = gGabeSector;
+    gLevData->sectors.gabeSector = mContinueData.sector = gGabeSector;
     mContinueData.orient[0] = gObjPlayer->anim->frame->matrix.m[0][2];
     mContinueData.orient[1] = gObjPlayer->anim->frame->matrix.m[1][2];
     mContinueData.orient[2] = gObjPlayer->anim->frame->matrix.m[2][2];
@@ -299,11 +265,11 @@ void SaveStoreContinue(void) {
 #line 325
     ASSERT(gObjectives != NULL);
     mContinueData.objectives[0] = gObjectives->completed;
-    mContinueData.objectives[1] = gObjectives->unk14;
-    mContinueData.objectives[2] = gObjectives->unk18;
-    mContinueData.objectives[3] = gObjectives->unk1C;
-    mContinueData.objectives[4] = gObjectives->unk20;
-    mContinueData.objectives[5] = gObjectives->unk24;
+    mContinueData.objectives[1] = gObjectives->objectivesFailed;
+    mContinueData.objectives[2] = gObjectives->objectivesAdded;
+    mContinueData.objectives[3] = gObjectives->objectivesOnMap;
+    mContinueData.objectives[4] = gObjectives->parametersFailed;
+    mContinueData.objectives[5] = gObjectives->parametersAdded;
     mContinueData.countdown = InterfaceCountdownGet();
     mContinueData.objects[0].id = -1;
     mContinueData.objects[0].data0 = 0;
@@ -316,9 +282,9 @@ void SaveStoreContinue(void) {
         ASSERT(saved < CONTINUE_OBJECTS_MAX);
         if (obj != NULL) {
             if (obj->healthInfo->health > 0) {
-                BITARRAY_SET(mContinueData.objAlive, i);
+                SetBit((u8 *)mContinueData.objAlive, i);
             } else {
-                BITARRAY_CLEAR(mContinueData.objAlive, i);
+                ClearBit((u8 *)mContinueData.objAlive, i);
             }
         }
         SysPostMessage(MSG_SAVE_STATE, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, i, (s32)&entry->data1, (s32)&entry->data0, 0, 0);
@@ -346,22 +312,6 @@ void SaveStoreContinue(void) {
     gContinueLevel = 1;
 }
 
-/* Bit n of a bit array that may start at any byte (see BITARRAY_SET). */
-static inline u32 BitArrayTest(void *base, s32 n) {
-    u8 *p = base;
-    s32 b = n;
-    s32 w;
-    u32 m;
-
-    if ((u32)p & 3) {
-        b = n + ((u32)p & 3) * 8;
-        p = (u8 *)((u32)p & ~3);
-    }
-    w = b >> 5;
-    m = 1 << (b & 0x1F);
-    return ((u32 *)p)[w] & m;
-}
-
 s32 SaveRestoreContinue(void) {
     s32 saved = 0;
     s32 dummy = 0;
@@ -377,7 +327,7 @@ s32 SaveRestoreContinue(void) {
     ASSERT(mContinueData.objCount == gLevelGameObjCount);
 #line 467
     ASSERT(mContinueData.generatorCount == gNPCGeneratorCount);
-    gGabeSector = gLevData->sector = mContinueData.sector;
+    gGabeSector = gLevData->sectors.gabeSector = mContinueData.sector;
     TerrainZoomAndOrient(mContinueData.position, mContinueData.orient, mContinueData.sector);
     GameCameraRequestCutToBehind();
     WeaponRestoreSaveInfo(mContinueData.weaponInfo);
@@ -385,7 +335,7 @@ s32 SaveRestoreContinue(void) {
     for (i = 0; i < gLevelGameObjCount; i++) {
         obj = gameObjectsInfo[i].runtime;
         if (obj != NULL) {
-            if (!BitArrayTest(mContinueData.objAlive, i)) {
+            if (!TestBit((u8 *)mContinueData.objAlive, i)) {
                 obj->healthInfo->health = -1;
             }
         }
