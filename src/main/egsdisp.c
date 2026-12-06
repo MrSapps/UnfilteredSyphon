@@ -771,7 +771,7 @@ s32 iEGSDisplaySort(EGSCamera *camera, u8 sortHMDs, s32 tick) {
     gSubsectorPolysSorted = 0;
     gGameTick = tick;
     camera->polysSorted = 0;
-    camera->unkA2 = 0;
+    camera->sectorsSorted = 0;
     gPacketAreaEnd = (&gOutPacket)[gCurrentDrawBuffer] + gPacketAreaSize;
     end = gPacketAreaEnd;
     anims = camera->anims;
@@ -1877,10 +1877,10 @@ HAnimation *EGSDisplayHAStart3(EGSAnim *anim, s32 animId, s32 loop, s32 type, s3
     ha->data = data;
     ha->cur = data;
     ha->frame = -1;
-    ha->unk18 = -1;
+    ha->unused18 = -1;
     ha->id = animId;
     ha->speed = speed;
-    ha->unk30 = 0;
+    ha->unused30 = 0;
     ha->callbackFlags = 0;
     ha->callback = NULL;
     ha->callbackArg = 0;
@@ -2695,7 +2695,7 @@ void EGSDisplayFlashlightInit(EGSFlashlight *fl) {
     fl->frame = NULL;
     fl->headFlag = 0;
     fl->shift = 6;
-    fl->unk18 = 0;
+    fl->unused18 = 0;
     fl->color = 0xFFFFFF;
 }
 

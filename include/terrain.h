@@ -11,12 +11,13 @@
 
 /* Sector/object model data as loaded (EMD). Offsets are segment:offset until fixed up. */
 typedef struct EMDHeader {
-    /* 0x00 */ u8 unk00[2];
+    /* 0x00 */ u8 bank; /* sectors: VRAM bank in the high nibble (EGSSectorModel) */
+    /* 0x01 */ u8 unused01;
     /* 0x02 */ s16 fixed; /* -1 once the offsets are pointers */
     /* 0x04 */ s32 offsets[EMD_OFFSET_COUNT]; /* segment in bits 14+, offset in the low 14 */
-    /* 0x88 */ u8 unk88[4];
+    /* 0x88 */ u32 pages; /* sectors: texture pages used (EGSSectorModel.pages) */
     /* 0x8C */ u8 *segments[4]; /* 64K each */
-    /* 0x9C */ s32 unk9C;        /* segment:offset like offsets[] */
+    /* 0x9C */ s32 unused9C; /* segment:offset like offsets[], fixed up but never read */
 } EMDHeader;
 
 /* Defined in terrain.c */

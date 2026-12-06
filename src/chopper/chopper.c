@@ -465,7 +465,7 @@ static void ChopperLevelStart(void) {
     EGSFrameUpdateHierarchy(mChopper->anim->frame);
     EGSDisplayFlashlightInit(&mSearchlight);
     EGSDisplayFlashlightParams(&mSearchlight, 0x96, 0xC, 6);
-    mSearchlight.unk18 = 0x28;
+    mSearchlight.unused18 = 0x28;
     EGSDisplayFlashlightFrame(&mSearchlight, mLightFrame, 0);
     if (gObjectives != NULL && (gObjectives->completed & (1 << OBJ_DISABLE_RADAR))) {
         SysExeTickQueueTimer((void (*)(s32))ChopperActivateAfterRadio, 0x78, 0);

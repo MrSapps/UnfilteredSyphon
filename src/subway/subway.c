@@ -304,7 +304,7 @@ static void SubwayStopTexAnims(void) {
 static void TrainSystemInit(s32 near, s32 far, s32 range, s32 width, s32 shift) {
     EGSDisplayFlashlightInit(&mHeadlight);
     EGSDisplayFlashlightParams(&mHeadlight, range, width, shift);
-    mHeadlight.unk18 = 0x28;
+    mHeadlight.unused18 = 0x28;
     mTrainNearDist = near;
     mTrainFarDist = far;
     mTrains.count = 0;

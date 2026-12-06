@@ -596,11 +596,11 @@ void TerrainStreamCallback(StreamReq *req) {
             emd->offsets[i] = (s32)(emd->segments[seg] + off % (gSectorsPerBlock << 11));
         }
     }
-    off = emd->unk9C;
+    off = emd->unused9C;
     seg = off / (gSectorsPerBlock << 11);
 #line 927
     ASSERT(seg < 4);
-    emd->unk9C = (s32)(emd->segments[seg] + off % (gSectorsPerBlock << 11));
+    emd->unused9C = (s32)(emd->segments[seg] + off % (gSectorsPerBlock << 11));
     SectorActivated(sector);
     HotboxInit(anim);
     EGSDisplayGetSectorBox(emd, anim->master);
