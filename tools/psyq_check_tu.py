@@ -5,24 +5,20 @@ compare every section of the resulting SN OBJ against orig/scus_942.40.
 usage: tools/psyq_check_tu.py [--keep DIR] [--flags "-O2 -G8"] egshog egstex ...
        tools/psyq_check_tu.py chopper menu ...          (overlay TUs, see below)
 
-Where each section of a TU lives is taken from config/scus_942.40.yaml: the `c`
-subsegment gives .text, and dotted subsegments named after the TU (`.rodata`,
-`.data`, `.sdata`, `.sbss`, `.bss`) give the data sections the C object provides
-(see docs/data_layout.md).  Contents are compared with relocated fields
-masked; sizes are compared after rounding the OBJ section up to 4 (psylink
-aligns each object's section).  A section the OBJ has but the yaml does not
-place is reported as "unplaced" (its bytes are still in a splat data segment).
+Where each section of a TU lives is taken from config/sections.txt (see
+docs/data_layout.md).  Contents are compared with relocated fields masked; sizes
+are compared after rounding the OBJ section up to 4 (psylink aligns each object's
+section).  A section the OBJ has but config/sections.txt does not place is
+reported as "unplaced".
 
 The source is staged as s/<tu>.c so __FILE__ matches the original ("s/<tu>.c").
 ccpsx defines _PSYQ, which include/common.h uses to turn INCLUDE_ASM into markers;
 tools/psyq_cc.py runs ccpsx -S, expands them with tools/psyq_asm.py, then aspsx.
 
-Overlays: a TU named after an overlay (config/ovl/<tu>.yaml, src/<tu>/<tu>.c) is
-compiled with -O2 -G0 (the overlays have no gp data) unless --flags is given, and
-compared against orig/bin/<tu>.ovl using that yaml's subsegments.  In the link the
-sections are renamed (.text -> <ovl>.text, ...; tools/gen_psylink.py); the check
-works on the object's own names.  The overlay's bss range in the yaml is the
-segment's `bss_size` past the first bss subsegment.
+Overlays: a TU named after an overlay (src/<tu>/<tu>.c) is compiled with -O2 -G0
+(the overlays have no gp data) unless --flags is given, and compared against
+orig/bin/<tu>.ovl.  In the link the sections are renamed (.text -> <ovl>.text, ...;
+tools/gen_psylink.py); the check works on the object's own names.
 """
 import argparse
 import os
@@ -31,8 +27,6 @@ import struct
 import subprocess
 import sys
 import tempfile
-
-import yaml
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(TOOLS)
@@ -44,86 +38,48 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from configure import ASPSX_DEFAULT, ASPSX_VERSION  # noqa: E402  (the per-TU aspsx version)
 
 EXE_DELTA = 0x8000F800      # vram - file offset for scus_942.40
-YAML_TO_SN = {"c": ".text", ".rodata": ".rdata", ".data": ".data", ".sdata": ".sdata",
-              ".sbss": ".sbss", ".bss": ".bss"}
 SECTIONS = [".rdata", ".text", ".data", ".sdata", ".sbss", ".bss"]
 
 
-def main_subsegments():
-    """[(type, name, vram)] of the main segment, plus a final end marker."""
-    cfg = yaml.safe_load(open(os.path.join(ROOT, "config/scus_942.40.yaml")))
-    main = next(s for s in cfg["segments"] if isinstance(s, dict) and s.get("name") == "main")
+def section_table():
+    """[(module, object, section, vram start, vram end)] from config/sections.txt."""
     out = []
-    for s in main["subsegments"]:
-        if isinstance(s, list):
-            start, typ = s[0], s[1]
-            name = s[2] if len(s) > 2 else None
-            vram = start + EXE_DELTA
-        else:
-            typ, name = s["type"], s.get("name")
-            vram = s["vram"] if "vram" in s else s["start"] + EXE_DELTA
-        out.append((typ, name, vram))
-    out.append(("end", None, 0x801377DC))   # end of .bss (orig/siphon.map)
+    for l in open(os.path.join(ROOT, "config/sections.txt")):
+        f = l.split("#", 1)[0].split()
+        if f:
+            out.append((f[0], f[1], f[2], int(f[3], 16), int(f[4], 16)))
     return out
 
 
-def ovl_yaml(tu):
-    p = os.path.join(ROOT, "config/ovl/%s.yaml" % tu)
-    return p if os.path.exists(p) else None
+def is_overlay(tu):
+    return tu != "main" and os.path.isdir(os.path.join(ROOT, "src", tu))
 
 
-def ovl_subsegments(tu):
-    """[(type, name, vram)] of overlay <tu>'s code segment, plus an end marker, and
-    the segment's (vram - file offset) delta."""
-    cfg = yaml.safe_load(open(ovl_yaml(tu)))
-    seg = next(s for s in cfg["segments"] if isinstance(s, dict) and s.get("type") == "code")
-    delta = seg["vram"] - seg.get("start", 0)
-    out = []
-    end = None
-    for s in seg["subsegments"]:
-        if isinstance(s, list):
-            start, typ = s[0], s[1]
-            name = s[2] if len(s) > 2 else None
-            vram = start + delta
-        else:
-            typ, name = s["type"], s.get("name")
-            vram = s["vram"] if "vram" in s else s["start"] + delta
-        if typ in ("bss", ".bss") and end is None:
-            end = vram + seg.get("bss_size", 0)
-        out.append((typ, name, vram))
-    if end is None:                       # no bss: the file end
-        nxt = cfg["segments"][cfg["segments"].index(seg) + 1]
-        end = (nxt[0] if isinstance(nxt, list) else nxt["start"]) + delta
-    out.append(("end", None, end))
-    return out, delta
+def ovl_delta(tu):
+    """vram - file offset of overlay <tu>: its lowest address is file offset 0."""
+    return min(lo for mod, _, _, lo, _ in section_table() if mod == tu)
 
 
 def tu_layout(tu):
     """{SN section name: (vram start, vram end)} for the parts of <tu> its C object provides."""
-    subs = ovl_subsegments(tu)[0] if ovl_yaml(tu) else main_subsegments()
-    lay = {}
-    for i, (typ, name, vram) in enumerate(subs[:-1]):
-        if name == tu and typ in YAML_TO_SN:
-            lay[YAML_TO_SN[typ]] = (vram, subs[i + 1][2])
-    return lay
+    mod = tu if is_overlay(tu) else "main"
+    return {sec: (lo, hi) for m, obj, sec, lo, hi in section_table() if m == mod and obj == tu}
 
 
 def known_addresses(ovl=None):
-    """{name: vram} from orig/siphon.map (globals) and config/symbols (main's files,
-    or only overlay <ovl>'s: overlays share addresses)."""
+    """{name: vram} of the globals in orig/siphon.map (for an overlay only its own and
+    main's: overlays share addresses)."""
+    lo, hi = 0, 0x801377E0
+    if ovl:
+        rows = [r for r in section_table() if r[0] == ovl]
+        lo, hi = min(r[3] for r in rows), max(r[4] for r in rows)
     out = {}
-    ovls = {f[:-5] for f in os.listdir(os.path.join(ROOT, "config/ovl")) if f.endswith(".yaml")}
-    for f in sorted(os.listdir(os.path.join(ROOT, "config/symbols"))):
-        if f.split(".")[0] in ovls and f.split(".")[0] != ovl:
-            continue
-        for l in open(os.path.join(ROOT, "config/symbols", f)):
-            m = re.match(r"\s*(\w+)\s*=\s*(0x[0-9A-Fa-f]+);", l)
-            if m:
-                out[m.group(1)] = int(m.group(2), 16)
     for l in open(os.path.join(ROOT, "orig/siphon.map")):
         m = re.match(r"\s([0-9A-F]{8})\s\s(\w+)$", l)
         if m:
-            out[m.group(2)] = int(m.group(1), 16)
+            a = int(m.group(1), 16)
+            if a < 0x801377E0 or lo <= a < hi:
+                out[m.group(2)] = a
     return out
 
 
@@ -181,14 +137,14 @@ def main():
     known_main = known_addresses()
     bad_total = 0
     for tu in args.tus:
-        ovl = ovl_yaml(tu) is not None
+        ovl = is_overlay(tu)
         # stage the source as <sdir>/<tu>.c: s/ for the main exe (__FILE__ = "s/<tu>.c")
         sdir = "s" if not ovl else "s_" + tu
         if not os.path.exists(os.path.join(work, sdir)):
             os.symlink(os.path.join(ROOT, "src", tu if ovl else "main"), os.path.join(work, sdir))
         if ovl:
             orig = open(os.path.join(ROOT, "orig/bin/%s.ovl" % tu), "rb").read()
-            delta = ovl_subsegments(tu)[1]
+            delta = ovl_delta(tu)
         else:
             orig, delta = exe, EXE_DELTA
         known = known_addresses(tu) if ovl else known_main
@@ -214,7 +170,7 @@ def main():
             if name not in lay:
                 if have:
                     ok = False
-                    lines.append("%-6s unplaced (0x%x bytes, not in the yaml)" % (name, len(sec.data) or sec.bss))
+                    lines.append("%-6s unplaced (0x%x bytes, not in config/sections.txt)" % (name, len(sec.data) or sec.bss))
                 continue
             lo, hi = lay[name]
             if not have:

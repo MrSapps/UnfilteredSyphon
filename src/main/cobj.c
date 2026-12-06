@@ -23,7 +23,7 @@
 #include "egsdebug.h"
 
 /* cobj.c's data (docs/data_layout.md). The two zero words after sectorCobj in
- * .sdata are unreferenced and stay in the splat blob: their TU is unclear. */
+ * .sdata are unreferenced; terrain.c defines them (mTerrainUnusedHead). */
 static CobjInfo *mCobjFreeList = NULL;
 CobjInfo *sectorCobj = &sectorInfo;
 

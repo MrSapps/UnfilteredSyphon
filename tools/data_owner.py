@@ -5,7 +5,7 @@
     tools/data_owner.py --section .sdata  # whole section, every address with its users
 
 Every lui/lo16 pair and every $gp-relative access in orig/scus_942.40 .text is
-attributed to the TU (yaml c/asm subsegment) containing the instruction.  Per-TU
+attributed to the object whose .text contains the instruction (config/sections.txt).  Per-TU
 data is laid out by psylink in link (= .text) order and, inside a TU, in
 definition order, so a TU's static data shows up as one contiguous run of
 addresses only it references.  Globals that sit inside such a run belong to the
@@ -13,7 +13,9 @@ TU too; .sbss/.bss globals that are *not* in a run are uninitialised commons,
 which psylink appends at the end of .sbss/.bss in hash order (they belong to no
 TU's section and stay `.comm` tentative definitions in C).
 
-Names come from orig/siphon.map (globals) and config/symbols (everything else).
+Names come from orig/siphon.map (globals) and, for statics, the local symbols of the
+ccpsx objects of the last build (build/psyq/cc/<tu>.obj) placed at their TU's
+section addresses (config/sections.txt).
 """
 import argparse
 import re
@@ -35,25 +37,39 @@ LOADSTORE = (0x09, 0x0D, 0x20, 0x21, 0x23, 0x24, 0x25, 0x28, 0x29, 0x2B, 0x22, 0
 
 
 def text_tus():
-    """[(vram start, name)] of the code subsegments of the main segment."""
-    out = []
-    for l in (ROOT / "config/scus_942.40.yaml").read_text().splitlines():
-        m = re.match(r"\s*- \[(0x[0-9A-Fa-f]+), (c|asm|textbin|hasm), (\w+)\]", l)
-        if m:
-            out.append((int(m.group(1), 16) - 0x800 + BASE, m.group(3)))
-        elif re.match(r"\s*- \[0x[0-9A-Fa-f]+, (data|sdata)", l):
-            out.append((int(re.match(r"\s*- \[(0x[0-9A-Fa-f]+)", l).group(1), 16) - 0x800 + BASE, None))
-            break
-    return out
+    """[(vram start, name)] of the main exe's .text pieces (config/sections.txt), then
+    (end, None)."""
+    rows = []
+    for l in (ROOT / "config/sections.txt").read_text().splitlines():
+        f = l.split("#", 1)[0].split()
+        if f and f[0] == "main" and f[2] == ".text":
+            rows.append((int(f[3], 16), int(f[4], 16), f[1]))
+    rows.sort()
+    return [(lo, n) for lo, _, n in rows] + [(rows[-1][1], None)]
+
+
+def static_names():
+    """{address: name} of the named statics in the built ccpsx objects of main."""
+    import sys
+    sys.path.insert(0, str(ROOT / "tools"))
+    from psyq_obj import read_lib
+    starts = {}
+    for l in (ROOT / "config/sections.txt").read_text().splitlines():
+        f = l.split("#", 1)[0].split()
+        if f and f[0] == "main":
+            starts[(f[1], f[2])] = int(f[3], 16)
+    n = {}
+    for obj in sorted((ROOT / "build/psyq/cc").glob("*.obj")):
+        o = read_lib(str(obj))[0].obj
+        for sec, off, name in o.locals:
+            start = starts.get((obj.stem, o.sections[sec].name))
+            if start is not None and not name.startswith(("$", ".")):
+                n.setdefault(start + off, name)
+    return n
 
 
 def names():
-    n = {}
-    for f in (ROOT / "config/symbols").glob("*.txt"):
-        for l in f.read_text().splitlines():
-            m = re.match(r"\s*(\w+)\s*=\s*(0x[0-9A-Fa-f]+);", l)
-            if m:
-                n.setdefault(int(m.group(2), 16), m.group(1))
+    n = static_names()
     glob = set()
     for l in (ROOT / "orig/siphon.map").read_text().splitlines():
         m = re.match(r"\s([0-9A-F]{8})\s\s(\w+)$", l)

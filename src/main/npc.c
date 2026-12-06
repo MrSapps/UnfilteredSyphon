@@ -95,7 +95,7 @@ static u8 mCopDamagedXAPlayed; /* cop damaged XA played */
 static u8 mNonCopDamagedByPC;
 static s32 mEnabledGeneratorCount; /* enabled generator count */
 /* 0x8011016C: psylink starts damage's .sbss 8-aligned (docs/psyq_build.md); the 4-byte
- * gap is a splat piece */
+ * gap is that padding */
 
 /* .bss */
 static VECTOR mRetreatDir; /* NPCGetMoveMode retreat direction */

@@ -222,4 +222,4 @@ s32 EGSAnimHMDLinkModel(EGSAnim *anim, void *model) {
 }
 
 /* gEGSMathIdentityMatrix (0x8001378C) used to be included here; it is the start
- * of egsmath.c's .rdata, assembled from a splat segment until egsmath is migrated. */
+ * of egsmath.c's .rdata, which defines it. */
