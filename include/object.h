@@ -33,6 +33,7 @@ ObjectCallback ObjectSetQuipObjectCallback(ObjectCallback cb);
 s32 ObjectSetSectorLighting(s32 sector);
 ObjectCallback ObjectSetSpecialAmbientCallback(ObjectCallback cb);
 ObjectCallback ObjectSetSpecialObjectCallback(ObjectCallback cb);
+u16 ObjectDoQuip(s32 id); /* queues the object's XA quip (GameObjectInfo.pathStart); 0xFFFF or the contact message */
 void ObjectTeleportPlayer(s16 id, s32 sector);
 void ObjectUpdateAmbientObjectSetting(s32 id, s32 type);
 void ROTATINGObjDispatch(SysMsg *msg);

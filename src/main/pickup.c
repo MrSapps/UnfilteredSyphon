@@ -26,6 +26,7 @@
 #include "player.h"
 #include "sound.h"
 #include "egsdebug.h"
+#include "init.h"
 
 /* pickup.c's data is defined below its types */
 
@@ -84,19 +85,7 @@ s32 gLevelKeycards;
 s32 gLevelKeycardsTaken;
 u32 gNextTickAllowMsgLongText;
 
-void PICKUPObjInit(Gobj *obj, SysMsg *msg); /* init.ovl */
-void SWITCHObjInit(Gobj *obj, s16 type); /* init.ovl */
-void BOMBObjInit(Gobj *obj); /* init.ovl */
-void DOORObjInit(Gobj *obj, s32 type); /* init.ovl */
-void ELEVATORObjInit(Gobj *obj, s32 type); /* init.ovl */
-void SiloMissileAction(Gobj *obj); /* cave.ovl (silo level) */
-void INTERACTObjInit(Gobj *obj, s16 type); /* init.ovl */
-void AUTOPICKUPObjInit(Gobj *obj); /* init.ovl */
 
-typedef struct SVECTOR16 {
-    s16 vx, vy, vz;
-} SVECTOR16;
-void COMPUTERObjInit(Gobj *obj, s16 type); /* init.ovl */
 
 /* flags1 bits 0-6: countdown timer */
 #define GOBJ_TIMER(obj) ((obj)->flags1 & 0x7F)
@@ -211,7 +200,6 @@ void iPickupPendingRemoveAt(s32 idx) {
     mPickupPending[mPickupPendingCount].showMsg = 0;
 }
 
-u16 TextAddMarker(u16 objId, char *str, s32 arg2, s32 arg3);
 void PickupAddUseMsg(s16 objId, s16 msgId) {
     char *str = NULL;
     s32 i;
@@ -255,7 +243,6 @@ void PickupAddUseMsg(s16 objId, s16 msgId) {
     }
 }
 
-void TextRemoveString();
 void PickupRemoveUseMsg(s16 objId) {
     s32 i;
     s16 type;
@@ -388,7 +375,13 @@ void PickUpInventory(s16 objId) {
     }
 }
 
-void PickupObjectSet(s16 objId, u8 armor, u8 weapon, s16 amount, u8 showMsg) {
+void PickupObjectSet(objId, armor, weapon, amount, showMsg)
+s16 objId;
+u8 armor;
+u8 weapon;
+s16 amount;
+u8 showMsg;
+{
     if (gObjPlayer->healthInfo->health > 0 && mPickupPendingCount < PICKUP_PENDING_MAX) {
         mPickupPending[mPickupPendingCount].objId = objId;
         mPickupPending[mPickupPendingCount].armor = armor;
@@ -399,7 +392,6 @@ void PickupObjectSet(s16 objId, u8 armor, u8 weapon, s16 amount, u8 showMsg) {
     }
 }
 
-void TextChangeStringDuration(u16 str, s32 ticks);
 void iPickupObjectTakenMsg(char *msg, s32 idx) {
     u8 show;
 
@@ -420,8 +412,7 @@ void iPickupObjectTakenMsg(char *msg, s32 idx) {
     }
 }
 
-u8 WeaponHasMaxAmmo(s32 weapon);
-s32 PickupObjectIsNotMaxed(s32 objId) {
+u8 PickupObjectIsNotMaxed(s32 objId) {
     char flakMsg[0x40];
     char ammoMsg[0x40];
     s16 armor;
@@ -805,7 +796,6 @@ void iDoorStopMoveSound(Gobj *obj) {
     }
 }
 
-s32 LevelDoEOL(u8 force);
 
 /* Elevator: walk the linked objects for the next floor's object (type 0xE ends the level). */
 s32 iElevatorCheckLevelExit(Gobj *obj) {
@@ -857,7 +847,7 @@ s32 UseLevelSpecificObject(void) {
     s32 type;
 
     if (gObjPlayer->id != gPlayerOffset) {
-        GameObjectInfo *info = (GameObjectInfo *)(gObjPlayer->id * sizeof(GameObjectInfo) + (u32)gameObjectsInfo);
+        GameObjectInfo *info = GOBJ_INFO(gObjPlayer->id);
         s32 b = INFO_PICKUP(info);
 
         /* through a u8 temp: cse sees `data = c`, so b stays canonical for the test (v0);
@@ -943,7 +933,7 @@ void AUTOPICKUPObjDispatch(SysMsg *msg) {
         break;
     }
     case MSG_SAVE_STATE: {
-        SVECTOR16 saved;
+        SVECTOR3 saved;
         VECTOR pos;
         VECTOR up;
 
@@ -1923,7 +1913,7 @@ void PICKUPObjDispatch(SysMsg *msg) {
                 pos.vz = obj->anim->frame->matrix.t[2];
                 pos.vy = -pos.vy;
             } else {
-                GameObjectInfo *info = (GameObjectInfo *)(obj->id * sizeof(GameObjectInfo) + (u32)gameObjectsInfo);
+                GameObjectInfo *info = GOBJ_INFO(obj->id);
 
                 pos.vx = info->matrix.t[0];
                 pos.vy = info->matrix.t[1];
@@ -1960,7 +1950,7 @@ void PICKUPObjDispatch(SysMsg *msg) {
         break;
     }
     case MSG_INIT:
-        PICKUPObjInit(obj, msg);
+        PICKUPObjInit(obj);
         break;
     }
 }

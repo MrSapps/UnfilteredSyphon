@@ -125,7 +125,8 @@ typedef struct TitleColor {
 
 #define XY(x, y) (((x) & 0xFFFF) | ((y) << 16))
 
-/* EGSDisplay primitive (0x28 bytes) */
+/* EGSDisplay primitive (0x28 bytes, siphon.map). Kept opaque: nothing in the game builds it, so which
+ * EGSPoly* kind it was cannot be told (no shared EGS prim type is 0x28 bytes). */
 typedef struct TitleBackground {
     /* 0x00 */ EGSListNode *node; /* in EGSCamera.polys, NULL while not displayed */
     /* 0x04 */ u8 packet[0x24]; /* OT depth and GPU packet (never built by this overlay) */
@@ -999,7 +1000,6 @@ static void TitleMainSelect(s32 item) {
     mCurItem = item;
 }
 
-void TextSetStringIntensity(u16 id, s32 r, s32 g, s32 b);
 
 static void TitleMenuSelect(s32 item) {
     TitleMenuEntry *menu;
@@ -1173,9 +1173,7 @@ static void TitleMainUpdate(void) {
     }
 }
 
-void TextAddStringMulti(u8 window, s32 count, char **strs, s32 ticks, EGSSprite *sprites, u16 *ids);
 
-s32 TextStringLength(u16 id, s32 arg1);
 
 /* Builds the text of the current menu. */
 static void TitleBuildMenu(void) {

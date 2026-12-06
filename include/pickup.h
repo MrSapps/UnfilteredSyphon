@@ -51,5 +51,7 @@ void iDoorPlayOpenSound(Gobj *obj);
 void iDoorUpdateOpenerSide(Gobj *obj, s32 openerId);
 void iKeyRestore(Gobj *obj);
 void iSwitchReactivate(Gobj *obj);
+u8 PickupObjectIsNotMaxed(s32 objId);
+void PickupObjectSet(); /* (s16 objId, u8 armor, u8 weapon, s16 amount, u8 showMsg); old-style: weapon.c and pickup.c (before the definition) call it with ints */
 
 #endif /* PICKUP_H */

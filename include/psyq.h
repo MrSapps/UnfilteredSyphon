@@ -44,6 +44,9 @@ typedef struct {
 } P_TAG;
 
 #define setlen(p, _len) (((P_TAG *)(p))->len = (u8)(_len))
+#define setcode(p, _code) (((P_TAG *)(p))->code = (u8)(_code))
+#define getcode(p) (u8)(((P_TAG *)(p))->code)
+#define setSemiTrans(p, abe) ((abe) ? setcode(p, getcode(p) | 0x02) : setcode(p, getcode(p) & ~0x02))
 
 typedef struct {
     u32 tag;

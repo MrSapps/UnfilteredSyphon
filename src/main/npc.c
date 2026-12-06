@@ -34,6 +34,7 @@
 #include "egsdebug.h"
 #include "egsmem.h"
 #include "object.h"
+#include "egshmd.h"
 
 /* Random XA lines, mNPCXALines[voice][kind] */
 typedef struct NPCXALines {
@@ -803,7 +804,6 @@ void NPCRegPCSound(s16 id) {
     }
 }
 
-s32 LevelGetPathInfo(s32 id, s32 *start, NPCPathPoint **path);
 void NPCGobjInit(Gobj *obj) {
     NPC *npc = (obj)->npc;
     VECTOR pos;
@@ -929,7 +929,6 @@ void NPCGobjInit(Gobj *obj) {
     }
 }
 
-void ParticleNPCFireShow(s16 id, VECTOR *pos, s32 size);
 void NPCPutFireOnNPCShow(s32 id) {
     VECTOR pos;
     s32 size;
@@ -945,7 +944,7 @@ void NPCPutFireOnNPCShow(s32 id) {
         pos.vy = obj->anim->data.frames[bone[i][0]]->matrix.t[1];
         pos.vz = obj->anim->data.frames[bone[i][0]]->matrix.t[2];
         pos.vy = -pos.vy;
-        ParticleNPCFireShow(obj->id | (i << 12), &pos, size);
+        ParticleNPCFireShow((s16)(obj->id | (i << 12)), &pos, size);
     }
     if (obj->npc != NULL) {
         (obj)->npc->flags |= 4;
@@ -955,21 +954,18 @@ void NPCPutFireOnNPCShow(s32 id) {
     }
 }
 
-void ParticleNPCFireHide(s16 id);
 void NPCPutFireOnNPCHide(s32 id) {
     s32 i;
     Gobj *obj = gameObjectsInfo[id].runtime;
 
     for (i = 0; i < 4; i++) {
-        ParticleNPCFireHide(obj->id | (i << 12));
+        ParticleNPCFireHide((s16)(obj->id | (i << 12)));
     }
     if (obj->npc != NULL) {
         (obj)->npc->flags &= ~4;
     }
 }
 
-void ParticleNPCFireFade(s16 id);
-s32 ParticleNPCFireMove(s16 id, VECTOR *pos, s32 arg2);
 void NPCPutFireOnNPCMove(s32 id) {
     Gobj *obj = gameObjectsInfo[id].runtime;
     s32 done = 0;
@@ -2164,7 +2160,6 @@ void initPointAction(NPCPathPoint *path, Gobj *obj, s32 kind) {
     }
 }
 
-u8 EGSDisplayHMDInActiveSector(EGSAnim *anim);
 void NPCRandomActions(Gobj *obj) {
     NPC *npc = (obj)->npc;
     u8 count;
@@ -2736,7 +2731,7 @@ void NPCGetNumActive(void) {
 }
 
 s32 NPCCreateGenerator(NPCGenerator *gen, s32 id, s32 path, u32 variant) {
-    GameObjectInfo *info = (GameObjectInfo *)(id * sizeof(GameObjectInfo) + (u32)gameObjectsInfo);
+    GameObjectInfo *info = GOBJ_INFO(id);
     s32 p = gen->paths[path];
     Gobj *obj = info->runtime;
     u8 model = gen->models[variant];
@@ -3736,8 +3731,6 @@ void NPCLosUpdateOtherStuff(s32 id) {
     }
 }
 
-u8 GameSysIsTime(s16 tick, s32 period);
-void WeaponDoFiredCallback(s16 id, s32 weapon);
 void NPCTakeShot(Gobj *obj, s32 dist) {
     NPC *npc = (obj)->npc;
     s32 restore = -1;
@@ -3868,7 +3861,6 @@ s32 NPCLosToPCProcess(s32 self, s32 pc) {
     return seen;
 }
 
-s32 HMDLOSLoop(EGSAnim *anim);
 
 /* TargetInfo.flags as bitfields (bit 4 is stored through store_bit_field: value first) */
 typedef struct TargetFlagBits {

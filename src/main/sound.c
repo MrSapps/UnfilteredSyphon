@@ -185,7 +185,6 @@ void SoundSetupFootsteps(void) {
     }
 }
 
-void SetStereoMode(s32 flag);
 void SysInitSound(char *path, s32 arg1, void *unused2, s32 unused3) {
     char buf[32];
     EGSHog *hog;
@@ -358,7 +357,7 @@ void iSndCalcVolPan(s32 type, s32 song, GameObjectRuntime *src, VECTOR *pos, s16
     *panOut = pan;
 }
 
-s32 PlaySoundVolPan(s32 block, s16 id, s16 vol, s16 pan);
+s32 PlaySoundVolPan(void *block, s16 id, s16 vol, s16 pan); /* s16 in snddrv.c: see there */
 s16 SysPlaySong(s32 type, s32 song, s32 arg2, s32 arg3) {
     s32 handle = -1;
     s16 vol;
@@ -518,7 +517,7 @@ s32 SysSoundPlayQueuedXA(s32 msg, s32 id) {
     return 1;
 }
 
-s32 SysSoundIsXAQueued(void) {
+u8 SysSoundIsXAQueued(void) {
     return mSound.xaState == XA_STATE_QUEUED;
 }
 

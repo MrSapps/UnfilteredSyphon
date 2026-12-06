@@ -79,11 +79,11 @@ s32 LevelGetGameObjectStartPosition(s32 id, s32 *pos) {
     return 1;
 }
 
-s32 LevelGetPathInfo(s32 id, s32 *start, s32 *path) {
+u8 LevelGetPathInfo(s32 id, s32 *start, void *path) {
     if (id >= gLevelGameObjCount || id < 0) {
         return 0;
     }
-    *path = gameObjectsInfo[id].path;
+    *(s32 *)path = gameObjectsInfo[id].path;
     *start = gameObjectsInfo[id].pathStart;
     return 1;
 }
@@ -201,7 +201,6 @@ void LevelDoEOLMovie(s32 unused) {
     SysPlayMovie(&info);
 }
 
-void TextSetStringIntensity(u16 str, s32 r, s32 g, s32 b);
 
 /* Centred mission message; returns how long it stays up. */
 s32 LevelMissionCtrMsg(char *msg, s32 extraTicks) {
@@ -268,7 +267,7 @@ static void LevelZoom2(s32 *point) {
     TerrainZoom((VECTOR *)point, point[3]);
 }
 
-s32 LevelZoom(s32 n) {
+u8 LevelZoom(s32 n) {
     s32 *point;
 
     point = gLevData->zoomPoints[n];
@@ -393,7 +392,6 @@ void LevelObjectiveAddedMsgAfterRadio(void) {
     LevelAddingObjectiveInstruction();
 }
 
-u16 ObjectDoQuip(s16 id);
 void LevelObjectiveAdd(s32 objective, s32 quipFrom) {
     u32 added;
     s32 bit;
@@ -408,7 +406,7 @@ void LevelObjectiveAdd(s32 objective, s32 quipFrom) {
             if (mLastTickAddedObjectives != gExeTick) {
                 gAddingObjectiveViaQuip = 0;
                 if ((s16)quipFrom != -1) {
-                    quip = ObjectDoQuip(quipFrom);
+                    quip = ObjectDoQuip((s16)quipFrom);
                 } else {
                     quip = 0xFFFF;
                 }

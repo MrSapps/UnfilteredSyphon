@@ -448,7 +448,6 @@ static s16 SubwayBombObjective(s32 id) {
     return ret;
 }
 
-u16 TextAddMarker(u16 id, void *msg, s32 ticks, s32 arg3);
 
 static void SubwayDamagedCallback(s16 id, s16 by) {
     if (by == gPlayerOffset) {
@@ -651,7 +650,7 @@ static s32 SubwayQuipObjectCallback(s16 id) {
     s32 ret;
     s32 n;
 
-    info = (GameObjectInfo *)(id * sizeof(GameObjectInfo) + (u32)gameObjectsInfo);
+    info = GOBJ_INFO(id);
     ret = 1;
     if (info->refId == -1) {
         n = info->pathStart;
@@ -670,7 +669,6 @@ static s32 SubwayQuipObjectCallback(s16 id) {
     return ret;
 }
 
-void ObjectDoQuip(s16 id, s32 type);
 
 static void SubwaySpecialObjectCallback(s16 id) {
     s32 ref;
@@ -697,11 +695,10 @@ static void SubwaySpecialObjectCallback(s16 id) {
         LevelObjectiveAdd(objective, id);
         return;
     quip:
-        ObjectDoQuip(id, type);
+        ObjectDoQuip(id);
     }
 }
 
-void GameCameraSetScrimScrollRate(s32 rate);
 
 /* Tunnel fog ambient object: in or out of the tunnel. */
 static void SubwaySpecialAmbientCallback(s16 id, s32 type) {
@@ -1184,7 +1181,6 @@ static void Subway3ChaseUpdate(void) {
     }
 }
 
-s32 LevelDoEOL(u8 force);
 
 static void Subway3DestroyedCallback(s16 id, s16 by) {
     if (!gMissionFailed && gLevelSpecificNpcID == id) {

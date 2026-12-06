@@ -542,7 +542,6 @@ void DamageInit(void) {
     mDamagePacketHead = DAMAGE_PACKET_NONE;
 }
 
-void TextAddMarker(u16 id, void *msg, s32 arg2, s32 arg3);
 void DamageShowFlakJacketMsg(id)
     u16 id;
 {
@@ -1064,7 +1063,6 @@ s32 DamageRadius(s16 id, VECTOR *pos, s32 damage, s32 inner, s32 outer, s32 kind
     return hits;
 }
 
-void WeaponDoFiredCallback(s32 id, s32 weapon);
 void DamageExplosion(s32 id, VECTOR *pos, u8 grenade) {
     VECTOR dir = sGasCloudDir;
     VECTOR shake = sExplosionShakeVector;

@@ -24,7 +24,6 @@ extern MATRIX losFrame;
 extern MATRIX losRevMatrix;
 extern CollisionFace losAnimFace; /* the face being tested */
 
-s32 LOSRotBoxV(CobjBxv *box, s16 endZ, LOSHit *hit, LOSRay *ray);
 
 #ifndef ABS
 #define ABS(x) ((x) < 0 ? -(x) : (x))

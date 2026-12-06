@@ -90,7 +90,7 @@ extern u16 gLoadP;
 char gErrorString[8]; /* common, $gp */
 extern s32 gCollideXZ;
 extern s32 gFineCollideXZ;
-extern EGSFaceNode *gFaceCache;
+extern CollisionFaceNode *gFaceCache;
 extern s32 gDamagePolyPtr;
 extern s16 gFadeRate;
 extern s16 gFadeRGB;
@@ -103,11 +103,8 @@ extern s32 gFlashlightIntensity;
 extern s32 gFlashlightShift;
 extern s32 gEmergencyRA;
 
-void EGSDisplaySetupGTE();
-void EGSDisplayOnScreen();
-u16 *EGSDisplayGetSectorLightArray(s32 info);
 
-extern EGSFaceNode gFaceList[EGS_FACE_POOL_SIZE]; /* face cache */
+extern CollisionFaceNode gFaceList[EGS_FACE_POOL_SIZE]; /* face cache */
 
 /* .sdata */
 s32 gLRTick = -1; /* unreferenced */
@@ -148,7 +145,7 @@ s32 gFineCollideXZ = 0xA5;
 s32 gPointSourceCount = 0;
 EGSPointSource *gCameraPointSource = &gPointSourceArray[1];
 EGSListNode *gDisplayInterruptList = NULL;
-EGSFaceNode *gFaceCache = NULL;
+CollisionFaceNode *gFaceCache = NULL;
 s32 gDamagePolyPtr = 0;
 s16 gFadeRate = 0;
 s16 gFadeRGB = 0;
@@ -341,7 +338,7 @@ void EGSDisplayBuildPoly4FTrans(EGSPrim *p, u32 color, u32 v0, u32 v1, u32 v2, u
     p->data[3] = v3;
     if (abr < 4) {
         p->data[4] = abr;
-        ((u8 *)&p->code)[3] |= 2;
+        setSemiTrans(&p->tag, 1);
     } else {
         p->data[4] = 4;
     }
@@ -428,7 +425,7 @@ void EGSDisplayBuildPoly4GTrans(EGSPrim *p, u32 c0, u32 v0, u32 v1, u32 v2, u32 
     p->data[5] = c3;
     if (abr < 4) {
         p->data[7] = abr;
-        ((u8 *)&p->code)[3] |= 2;
+        setSemiTrans(&p->tag, 1);
     } else {
         p->data[7] = 4;
     }
@@ -897,7 +894,7 @@ void EGSDisplaySortFade(GsOT *ot) {
             t->y0 = -0x88;
             t->w = 0x1A0;
             t->h = 0x110;
-            t->code |= 2;
+            setSemiTrans(t, 1);
             SetDrawMode(m, 0, 1, GetTPage(1, 2, 0, 0), NULL);
         }
     }
@@ -2106,7 +2103,7 @@ void FinalizePointSources(void) {
     EGSFastInitFaceList();
 }
 
-void EGSFaceListInit(EGSFaceNode *faces, s16 count) {
+void EGSFaceListInit(CollisionFaceNode *faces, s16 count) {
     s32 i;
 
     for (i = 0; i < count; i++) {
@@ -2512,7 +2509,7 @@ void EGSDisplaySetAlternateViewpoint(MATRIX *m) {
 
 void EGSAnimOnScreen(EGSAnim *anim) {
     GsSetProjection(gCameraArray[0].projection);
-    EGSDisplaySetupGTE(anim->frame);
+    EGSDisplaySetupGTE(&anim->frame->matrix);
     EGSDisplayOnScreen(0x2000, 0xF0);
 }
 
@@ -2534,7 +2531,7 @@ void EGSDisplayPointSourceFrame(EGSPointSource *ps, void *frame) {
     ps->frame = frame;
 }
 
-void EGSDisplayPointSourceParams(EGSPointSource *ps, s16 radius, s32 color) {
+void EGSDisplayPointSourceParams(EGSPointSource *ps, s32 radius, s32 color) {
     ps->radius = radius;
     ps->color = color;
 }

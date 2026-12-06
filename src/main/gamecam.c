@@ -2413,7 +2413,7 @@ static inline s32 iEdgeLength(CollisionFace *poly, s32 i, s32 j, VECTOR *d, VECT
     return a->vx + ((a->vy + a->vz) >> 2);
 }
 
-#define FACE_GOBJ(poly) ((u32)((poly)->info << 18) >> 22)
+#define FACE_GOBJ(poly) ((u32)((u16)(poly)->normalBuf.pad << 18) >> 22)
 
 static inline void iDotSV(SVECTOR *a, VECTOR *b, s32 *out) {
     *out = a->vx * b->vx + a->vy * b->vy + a->vz * b->vz;
@@ -2432,7 +2432,7 @@ u8 GameCamCollide(VECTOR *cur, VECTOR *d, VECTOR *dir, VECTOR *pos) {
     u32 pass;
     u32 list;
     s32 count;
-    EGSFaceNode *face;
+    CollisionFaceNode *face;
     s32 r;
 
     hit = 0;
@@ -2492,8 +2492,8 @@ u8 GameCamCollide(VECTOR *cur, VECTOR *d, VECTOR *dir, VECTOR *pos) {
             for (; face != NULL; face = face->next) {
                 s32 idx;
 
-                probe.poly = (CollisionFace *)&face->poly; /* EGSCollPoly and CollisionFace are one layout */
-                idx = FACE_GOBJ(&face->poly) - 1;
+                probe.poly = (CollisionFace *)&face->face; /* CollisionFace and CollisionFace are one layout */
+                idx = FACE_GOBJ(&face->face) - 1;
                 if (!(idx < 0 || (u32)(gameObjectsInfo[idx].runtime->kind - 1) >= 2 ||
                       (mGameCam.mode == GAMECAM_MODE_DEATH && mGameCam.scriptType == GAMECAM_SCRIPT_FIXED))) {
                     continue;
@@ -2830,7 +2830,6 @@ static inline void iAngleMatrix(VECTOR *angle, MATRIX *m) {
     m->m[2][1] = -m->m[2][1];
 }
 
-s32 LevelGetPathInfo(s32 id, s32 *start, PathData **path);
 
 /* Points a script camera's path (and its linked watch object's path) at the player's default
  * view: the path ends where the default camera would be. */

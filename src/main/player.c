@@ -209,7 +209,6 @@ static XARandTable mMissionFailedXA = { 0, { 0xE3, 0xE4, 0xE5, -1 } };
 
 extern u8 gTargetModeFlag;
 
-u16 TextAddMarker(u16 id, char *str, s32 ticks, void *sprites);
 void PLAYERObjDispatch(SysMsg *msg) {
     Gobj *gobj = gameObjectsInfo[msg->to].runtime;
     struct EGSFrame *frame = NULL;
@@ -424,7 +423,6 @@ void LoadPlayerAnimations(u8 gabe) {
     }
 }
 
-void EGSDisplayPointSourceParams(void *ps, s32 radius, s32 color);
 
 /* gCamera->display read as a struct field: a struct access at a varying address is independent of the
  * scalar gObjPlayer store for sched, so that store sinks below the AddAnim argument loads */
@@ -853,9 +851,7 @@ void PlayerUseStart(Gobj *gobj, Gobj *used, GameCamSlot *slot, s32 camera) {
     }
 }
 
-u8 SysSoundIsXAQueued(void);
 
-u8 PickupObjectIsNotMaxed(s32 objId);
 
 /* Use action CAS callback: pick the use animation for mUseInfo.msgId, then post the use message. */
 void PlayerUseCAS(s16 id, s32 action) {
@@ -1098,9 +1094,7 @@ void PlayerShootCASAnimCB(s16 id, s32 action, s32 frame) {
 
 #define WEAPON_IS_GRENADE(w) ((u32)((w) - 0x13) < 2)
 
-void WeaponDoFiredCallback(s32 id, s32 weapon);
 
-u8 GameSysIsTime(s32 since, u32 ticks);
 
 /* Player fire button: action 7 pressed, 8 released. */
 void iPlayerShoot(Gobj *gobj, s32 action) {

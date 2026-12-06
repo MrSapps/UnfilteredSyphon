@@ -96,7 +96,6 @@ extern SectorMapEntry *gSectorMap;
 extern s16 gGabeSector;
 extern VramMapEntry gVRAMMap[2][33];
 extern char gVramFileName[];
-void EGSDisplayGetSectorBox(EMDHeader *emd, EGSMasterAnim *master);
 
 void VramSwap(StreamReq *req) {
     RECT rect = mTexturePageRect;
@@ -465,7 +464,6 @@ s32 AllocateFromTerrainCache(EGSAnim *owner, SectorMapEntry *map, TerrainCacheEn
     return n;
 }
 
-void StreamRequest(void *cache, s32 pos, s32 size, s32 arg3, void (*done)(), s32 tag);
 void StreamVramPage(s32 page, s32 bank) {
     StreamRequest(gTextureCache, CdPosToInt(gVRAMMap[bank][page].pos), 0x10, 0, VramSwap, page + bank * 32);
     SysLoadTextureCacheOverlay(0, 0);
@@ -530,12 +528,13 @@ void ClearTerrainCachePending(s32 sector) {
     }
 }
 
-void TerrainPartCallback(s32 *req) {
-    req[6] = 0;
+/* A request for all but the last part of a sector: only drops its tag */
+void TerrainPartCallback(StreamReq *req) {
+    req->arg = 0;
 }
 
-void FlushedStreamCallback(s32 *req) {
-    req[6] = 0;
+void FlushedStreamCallback(StreamReq *req) {
+    req->arg = 0;
 }
 
 void TerrainStreamCallback(StreamReq *req) {
@@ -1051,7 +1050,7 @@ void ActivateSector(s32 sector, u8 tag) {
             while (i < count) {
                 if (sizes.n[i] != 0) {
                     StreamRequest(blocks[i]->data, pos, sizes.n[i], tag,
-                                  i < last ? (void (*)())TerrainPartCallback : (void (*)())TerrainStreamCallback,
+                                  i < last ? TerrainPartCallback : TerrainStreamCallback,
                                   sector);
                 }
                 i++;
@@ -1158,7 +1157,7 @@ s32 TerrainGetSectorIdByName(char *name) {
     return -1;
 }
 
-u8 TerrainGetOriginalId(s32 sector) {
+s32 TerrainGetOriginalId(s32 sector) {
     return gSectorMap[sector].originalId;
 }
 

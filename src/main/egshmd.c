@@ -112,7 +112,7 @@ EGSAnim *EGSDisplayGetHMDSector(EGSAnim *anim) {
     return EGSDisplayGetPointSector(&pos.vx);
 }
 
-s32 EGSDisplayHMDInActiveSector(EGSAnim *anim) {
+u8 EGSDisplayHMDInActiveSector(EGSAnim *anim) {
     EGSAnim *sector = EGSDisplayGetHMDSector(anim);
 
     if (sector != NULL && sector->node[0] != NULL) {
@@ -121,7 +121,7 @@ s32 EGSDisplayHMDInActiveSector(EGSAnim *anim) {
     return 0;
 }
 
-s16 EGSDisplayGetAnimSector(EGSAnim *anim) {
+s32 EGSDisplayGetAnimSector(EGSAnim *anim) {
     EGSAnim *sector = EGSDisplayGetHMDSector(anim);
 
     if (sector != NULL && sector->node[0] != NULL) {
@@ -287,8 +287,6 @@ typedef struct Str7 {
 extern EGSAnim *gHMDSortArray[];
 extern VECTOR gPCGouraudLight;
 
-void EGSDisplaySetupGTE(EGSFrame *frame);
-s32 EGSDisplayOnScreen(s32 dist, s32 arg1);
 
 /* GTE far (back) colour: RBK, GBK, BBK */
 #define gte_SetBackColor(r, g, b) \
@@ -397,7 +395,7 @@ void SortHMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer)
             } else {
                 dist = 4500;
             }
-            EGSDisplaySetupGTE(a->frame);
+            EGSDisplaySetupGTE(&a->frame->matrix);
             if (!index && !isSniffer) {
                 EGSDisplayAnimateHMD(a);
             }

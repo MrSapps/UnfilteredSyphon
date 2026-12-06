@@ -90,6 +90,8 @@ void SortHMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer);
 extern u8 gDLA_npc_gun_flash[0xB4];
 
 /* Defined in egshmdgte.s */
+s32 EGSDisplayOnScreen(s32 maxDepth, s32 halfWidth); /* after EGSDisplaySetupGTE: depth of the origin, 0 if off screen */
+void EGSDisplayGetSectorBox(void *emd, EGSMasterAnim *master);
 void EGSDisplayPointColor(EGSSectorModel *sector, EGSPointSource *acc);
 void EGSDisplaySetGTEAmbient(s32 r, s32 g, s32 b);
 s32 EGSDisplaySortHMD(EGSHMDModel *hmd, s32 arg1, s32 arg2, EGSAnim *anim);
@@ -97,5 +99,7 @@ s32 EGSDisplaySortSmallHMD(EGSHMDModel *hmd, s32 arg1, s32 arg2, EGSAnim *anim);
 void EGSRotMatYXZ(SVECTOR *rot, MATRIX *mat);
 
 s32 Fooble(s32 a, s32 b);
+s32 EGSDisplayGetAnimSector(EGSAnim *anim); /* the anim's sector id, -1 if none is active */
+u8 EGSDisplayHMDInActiveSector(EGSAnim *anim);
 
 #endif /* EGSHMD_H */

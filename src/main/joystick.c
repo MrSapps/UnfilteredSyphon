@@ -995,7 +995,7 @@ s32 iJoyMoveStick(JoyController *joy) {
 #define JOY_SCALE(speed, angle) ((JOY_FIX_TO_INT((speed) * 4) * JOY_ABS(angle)) / 4096 << 12)
 
 /* Look stick to camera: sniper zoom, side pans, and the camera turn rate.
- * Matching notes: the pinned registers, `(void)&speed`/`&hole` (memory-resident speed, 4-byte hole before it), the
+ * Matching notes: `(void)&speed`/`&hole` (memory-resident speed, 4-byte hole before it), the
  * 2-slot pad[] (aggregate, so it is placed before vec), the 8-byte zoom (shares the los slot), the movement locals
  * living in a scope that spans the rest of the function, and the empty asm uses are all load-bearing. */
 s32 iJoyLookStick(JoyController *joy) {
@@ -1003,15 +1003,15 @@ s32 iJoyLookStick(JoyController *joy) {
     VECTOR flags;
     u8 *pad[2];
     VECTOR vec;
-    register JoyStickState *move __asm__("$20");
-    register JoyStickState *look __asm__("$17");
-    register Gobj *gobj __asm__("$21");
+    JoyStickState *move;
+    JoyStickState *look;
+    Gobj *gobj;
     u8 still;
     s32 stillTmp;
     s32 ty;
     u8 fpsCam;
     u8 behindCam;
-    register s32 maxSpeed __asm__("$19");
+    s32 maxSpeed;
     s32 speed;
     s32 hole;
     s32 t2;

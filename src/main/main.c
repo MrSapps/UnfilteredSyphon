@@ -28,8 +28,6 @@ int main(void) {
     return 0;
 }
 
-void TextRemoveString(u16 id);
-void TextSetStringIntensity(u16 id, s32 r, s32 g, s32 b);
 void MainLoop(void) {
     Controller *pad;
     s32 state;

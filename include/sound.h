@@ -108,5 +108,6 @@ void iSndXACB(void);
 void iSndExciteShootCB(void);
 void SoundSetupFootsteps(void);
 void iSndCalcVolPan(s32 type, s32 song, GameObjectRuntime *src, VECTOR *pos, s16 *volOut, s16 *panOut);
+u8 SysSoundIsXAQueued(void);
 
 #endif /* SOUND_H */

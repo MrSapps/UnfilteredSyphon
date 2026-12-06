@@ -144,6 +144,9 @@ u8 LevelGameObjectHasModel(s32 id);
 u8 LevelGameObjectIsInvisibleClass(s16 id);
 s32 LevelGetGameObjectMatrix(s32 id, MATRIX *out);
 s32 LevelGetGameObjectStartPosition(s32 id, s32 *pos);
+/* Path of object id: *start = GameObjectInfo.pathStart, *(void **)path = its path data (PathData for
+ * movers and cameras, NPCPathPoint[] for NPCs). 0 if id is out of range. */
+u8 LevelGetPathInfo(s32 id, s32 *start, void *path);
 void LevelGetHMDModel(s32 name, void **out);
 u8 *LevelGetMenuHogHeader(void);
 void LevelGetModel(s32 name, void **out);
@@ -163,5 +166,7 @@ extern char *gLevelNames[20];
 extern struct EGSFlashlight gPlayerFlashlight; /* node: non-NULL while on */
 
 void LevelDoEOLMovie(s32 unused);
+u8 LevelZoom(s32 n); /* cuts to gLevData->zoomPoints[n]; 0 if it is unset */
+s32 LevelDoEOL(u8 force); /* ends the level (unless the overlay's EOL callback refuses and !force); 1 if started */
 
 #endif /* LEVEL_H */

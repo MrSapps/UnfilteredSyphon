@@ -30,6 +30,7 @@ s32 StreamOverlay(char *path, void *dst, s32 size, u32 tag, void (*done)(s32));
 void StreamSynchronous(void);
 void UnpauseTerrainStream(void);
 
+StreamReq *StreamRequest(void *addr, s32 sector, s32 numSectors, u8 sync, void (*callback)(StreamReq *), s32 arg);
 void DataStreamCallback(StreamReq *req);
 void DataStream(void *addr, s32 sector, s32 numSectors, s32 arg, void (*done)(s32));
 void FlushStreamReqList(EGSListNode **list);

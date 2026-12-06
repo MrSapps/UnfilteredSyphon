@@ -204,9 +204,7 @@ void CopyMsgToSysQueue(SysMsg *msg) {
     mSysMsgQueue.count++;
 }
 
-void TextAddStringMulti(u8 window, s32 n, char **strs, s32 ticks, void *sprites, u16 *ids);
 
-void TextSetStringIntensity(u16 str, s32 r, s32 g, s32 b);
 
 /* Dispatch loop tells: the count test reads `queue->count` with queue re-set to the symbol
  * after msg = &SYM.msgs[i], so cse's use_related_value turns SYM into (SYM+4 reg) - 4

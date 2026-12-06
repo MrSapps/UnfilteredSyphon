@@ -68,17 +68,6 @@ typedef struct PlayerSave {
     /* 0x72 */ u16 armor;
 } PlayerSave;
 
-/* gameObjectsInfo[] entry seen through its flags word at 0x24 (GameObjectInfo.flags24 as bitfields) */
-typedef struct GameObjectWeaponInfo {
-    /* 0x00 */ s32 modelIndex;
-    /* 0x04 */ MATRIX matrix;
-    /* 0x24 */ u32 weapon : 8;
-    u32 flags24 : 4;
-    u32 kind : 2;
-} GameObjectWeaponInfo;
-
-#define GOBJ_WEAPON_INFO(id) ((GameObjectWeaponInfo *)&gameObjectsInfo[id])
-
 /* .bss */
 static SaveData mSaveData;     /* gSaveData */
 static ContinueData mContinueData; /* gContinueData */
@@ -173,10 +162,7 @@ s32 SavePlayerRestore(void) {
     /* the player's CAS comes from the weapon of the object it is linked to */
     PlayerCASInit(gObjPlayer,
                   gWeaponInfo[gObjPlayer->id != gPlayerOffset
-                                 ? (GOBJ_WEAPON_INFO(gObjPlayer->id)->weapon
-                                        ?: (GOBJ_WEAPON_INFO(gObjPlayer->id)->kind == 1   ? 0x13
-                                            : GOBJ_WEAPON_INFO(gObjPlayer->id)->kind == 2 ? 0x14
-                                                                                                 : 0))
+                                 ? GOBJ_INFO_NPC_WEAPON(&gameObjectsInfo[gObjPlayer->id])
                                  : gCurrentWeapon]
                       .holdType);
     InterfaceWeaponChange();

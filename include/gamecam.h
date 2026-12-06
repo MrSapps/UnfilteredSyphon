@@ -129,5 +129,6 @@ void GameCamProbeRespond(CollisionProbe *probe);
 u8 GameCameraModeInit(Camera *cam);
 s32 GameCameraModePreUpdate(Camera *cam);
 s32 GameCameraModeUpdate(Camera *cam);
+void GameCameraSetScrimScrollRate(s32 rate);
 
 #endif /* GAMECAM_H */

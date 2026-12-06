@@ -6,6 +6,7 @@
 #include "sprite.h"
 #include "egsdisp.h"
 #include "egshog.h"
+#include "interface.h"
 
 typedef struct {
     u8 r, g, b, pad;
@@ -77,7 +78,6 @@ static char *mFootFxTextureNames[2] = { "SNOPRTR.TIM", "SNOPRTL.TIM" }; /* foot 
 static SpriteColor mSpriteWhite = { 0xFF, 0xFF, 0xFF, 0 };
 static s32 mSpriteUnused = 0; /* unreferenced */
 
-void InterfaceHealthMeterTexture(EGSTexture *tex);
 
 u8 SpriteInitTextureRam(void *hog, char *name, EGSTexture *tex)
 {

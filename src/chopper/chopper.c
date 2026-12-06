@@ -78,15 +78,6 @@ static const char mEmptyString[] = "";
 #define CHOPPER_BONE_LIGHT 3
 #define CHOPPER_BONE_GUN 4
 
-
-/* gameObjectsInfo[id], with the scaled index added first */
-#define OBJ_INFO_AT(id) ((GameObjectInfo *)((id) * sizeof(GameObjectInfo) + (u32)gameObjectsInfo))
-
-
-typedef struct SVec3 {
-    s16 vx, vy, vz;
-} SVec3;
-
 static char *mPreSwitchBriefingText[2] = {
     "INCOMING FROM LIAN:\n\nGabe, they've found me, and I'm under heavy fire.  These woods are "
     "swarming with troops.  But I can't take off until you disable the base's radar tracking "
@@ -192,11 +183,6 @@ VECTOR chopperPos; /* common: psylink lays it out after the .bss */
 
 /* main.exe */
 
-
-
-/* gPlayerOffset read as a halfword */
-#define PLAYER_ID (*(s16 *)&gPlayerOffset)
-
 /* 20.12 fixed point shift that rounds toward zero */
 #define SHR_TRUNC(x, n) ((x) >= 0 ? (x) >> (n) : -((-(x)) >> (n)))
 #define WRAP_ANGLE(a)          \
@@ -296,8 +282,6 @@ static u8 ChopperSpotHasTroops(s32 id) {
     return ret;
 }
 
-void LevelGetPathInfo(s32 id, void *info, s32 *arg2);
-
 /* Chopper object init (message 2). */
 static void ChopperObjInit(s32 id) {
     EGSBox box;
@@ -358,7 +342,7 @@ static void ChopperLevelStart(void) {
     mPlayerPos.vz = gObjPlayer->anim->frame->matrix.t[2];
     mPlayerPos.vy = -mPlayerPos.vy;
     {
-        GameObjectInfo *info = OBJ_INFO_AT(mChopper->id);
+        GameObjectInfo *info = GOBJ_INFO(mChopper->id);
 
         pos.vx = info->matrix.t[0];
         pos.vy = info->matrix.t[1];
@@ -368,7 +352,7 @@ static void ChopperLevelStart(void) {
         GameObjectInfo *info;
 
         chopperPos = pos;
-        info = OBJ_INFO_AT(mChopper->id);
+        info = GOBJ_INFO(mChopper->id);
         mHeading.vx = info->matrix.m[0][2];
         mHeading.vy = info->matrix.m[1][2];
         mHeading.vz = info->matrix.m[2][2];
@@ -449,9 +433,8 @@ static inline void iSpotDirSet(VECTOR *v, GameObjectInfo *info) {
     v->vz = info->matrix.m[2][2];
 }
 
-/* The zero-initialised VECTOR locals live in .rodata (after strafeTurnStep). The info
- * register pin reproduces the original's allocation in the spotlight loop. */
-/* Per-frame flight logic: patrol, spotlight runs and strafing passes. */
+/* Per-frame flight logic: patrol, spotlight runs and strafing passes. The zero-initialised
+ * VECTOR locals live in .rodata (after strafeTurnStep). */
 static void ChopperFly(u8 *facingOut) {
     VECTOR savedPos;
     VECTOR move;
@@ -483,7 +466,6 @@ static void ChopperFly(u8 *facingOut) {
     s32 id;
     s32 turn;
     s32 x;
-    register GameObjectInfo *info __asm__("$2");
 
     mNpc.awareness = 0;
     mThreat = THREAT_NONE;
@@ -523,8 +505,10 @@ static void ChopperFly(u8 *facingOut) {
                 mSpotLeaving = 0;
                 mHoverTicks = 0;
                 for (i = 0; i < mSpotlightCount; i++) {
+                    GameObjectInfo *info;
+
                     id = mSpotlightIds[i];
-                    info = OBJ_INFO_AT((s16)id);
+                    info = GOBJ_INFO((s16)id);
                     pt.vx = info->matrix.t[0];
                     pt.vy = info->matrix.t[1];
                     pt.vz = info->matrix.t[2];
@@ -538,9 +522,8 @@ static void ChopperFly(u8 *facingOut) {
                     }
                 }
                 id = spot;
-                info = OBJ_INFO_AT((s16)id);
-                iSpotSet(&mSpotPos, info);
-                iSpotDirSet(&mSpotDir, info);
+                iSpotSet(&mSpotPos, GOBJ_INFO((s16)id));
+                iSpotDirSet(&mSpotDir, GOBJ_INFO((s16)id));
                 mSpotPos.vy = mAltHidden;
                 ChopperFacePoint(&mSpotPos);
                 mSpotTargetId = gameObjectsInfo[id].refId;
@@ -704,8 +687,7 @@ static void ChopperFly(u8 *facingOut) {
                     EGSGeometryFIX_VectorGetAngleFromXZPlane(&mHeading, &mChopper->move->rotation.next.pos.vx);
                     mChopper->move->rotation.next.pos.vy = ratan2(mHeading.vx, mHeading.vz);
                     mChopper->move->rotation.next.pos.vz = 0;
-                    info = OBJ_INFO_AT((s16)mSpotTargetId);
-                    iSpotSet(&mSpotPos, info);
+                    iSpotSet(&mSpotPos, GOBJ_INFO((s16)mSpotTargetId));
                     mSpotPos.vy = mAltMax;
                     ChopperFacePoint(&mSpotPos);
                 } else if (mSpotHover) {
@@ -1242,7 +1224,7 @@ static s32 ChopperComputerCallback(s16 id) {
 
     hp = gameObjectsInfo[id].runtime->healthInfo->health;
     if (hp > 0) {
-        DamageGOBJ(-1, PLAYER_ID, id, hp, DAMAGE_TYPE_GENERIC);
+        DamageGOBJ(-1, gPlayerOffset, id, hp, DAMAGE_TYPE_GENERIC);
     }
     return 0;
 }
@@ -1336,7 +1318,6 @@ void iChopperLevelInit(void) {
     gDefaultLevelDmgFX = 3;
 }
 
-void LevelDoEOL(s32 arg0);
 
 /* Message handler for the chopper object. */
 void CHOPPERObjDispatch(SysMsg *msg) {
@@ -1411,7 +1392,7 @@ void CHOPPERObjDispatch(SysMsg *msg) {
         break;
     }
     case MSG_SAVE_STATE: {
-        SVec3 sv;
+        SVECTOR3 sv;
 
         sv.vx = chopperPos.vx;
         sv.vy = chopperPos.vy;
@@ -1423,7 +1404,7 @@ void CHOPPERObjDispatch(SysMsg *msg) {
     }
     case MSG_RESTORE_STATE: {
         VECTOR p;
-        SVec3 sv;
+        SVECTOR3 sv;
 
         sv.vx = ((s16 *)msg->data[0])[0];
         sv.vy = ((s16 *)msg->data[0])[1];

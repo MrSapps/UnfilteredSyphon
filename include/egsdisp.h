@@ -110,6 +110,27 @@ typedef struct EGSLineG2 {
     /* 0x18 */ u32 xy1;
 } EGSLineG2;
 
+/* A vertex's texture coordinates in a textured GPU packet: u, v and the clut (vertex 0),
+ * the tpage (vertex 1) or padding */
+typedef struct EGSTexCoord {
+    /* 0x00 */ u8 u, v;
+    /* 0x02 */ u16 attr;
+} EGSTexCoord;
+
+/* Textured triangle (EGSDisplayBuildPoly3FT): POLY_FT3 behind the prim header */
+typedef struct EGSPolyFT3 {
+    /* 0x00 */ EGSListNode *node; /* in EGSCamera.polys, NULL while not displayed */
+    /* 0x04 */ u32 pri;  /* OT depth */
+    /* 0x08 */ u32 tag;  /* 7 << 24 */
+    /* 0x0C */ u32 code; /* 0x24 << 24 | bgr */
+    /* 0x10 */ u32 xy0;  /* y << 16 | x */
+    /* 0x14 */ EGSTexCoord uv0; /* attr: clut */
+    /* 0x18 */ u32 xy1;
+    /* 0x1C */ EGSTexCoord uv1; /* attr: tpage */
+    /* 0x20 */ u32 xy2;
+    /* 0x24 */ EGSTexCoord uv2;
+} EGSPolyFT3; /* size 0x28 */
+
 /* Flat triangle (EGSDisplayBuildPoly3F) */
 typedef struct EGSPolyF3 {
     /* 0x00 */ EGSListNode *node; /* in EGSCamera.polys, NULL while not displayed */
@@ -286,23 +307,6 @@ typedef struct HAnimation {
 #define HA_CB_LOOP 0x10000000  /* call on each loop */
 #define HA_CB_STOP 0x80000000  /* call on stop (also the event passed) */
 
-/* Collision polygon of a face list node (0x24 bytes). */
-typedef struct EGSCollPoly {
-    /* 0x00 */ s32 count; /* vertices, 3 or 4 */
-    /* 0x04 */ u8 *flags;
-    /* 0x08 */ SVECTOR *normal;
-    /* 0x0C */ s16 normalStore[3];
-    /* 0x12 */ u16 info; /* bits 4-13: gameObjectsInfo index + 1, 0 for none */
-    /* 0x14 */ SVECTOR *verts[4];
-} EGSCollPoly; /* size 0x24 */
-
-/* Collision face gathered into an anim's face list (EGSAnim.faceList; pool gFaceList). */
-typedef struct EGSFaceNode {
-    /* 0x00 */ struct EGSFaceNode *prev;
-    /* 0x04 */ struct EGSFaceNode *next;
-    /* 0x08 */ EGSCollPoly poly;
-} EGSFaceNode; /* size 0x2C */
-
 #define EGS_FACE_POOL_SIZE 150
 
 /* Damage decal (gDamagePolys, 0x38 bytes). */
@@ -380,6 +384,8 @@ void EGSDisplayBuildPoly3F(EGSPrim *p, u32 color, u32 v0, u32 v1, u32 v2);
 void EGSDisplayBuildPoly3FT(EGSPrim *p, u32 color, u32 v0, u32 uv0, u32 v1, u32 uv1, u32 v2, u32 uv2);
 void EGSDisplayBuildPoly3G(EGSPrim *p, u32 c0, u32 v0, u32 v1, u32 v2, u32 c1, u32 c2);
 void EGSDisplayBuildPoly4F(EGSPrim *p, u32 color, u32 v0, u32 v1, u32 v2, u32 v3);
+void EGSDisplayBuildPoly4FT(EGSPolyFT4 *p, u32 xy0, u32 xy1, u32 xy2, u32 xy3, u32 color, struct EGSTexture *tex, s32 abr);
+void EGSDisplayTransformWorldToScreen(VECTOR *world, VECTOR *screen); /* egsgte.s: screen x, y and z of a world point */
 void EGSDisplayBuildPoly4G(EGSPrim *p, u32 c0, u32 v0, u32 v1, u32 v2, u32 v3, u32 c1, u32 c2, u32 c3);
 s32 EGSDisplayDeleteAnim(EGSCamera *camera, EGSAnim *anim);
 s32 EGSDisplayDeleteMovie(EGSCamera *camera);
@@ -419,6 +425,7 @@ u32 *EGSDisplayPacketAreaMalloc(s32 size);
 void EGSDisplayPointSourceFrame(EGSPointSource *ps, void *frame);
 void EGSDisplayPointSourceInit(EGSPointSource *ps);
 s32 EGSDisplayPointSourceOff(EGSPointSource *ps);
+void EGSDisplayPointSourceParams(EGSPointSource *ps, s32 radius, s32 color);
 s32 EGSDisplayPointSourceOn(EGSPointSource *ps);
 s32 EGSDisplayProjectionAngleToDistance(s32 angle, s32 *dist);
 void EGSDisplayQueueInterrupt(void (*func)(), s32 delay, s32 arg);
@@ -469,13 +476,16 @@ void EGSDisplaySortFog(struct EGSFogInfo *info, u32 *ot);
 void SortEMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer);
 
 /* Defined in egsgte.s */
+void EGSDisplaySetupGTE(MATRIX *m); /* rotation/translation registers from m (an EGSFrame's matrix) */
+s32 EGSFastCalculateZ(s32 x, s32 y, s32 z); /* view depth of a point */
+u16 *EGSDisplayGetSectorLightArray(s32 sector); /* NULL if the sector has no lights */
 void EGSDisplayKillAnimatedLight(s32 sector, s32 id);
 void EGSDisplaySectorLight(s32 sector, s32 id, u8 on);
 
 s32 EGSDisplayClear();
 void iEGSDisplayFromLetterbox(void (*done)());
 void iEGSDisplayToLetterbox(void (*done)());
-void EGSFaceListInit(EGSFaceNode *faces, s16 count);
+void EGSFaceListInit(CollisionFaceNode *faces, s16 count);
 void EGSHAnimationInit(void);
 void EndFlash(EGSAnim *anim);
 void EGSDisplayCheckInterruptQueue(u8 vsync);
@@ -493,5 +503,6 @@ HAnimation *FindFreeHAnimation(void);
 void EGSDisplayFlushCamera(EGSCamera *camera);
 void InitGabeDamage(void);
 void InitDamagePolys(void);
+s32 EGSCameraCreate(EGSFrame *parent, VECTOR *pos, u16 dist, void *region, u16 priority, u8 otShift, s32 unused, EGSCamera **out);
 
 #endif /* EGSDISP_H */

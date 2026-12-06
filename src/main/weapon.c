@@ -184,7 +184,6 @@ void WeaponInit(void) {
     mTaserReady = 1;
 }
 
-void PickupObjectSet(); /* (s16 objId, u8 armor, u8 weapon, s16 amount, u8 showMsg), called unprototyped */
 
 /* Dropped weapons: show them while their sector is visible, and let the player walk over them. */
 void WeaponUpdate(void) {
@@ -276,7 +275,7 @@ void WeaponSpecialUse(s32 weapon) {
     }
 }
 
-s32 WeaponHasMaxAmmo(s32 weapon) {
+u8 WeaponHasMaxAmmo(s32 weapon) {
     WeaponState *state = &gWeaponState[weapon];
     s32 ret;
     s32 total;
@@ -611,7 +610,10 @@ void WeaponPlayReloadSndCASAnimCB(s16 id, s32 arg1, s32 quiet) {
     }
 }
 
-void WeaponDoFiredCallback(s16 id, s16 weapon) {
+void WeaponDoFiredCallback(id, weapon)
+s16 id;
+s16 weapon;
+{
     if (mWeaponFiredCallback != NULL) {
         mWeaponFiredCallback(id, weapon);
     }

@@ -73,5 +73,7 @@ void InterfaceWeaponSelectScroll(s32 weapon, s32 dir);
 void InterfaceRadarUpdatePlayerArrow(MATRIX *m);
 void InterfaceRadarPulseThreatArrows(void);
 EGSLineF *InterfaceShowLines(EGSLineF *lines, s32 count, s32 color, s32 trans);
+void InterfaceHealthMeterTexture(struct EGSTexture *tex);
+void InterfaceBuildMenuBackgroundPolys(struct EGSPolyF4 *poly); /* the menu backdrop quads */
 
 #endif /* INTERFACE_H */

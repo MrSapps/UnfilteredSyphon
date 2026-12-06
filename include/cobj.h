@@ -187,5 +187,7 @@ s32 CobjListAdd(CobjInfo *node, CobjInfo **list);
 s32 CobjListAddCopy(CobjInfo *src, CobjInfo **list);
 s32 CobjListRemoveGobj(Gobj *gobj, CobjInfo **list);
 s32 iCollisionPhysicsGetKineticFrictionForce(VECTOR *v, s32 force, VECTOR *out);
+s32 HMDLOSLoop(EGSAnim *anim);
+s32 CobjHandleHotBoxXZ(EGSAnim **box, s32 arg1, u8 *out);
 
 #endif /* COBJ_H */

@@ -18,4 +18,23 @@ void UseObjectTeleportCameraSetup(Gobj *rt);
 void ObjectMakeMinimumBox(Gobj *rt, s32 w, s32 h, s32 d);
 void ObjectRaiseTopOfBoxIfTooShort(Gobj *rt, s32 h);
 
+/* Object init handlers (the dispatchers in main.exe call them on MSG_INIT; type: the object type) */
+void AUTOPICKUPObjInit(Gobj *rt);
+void BOMBObjInit(Gobj *rt);
+void COMPUTERObjInit(Gobj *rt, s32 type);
+void DOORObjInit(Gobj *rt, s32 type);
+void EFFECTSObjInit(); /* (Gobj *rt, s32 type): object.c calls it without the type */
+void EFFECTS2ObjInit(Gobj *rt);
+void ELEVATORObjInit(Gobj *rt, s32 type);
+void FIREObjInit(Gobj *rt, s32 type);
+void GENObjInit(Gobj *rt);
+void GLASSObjInit(Gobj *rt, s32 type);
+void INTERACTObjInit(Gobj *rt, s32 type);
+void LASERObjInit(Gobj *rt);
+void LIGHTObjInit(Gobj *rt, s32 type);
+void PICKUPObjInit(Gobj *rt);
+void ROTATINGObjInit(Gobj *rt);
+void SWITCHObjInit(Gobj *rt, s32 type);
+void TGTObjInit(Gobj *rt, s32 type);
+
 #endif /* INIT_H */

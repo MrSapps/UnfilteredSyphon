@@ -425,7 +425,6 @@ static void LoadCommonHog(char *name) {
     }
 }
 
-void TextSetStringIntensity(u16 str, s32 r, s32 g, s32 b);
 
 /* Per-tick callback while the level loads: animates the interface and the "loading" text. */
 void LevelLoadCallback(void) {
@@ -452,7 +451,6 @@ void LevelLoadCallback(void) {
     }
 }
 
-s32 TextStringLength(u16 id, s32 arg1);
 
 /* Shows the mission briefing while the level loads. */
 static void LevelShowBriefing(void) {
@@ -506,7 +504,6 @@ extern EGSHog hanLvlHogFile;
 extern EGSHog permHogFile;
 extern s16 gGabeSector;
 
-u16 TextAddPersistentString(char *str, TextChar *sprites, s32 x, s32 y);
 
 /* MSG_START handler (SysInit posts it): loads (or reloads) the level and sets up every subsystem. */
 void ENTEROverlay(SysMsg *msg) {

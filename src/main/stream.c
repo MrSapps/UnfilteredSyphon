@@ -57,9 +57,6 @@ void InitStreamRequests(void) {
 }
 
 StreamReq *StreamRequest(void *addr, s32 sector, s32 numSectors, u8 sync,
-                         void (*callback)(StreamReq *), s32 arg);
-
-StreamReq *StreamRequest(void *addr, s32 sector, s32 numSectors, u8 sync,
                          void (*callback)(StreamReq *), s32 arg) {
     EGSListNode *node;
     EGSListNode *last;

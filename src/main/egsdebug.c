@@ -18,7 +18,6 @@ s32 EGSDebugInit(u8 level) {
 
 s32 EGSDebugPrinter(char *fmt, ...) {
     if (ON_DEV_KIT() && mDebugLevel == 1) {
-        __asm__ volatile("");
         printf(fmt);
     }
     return 0;

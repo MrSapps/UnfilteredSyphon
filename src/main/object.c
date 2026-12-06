@@ -23,6 +23,8 @@
 #include "strings.h"
 #include "egsdebug.h"
 #include "interface.h"
+#include "init.h"
+#include "egshmd.h"
 
 /* object.c's data, defined in original order (docs/data_layout.md). */
 
@@ -52,19 +54,13 @@ VECTOR gExploDir = { 0, -0x1000, 0, 0 };
 
 extern MovieInfo gObjectMovieInfo;
 
-void GENObjInit(Gobj *gobj);
 
-void ROTATINGObjInit(Gobj *gobj);
 
-void EFFECTS2ObjInit(Gobj *gobj, SysMsg *msg);
 
-void LASERObjInit(Gobj *gobj);
 static const char mObjectFileName[11]; /* "s/object.c", defined below */
 
 extern u8 gPlayerOnFireFlag;
-void FIREObjInit(Gobj *gobj, s16 type);
 
-void GLASSObjInit(Gobj *gobj, s16 type);
 
 static inline u8 ObjectIsInactive(s32 id) {
     Gobj *gobj = gameObjectsInfo[(s16)id].runtime;
@@ -79,9 +75,7 @@ static inline u8 ObjectIsInactive(s32 id) {
 /* Gobj.typeData as unsigned (damage state of multi-part objects) */
 #define GOBJ_STATE(g) (*(u32 *)&(g)->typeData)
 
-void EFFECTSObjInit(Gobj *gobj);
 
-s32 EGSDisplayGetSectorLightArray(s32 sector);
 
 extern s16 gGabeSector;
 
@@ -140,7 +134,6 @@ void ObjectRemoveAndIgnoreBulletHoles(Gobj *gobj) {
     }
 }
 
-s32 TerrainGetOriginalId(s32 sector);
 void ObjectReplaceSector(Gobj *gobj) {
     s32 sector;
     s32 j;
@@ -485,7 +478,6 @@ Gobj *iObjectFindNearbyLight(Gobj *gobj, s32 type) {
     return NULL;
 }
 
-u16 ObjectDoQuip(s32 id);
 u16 ObjectDoQuip(s32 id) {
     u16 msg = 0xFFFF;
     s32 xa = gameObjectsInfo[id].pathStart;
@@ -670,7 +662,6 @@ void iObjectUpdateBurning(Gobj *gobj) {
     }
 }
 
-void ParticleFireHide(); /* (s16 id); unprototyped: EFFECTSObjDispatch passes extra args */
 void iObjectStopBurning(Gobj *gobj) {
     if (!(gobj->flags1 & 0x7F)) {
         ParticleFireHide(gobj->id);
@@ -861,7 +852,6 @@ void iObjectClearTilt(Gobj *gobj) {
 void ANIMATEDObjDispatch(void) {
 }
 
-void GameCameraSetScrimScrollRate(u8 rate);
 void EFFECTSObjDispatch(SysMsg *msg) {
     Gobj *gobj = gameObjectsInfo[msg->to].runtime;
     s32 type = GOBJ_TYPE(gobj->id);
@@ -954,7 +944,7 @@ void EFFECTS2ObjDispatch(SysMsg *msg) {
         gobj->typeData = *(s32 *)msg->data[0];
         break;
     case MSG_INIT:
-        EFFECTS2ObjInit(gobj, msg);
+        EFFECTS2ObjInit(gobj);
         break;
     }
 }
@@ -1192,7 +1182,6 @@ void LASERObjDispatch(SysMsg *msg) {
     }
 }
 
-void LIGHTObjInit(Gobj *gobj, s16 type);
 
 static inline u8 LightHasLanded(MoveInfo *move) {
     if (!((move->moved != 0 && (move->edgeFlags & 0x100000)) || move->gravity == 0)) {
@@ -1210,7 +1199,6 @@ static inline u8 LightHasLanded(MoveInfo *move) {
     return 1;
 }
 
-s32 EGSDisplayGetAnimSector(EGSAnim *anim);
 
 /* Lights: flickering lamps (0x6B, 0x6F), shootable lamps, falling lamps (0x6D). */
 void LIGHTObjDispatch(SysMsg *msg) {
@@ -1448,7 +1436,6 @@ void ROTATINGObjDispatch(SysMsg *msg) {
     }
 }
 
-u8 LevelDoEOL(u8 force);
 
 /* Special trigger objects (quips, ambient sounds, end of level, pointers...). Message 18: triggered. */
 void SPECIALObjDispatch(SysMsg *msg) {
@@ -1504,7 +1491,7 @@ void SPECIALObjDispatch(SysMsg *msg) {
             }
             break;
         case 0xE:
-            if (!(info->flags24 & GOBJ_INFO_USED) && LevelDoEOL(0)) {
+            if (!(info->flags24 & GOBJ_INFO_USED) && (u8)LevelDoEOL(0)) {
                 info->flags24 |= GOBJ_INFO_USED;
             }
             break;
@@ -1552,7 +1539,6 @@ void SPECIALObjDispatch(SysMsg *msg) {
     }
 }
 
-void TGTObjInit(Gobj *gobj, s16 type);
 
 static inline u8 TGTHasSettled(MoveInfo *move) {
     if (!((move->moved != 0 && (move->edgeFlags & 0x100000)) || move->gravity == 0)) {

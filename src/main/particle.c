@@ -22,8 +22,6 @@
 #include "sound.h"
 #include "path.h"
 
-#line 46
-
 /* One particle of the pool (0x68 bytes, PARTICLE_MAX of them). */
 typedef struct Particle {
     /* 0x00 */ VECTOR pos; /* << 12 */
@@ -31,11 +29,12 @@ typedef struct Particle {
     /* 0x20 */ s32 color;
     /* 0x24 */ s16 state; /* PARTICLE_FREE when unused */
     /* 0x26 */ s16 next; /* next particle index in the group, -1 at the end */
-    /* 0x28 */ u8 prim[4]; /* display primitive starts here */
+    /* 0x28 */ u8 prim[4]; /* display primitive starts here: an EGSLineF, EGSLineG2, EGSPolyF3,
+                            * EGSPolyFT3 or EGSSprite by the group's draw type (cast at the use) */
     /* 0x2C */ s32 depth;
     /* 0x30 */ u8 primHead[8]; /* 0x30-0x4F: rest of the primitive (tag, colours, xys), */
     /* 0x38 */ s32 xy0; /* screen x | y << 16 */
-    /* 0x3C */ u8 primRgb1[4];  /* accessed through the primitive views below */
+    /* 0x3C */ u8 primRgb1[4];
     /* 0x40 */ s32 xy1;
     /* 0x44 */ u8 primTail[0xC];
     /* 0x50 */ s16 wx; /* world position */
@@ -125,7 +124,6 @@ u8 *groupUpdateList;
 s32 particleBreathFlag;
 s32 particleTaserState;
 u8 particleFireWaveFlag;
-#line 147
 
 static const VECTOR mOriginVector; /* {0, 0, 0}: defined below */
 static const VECTOR mUpVector; /* {0, 0x1000, 0} */
@@ -166,7 +164,6 @@ void (*drawFunc[])(ParticleGroup *) = {
     ParticleDisplayPolyFlat, ParticleDisplayPolyWorld, NULL, NULL, ParticleDisplayPolyFlat4,
 };
 static VECTOR mDirZero = { 0, 0, 0, 0 };
-#line 164
 
 /* A point light of the effects (taser/gun tip, fire) with the frame it follows. */
 typedef struct ParticleLight {
@@ -187,16 +184,12 @@ static VECTOR mWireStart; /* taser tip (wire start) */
 static VECTOR mWireEnd; /* wire end */
 static VECTOR mWireDir; /* wire direction */
 static VECTOR mWind; /* wind (x, z used) */
-#line 171
-
-void EGSDisplayTransformWorldToScreen(VECTOR *world, VECTOR *screen);
 
 void debug(void) {
 }
 
 #include "onevector.h" /* its mOneVector lands here in .rdata, so the original included it here */
 
-void EGSDisplayPointSourceParams(void *source, s32 radius, s32 color);
 void ParticleInit(void) {
     s32 i;
 
@@ -866,7 +859,7 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
         angle = 0x200;
         c = mWireSag;
         t2 = c * 2;
-        __asm__("" : "=r"(t2) : "0"(t2));
+        __asm__("" : "=r"(t2) : "0"(t2)); /* FAKE: opaque copy, sag is not folded into c * 2 (6 words differ without) */
         sag = t2;
         mWireSwingAmplitude = 0;
         mWireSwingPhase = 0;
@@ -933,8 +926,6 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
             } else {
                 amp = swing;
             }
-            __asm__("" : "=r"(line) : "0"(line));
-            __asm__("" : : "r"(amp));
             pos = cur;
             angle += angleStep;
             bx += step.vx;
@@ -946,7 +937,7 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
             c3 = (amp * rsin(phase2)) >> 12;
             cur.vy = by + (a + c3 / 16);
             e = a + c3;
-            __asm__("" : "=r"(e) : "0"(e));
+            __asm__("" : "=r"(e) : "0"(e)); /* FAKE: opaque copy, e is not re-derived from a + c3 (6 words differ without) */
             phase += phaseStep * 2;
             phase2 += phaseStep;
             c2 = (bright << 16) + (bright << 8) + bright;
@@ -1691,7 +1682,6 @@ ParticleGroup *ParticleFindGroup(s32 id) {
     return found;
 }
 
-u8 LevelGetPathInfo(s32 id, s32 *velocity, PathData **path);
 void ParticleFireShow(s16 id, VECTOR *pos, s32 size, s32 type) {
     s32 velocity;
     PathData *path = NULL;
@@ -1757,7 +1747,9 @@ void ParticleFireShow(s16 id, VECTOR *pos, s32 size, s32 type) {
     }
 }
 
-void ParticleFireHide(s16 id) {
+void ParticleFireHide(id)
+s16 id;
+{
     ParticleGroup *g = ParticleFindGroup(id);
     s32 i;
     s32 next;
@@ -1796,7 +1788,7 @@ s32 ParticleFireFade(s16 id) {
     return ret;
 }
 
-void ParticleNPCFireShow(s32 id, s32 a1, s32 a2) {
+void ParticleNPCFireShow(s32 id, VECTOR *pos, s32 size) {
     s32 obj = id & 0xFFF;
     s32 taser = obj == gTaserGobjID;
     ParticleGroup *g;
@@ -1805,7 +1797,7 @@ void ParticleNPCFireShow(s32 id, s32 a1, s32 a2) {
 
     ParticleInitLifeColorNoInfrared(16, 0x808080);
     mStartFlags = 16;
-    g = iParticleExplosion(-1, a1, 2, taser, (s16)(id | 0x4000), a2, 0);
+    g = iParticleExplosion(-1, pos, 2, taser, (s16)(id | 0x4000), size, 0);
     if (g != NULL) {
         gobj = gameObjectsInfo[obj].runtime;
         if (taser == 1) {
@@ -1856,7 +1848,11 @@ void ParticleNPCFireFade(s32 id) {
     }
 }
 
-s32 ParticleNPCFireMove(u16 id, VECTOR *pos, s32 unused) {
+s32 ParticleNPCFireMove(id, pos, unused)
+u16 id;
+VECTOR *pos;
+s32 unused;
+{
     s32 notFound = 0;
     ParticleGroup *g;
     s32 i;
@@ -2444,28 +2440,8 @@ ParticleGroup *ParticleGlassPoint(s32 unused, s32 id, VECTOR *pos) {
 }
 
 /* Texture coordinate of one POLY_FT3 vertex plus the clut/tpage halfword that follows it */
-typedef struct GlassUV {
-    /* 0x00 */ u8 u;
-    /* 0x01 */ u8 v;
-    /* 0x02 */ u16 attr;
-} GlassUV;
-
-/* Textured triangle as built by the display code (POLY_FT3 behind an 8-byte header) */
-typedef struct GlassPoly {
-    /* 0x00 */ s32 data;
-    /* 0x04 */ s32 z;
-    /* 0x08 */ u32 tag;
-    /* 0x0C */ u32 rgbc0;
-    /* 0x10 */ s32 xy0;
-    /* 0x14 */ GlassUV uv0; /* attr: clut */
-    /* 0x18 */ s32 xy1;
-    /* 0x1C */ GlassUV uv1; /* attr: tpage */
-    /* 0x20 */ s32 xy2;
-    /* 0x24 */ GlassUV uv2;
-} GlassPoly;
-
-void particleGlassTexture(GlassPoly *poly, s32 x0, s32 y0, s32 x1, s32 y1, s32 x2, s32 y2) {
-    GlassUV *uv;
+void particleGlassTexture(EGSPolyFT3 *poly, s32 x0, s32 y0, s32 x1, s32 y1, s32 x2, s32 y2) {
+    EGSTexCoord *uv;
     s32 page;
     s32 u;
     s32 v;
@@ -2497,7 +2473,7 @@ typedef struct GlassShard {
     /* 0x20 */ s32 color;
     /* 0x24 */ s16 state;
     /* 0x26 */ s16 next;
-    /* 0x28 */ GlassPoly poly;
+    /* 0x28 */ EGSPolyFT3 poly;
     /* 0x50 */ s16 corner[3][3]; /* per corner: angle, radius, offset along the pane normal */
     /* 0x62 */ s16 spin;
 } GlassShard;
@@ -3267,48 +3243,8 @@ void ParticleUpdateExplosion(ParticleGroup *g) {
     }
 }
 
-/* GPU code word: r, g, b and the primitive code in the top byte */
-typedef union ParticleRGBC {
-    u32 word;
-    struct {
-        u8 r, g, b, code;
-    } c;
-} ParticleRGBC;
-
-/* Particle display primitive (Particle + 0x28) drawn as a flat triangle */
-typedef struct ParticlePolyF3 {
-    /* 0x00 */ s32 data;
-    /* 0x04 */ s32 z;
-    /* 0x08 */ u32 tag; /* GPU packet length */
-    /* 0x0C */ ParticleRGBC rgbc0;
-    /* 0x10 */ s32 xy0;
-    /* 0x14 */ s32 xy1;
-    /* 0x18 */ s32 xy2;
-} ParticlePolyF3;
-
-/* Particle display primitive (Particle + 0x28) drawn as a scaled sprite */
-typedef struct ParticleSprite {
-    /* 0x00 */ u32 tag;
-    /* 0x04 */ s16 x;
-    /* 0x06 */ s16 y;
-    /* 0x08 */ u16 width; /* EGSSprite's w, h (w, h below are its scalex, scaley) */
-    /* 0x0A */ u16 height;
-    /* 0x0C */ u16 tpage;
-    /* 0x0E */ u8 u, v;
-    /* 0x10 */ s16 cx, cy;
-    /* 0x14 */ u8 r;
-    /* 0x15 */ u8 g;
-    /* 0x16 */ u8 b;
-    /* 0x17 */ u8 pad17;
-    /* 0x18 */ s16 mx, my;
-    /* 0x1C */ s16 w;
-    /* 0x1E */ s16 h;
-    /* 0x20 */ s32 rotate;
-    /* 0x24 */ s32 z;
-} ParticleSprite;
-
 #define CAMERA_MATRIX (&gCamera->display->frame->matrix)
-#define SPRITE(p) ((ParticleSprite *)(p)->prim)
+#define SPRITE(p) ((EGSSprite *)(p)->prim)
 
 /* Glows: camera-facing sprites sized by the projected height of the group.
  * The delete/add loops use their own block-local pointers (e, f) and the main loop q
@@ -3340,7 +3276,7 @@ void ParticleDisplayPolyFlat4(ParticleGroup *g) {
     Particle *q;
     Particle *e;
     Particle *f;
-    ParticleSprite *sprite;
+    EGSSprite *sprite;
 
     CameraGetDisplay(gCamera, display);
     i = g->head;
@@ -3412,8 +3348,8 @@ void ParticleDisplayPolyFlat4(ParticleGroup *g) {
             if (g->aux == 1) {
                 mGlowPulseCounter++;
                 mGlowPulsePhase += (rcos(gSystemTick) + 0x2000) >> 6;
-                SPRITE(q)->w = scale + ((scale * rcos(mGlowPulsePhase * ((mGlowPulseCounter + 1) & 1))) >> 14);
-                SPRITE(q)->h = scale + ((scale * rcos(mGlowPulsePhase * ((mGlowPulseCounter + 1) & 3))) >> 15);
+                SPRITE(q)->scalex = scale + ((scale * rcos(mGlowPulsePhase * ((mGlowPulseCounter + 1) & 1))) >> 14);
+                SPRITE(q)->scaley = scale + ((scale * rcos(mGlowPulsePhase * ((mGlowPulseCounter + 1) & 3))) >> 15);
                 SPRITE(q)->x = screen.vx - SCREEN_OX;
                 SPRITE(q)->y = ScreenY(screen.vy);
             } else {
@@ -3423,18 +3359,18 @@ void ParticleDisplayPolyFlat4(ParticleGroup *g) {
                 }
                 sprite->x = screen.vx - SCREEN_OX;
                 sprite->y = ScreenY(screen.vy);
-                sprite->w = w;
-                sprite->h = w;
+                sprite->scalex = w;
+                sprite->scaley = w;
             }
             depth = (screen.vz >> 2) - (screen.vz >> 4);
                 depth += (bias = g->depthBias - 16);
             if (depth >= 0) {
-                sprite->z = depth;
+                sprite->pri = depth;
             } else {
-                sprite->z = 0;
+                sprite->pri = 0;
             }
             do {
-                sprite->tag &= 0x7FFFFFFF;
+                sprite->attribute &= 0x7FFFFFFF;
             } while (0);
             if (infrared) {
                 sprite->r = 0;
@@ -3533,17 +3469,6 @@ void ParticleUpdateGlass(ParticleGroup *g) {
     }
 }
 
-/* Particle display primitive (Particle + 0x28) drawn as a gouraud line */
-typedef struct ParticleLine {
-    /* 0x00 */ s32 data;
-    /* 0x04 */ s32 z;
-    /* 0x08 */ u32 tag; /* GPU packet length */
-    /* 0x0C */ ParticleRGBC rgbc0;
-    /* 0x10 */ s32 xy0;
-    /* 0x14 */ u32 rgb1;
-    /* 0x18 */ s32 xy1;
-} ParticleLine;
-
 /* Rain: falling gouraud lines in a box around the camera, with a splash at the floor */
 void ParticleDisplayRain(ParticleGroup *g) {
     VECTOR cam;
@@ -3571,7 +3496,7 @@ void ParticleDisplayRain(ParticleGroup *g) {
     s32 depth;
     s32 height;
     Particle *p;
-    ParticleLine *line;
+    EGSLineG2 *line;
 
     ParticleGroupUpdateRain(g);
     anim = gobj->anim;
@@ -3612,15 +3537,15 @@ void ParticleDisplayRain(ParticleGroup *g) {
     cam.vz += dir.vz >> 3;
     while (i >= 0) {
         p = &mParticles[i];
-        line = (ParticleLine *)p->prim;
+        line = (EGSLineG2 *)p->prim;
         odd = i & 1;
         if (p->state <= odd) {
             p->pos.vx = cam.vx + (rand() & 0x3FF) - 0x1FF;
             p->pos.vy = top - (height = (i & 0x1F) - 0x104);
             p->pos.vz = cam.vz + (rand() & 0x3FF) - 0x1FF;
             p->state = 3;
-            line->rgbc0.word = head;
-            line->rgb1 = tail;
+            line->c0 = head;
+            line->c1 = tail;
         }
         if (p->pos.vx < cam.vx - 0x1FF) {
             p->pos.vx += 0x3FF;
@@ -3643,11 +3568,11 @@ void ParticleDisplayRain(ParticleGroup *g) {
                 p->pos.vx = old.vx + windX * (floor - old.vy) / fall;
                 p->pos.vz = old.vz + windZ * (floor - old.vy) / fall;
                 if (!odd) {
-                    line->rgb1 = head & 0xFFFFFF;
+                    line->c1 = head & 0xFFFFFF;
                     if (tail & 0xFF000000) {
-                        line->rgbc0.word = (tail & 0xFFFFFF) | 0x50000000;
+                        line->c0 = (tail & 0xFFFFFF) | 0x50000000;
                     } else {
-                        line->rgbc0.word = tail | 0x50000000;
+                        line->c0 = tail | 0x50000000;
                     }
                 }
             }
@@ -3663,9 +3588,9 @@ void ParticleDisplayRain(ParticleGroup *g) {
                     depth = (screen.vz >> 2) - (screen.vz >> 4) + (bias = g->depthBias - 16);
                 }
                 if (depth >= 0) {
-                    line->z = depth;
+                    line->pri = depth;
                 } else {
-                    line->z = 0;
+                    line->pri = 0;
                 }
             } else {
                 line->xy0 = line->xy1 = 0x4000400;
@@ -3698,7 +3623,7 @@ void ParticleDisplayRain(ParticleGroup *g) {
                 p->xy0 = p->xy1 = 0x4000400;
             }
         }
-        line->rgbc0.c.code |= 2;
+        setSemiTrans(&line->tag, 1);
         i = p->next;
     }
 }
@@ -3725,7 +3650,7 @@ void ParticleUpdateSnow(ParticleGroup *g) {
     s32 y;
     u32 color;
     Particle *p;
-    ParticlePolyF3 *poly;
+    EGSPolyF3 *poly;
     EGSAnim *anim;
 
     ParticleGroupUpdateRain(g);
@@ -3781,13 +3706,13 @@ void ParticleUpdateSnow(ParticleGroup *g) {
         p->pos.vz += (mWind.vz - i + 40) >> 4;
         angle = (s16)(p->angle += p->spin);
         EGSDisplayTransformWorldToScreen(&p->pos, &screen);
-        poly = (ParticlePolyF3 *)p->prim;
+        poly = (EGSPolyF3 *)p->prim;
         depth = (screen.vz >> 2) - (screen.vz >> 4);
                 depth += (bias = g->depthBias - 16);
         if (depth >= 0) {
-            poly->z = depth;
+            poly->pri = depth;
         } else {
-            poly->z = 0;
+            poly->pri = 0;
         }
         c = (mSnowBrightness * ((0x7FB - screen.vz) >> 3)) >> 6;
         color = (c << 16) + (c << 8) + c;
@@ -3801,11 +3726,11 @@ void ParticleUpdateSnow(ParticleGroup *g) {
         y = (screen.vy + (rsin(angle + p->angle3) >> 11)) << 16;
         poly->xy2 = (u16)x - y;
         if (color & 0xFF000000) {
-            poly->rgbc0.word = (color & 0xFFFFFF) | 0x20000000;
+            poly->color = (color & 0xFFFFFF) | 0x20000000;
         } else {
-            poly->rgbc0.word = color | 0x20000000;
+            poly->color = color | 0x20000000;
         }
-        poly->rgbc0.c.code |= 2;
+        setSemiTrans(&poly->tag, 1);
         i = p->next;
         mTrianglesDrawn++;
     }
@@ -3824,19 +3749,6 @@ typedef struct ParticleTriView {
     /* 0x50 */ ParticleTriVertex verts[3];
 } ParticleTriView;
 
-/* Particle display primitive (Particle + 0x28) drawn as a textured triangle */
-typedef struct ParticlePolyFT3 {
-    /* 0x00 */ s32 data;
-    /* 0x04 */ s32 z;
-    /* 0x08 */ u32 tag; /* GPU packet length */
-    /* 0x0C */ ParticleRGBC rgbc0;
-    /* 0x10 */ s32 xy0;
-    /* 0x14 */ u32 uv0;
-    /* 0x18 */ s32 xy1;
-    /* 0x1C */ u32 uv1;
-    /* 0x20 */ s32 xy2;
-} ParticlePolyFT3;
-
 #define TRI(p) ((ParticleTriView *)(p))
 
 /* World-space triangles (debris) spinning in the XY (type 3) or ZY (type 6) plane */
@@ -3854,8 +3766,8 @@ void ParticleDisplayPolyWorld(ParticleGroup *g) {
     s32 xy1;
     s32 depth;
     s32 bias;
-    ParticlePolyF3 *poly;
-    ParticlePolyFT3 *polyT;
+    EGSPolyF3 *poly;
+    EGSPolyFT3 *polyT;
 
     prev = 0;
     i = g->head;
@@ -3935,14 +3847,14 @@ void ParticleDisplayPolyWorld(ParticleGroup *g) {
         done:
             if (xy2 != 0x7FFFFFFF) {
                 if (g->flags & 0x8000) {
-                    polyT = (ParticlePolyFT3 *)p->prim;
+                    polyT = (EGSPolyFT3 *)p->prim;
                     if (color & 0xFF000000) {
-                        polyT->rgbc0.word = (color & 0xFFFFFF) | 0x24000000;
+                        polyT->code = (color & 0xFFFFFF) | 0x24000000;
                     } else {
-                        polyT->rgbc0.word = color | 0x24000000;
+                        polyT->code = color | 0x24000000;
                     }
                     if (g->flags & 0x200) {
-                        polyT->rgbc0.c.code |= 2;
+                        setSemiTrans(&polyT->tag, 1);
                     }
                     polyT->xy0 = xy0;
                     polyT->xy1 = xy1;
@@ -3950,19 +3862,19 @@ void ParticleDisplayPolyWorld(ParticleGroup *g) {
                     depth = (screen.vz >> 2) - (screen.vz >> 4);
                 depth += (bias = g->depthBias - 16);
                     if (depth >= 0) {
-                        polyT->z = depth;
+                        polyT->pri = depth;
                     } else {
-                        polyT->z = 0;
+                        polyT->pri = 0;
                     }
                 } else {
-                    poly = (ParticlePolyF3 *)p->prim;
+                    poly = (EGSPolyF3 *)p->prim;
                     if (color & 0xFF000000) {
-                        poly->rgbc0.word = (color & 0xFFFFFF) | 0x20000000;
+                        poly->color = (color & 0xFFFFFF) | 0x20000000;
                     } else {
-                        poly->rgbc0.word = color | 0x20000000;
+                        poly->color = color | 0x20000000;
                     }
                     if (g->flags & 0x200) {
-                        poly->rgbc0.c.code |= 2;
+                        setSemiTrans(&poly->tag, 1);
                     }
                     poly->xy0 = xy0;
                     poly->xy1 = xy1;
@@ -3970,9 +3882,9 @@ void ParticleDisplayPolyWorld(ParticleGroup *g) {
                     depth = (screen.vz >> 2) - (screen.vz >> 4);
                 depth += (bias = g->depthBias - 16);
                     if (depth >= 0) {
-                        poly->z = depth;
+                        poly->pri = depth;
                     } else {
-                        poly->z = 0;
+                        poly->pri = 0;
                     }
                 }
             }
@@ -4060,7 +3972,7 @@ void ParticleUpdateLineMeter(ParticleGroup *g) {
     s32 i = g->head;
     s32 next;
     Particle *p;
-    ParticleLine *line;
+    EGSLineG2 *line;
     MoveInfo *move;
     s32 depth;
     s32 bias;
@@ -4076,7 +3988,7 @@ void ParticleUpdateLineMeter(ParticleGroup *g) {
             p->pos.vz += move->translation.cur.delta.vz >> 13;
         }
         EGSDisplayTransformWorldToScreen(&p->pos, &screen);
-        line = (ParticleLine *)p->prim;
+        line = (EGSLineG2 *)p->prim;
         if (screen.vz <= 0 || !ParticleUpdateMovement(g, p)) {
             goto free;
         }
@@ -4084,9 +3996,9 @@ void ParticleUpdateLineMeter(ParticleGroup *g) {
         depth = (screen.vz >> 2) - (screen.vz >> 4);
                 depth += (bias = g->depthBias - 16);
         if (depth >= 0) {
-            line->z = depth;
+            line->pri = depth;
         } else {
-            line->z = 0;
+            line->pri = 0;
         }
         EGSDisplayTransformWorldToScreen(&p->pos, &screen);
         if (screen.vz <= 0) {
@@ -4100,18 +4012,18 @@ void ParticleUpdateLineMeter(ParticleGroup *g) {
             }
             line->xy0 = (u16)screen.vx - (screen.vy << 16);
             if (color & 0xFF000000) {
-                line->rgbc0.word = (color & 0xFFFFFF) | 0x50000000;
+                line->c0 = (color & 0xFFFFFF) | 0x50000000;
             } else {
-                line->rgbc0.word = color | 0x50000000;
+                line->c0 = color | 0x50000000;
             }
             if (g->flags & 0x400) {
-                line->rgb1 = (u32)(p->color & 0xFEFEFE) >> 1;
+                line->c1 = (u32)(p->color & 0xFEFEFE) >> 1;
             } else {
-                line->rgb1 = p->color;
+                line->c1 = p->color;
             }
             prev = i;
             if (g->flags & 0x200) {
-                line->rgbc0.c.code |= 2;
+                setSemiTrans(&line->tag, 1);
             }
             i = next;
         }
@@ -4145,7 +4057,7 @@ void ParticleDisplayPolyFlat(ParticleGroup *g) {
     s32 y;
     Particle *p;
     Particle *first = &mParticles[i];
-    ParticlePolyF3 *poly;
+    EGSPolyF3 *poly;
 
     EGSDisplayTransformWorldToScreen(&first->pos, &screen);
     top.vx = first->pos.vx;
@@ -4167,14 +4079,14 @@ void ParticleDisplayPolyFlat(ParticleGroup *g) {
             ParticleFree(g, p, prev, i);
             goto cont;
         }
-        poly = (ParticlePolyF3 *)p->prim;
+        poly = (EGSPolyF3 *)p->prim;
         if (p->color & 0xFF000000) {
-            poly->rgbc0.word = (p->color & 0xFFFFFF) | 0x20000000;
+            poly->color = (p->color & 0xFFFFFF) | 0x20000000;
         } else {
             /* do-while(0) keeps its loop notes, so flow.c weights refs inside it by loop
              * depth 2: 0x20000000 refs 7 -> 8 outranks next, which is spilled as in the original */
             do {
-                poly->rgbc0.word = p->color | 0x20000000;
+                poly->color = p->color | 0x20000000;
             } while (0);
         }
         if ((g->flags & 2) && !((gSystemTick + i) & 0xF)) {
@@ -4182,7 +4094,7 @@ void ParticleDisplayPolyFlat(ParticleGroup *g) {
             if (gSniperMode && gCurrentWeapon == WEAPON_NIGHTVISION_RIFLE) {
                 color = 0xFF00;
             }
-            poly->rgbc0.word = color | 0x20000000;
+            poly->color = color | 0x20000000;
         }
         EGSDisplayTransformWorldToScreen(&p->pos, &center);
         if (center.vz <= 0) {
@@ -4192,9 +4104,9 @@ void ParticleDisplayPolyFlat(ParticleGroup *g) {
             if (!(g->flags & 0x100)) {
                 depth = (center.vz >> 2) - (center.vz >> 4) + (bias = g->depthBias - 16);
                 if (depth >= 0) {
-                    poly->z = depth;
+                    poly->pri = depth;
                 } else {
-                    poly->z = 0;
+                    poly->pri = 0;
                 }
             }
             x = center.vx + (rcos(angle) >> (12 - mTriangleSizeShift));
@@ -4207,7 +4119,7 @@ void ParticleDisplayPolyFlat(ParticleGroup *g) {
             y = center.vy + (rsin(angle + p->angle3) >> (12 - mTriangleSizeShift));
             poly->xy2 = -(y << 16) + (u16)x;
             if (g->flags & 0x200) {
-                poly->rgbc0.c.code |= 2;
+                setSemiTrans(&poly->tag, 1);
             }
             prev = i;
         }
@@ -4274,16 +4186,6 @@ void ParticleUpdateTracer(ParticleGroup *g) {
     }
 }
 
-/* Particle display primitive (Particle + 0x28) drawn as a flat line */
-typedef struct ParticleLineF2 {
-    /* 0x00 */ s32 data;
-    /* 0x04 */ s32 z;
-    /* 0x08 */ u32 tag; /* GPU packet length */
-    /* 0x0C */ ParticleRGBC rgbc0;
-    /* 0x10 */ s32 xy0;
-    /* 0x14 */ s32 xy1;
-} ParticleLineF2;
-
 /* Spent shell casings: a spinning line segment that bounces on the floor */
 void ParticleUpdateShell(ParticleGroup *g) {
     VECTOR screen;
@@ -4292,7 +4194,7 @@ void ParticleUpdateShell(ParticleGroup *g) {
     s32 i = g->head;
     s32 next;
     Particle *p;
-    ParticleLineF2 *line;
+    EGSLineF *line;
     s32 depth;
     s32 bias;
     s16 energy;
@@ -4304,7 +4206,7 @@ void ParticleUpdateShell(ParticleGroup *g) {
         if (--p->state == 0) {
             goto free;
         }
-        line = (ParticleLineF2 *)p->prim;
+        line = (EGSLineF *)p->prim;
         p->angle += p->spin;
         tip.vx = p->pos.vx + (rcos(p->angle) >> 10);
         tip.vy = p->pos.vy;
@@ -4319,9 +4221,9 @@ void ParticleUpdateShell(ParticleGroup *g) {
                 depth = (screen.vz >> 2) - (screen.vz >> 4);
                 depth += (bias = g->depthBias - 16);
                 if (depth >= 0) {
-                    line->z = depth;
+                    line->pri = depth;
                 } else {
-                    line->z = 0;
+                    line->pri = 0;
                 }
             }
         }

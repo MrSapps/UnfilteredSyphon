@@ -90,7 +90,6 @@ static EGSLineF mTextMarkerLines[TEXT_MARKER_LINES];
         w = &mTextWindows[id];       \
     }
 
-void EGSCameraCreate(s32 arg0, void *arg1, s32 arg2, void *arg3, s32 arg4, s32 arg5, s32 arg6, void **out);
 static void iTextFree(TextString *s);
 static void iTextFadeOut(TextString *s);
 static void iTextFadeToColor(TextString *s);
@@ -107,13 +106,7 @@ static const u8 mGlyphFace[4][3] = { { 0x5E, 0xB8, 0x0B }, { 0x52, 0xAF, 0x09 },
 static const u8 mGlyphPadMisc[4][3] = { { 0x52, 0x81, 0x15 }, { 0x00, 0x01, 0x00 }, { 0x00, 0x01, 0x00 }, { 0x52, 0x7C, 0x06 } };
 
 /* Marker and justify helpers */
-typedef struct {
-    s32 vx, vy, vz;
-} TextVector;
-
 #define HALF(x) ((x) >= 0 ? (x) >> 1 : -(-(x) >> 1))
-
-void EGSDisplayTransformWorldToScreen(TextVector *in, TextVector *out);
 
 void iTextScheduleUpdate(void) {
     if (gSystemTick + 1 < mTextNextUpdateTick) {
@@ -177,9 +170,9 @@ void iTextMove(TextString *text, s32 x, s32 y) {
  * object while the string is shown. Off-screen markers are parked below.
  */
 void iTextPlaceMarker(TextString *s, s32 index) {
-    TextVector pos;
-    TextVector at;
-    TextVector head;
+    VECTOR pos;
+    VECTOR at;
+    VECTOR head;
     void *display;
     TextChar *chars;
     GameObjectRuntime *gobj;
@@ -229,7 +222,7 @@ void iTextPlaceMarker(TextString *s, s32 index) {
             pos.vz = head.vz + pos.vz;
         }
     } else {
-        info = (GameObjectInfo *)(gobj->id * sizeof(GameObjectInfo) + (u32)gameObjectsInfo);
+        info = GOBJ_INFO(gobj->id);
         pos.vx = info->matrix.t[0];
         pos.vy = info->matrix.t[1];
         gobj = NULL;
@@ -983,7 +976,9 @@ u16 TextAddMarker(u16 marker, char *str, s32 ticks, TextChar *sprites) {
     return id;
 }
 
-void TextRemoveString(u8 id) {
+void TextRemoveString(id)
+u8 id;
+{
     TextString *s;
 
     TEXT_GET_STRING(s, id);
@@ -1015,7 +1010,10 @@ s32 TextIsStringShowing(u16 id) {
     return showing;
 }
 
-u16 TextSetStringSpeed(u8 id, u16 speed) {
+u16 TextSetStringSpeed(id, speed)
+u8 id;
+u16 speed;
+{
     TextString *s;
     u16 old;
 
@@ -1041,7 +1039,11 @@ void TextStringMakeNoise(u8 id, u8 on) {
     }
 }
 
-void TextMoveString(u8 id, s32 x, s32 y) {
+void TextMoveString(id, x, y)
+u8 id;
+s32 x;
+s32 y;
+{
     TextString *s;
 
     TEXT_GET_STRING(s, id);
@@ -1050,7 +1052,10 @@ void TextMoveString(u8 id, s32 x, s32 y) {
     }
 }
 
-void TextSetStringJustification(u8 id, s32 just) {
+void TextSetStringJustification(id, just)
+u8 id;
+s32 just;
+{
     TextString *s;
 
     TEXT_GET_STRING(s, id);
@@ -1066,7 +1071,10 @@ void TextSetStringJustification(u8 id, s32 just) {
     }
 }
 
-s32 TextStringLength(u8 id, s32 all) {
+s32 TextStringLength(id, all)
+u8 id;
+s32 all;
+{
     TextString *s;
     s32 len;
 
@@ -1123,7 +1131,10 @@ RECT *TextStringRect(u16 id, s32 all) {
     return &mTextRect;
 }
 
-u32 TextChangeStringDuration(u8 id, s32 ticks) {
+u32 TextChangeStringDuration(id, ticks)
+u8 id;
+s32 ticks;
+{
     TextString *s;
     u32 end;
 
@@ -1323,7 +1334,12 @@ u32 iTextUpdateList(TextWindow *w) {
     return next;
 }
 
-void TextSetStringIntensity(u8 id, u8 r, u8 g, u8 b) {
+void TextSetStringIntensity(id, r, g, b)
+u8 id;
+u8 r;
+u8 g;
+u8 b;
+{
     TextString *s;
 
     TEXT_GET_STRING(s, id);

@@ -139,9 +139,8 @@ static void iXACdReadyCB(s32 status);
 extern u8 gSeqTable[];
 extern u8 gMusicPID[]; /* SEPs paused by PauseMusicUnderscore */
 
-/* Not in snddrv.h: sound.c calls this and PlaySoundVolPan with int arguments (no s16
- * truncation at its call sites), so it must not see these prototypes. */
-void SetStereoMode(s16 mode);
+/* PlaySoundVolPan is not in snddrv.h: sound.c's SysPlaySong keeps its result as an int and
+ * narrows it only at its own return (the s16 return type here would extend it at the call). */
 
 s32 SetupSound(s32 hasCD) {
     s16 i;
@@ -1793,7 +1792,10 @@ void SetMasterVolume(s32 which, s16 vol) {
     }
 }
 
-void SetStereoMode(s16 mode) {
+/* Old-style definition: callers pass an int (sound.c does not extend it), the callee narrows it */
+void SetStereoMode(mode)
+s16 mode;
+{
     gStereoMode = mode;
     if (mode == 1) {
         SsSetStereo();
