@@ -14,10 +14,92 @@
  * iBaseext2Init, iBunkerInit), plus the alert light and spotlight dispatchers.
  */
 
-/* Object types specific to this overlay */
-#define BASEEXT_TYPE_CHARGE 0x58    /* explosive charge placement point */
-#define BASEEXT_TYPE_FUEL_TANK 0x67 /* fuel tank the charge is planted on */
-#define BASEEXT_TYPE_MISSILE 0x64   /* missile to catalog */
+/* Object types (gameObjectsModelInfo[].type) of these levels */
+#define BASEEXT_TYPE_GABREK 0x01         /* NPC; the level-specific NPC when present */
+#define BASEEXT_TYPE_BUNKER_EXIT 0x0C    /* freight elevator, unlocked once the missiles are cataloged */
+#define BASEEXT_TYPE_LASER 0x12          /* bunker motion sensor */
+#define BASEEXT_TYPE_SPOTLIGHT 0x16      /* SPOTLIGHTObjDispatch */
+#define BASEEXT_TYPE_SWITCH 0x1D
+#define BASEEXT_TYPE_ALARM 0x21          /* destroying it alerts the base */
+#define BASEEXT_TYPE_ALARM_B 0x3D
+#define BASEEXT_TYPE_CHARGE 0x58         /* explosive charge placement point */
+#define BASEEXT_TYPE_AMBIENT_ZONE 0x5F   /* unlinked: switches the snow on/off */
+#define BASEEXT_TYPE_SENSOR_POWER 0x61   /* motion sensor power box behind a switch */
+#define BASEEXT_TYPE_MISSILE 0x64        /* missile to catalog */
+#define BASEEXT_TYPE_FUEL_TANK 0x67      /* fuel tank the charge is planted on */
+#define BASEEXT_TYPE_SENSOR_LIGHT 0x6B   /* motion sensor lamp next to its power switch */
+#define BASEEXT_TYPE_ALERT_LIGHT 0x6E    /* ALERTLIGHTObjDispatch */
+#define BASEEXT_TYPE_SWITCH_B 0x7C
+
+/* Object message ids (SysMsg.id), shared by every dispatcher */
+#define MSG_INIT 2
+#define MSG_DEACTIVATE 5     /* object's sector left the active set */
+#define MSG_ACTIVATE 6
+#define MSG_UPDATE 10        /* per-tick update, reposted by the object itself */
+#define MSG_KILLED 13
+#define MSG_TRIGGER 18       /* player in reach / triggered */
+#define MSG_TOGGLE 20
+#define MSG_UNLOCK 27
+#define MSG_RESTORE_STATE 42 /* reloading a continue */
+
+/* GameObjectRuntime.flags0 bits */
+#define GOBJ_ON 0x02
+#define GOBJ_LIT 0x08     /* sensor light lit; missile moving */
+#define GOBJ_USED 0x20    /* charge planted, missile cataloged */
+#define GOBJ_ACTIVE 0x40  /* between MSG_ACTIVATE and MSG_DEACTIVATE */
+#define GOBJ_DEAD 0x80
+/* GameObjectRuntime.flags23 bits */
+#define GOBJ_DESTROYED 0x02
+
+/* GameObjectRuntime.npcState */
+#define GOBJ_KIND_NPC 2
+#define GOBJ_KIND_9 9
+#define GOBJ_KIND_LIGHT 0xC
+
+/* BaseextAnim.lightAttr */
+#define ANIM_LIGHT_FIXED 0x10 /* low 4 bits: brightness */
+/* BaseextAnim.flags */
+#define ANIM_HIDDEN 0x08
+
+/* XA tracks */
+#define XA_LOCKED_HINT 0x23
+#define XA_SENSORS_DISABLED 0x26
+#define XA_ALARM 0x27
+#define XA_FIRST_CHARGE_PLANTED 0x29
+#define XA_ALL_CHARGES_PLANTED 0x2A
+#define XA_FIRST_MISSILE_CATALOGED 0x2B
+#define XA_ALL_MISSILES_CATALOGED 0x2C
+#define XA_DONT_HIT_TANKS 0x2F
+#define XA_DONT_HIT_MISSILES 0x30
+#define XA_OBJECTIVES_INCOMPLETE 0x64
+
+/* SysPlaySong sounds */
+#define SND_ALERT_MUSIC 0x10
+#define SND_WIND 0x1C
+
+/* Objectives (baseextObjectiveTexts) and parameters (baseextParameterTexts) */
+#define OBJ_PLANT_CHARGES 0
+#define OBJ_ELIMINATE_GABREK 1
+#define OBJ_DISABLE_SENSORS 2
+#define OBJ_REACH_BUNKER 3
+#define OBJ_CATALOG_MISSILES 4
+#define OBJ_REACH_ROOF 5
+#define OBJ_ESCAPE_GATE 6
+#define PARAM_CHARGES_INTACT 0
+#define PARAM_MISSILES_INTACT 1
+#define PARAM_BEAT_TIMER 2
+
+#define LEVEL_BASEEXT2 10 /* gSysInfo.level */
+#define AMBIENT_SNOW 2    /* ambient zone setting (GameObjectInfo.pathStart) */
+#define XA_SENSORS_TRIPPED 0x25
+
+#define WEAPON_C4 0x18
+#define DAMAGE_EXPLOSION 0x11 /* DamageGOBJ kind */
+#define CAS_ACTION_WATCH 0x5B /* player stands still while a cut-scene XA plays */
+
+#define ALERT_DELAY_FIRST 0x2EE0 /* ticks from the first suspicious death to the alert */
+#define ALERT_DELAY_STEP 0x4B0   /* each further one brings it this much closer */
+#define PLAYER_LIT_LEVEL 0xF0B   /* r + g + b of the player's lighting that gets him seen */
 
 
 /* Mission briefing shown while the level loads (init.ovl reads it through gBriefings). */
@@ -35,12 +117,13 @@ typedef struct BaseextFogScrim {
     /* 0x0C */ s16 numFaces;
     /* 0x0E */ s16 numVerts;
     /* 0x10 */ s32 unk10;
-    /* 0x14 */ u8 r, g, b, pad;
+    /* 0x14 */ u8 r, g, b, pad; /* fog colour */
 } BaseextFogScrim;
 
-static const s32 D_80140FE4[5] = {0, 1, 1, 1, 0}; /* also the empty objective format */
+static const char mEmptyString[] = "";
+static const VECTOR32 mOneVector = {1, 1, 1, 0}; /* starts every game TU's .rdata */
 
-static char *D_80144A04[2] = {
+static char *baseextBriefingText[2] = {
     "AGENCY DIRECTIVE:\n\nYou're objectives on this mission are threefold:\nplant C4 charges at key "
     "locations for delayed detonation, catalog Rhoemer's missile arsenal for further assessment, and "
     "disable the base's anti-aircraft capability to allow for pick up on the comm. building roof. \n",
@@ -49,9 +132,9 @@ static char *D_80144A04[2] = {
     "won't have much time to escape.",
 };
 Briefing baseextBriefings = {
-    {"Rozovka, Kazakhstan", "Rhoemer's Base", "09:01 21:00\n"}, 2, D_80144A04,
+    {"Rozovka, Kazakhstan", "Rhoemer's Base", "09:01 21:00\n"}, 2, baseextBriefingText,
 };
-static char *D_80144A20[2] = {
+static char *bunkerBriefingText[2] = {
     "INCOMING FROM LIAN:\n\nGabe, all the explosive charges you set are primed and ready for detonation.  "
     "All you have to do now is catalog the SS-23s and get to the roof.  As you check each one, I'll be "
     "transmiting the firing codes to HQ.  So keep your channel open.\n",
@@ -60,9 +143,9 @@ static char *D_80144A20[2] = {
     "likely connected to the bunker.  That's your exit strategy.",
 };
 Briefing bunkerBriefings = {
-    {"Rozovka, Kazakhstan", "Rhoemer's Base", "09:01 21:15\n"}, 2, D_80144A20,
+    {"Rozovka, Kazakhstan", "Rhoemer's Base", "09:01 21:15\n"}, 2, bunkerBriefingText,
 };
-static char *D_80144A3C[2] = {
+static char *baseext2BriefingText[2] = {
     "INCOMING FROM RHOEMER:\n\nSurprise, Logan. I'm sure you wouldn't have thought enough of me to hack "
     "Agency communication codes, but here we are.  I'm sorry about Lian. It was unfortunate that she "
     "had to die...\n",
@@ -71,39 +154,39 @@ static char *D_80144A3C[2] = {
     "the future.  You'd better start running, hero.  The clock is ticking.",
 };
 Briefing baseext2Briefings = {
-    {"Rozovka, Kazakhstan", "Rhoemer's Base", "09:01 21:35\n"}, 2, D_80144A3C,
+    {"Rozovka, Kazakhstan", "Rhoemer's Base", "09:01 21:35\n"}, 2, baseext2BriefingText,
 };
-static char *D_80144A58[7] = {
-    (char *)D_80140FE4, /* replaced by the charges text (D_801452D8) */
+static char *baseextObjectiveTexts[7] = {
+    mEmptyString, /* replaced by chargesObjectiveText */
     "Eliminate Gabrek and collect keycard",
     "Disable power to motion sensors",
     "Reach missile bunker",
-    (char *)D_80140FE4, /* replaced by the missiles text (D_80145318) */
+    mEmptyString, /* replaced by missilesObjectiveText */
     "Reach comm. building roof",
     "Escape through front gate",
 };
-static char *D_80144A74[3] = {
+static char *baseextParameterTexts[3] = {
     "Do not damage the explosive charges",
     "Do not damage the missiles",
     "Get out of base before timer runs out on explosives",
 };
-static char *D_80144A80 = "Plant C4 charges at %d%s fuel tank%s";
-static char *D_80144A84 = "Catalog %d%s enemy missile%s";
-static char *D_80144A88 = " more";
-static char *D_80144A8C = "Gabrek";
-static char *D_80144A90 = "Place explosive here";
-static char *D_80144A94 = "%d more explosive%s to plant";
-static char *D_80144A98 = "Motion Sensor Power";
-static char *D_80144A9C = "Missile Access Control";
-static char *D_80144AA0 = "Missile Access Initiated";
-static char *D_80144AA4 = "OTR-23 Oka Missile";
-static char *D_80144AA8 = "Missile indexed.\n%d remaining";
-/* texture animation tables */
-static s32 D_80144AAC[1] = {0x004002F0};
-static s32 D_80144AB0[6] = {0x005002F0, 0x006002F0, 0x007002F0, 0x008002F0, 0x009002F0, 0x009002F8};
-static LevelObjectives D_80144AC8 = {7, D_80144A58, 3, D_80144A74}; /* objectives/timers save info */
-static u8 D_80144AF0 = 0; /* alert light already bright for one check */
-static s16 D_80144AF4[121][4] = {
+static char *chargesObjectiveFmt = "Plant C4 charges at %d%s fuel tank%s";
+static char *missilesObjectiveFmt = "Catalog %d%s enemy missile%s";
+static char *moreText = " more";
+static char *gabrekName = "Gabrek";
+static char *placeExplosiveText = "Place explosive here";
+static char *chargesRemainingFmt = "%d more explosive%s to plant";
+static char *motionSensorPowerText = "Motion Sensor Power";
+static char *missileAccessControlText = "Missile Access Control";
+static char *missileAccessInitiatedText = "Missile Access Initiated";
+static char *missileName = "OTR-23 Oka Missile";
+static char *missileIndexedFmt = "Missile indexed.\n%d remaining";
+/* bunker texture animation: VRAM x, y of the target and of the frames */
+static s32 bunkerTexAnimSource[1] = {0x004002F0};
+static s32 bunkerTexAnimFrames[6] = {0x005002F0, 0x006002F0, 0x007002F0, 0x008002F0, 0x009002F0, 0x009002F8};
+static LevelObjectives baseextObjectives = {7, baseextObjectiveTexts, 3, baseextParameterTexts};
+static u8 playerLitOnce = 0; /* the player was brightly lit at the previous check */
+static s16 fogScrimVerts[121][4] = {
     {-34, -4095, 60, 0}, {489, -3809, -1423, 0}, {422, -2940, -2820, 0}, {-124, -1620, -3760, 0},
     {-867, -51, -4003, 0}, {-1452, 1529, -3513, 0}, {-1567, 2874, -2464, 0}, {-1055, 3776, -1187, 0},
     {34, 4095, -60, 0}, {-78, -3805, -1512, 0}, {-638, -2931, -2788, 0}, {-1478, -1605, -3467, 0},
@@ -136,7 +219,7 @@ static s16 D_80144AF4[121][4] = {
     {1331, -1629, -3514, 0}, {731, -64, -4030, 0}, {-4, 1512, -3807, 0}, {-519, 2859, -2888, 0},
     {-540, 3767, -1515, 0},
 };
-static u8 D_80144EBC[121][4] = {
+static u8 fogScrimColors[121][4] = {
     {0x85, 0x9C, 0x86, 0x3A}, {0x82, 0x99, 0x83, 0x3A}, {0x81, 0x98, 0x82, 0x3A}, {0x63, 0x75, 0x63, 0x3A},
     {0x19, 0x1F, 0x1A, 0x3A}, {0x0A, 0x0C, 0x0A, 0x3A}, {0x06, 0x07, 0x06, 0x3A}, {0x05, 0x06, 0x05, 0x3A},
     {0x04, 0x04, 0x04, 0x3A}, {0x82, 0x99, 0x83, 0x3A}, {0x77, 0x8C, 0x78, 0x3A}, {0x5F, 0x70, 0x5F, 0x3A},
@@ -169,7 +252,7 @@ static u8 D_80144EBC[121][4] = {
     {0x63, 0x74, 0x63, 0x3A}, {0x19, 0x1E, 0x1A, 0x3A}, {0x0B, 0x0D, 0x0B, 0x3A}, {0x06, 0x07, 0x06, 0x3A},
     {0x05, 0x06, 0x05, 0x3A},
 };
-static u8 D_801450A0[136][4] = {
+static u8 fogScrimFaces[136][4] = {
     {0, 0, 1, 9}, {1, 9, 2, 10}, {2, 10, 3, 11}, {3, 11, 4, 12},
     {4, 12, 5, 13}, {5, 13, 6, 14}, {6, 14, 7, 15}, {7, 15, 8, 8},
     {0, 0, 9, 16}, {9, 16, 10, 17}, {10, 17, 11, 18}, {11, 18, 12, 19},
@@ -205,21 +288,23 @@ static u8 D_801450A0[136][4] = {
     {0, 0, 114, 1}, {114, 1, 115, 2}, {115, 2, 116, 3}, {116, 3, 117, 4},
     {117, 4, 118, 5}, {118, 5, 119, 6}, {119, 6, 120, 7}, {120, 7, 8, 8},
 };
-static BaseextFogScrim D_801452C0 = {D_80144AF4, D_80144EBC, D_801450A0, 136, 121, 0, 0x2F, 0x4D, 0x70, 0};
+static BaseextFogScrim fogScrim = {fogScrimVerts, fogScrimColors, fogScrimFaces, 136, 121, 0, 0x2F, 0x4D, 0x70, 0};
 
-static char D_801452D8[0x40];   /* objective text buffer (charges) */
-static char D_80145318[0x40];   /* objective text buffer (missiles) */
-static u8 D_80145358[0xD8];     /* light targeting profile */
-static u32 D_80145430;          /* alert state: 0 none, 1 alerted, else tick the alert starts */
-static s32 D_80145434;          /* bunker exit object, opened once the missiles are cataloged */
-static s32 D_80145438;          /* missiles total */
-static s32 D_8014543C;          /* missiles indexed */
-static s32 D_80145440;          /* charges total */
-static s32 D_80145444;          /* charges planted */
-static u8 D_80145448; /* snowing */
-static u8 D_8014544C; /* hit-the-tank warning played */
-static u8 D_80145450; /* hit-a-missile warning played */
-static u8 D_80145454; /* level music may start right away */
+static char chargesObjectiveText[0x40];
+static char missilesObjectiveText[0x40];
+static TargetInfo lightTargetInfo; /* shared by every alert light and spotlight */
+static u32 alertTime;    /* 0 none, ALERTED, else the tick the alert goes off (saved with the objectives) */
+static s32 bunkerExitId; /* opened once the missiles are cataloged */
+static s32 missilesTotal;
+static s32 missilesIndexed;
+static s32 chargesTotal;
+static s32 chargesPlanted;
+static u8 snowActive;
+static u8 tankHitWarned;    /* XA_DONT_HIT_TANKS played */
+static u8 missileHitWarned; /* XA_DONT_HIT_MISSILES played */
+static u8 skipIntroMovie;   /* restarted from a continue: the alert music may start right away */
+
+#define ALERTED 1 /* alertTime */
 
 /* Written as separate tests so cc1 doesn't merge the bit checks into one mask. */
 #define OBJECTIVE_DONE(n) (gObjectives != NULL && (gObjectives->completed & (1 << (n))))
@@ -246,41 +331,32 @@ typedef struct LightColor {
 /* GameObjectRuntime.anim as seen by this overlay. */
 typedef struct BaseextAnim {
     /* 0x00 */ u8 unk00[8];
-    /* 0x08 */ u8 flags08;
-    /* 0x09 */ u8 unk09;
-    /* 0x0A */ u8 flags0A;
+    /* 0x08 */ u8 flags;
+    /* 0x09 */ u8 lightAttr;
+    /* 0x0A */ u8 flags2;
     /* 0x0B */ u8 unk0B;
     /* 0x0C */ EGSFrame *frame;
     /* 0x10 */ GameObjectModel *model;
     /* 0x14 */ u8 unk14[4];
-    /* 0x18 */ s32 unk18;
+    /* 0x18 */ s32 cachedLight; /* recomputed when 0 */
     /* 0x1C */ LightColor *light;
 } BaseextAnim;
 
-/* GameObjectRuntime.move as seen by this overlay. */
-typedef struct BaseextMove {
-    /* 0x000 */ VECTOR32 pos;
-    /* 0x010 */ u8 unk010[0xD0];
-    /* 0x0E0 */ VECTOR32 unkE0;
-    /* 0x0F0 */ u8 unk0F0[0xA4];
-    /* 0x194 */ VECTOR32 pendingMove;
-} BaseextMove;
-
 /* GameObjectRuntime as seen by the alert light and spotlight dispatchers. */
 typedef struct LightRuntime {
-    /* 0x00 */ u8 flags0; /* 2: light on, 0x40: active */
+    /* 0x00 */ u8 flags0;
     /* 0x01 */ u8 flags1; /* spotlight: low 7 bits ticks left to sweep while switched off */
     /* 0x02 */ s16 id;
     /* 0x04 */ u8 unk04[4];
     /* 0x08 */ BaseextAnim *anim;
-    /* 0x0C */ BaseextMove *move;
+    /* 0x0C */ MoveInfo *move;
     /* 0x10 */ void *cas;
     /* 0x14 */ void *target;
     /* 0x18 */ GameObjectHealth *healthInfo;
     /* 0x1C */ void *npc;
-    /* 0x20 */ u8 unk20;
-    /* 0x21 */ u8 unk21;
-    /* 0x22 */ u8 npcState;
+    /* 0x20 */ u8 flags20;
+    /* 0x21 */ u8 drawRange; /* in 32-unit steps */
+    /* 0x22 */ u8 kind;
     /* 0x23 */ u8 flags23;
 } LightRuntime;
 
@@ -290,18 +366,19 @@ typedef struct LightRuntime {
 
 typedef struct BaseextTexAnim {
     /* 0x00 */ u8 unk00[8];
-    /* 0x08 */ u8 unk08;
-    /* 0x09 */ u8 unk09;
+    /* 0x08 */ u8 w; /* VRAM rect copied each frame */
+    /* 0x09 */ u8 h;
 } BaseextTexAnim;
 
+/* EGSFlashlight (egsdisp.c), 0x40 bytes. */
 typedef struct BaseextFlashlight {
     /* 0x00 */ u8 unk00[0x1C];
-    /* 0x1C */ s32 unk1C;
+    /* 0x1C */ s32 color; /* 0xBBGGRR */
 } BaseextFlashlight;
 
 typedef struct BaseextCamera {
     /* 0x00 */ u8 unk00[0x8C];
-    /* 0x8C */ EGSListNode *objects;
+    /* 0x8C */ EGSListNode *objects; /* BaseextDisplayObj in view */
 } BaseextCamera;
 
 typedef struct BaseextDisplayObj {
@@ -332,31 +409,31 @@ void EGSDisplayFlashlightParams(BaseextFlashlight *light, s32 a, s32 b, s32 c);
 void EGSDisplayFlashlightFrame(BaseextFlashlight *light, EGSFrame *frame, s32 arg2);
 void EGSDisplayFlashlightOn(s32 light);
 void EGSDisplayFlashlightOff(s32 light);
-void func_801463A4(s16 id, s32 arg1); /* LevelCreateGOBJ (init.ovl) */
+void LevelCreateGOBJ(s16 id, s32 hmd); /* init.ovl */
 extern u8 gObjPathScaleVector[];
 
 void iBaseextDetonateExplosives(GameObjectRuntime *rt);
 void iBaseextExplosivesDeath(s16 reason);
 void BaseextAlert(void);
-static void func_80141990(void);
-static u8 func_80141C0C(s16 id, s16 by, s16 reason);
-static void func_80141FBC(BaseextAnim *anim);
-static void func_801420A8(void);
-static void func_801420D4(s32 quiet);
+static void BaseextUpdateChargesText(void);
+static u8 BaseextCheckChargeDestroyed(s16 id, s16 by, s16 reason);
+static void BaseextCheckPlayerLit(BaseextAnim *anim);
+static void BaseextPlayAlertMusic(void);
+static void BaseextSetAlert(s32 quiet);
 
 /* Rebuild the "N charges remaining" objective text. */
-static void func_80141990(void) {
-    StringObjectiveObjectsRemaining2(D_801452D8, D_80144A80, D_80144A88, (char *)D_80140FE4, D_80145444, D_80145440);
+static void BaseextUpdateChargesText(void) {
+    StringObjectiveObjectsRemaining2(chargesObjectiveText, chargesObjectiveFmt, moreText, mEmptyString, chargesPlanted, chargesTotal);
 }
 
-static void func_801419E4(s16 id, s16 by) {
+static void BaseextDamagedCallback(s16 id, s16 by) {
     int type;
 
-    if (by == gPlayerOffset && !D_8014544C && id != GOBJ_ID_666 &&
+    if (by == gPlayerOffset && !tankHitWarned && id != GOBJ_ID_666 &&
         ((type = gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type) == BASEEXT_TYPE_FUEL_TANK ||
          type == BASEEXT_TYPE_CHARGE)) {
-        D_8014544C = 1;
-        SysPlayXA(0x2F, 0, 1);
+        tankHitWarned = 1;
+        SysPlayXA(XA_DONT_HIT_TANKS, 0, 1);
     }
 }
 
@@ -383,19 +460,19 @@ void iBaseextExplosivesDeath(s16 reason) {
         }
     }
     ParticleFireWaveDeath();
-    DamageKillAllPeople(gPlayerOffset, 0x11);
+    DamageKillAllPeople(gPlayerOffset, DAMAGE_EXPLOSION);
 }
 
-static void func_80141B90(s16 id, s16 reason) {
+static void BaseextDetonateTank(s16 id, s16 reason) {
     iBaseextDetonateExplosives(gameObjectsInfo[id].runtime);
     iBaseextExplosivesDeath(reason);
-    if (gSysInfo.level == 10) {
+    if (gSysInfo.level == LEVEL_BASEEXT2) {
         InterfaceCountdownReset(0);
     }
 }
 
 /* A planted charge or its fuel tank was destroyed: everything goes up. */
-static u8 func_80141C0C(s16 id, s16 by, s16 reason) {
+static u8 BaseextCheckChargeDestroyed(s16 id, s16 by, s16 reason) {
     u8 ret;
     s16 type;
     s16 ref;
@@ -403,16 +480,16 @@ static u8 func_80141C0C(s16 id, s16 by, s16 reason) {
     ret = 1;
     type = GOBJ_TYPE(id);
     if (type == BASEEXT_TYPE_CHARGE) {
-        if (gameObjectsInfo[id].runtime->flags0 & 0x20) {
+        if (gameObjectsInfo[id].runtime->flags0 & GOBJ_USED) {
             ref = ObjectMatchToRefID(id, BASEEXT_TYPE_FUEL_TANK)->id;
             if (id != ref) {
-                func_80141B90(ref, reason);
+                BaseextDetonateTank(ref, reason);
             }
         }
     } else if (type == BASEEXT_TYPE_FUEL_TANK && (ref = gameObjectsInfo[id].refId) != -1) {
         if (GOBJ_TYPE(ref) == BASEEXT_TYPE_CHARGE) {
-            func_80141B90(id, reason);
-            DamageGOBJ(-1, by, ref, gameObjectsInfo[ref].runtime->healthInfo->health, 0x11);
+            BaseextDetonateTank(id, reason);
+            DamageGOBJ(-1, by, ref, gameObjectsInfo[ref].runtime->healthInfo->health, DAMAGE_EXPLOSION);
         }
     } else {
         ret = 0;
@@ -420,26 +497,26 @@ static u8 func_80141C0C(s16 id, s16 by, s16 reason) {
     return ret;
 }
 
-static void func_80141E14(s16 id, s16 by) {
+static void BaseextDestroyedCallback(s16 id, s16 by) {
     int type;
 
-    if (!func_80141C0C(id, by, 0)) {
+    if (!BaseextCheckChargeDestroyed(id, by, PARAM_CHARGES_INTACT)) {
         type = GOBJ_TYPE(id);
-        if (type == 0x21 || type == 0x3D) {
+        if (type == BASEEXT_TYPE_ALARM || type == BASEEXT_TYPE_ALARM_B) {
             BaseextAlert();
             return;
         }
-        if (D_80145430 == 0 || !(D_80145430 < gSystemTick)) {
-            if (gameObjectsInfo[id].runtime->npcState == 2 || type == 0x16) {
-                if (D_80145430 == 1) {
-                    D_80145430 = gSystemTick + 0x2EE0;
+        if (alertTime == 0 || !(alertTime < gSystemTick)) {
+            if (gameObjectsInfo[id].runtime->npcState == GOBJ_KIND_NPC || type == BASEEXT_TYPE_SPOTLIGHT) {
+                if (alertTime == ALERTED) {
+                    alertTime = gSystemTick + ALERT_DELAY_FIRST;
                 } else {
-                    D_80145430 = D_80145430 - 0x4B0;
+                    alertTime = alertTime - ALERT_DELAY_STEP;
                 }
-                if (D_80145430 > gSystemTick) {
-                    SysExeTickQueueTimer(func_801420D4, D_80145430 - gSystemTick, 0);
+                if (alertTime > gSystemTick) {
+                    SysExeTickQueueTimer(BaseextSetAlert, alertTime - gSystemTick, 0);
                 } else {
-                    func_801420D4(0);
+                    BaseextSetAlert(0);
                 }
             }
         }
@@ -447,146 +524,147 @@ static void func_80141E14(s16 id, s16 by) {
 }
 
 /* Flash of the alarm light: once it stays bright the base goes on alert. */
-static void func_80141FBC(BaseextAnim *anim) {
+static void BaseextCheckPlayerLit(BaseextAnim *anim) {
     LightColor *light;
 
     light = anim->light;
-    if (light->r + light->g + light->b >= 0xF0B) {
-        if (D_80144AF0) {
-            D_80145430 = 1;
-            SysExeTickQueueTimer(func_801420D4, 0, 0);
+    if (light->r + light->g + light->b >= PLAYER_LIT_LEVEL) {
+        if (playerLitOnce) {
+            alertTime = ALERTED;
+            SysExeTickQueueTimer(BaseextSetAlert, 0, 0);
             if (SysSoundIsXAPlaying()) {
                 SysStopXA();
             }
-            SysPlayXA(0x27, 0, 1);
-            func_801420D4(0);
+            SysPlayXA(XA_ALARM, 0, 1);
+            BaseextSetAlert(0);
         } else {
-            EGSDisplayQueueInterrupt((void (*)(void))func_80141FBC, 2, (s32)anim);
-            D_80144AF0 = 1;
+            EGSDisplayQueueInterrupt((void (*)(void))BaseextCheckPlayerLit, 2, (s32)anim);
+            playerLitOnce = 1;
             return;
         }
     } else {
-        EGSDisplayQueueInterrupt((void (*)(void))func_80141FBC, 5, (s32)anim);
+        EGSDisplayQueueInterrupt((void (*)(void))BaseextCheckPlayerLit, 5, (s32)anim);
     }
-    D_80144AF0 = 0;
+    playerLitOnce = 0;
 }
 
-static void func_801420A8(void) {
-    SysPlaySong(0, 0x10, 0, 0);
+static void BaseextPlayAlertMusic(void) {
+    SysPlaySong(0, SND_ALERT_MUSIC, 0, 0);
 }
 
 /* The base goes on alert. */
-static void func_801420D4(s32 quiet) {
+static void BaseextSetAlert(s32 quiet) {
     int i;
     int type;
 
     if (quiet == 0) {
         TextStatusMessage(gLevelAlertedMsg, 0);
     }
-    if (D_80145454) {
-        func_801420A8();
+    if (skipIntroMovie) {
+        BaseextPlayAlertMusic();
     } else {
-        gSysMovieDoneCallback = func_801420A8;
+        gSysMovieDoneCallback = BaseextPlayAlertMusic;
     }
     for (i = 0; i < gLevelGameObjCount; i++) {
         type = GOBJ_TYPE(i);
-        if (type == 0x16 || (type == 0x6E && !(gameObjectsInfo[i].runtime->flags0 & 2))) {
-            SysPostMessage(0x14, 2, SYS_MSG_LEVEL, i, 0, 0, 0, 0);
+        if (type == BASEEXT_TYPE_SPOTLIGHT || (type == BASEEXT_TYPE_ALERT_LIGHT && !(gameObjectsInfo[i].runtime->flags0 & GOBJ_ON))) {
+            SysPostMessage(MSG_TOGGLE, 2, SYS_MSG_LEVEL, i, 0, 0, 0, 0);
         }
     }
-    SysExeTickQueueTimer(func_801420D4, 0, 0);
-    EGSDisplayQueueInterrupt((void (*)(void))func_80141FBC, 0,
+    SysExeTickQueueTimer(BaseextSetAlert, 0, 0);
+    EGSDisplayQueueInterrupt((void (*)(void))BaseextCheckPlayerLit, 0,
                              (s32)gameObjectsInfo[gPlayerOffset].runtime->anim);
     gLevelAlerted = 1;
-    D_80145430 = 1;
+    alertTime = ALERTED;
     npcSetLevelAlert();
 }
 
 void BaseextAlert(void) {
-    if (D_80145430 == 0 || !(D_80145430 < gSystemTick)) {
-        func_801420D4(0);
+    if (alertTime == 0 || !(alertTime < gSystemTick)) {
+        BaseextSetAlert(0);
     }
 }
 
 /* Weapon fired: an unsilenced shot alerts the base. */
-static void func_801422DC(s16 id, s16 weapon) {
-    if (!((gWeaponInfo[weapon].flags >> 14) & 1) && !gLevelAlerted) {
+static void BaseextWeaponFiredCallback(s16 id, s16 weapon) {
+    if (!((gWeaponInfo[weapon].flags >> 14) & 1) /* WEAPON_FLAG_SILENCED */ && !gLevelAlerted) {
         if (id != gPlayerOffset) {
             if (SysSoundIsXAPlaying()) {
                 SysStopXA();
             }
-            SysPlayXA(0x27, 0, 1);
+            SysPlayXA(XA_ALARM, 0, 1);
         }
         BaseextAlert();
     }
 }
 
-static s32 func_80142378(void) {
-    if (!gMissionFailed && OBJECTIVE_DONE(0) && OBJECTIVE_DONE(1) && OBJECTIVE_DONE(2)) {
+static s32 BaseextEOLCallback(void) {
+    if (!gMissionFailed && OBJECTIVE_DONE(OBJ_PLANT_CHARGES) && OBJECTIVE_DONE(OBJ_ELIMINATE_GABREK) &&
+        OBJECTIVE_DONE(OBJ_DISABLE_SENSORS)) {
         return 1;
     }
     if (gMissionFailed) {
         StringMissionFailedMsg();
     } else {
-        SysPlayXA(0x64, 0, 1);
+        SysPlayXA(XA_OBJECTIVES_INCOMPLETE, 0, 1);
         LevelObjectivesIncomplete(gObjectivesIncompleteMsg);
     }
     return 0;
 }
 
 /* A charge was planted. */
-static void func_80142418(s16 id) {
+static void BaseextChargePlantedCallback(s16 id) {
     if (id != GOBJ_ID_666 && gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == BASEEXT_TYPE_CHARGE) {
-        D_80145444++;
-        if (D_80145444 < D_80145440) {
-            StringInteractObjectsRemaining(D_80144A94, D_80145440 - D_80145444);
-            func_80141990();
-            if (D_80145444 == 1) {
-                SysPlayXA(0x29, 0, 1);
+        chargesPlanted++;
+        if (chargesPlanted < chargesTotal) {
+            StringInteractObjectsRemaining(chargesRemainingFmt, chargesTotal - chargesPlanted);
+            BaseextUpdateChargesText();
+            if (chargesPlanted == 1) {
+                SysPlayXA(XA_FIRST_CHARGE_PLANTED, 0, 1);
             }
-            WeaponSpecialUse(0x18);
+            WeaponSpecialUse(WEAPON_C4);
             if (!gMissionFailed) {
-                SaveInternalTimer(D_80145430);
+                SaveInternalTimer(alertTime);
             }
             if (!gMissionFailed) {
                 LevelMissionCtrMsg(gCheckpointMsg, 0);
                 SaveCreateContinue();
             }
         } else {
-            func_80141990();
-            WeaponRemove(0x18);
-            SysPlayXA(0x2A, 0, 1);
-            LevelObjectiveComplete(0);
+            BaseextUpdateChargesText();
+            WeaponRemove(WEAPON_C4);
+            SysPlayXA(XA_ALL_CHARGES_PLANTED, 0, 1);
+            LevelObjectiveComplete(OBJ_PLANT_CHARGES);
         }
     }
 }
 
 /* Turn off the motion sensor light next to the power switch. */
-static void func_80142578(GameObjectRuntime *rt) {
+static void BaseextMotionSensorLightOff(GameObjectRuntime *rt) {
     GameObjectRuntime *light;
 
-    light = iObjectFindNearbyLight(rt, 0x6B);
-    if (light != NULL && light->healthInfo->health > 0 && (light->flags0 & 8)) {
-        SysPostMessage(0x14, SYS_MSG_IMMEDIATE, rt->id, light->id, 0, 0, 0, 0);
+    light = iObjectFindNearbyLight(rt, BASEEXT_TYPE_SENSOR_LIGHT);
+    if (light != NULL && light->healthInfo->health > 0 && (light->flags0 & GOBJ_LIT)) {
+        SysPostMessage(MSG_TOGGLE, SYS_MSG_IMMEDIATE, rt->id, light->id, 0, 0, 0, 0);
     }
 }
 
-static s32 func_801425FC(s16 id) {
+static s32 BaseextSwitchCallback(s16 id) {
     int type;
     s32 ref;
 
     type = GOBJ_TYPE(id);
-    if (type == 0x1D || type == 0x7C) {
+    if (type == BASEEXT_TYPE_SWITCH || type == BASEEXT_TYPE_SWITCH_B) {
         ref = gameObjectsInfo[id].refId;
         if (ref != -1) {
             type = GOBJ_TYPE(ref);
-            if (type == 0x61) {
-                func_80142578(gameObjectsInfo[id].runtime);
-                SysPlayXA(0x26, 0, 1);
+            if (type == BASEEXT_TYPE_SENSOR_POWER) {
+                BaseextMotionSensorLightOff(gameObjectsInfo[id].runtime);
+                SysPlayXA(XA_SENSORS_DISABLED, 0, 1);
                 if (!gMissionFailed) {
-                    SaveInternalTimer(D_80145430);
+                    SaveInternalTimer(alertTime);
                 }
-                LevelObjectiveComplete(2);
+                LevelObjectiveComplete(OBJ_DISABLE_SENSORS);
                 if (gMissionFailed) {
                     return 0;
                 }
@@ -595,25 +673,25 @@ static s32 func_801425FC(s16 id) {
         return 1;
     }
     ref = gameObjectsInfo[id].refId;
-    if (ref != -1 && gameObjectsInfo[ref].runtime->npcState == 9) {
+    if (ref != -1 && gameObjectsInfo[ref].runtime->npcState == GOBJ_KIND_9) {
         return 1;
     }
     return 3;
 }
 
-static s32 func_80142810(s16 id) {
+static s32 BaseextQuipObjectCallback(s16 id) {
     s32 ref;
     s32 ok;
 
     ref = gameObjectsInfo[id].refId;
     ok = 1;
     if (ref != -1) {
-        ok = (gameObjectsInfo[ref].runtime->flags0 >> 5) & 1;
+        ok = (gameObjectsInfo[ref].runtime->flags0 >> 5) & 1; /* GOBJ_USED */
     }
     return ok;
 }
 
-static void func_80142880(s16 id) {
+static void BaseextSpecialObjectCallback(s16 id) {
     s32 ref;
     int type;
     s32 setting;
@@ -621,56 +699,56 @@ static void func_80142880(s16 id) {
     ref = gameObjectsInfo[id].refId;
     if (ref != -1) {
         type = GOBJ_TYPE(ref);
-        if (type == 0x1D) {
-            LevelObjectiveAdd(2, id);
-        } else if (type == 0x61) {
-            if (gObjectives == NULL || !(gObjectives->completed & 4)) {
+        if (type == BASEEXT_TYPE_SWITCH) {
+            LevelObjectiveAdd(OBJ_DISABLE_SENSORS, id);
+        } else if (type == BASEEXT_TYPE_SENSOR_POWER) {
+            if (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_DISABLE_SENSORS))) {
                 if (!gMissionFailed) {
-                    LevelMissionFailed(2, 0x25, 1);
+                    LevelMissionFailed(OBJ_DISABLE_SENSORS, XA_SENSORS_TRIPPED, 1);
                 }
                 BaseextAlert();
             }
         }
     } else {
         setting = gameObjectsInfo[id].pathStart;
-        ObjectUpdateAmbientObjectSetting(id, 0x5F);
-        if (setting == 2) {
-            if (!D_80145448) {
-                D_80145448 = 1;
+        ObjectUpdateAmbientObjectSetting(id, BASEEXT_TYPE_AMBIENT_ZONE);
+        if (setting == AMBIENT_SNOW) {
+            if (!snowActive) {
+                snowActive = 1;
                 ParticleStartSnow();
             }
-        } else if (D_80145448) {
-            D_80145448 = 0;
+        } else if (snowActive) {
+            snowActive = 0;
             ParticleStopSnow();
         }
     }
 }
 
-static s32 func_80142A14(void) {
-    return 0x1C;
+static s32 BaseextAmbientSoundIndex(void) {
+    return SND_WIND;
 }
 
-static void *func_80142A1C(void) {
-    SysSoundQueueXA(-1, 0x23);
+static void *BaseextLockedString(void) {
+    SysSoundQueueXA(-1, XA_LOCKED_HINT);
     StringContactMeiXingMsg();
     return gLockCodeRequiredMsg;
 }
 
-static void *func_80142A50(s16 id) {
+static void *BaseextUseString(s16 id) {
     int type;
 
     type = GOBJ_TYPE(id);
     if (type == BASEEXT_TYPE_CHARGE) {
-        return D_80144A90;
+        return placeExplosiveText;
     }
-    if (type == 0x1D || type == 0x7C) {
-        return D_80144A98;
+    if (type == BASEEXT_TYPE_SWITCH || type == BASEEXT_TYPE_SWITCH_B) {
+        return motionSensorPowerText;
     }
     return NULL;
 }
 
-static void func_80142AEC(void) {
-    LevelObjectiveComplete(1);
+static void BaseextKeyCallback(void) {
+    LevelObjectiveComplete(OBJ_ELIMINATE_GABREK);
 }
 
 void iBaseextInit(s32 mode) {
@@ -687,106 +765,106 @@ void iBaseextInit(s32 mode) {
     u32 mask;
 
     anim = (BaseextAnim *)gameObjectsInfo[gPlayerOffset].runtime->anim;
-    EGSDisplayRegisterFogScrim(&D_801452C0);
-    D_80145430 = 0;
-    D_80145440 = 0;
-    D_80145444 = 0;
-    D_8014544C = 0;
-    D_80145448 = 1;
+    EGSDisplayRegisterFogScrim(&fogScrim);
+    alertTime = 0;
+    chargesTotal = 0;
+    chargesPlanted = 0;
+    tankHitWarned = 0;
+    snowActive = 1;
     ParticleStartSnow();
     ParticleInitBreath();
-    D_80144AC8.primaryTexts[0] = D_801452D8;
-    D_80144AC8.primaryTexts[4] = D_80145318;
-    SaveObjectivesNTimersReinit(&D_80144AC8, (s32)&D_80145430);
+    baseextObjectives.primaryTexts[0] = chargesObjectiveText;
+    baseextObjectives.primaryTexts[4] = missilesObjectiveText;
+    SaveObjectivesNTimersReinit(&baseextObjectives, (s32)&alertTime);
     if (gObjectives->unk18 == 0) {
-        LevelObjectiveAdd(0, -1);
-        LevelObjectiveAdd(1, -1);
-        LevelObjectiveAdd(3, -1);
+        LevelObjectiveAdd(OBJ_PLANT_CHARGES, -1);
+        LevelObjectiveAdd(OBJ_ELIMINATE_GABREK, -1);
+        LevelObjectiveAdd(OBJ_REACH_BUNKER, -1);
         if (gObjectives != NULL) {
-            gObjectives->unk24 |= 1;
+            gObjectives->unk24 |= 1 << PARAM_CHARGES_INTACT;
         }
     }
-    D_80145454 = mode == 3;
-    DamageSetDamagedCallback(func_801419E4);
-    DamageSetDestroyedCallback(func_80141E14);
-    LevelSetEOLCallback(func_80142378);
-    UseSetLevSpecObjCallback(func_80142418);
-    UseSetSwitchCallback(func_801425FC);
-    ObjectSetQuipObjectCallback(func_80142810);
-    ObjectSetSpecialObjectCallback(func_80142880);
-    ObjectSetAmbientSndIdxCallback(func_80142A14);
-    SetLockedStringCallback(func_80142A1C);
-    SetUseStringCallback(func_80142A50);
-    PickupSetKeyCallback(func_80142AEC);
-    WeaponSetWeaponFiredCallback(func_801422DC);
-    EGSDisplayQueueInterrupt((void (*)(void))func_80141FBC, 0x28, (s32)anim);
-    SysStopSong(0, 0x1C);
-    SysStopSong(0, 0x10);
-    if (D_80145430 != 0) {
-        if (D_80145430 != 1) {
-            SysExeTickQueueTimer(func_801420D4, D_80145430 - gSystemTick, 0);
+    skipIntroMovie = mode == 3;
+    DamageSetDamagedCallback(BaseextDamagedCallback);
+    DamageSetDestroyedCallback(BaseextDestroyedCallback);
+    LevelSetEOLCallback(BaseextEOLCallback);
+    UseSetLevSpecObjCallback(BaseextChargePlantedCallback);
+    UseSetSwitchCallback(BaseextSwitchCallback);
+    ObjectSetQuipObjectCallback(BaseextQuipObjectCallback);
+    ObjectSetSpecialObjectCallback(BaseextSpecialObjectCallback);
+    ObjectSetAmbientSndIdxCallback(BaseextAmbientSoundIndex);
+    SetLockedStringCallback(BaseextLockedString);
+    SetUseStringCallback(BaseextUseString);
+    PickupSetKeyCallback(BaseextKeyCallback);
+    WeaponSetWeaponFiredCallback(BaseextWeaponFiredCallback);
+    EGSDisplayQueueInterrupt((void (*)(void))BaseextCheckPlayerLit, 0x28, (s32)anim);
+    SysStopSong(0, SND_WIND);
+    SysStopSong(0, SND_ALERT_MUSIC);
+    if (alertTime != 0) {
+        if (alertTime != ALERTED) {
+            SysExeTickQueueTimer(BaseextSetAlert, alertTime - gSystemTick, 0);
         } else {
-            func_801420D4((s32)gObjPlayer);
+            BaseextSetAlert((s32)gObjPlayer);
         }
     }
     for (i = 0; i < gLevelGameObjCount; i++) {
         rt = gameObjectsInfo[i].runtime;
         type = GOBJ_TYPE(i);
         if (!gLevelAlerted && i != GOBJ_ID_666 &&
-            gameObjectsModelInfo[gameObjectsInfo[i].modelIndex].type == 0x6E) {
-            SysPostMessage(0x14, 2, SYS_MSG_LEVEL, i, 0, 0, 0, 0);
+            gameObjectsModelInfo[gameObjectsInfo[i].modelIndex].type == BASEEXT_TYPE_ALERT_LIGHT) {
+            SysPostMessage(MSG_TOGGLE, 2, SYS_MSG_LEVEL, i, 0, 0, 0, 0);
         } else if (type == BASEEXT_TYPE_CHARGE) {
-            D_80145440++;
-            if (rt->flags0 & 0x20) {
-                D_80145444++;
-                ((BaseextAnim *)rt->anim)->flags08 &= ~8;
+            chargesTotal++;
+            if (rt->flags0 & GOBJ_USED) {
+                chargesPlanted++;
+                ((BaseextAnim *)rt->anim)->flags &= ~ANIM_HIDDEN;
             }
         } else if (type == BASEEXT_TYPE_MISSILE) {
-            indexed = (*(u32 *)rt & 0x28) == 0x20;
-            D_80145438++;
+            indexed = (*(u32 *)rt & (GOBJ_LIT | GOBJ_USED)) == GOBJ_USED; /* word load of flags0 */
+            missilesTotal++;
             if (indexed) {
                 if (rt->move != NULL && !PathObjectIsAtPoint(rt, PathGetNumPoints(rt) - 1)) {
                     indexed = 0;
                 }
                 if (indexed) {
-                    D_8014543C++;
+                    missilesIndexed++;
                 }
             }
-        } else if (type == 0x5F) {
+        } else if (type == BASEEXT_TYPE_AMBIENT_ZONE) {
             if (gameObjectsInfo[i].refId == -1) {
                 info = &gameObjectsInfo[(s16)i];
                 if (info->flags24 & 0x20) {
-                    func_80142880(i);
+                    BaseextSpecialObjectCallback(i);
                 }
             }
         }
     }
-    if (!OBJECTIVE_DONE(0)) {
+    if (!OBJECTIVE_DONE(OBJ_PLANT_CHARGES)) {
         /* bit test tolerant of an unaligned base */
         words = gWeaponsAvailable;
-        bit = 0x18;
+        bit = WEAPON_C4;
         misalign = (u32)words & 3;
         if (misalign) {
-            bit = misalign * 8 + 0x18;
+            bit = misalign * 8 + WEAPON_C4;
             words = (u32 *)((u32)words & ~3);
         }
         word = bit >> 5;
         mask = 1 << (bit & 0x1F);
         if (!(words[word] & mask)) {
-            WeaponAdd(0x18, D_80145440);
+            WeaponAdd(WEAPON_C4, chargesTotal);
         }
     }
-    func_80141990();
+    BaseextUpdateChargesText();
     if (gLevelSpecificNpcID != -1 && gLevelSpecificNpcID != GOBJ_ID_666 &&
-        gameObjectsModelInfo[gameObjectsInfo[gLevelSpecificNpcID].modelIndex].type == 1) {
-        gLevelSpecificNpcName = D_80144A8C;
+        gameObjectsModelInfo[gameObjectsInfo[gLevelSpecificNpcID].modelIndex].type == BASEEXT_TYPE_GABREK) {
+        gLevelSpecificNpcName = gabrekName;
         gameObjectsInfo[gLevelSpecificNpcID].runtime->npc->nameMsgId = 0xB;
     }
     gDefaultLevelDmgFX = 11;
 }
 
 /* BASEEXT2 countdown expired: the first visible armed charge goes off and takes the base with it. */
-static void func_80143124(void) {
+static void Baseext2CountdownExpired(void) {
     EGSListNode *node;
     int id;
     GameObjectRuntime *rt;
@@ -803,39 +881,39 @@ static void func_80143124(void) {
                 break;
             }
         }
-        iBaseextExplosivesDeath(2);
+        iBaseextExplosivesDeath(PARAM_BEAT_TIMER);
     }
 }
 
-static void func_80143228(s16 id, s16 by) {
-    func_80141C0C(id, by, 0);
+static void Baseext2DestroyedCallback(s16 id, s16 by) {
+    BaseextCheckChargeDestroyed(id, by, PARAM_CHARGES_INTACT);
 }
 
 void iBaseext2Init(s32 mode) {
     s16 i;
     GameObjectRuntime *rt;
 
-    EGSDisplayRegisterFogScrim(&D_801452C0);
-    D_8014544C = 0;
-    InterfaceStartCountdownAfterGameCam(0xB4, 0, func_80143124);
+    EGSDisplayRegisterFogScrim(&fogScrim);
+    tankHitWarned = 0;
+    InterfaceStartCountdownAfterGameCam(0xB4, 0, Baseext2CountdownExpired);
     ParticleStartSnow();
     ParticleInitBreath();
-    SaveObjectivesNTimersReinit(&D_80144AC8, 0);
-    D_80145454 = mode == 3;
-    func_801420D4((s32)gObjPlayer);
-    LevelObjectiveAdd(6, -1);
+    SaveObjectivesNTimersReinit(&baseextObjectives, 0);
+    skipIntroMovie = mode == 3;
+    BaseextSetAlert((s32)gObjPlayer);
+    LevelObjectiveAdd(OBJ_ESCAPE_GATE, -1);
     if (gObjectives != NULL) {
-        gObjectives->unk24 |= 5;
+        gObjectives->unk24 |= (1 << PARAM_CHARGES_INTACT) | (1 << PARAM_BEAT_TIMER);
     }
-    DamageSetDamagedCallback(func_801419E4);
-    DamageSetDestroyedCallback(func_80143228);
-    ObjectSetAmbientSndIdxCallback(func_80142A14);
+    DamageSetDamagedCallback(BaseextDamagedCallback);
+    DamageSetDestroyedCallback(Baseext2DestroyedCallback);
+    ObjectSetAmbientSndIdxCallback(BaseextAmbientSoundIndex);
     LevelSetDirectionPointerFlag(1);
     for (i = 0; i < gLevelGameObjCount; i++) {
         if (i != GOBJ_ID_666 && gameObjectsModelInfo[gameObjectsInfo[i].modelIndex].type == BASEEXT_TYPE_CHARGE) {
             rt = gameObjectsInfo[i].runtime;
-            ((BaseextAnim *)rt->anim)->flags08 &= ~8;
-            rt->flags0 |= 0x20;
+            ((BaseextAnim *)rt->anim)->flags &= ~ANIM_HIDDEN;
+            rt->flags0 |= GOBJ_USED;
         }
     }
     gDefaultLevelDmgFX = 11;
@@ -848,28 +926,28 @@ void BunkerMissileAction(GameObjectRuntime *rt) {
 
     PathHandleEx(rt, 0, 1, 1, -1, -1, &done);
     if (!done) {
-        SysPostMessage(10, 4, rt->id, rt->id, 0, 0, 0, 0);
+        SysPostMessage(MSG_UPDATE, 4, rt->id, rt->id, 0, 0, 0, 0);
     } else {
         flags = rt->flags0;
-        rt->flags0 = flags & ~0x28;
-        if ((flags & 0x40) && !UseObjectAlreadyInList(rt->id)) {
-            SysPostMessage(0x12, SYS_MSG_IMMEDIATE, rt->id, rt->id, 0, 0, 0, 0);
+        rt->flags0 = flags & ~(GOBJ_LIT | GOBJ_USED);
+        if ((flags & GOBJ_ACTIVE) && !UseObjectAlreadyInList(rt->id)) {
+            SysPostMessage(MSG_TRIGGER, SYS_MSG_IMMEDIATE, rt->id, rt->id, 0, 0, 0, 0);
         }
         ref = gameObjectsInfo[rt->id].refId;
         if (ref != -1) {
-            gameObjectsInfo[ref].runtime->flags0 |= 8;
-            SysPostMessage(10, 4, rt->id, ref, 0, 0, 0, 0);
+            gameObjectsInfo[ref].runtime->flags0 |= GOBJ_LIT;
+            SysPostMessage(MSG_UPDATE, 4, rt->id, ref, 0, 0, 0, 0);
         }
     }
 }
 
 /* Misnamed in the map: rebuilds the "N missiles remaining" objective text. */
 void seq_hans_death(void) {
-    StringObjectiveObjectsRemaining2(D_80145318, D_80144A84, D_80144A88, (char *)D_80140FE4, D_8014543C, D_80145438);
+    StringObjectiveObjectsRemaining2(missilesObjectiveText, missilesObjectiveFmt, moreText, mEmptyString, missilesIndexed, missilesTotal);
 }
 
 /* Complete a bunker objective; once the missiles are cataloged the exit opens. */
-static void func_801435C0(s16 objective) {
+static void BunkerObjectiveComplete(s16 objective) {
     s32 bit;
 
     if (gObjectives != NULL) {
@@ -879,22 +957,22 @@ static void func_801435C0(s16 objective) {
         }
         gObjectives->completed |= bit;
     }
-    if (!gMissionFailed && OBJECTIVE_DONE(4)) {
-        SysPostMessage(0x1B, SYS_MSG_IMMEDIATE, gPlayerOffset, D_80145434, 0, 0, 0, 0);
+    if (!gMissionFailed && OBJECTIVE_DONE(OBJ_CATALOG_MISSILES)) {
+        SysPostMessage(MSG_UNLOCK, SYS_MSG_IMMEDIATE, gPlayerOffset, bunkerExitId, 0, 0, 0, 0);
     }
     LevelObjectiveComplete(objective);
 }
 
-static void func_801436AC(s16 id, s16 by) {
-    if (by == gPlayerOffset && !D_80145450 && id != GOBJ_ID_666 &&
+static void BunkerDamagedCallback(s16 id, s16 by) {
+    if (by == gPlayerOffset && !missileHitWarned && id != GOBJ_ID_666 &&
         gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == BASEEXT_TYPE_MISSILE) {
-        D_80145450 = 1;
-        SysPlayXA(0x30, 0, 1);
+        missileHitWarned = 1;
+        SysPlayXA(XA_DONT_HIT_MISSILES, 0, 1);
     }
 }
 
 /* A missile was destroyed: the warhead takes out the bunker. */
-static void func_80143760(s16 id) {
+static void BunkerDestroyedCallback(s16 id) {
     VECTOR32 pos; /* never filled in */
 
     if (id != GOBJ_ID_666 && gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == BASEEXT_TYPE_MISSILE) {
@@ -902,25 +980,25 @@ static void func_80143760(s16 id) {
             SysStopXA();
         }
         gDeviceDetonated = 1;
-        LevelMissionFailed(1, -1, 0);
+        LevelMissionFailed(PARAM_MISSILES_INTACT, -1, 0);
         ParticleFireWaveDeath();
         ObjectBigExplosionFX(id, &pos, 0x1000, 5, 10);
-        DamageKillAllPeople(gPlayerOffset, 0x11);
+        DamageKillAllPeople(gPlayerOffset, DAMAGE_EXPLOSION);
     }
 }
 
 /* A missile was cataloged. */
-static void func_8014384C(s16 id) {
+static void BunkerMissileCatalogedCallback(s16 id) {
     if (id != GOBJ_ID_666 && gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == BASEEXT_TYPE_MISSILE) {
-        D_8014543C++;
-        if (D_8014543C < D_80145438) {
-            StringInteractObjectsRemaining(D_80144AA8, D_80145438 - D_8014543C);
+        missilesIndexed++;
+        if (missilesIndexed < missilesTotal) {
+            StringInteractObjectsRemaining(missileIndexedFmt, missilesTotal - missilesIndexed);
             seq_hans_death();
-            if (D_8014543C == 1) {
-                SysSoundQueueXA(-1, 0x2B);
+            if (missilesIndexed == 1) {
+                SysSoundQueueXA(-1, XA_FIRST_MISSILE_CATALOGED);
                 GameSysSetLetterBoxMode(1);
                 JoystickDeactivate();
-                CASRequestAction(gPlayerOffset, 0x5B);
+                CASRequestAction(gPlayerOffset, CAS_ACTION_WATCH);
             }
             if (!gMissionFailed) {
                 LevelMissionCtrMsg(gCheckpointMsg, 0);
@@ -928,27 +1006,27 @@ static void func_8014384C(s16 id) {
             }
         } else {
             seq_hans_death();
-            SysPlayXA(0x2C, 0, 1);
-            func_801435C0(4);
+            SysPlayXA(XA_ALL_MISSILES_CATALOGED, 0, 1);
+            BunkerObjectiveComplete(OBJ_CATALOG_MISSILES);
         }
     }
 }
 
-static s32 func_80143994(s16 id) {
+static s32 BunkerSwitchCallback(s16 id) {
     int type;
     s32 ref;
 
     type = GOBJ_TYPE(id);
-    if (type == 0x1D || type == 0x7C) {
+    if (type == BASEEXT_TYPE_SWITCH || type == BASEEXT_TYPE_SWITCH_B) {
         ref = gameObjectsInfo[id].refId;
         if (ref != -1) {
             type = GOBJ_TYPE(ref);
-            if (type == 0x12) {
-                func_80142578(gameObjectsInfo[id].runtime);
+            if (type == BASEEXT_TYPE_LASER) {
+                BaseextMotionSensorLightOff(gameObjectsInfo[id].runtime);
             } else if (type == BASEEXT_TYPE_MISSILE) {
-                gameObjectsInfo[ref].runtime->flags0 |= 8;
-                SysPostMessage(10, 4, id, ref, 0, 0, 0, 0);
-                TextStatusMessage(D_80144AA0, 0);
+                gameObjectsInfo[ref].runtime->flags0 |= GOBJ_LIT;
+                SysPostMessage(MSG_UPDATE, 4, id, ref, 0, 0, 0, 0);
+                TextStatusMessage(missileAccessInitiatedText, 0);
                 return 0;
             }
         }
@@ -957,24 +1035,24 @@ static s32 func_80143994(s16 id) {
     return 3;
 }
 
-static void *func_80143B5C(void) {
-    SysPlayXA(0x64, 0, 1);
+static void *BunkerLockedString(void) {
+    SysPlayXA(XA_OBJECTIVES_INCOMPLETE, 0, 1);
     return gObjectivesIncompleteMsg;
 }
 
-static void *func_80143B8C(s16 id) {
+static void *BunkerUseString(s16 id) {
     int type;
     s32 ref;
 
     type = GOBJ_TYPE(id);
     if (type == BASEEXT_TYPE_MISSILE) {
-        return D_80144AA4;
+        return missileName;
     }
-    if (type == 0x1D || type == 0x7C) {
+    if (type == BASEEXT_TYPE_SWITCH || type == BASEEXT_TYPE_SWITCH_B) {
         ref = gameObjectsInfo[id].refId;
         if (ref != -1 && ref != GOBJ_ID_666 &&
             gameObjectsModelInfo[gameObjectsInfo[ref].modelIndex].type == BASEEXT_TYPE_MISSILE) {
-            return D_80144A9C;
+            return missileAccessControlText;
         }
     }
     return NULL;
@@ -987,54 +1065,54 @@ void iBunkerInit(s32 mode) {
     int type;
     u8 indexed;
 
-    texAnim = EGSDisplayInitTextureAnimation(D_80144AAC, D_80144AB0, 6, 3, 0);
-    texAnim->unk09 = 0x10;
-    texAnim->unk08 = 0x10;
-    D_80145434 = -1;
-    D_80145438 = 0;
-    D_8014543C = 0;
-    D_80145450 = 0;
-    D_80144AC8.primaryTexts[4] = D_80145318;
-    SaveObjectivesNTimersReinit(&D_80144AC8, (s32)&D_80145430);
-    SysStopSong(0, 0x1C);
-    D_80145454 = mode == 3;
-    func_801420D4((s32)gObjPlayer);
+    texAnim = EGSDisplayInitTextureAnimation(bunkerTexAnimSource, bunkerTexAnimFrames, 6, 3, 0);
+    texAnim->h = 0x10;
+    texAnim->w = 0x10;
+    bunkerExitId = -1;
+    missilesTotal = 0;
+    missilesIndexed = 0;
+    missileHitWarned = 0;
+    baseextObjectives.primaryTexts[4] = missilesObjectiveText;
+    SaveObjectivesNTimersReinit(&baseextObjectives, (s32)&alertTime);
+    SysStopSong(0, SND_WIND);
+    skipIntroMovie = mode == 3;
+    BaseextSetAlert((s32)gObjPlayer);
     if (gObjectives->unk18 == 0) {
-        LevelObjectiveAdd(4, -1);
-        LevelObjectiveAdd(5, -1);
+        LevelObjectiveAdd(OBJ_CATALOG_MISSILES, -1);
+        LevelObjectiveAdd(OBJ_REACH_ROOF, -1);
         if (gObjectives != NULL) {
-            gObjectives->unk24 |= 2;
+            gObjectives->unk24 |= 1 << PARAM_MISSILES_INTACT;
         }
     }
-    DamageSetDamagedCallback(func_801436AC);
-    DamageSetDestroyedCallback(func_80143760);
-    UseSetLevSpecObjCallback(func_8014384C);
-    UseSetSwitchCallback(func_80143994);
-    SetLockedStringCallback(func_80143B5C);
-    SetUseStringCallback(func_80143B8C);
-    if (D_80145430 != 0) {
-        if (D_80145430 != 1) {
-            SysExeTickQueueTimer(func_801420D4, D_80145430 - gSystemTick, 0);
+    DamageSetDamagedCallback(BunkerDamagedCallback);
+    DamageSetDestroyedCallback(BunkerDestroyedCallback);
+    UseSetLevSpecObjCallback(BunkerMissileCatalogedCallback);
+    UseSetSwitchCallback(BunkerSwitchCallback);
+    SetLockedStringCallback(BunkerLockedString);
+    SetUseStringCallback(BunkerUseString);
+    if (alertTime != 0) {
+        if (alertTime != ALERTED) {
+            SysExeTickQueueTimer(BaseextSetAlert, alertTime - gSystemTick, 0);
         } else {
-            func_801420D4((s32)gObjPlayer);
+            BaseextSetAlert((s32)gObjPlayer);
         }
     }
     for (i = 0; i < gLevelGameObjCount; i++) {
         rt = gameObjectsInfo[i].runtime;
         type = GOBJ_TYPE(i);
         if (type == BASEEXT_TYPE_MISSILE) {
-            indexed = (*(u32 *)rt & 0x28) == 0x20;
-            D_80145438++;
+            indexed = (*(u32 *)rt & (GOBJ_LIT | GOBJ_USED)) == GOBJ_USED; /* word load of flags0 */
+            missilesTotal++;
             if (indexed) {
                 if (rt->move != NULL && !PathObjectIsAtPoint(rt, PathGetNumPoints(rt) - 1)) {
                     indexed = 0;
                 }
                 if (indexed) {
-                    D_8014543C++;
+                    missilesIndexed++;
                 }
             }
-        } else if (type == 0xC) {
-            D_80145434 = i;
+        } else if (type == BASEEXT_TYPE_BUNKER_EXIT) {
+            bunkerExitId = i;
         }
     }
     seq_hans_death();
@@ -1042,14 +1120,14 @@ void iBunkerInit(s32 mode) {
 }
 
 /* Alert light helpers: the light's flashlight handle is kept in its refId. */
-static void func_80143FDC(LightRuntime *rt, BaseextFlashlight *light) {
+static void AlertLightInitFlashlight(LightRuntime *rt, BaseextFlashlight *light) {
     EGSDisplayFlashlightInit(light);
     EGSDisplayFlashlightParams(light, 0x78, 0xE, 4);
-    light->unk1C = 0xFF;
+    light->color = 0xFF; /* red */
 }
 
 /* Switch on: start spinning. */
-static void func_80144024(LightRuntime *rt) {
+static void AlertLightStart(LightRuntime *rt) {
     VECTOR32 spin;
 
     MovementAddGobj(rt);
@@ -1060,7 +1138,7 @@ static void func_80144024(LightRuntime *rt) {
     EGSDisplayFlashlightOn(gameObjectsInfo[rt->id].refId);
 }
 
-static void func_801440B8(LightRuntime *rt) {
+static void AlertLightStop(LightRuntime *rt) {
     MovementRemoveGobj(rt);
     EGSDisplayFlashlightOff(gameObjectsInfo[rt->id].refId);
 }
@@ -1071,60 +1149,60 @@ void ALERTLIGHTObjDispatch(SysMsg *msg) {
 
     rt = (LightRuntime *)gameObjectsInfo[msg->to].runtime;
     switch (msg->id) {
-    case 6:
-        rt->flags0 |= 0x40;
-        if (rt->healthInfo->health > 0 && (rt->flags0 & 2)) {
-            func_80144024(rt);
+    case MSG_ACTIVATE:
+        rt->flags0 |= GOBJ_ACTIVE;
+        if (rt->healthInfo->health > 0 && (rt->flags0 & GOBJ_ON)) {
+            AlertLightStart(rt);
         }
         CobjAddBulletCollisionBoxGobj(rt, 1, 0, 0);
         break;
-    case 5:
-        rt->flags0 &= ~0x40;
-        if (rt->healthInfo->health > 0 && (rt->flags0 & 2)) {
-            func_801440B8(rt);
+    case MSG_DEACTIVATE:
+        rt->flags0 &= ~GOBJ_ACTIVE;
+        if (rt->healthInfo->health > 0 && (rt->flags0 & GOBJ_ON)) {
+            AlertLightStop(rt);
         }
         CobjRemoveBulletCollisionBoxGobj(rt);
         break;
-    case 13:
-    case 42:
+    case MSG_KILLED:
+    case MSG_RESTORE_STATE:
         if (rt->healthInfo->health <= 0) {
-            rt->flags23 |= 2;
-            rt->flags0 &= ~2;
-            func_801440B8(rt);
+            rt->flags23 |= GOBJ_DESTROYED;
+            rt->flags0 &= ~GOBJ_ON;
+            AlertLightStop(rt);
         }
         break;
-    case 20:
+    case MSG_TOGGLE:
         if (rt->healthInfo->health > 0) {
-            rt->flags0 ^= 2;
-            if (rt->flags0 & 2) {
+            rt->flags0 ^= GOBJ_ON;
+            if (rt->flags0 & GOBJ_ON) {
                 EGSAnimHideDetailDef(rt->anim);
-                if (rt->flags0 & 0x40) {
-                    func_80144024(rt);
+                if (rt->flags0 & GOBJ_ACTIVE) {
+                    AlertLightStart(rt);
                 }
             } else {
                 EGSAnimShowDetailDef(rt->anim);
-                if (rt->flags0 & 0x40) {
-                    func_801440B8(rt);
+                if (rt->flags0 & GOBJ_ACTIVE) {
+                    AlertLightStop(rt);
                 }
             }
         }
         break;
-    case 2:
-        func_801463A4(rt->id, 0);
-        rt->npcState = 0xC;
-        TargetInitGobj(rt, D_80145358, 0, 0);
+    case MSG_INIT:
+        LevelCreateGOBJ(rt->id, 0);
+        rt->kind = GOBJ_KIND_LIGHT;
+        TargetInitGobj(rt, &lightTargetInfo, 0, 0);
         rt->cas = NULL;
-        rt->unk21 = 0xA0;
-        rt->anim->unk18 = 0;
-        rt->anim->unk09 = 0x17;
-        rt->flags0 |= 2;
-        rt->flags0 &= ~0xC0;
+        rt->drawRange = 0xA0;
+        rt->anim->cachedLight = 0;
+        rt->anim->lightAttr = ANIM_LIGHT_FIXED | 7;
+        rt->flags0 |= GOBJ_ON;
+        rt->flags0 &= ~(GOBJ_ACTIVE | GOBJ_DEAD);
         MovementGobjInit(rt, 0, 0, 0, 0);
         PhysicsGobjBasicInit(rt, 0x2000, 1);
         CollisionGobjBasicInit(rt, rt->move->pos.vy, 0x666, 0x1000, 0x800, 0);
         light = EGSMemMalloc(0x40);
         gameObjectsInfo[rt->id].refId = (s32)light;
-        func_80143FDC(rt, light);
+        AlertLightInitFlashlight(rt, light);
         EGSDisplayFlashlightFrame(light, rt->anim->frame, 0);
         break;
     }
@@ -1134,16 +1212,16 @@ void SPOTLIGHTObjDispatch(SysMsg *msg) {
     LightRuntime *rt;
     BaseextFlashlight *light;
     EGSFrame *frame;
-    BaseextMove *move;
+    MoveInfo *move;
     VECTOR32 saved;
     u8 done;
     s32 timer;
 
     rt = (LightRuntime *)gameObjectsInfo[msg->to].runtime;
     switch (msg->id) {
-    case 10:
+    case MSG_UPDATE:
         /* Sweep while switched on; once off, keep going until the timer runs out. */
-        if ((rt->healthInfo->health > 0 && (rt->flags0 & 2)) ||
+        if ((rt->healthInfo->health > 0 && (rt->flags0 & GOBJ_ON)) ||
             (timer = LIGHT_TIMER(rt) - 1, LIGHT_SET_TIMER(rt, timer), LIGHT_TIMER(rt) != 0)) {
             frame = rt->anim->frame;
             move = rt->move;
@@ -1167,68 +1245,68 @@ void SPOTLIGHTObjDispatch(SysMsg *msg) {
             frame->pos.vy = saved.vy;
             frame->pos.vz = saved.vz;
             EGSFrameLookAtPoint(frame, 0, &move->pos, 0);
-            if (rt->flags0 & 0x40) {
-                SysPostMessage(10, 4, rt->id, rt->id, 0, 0, 0, 0);
+            if (rt->flags0 & GOBJ_ACTIVE) {
+                SysPostMessage(MSG_UPDATE, 4, rt->id, rt->id, 0, 0, 0, 0);
             }
         }
         break;
-    case 6:
-        rt->flags0 |= 0x40;
-        if (rt->healthInfo->health > 0 && (rt->flags0 & 2)) {
+    case MSG_ACTIVATE:
+        rt->flags0 |= GOBJ_ACTIVE;
+        if (rt->healthInfo->health > 0 && (rt->flags0 & GOBJ_ON)) {
             EGSDisplayFlashlightOn(gameObjectsInfo[rt->id].refId);
-            SysPostMessage(10, 4, rt->id, rt->id, 0, 0, 0, 0);
+            SysPostMessage(MSG_UPDATE, 4, rt->id, rt->id, 0, 0, 0, 0);
         }
         CobjAddBulletCollisionBoxGobj(rt, 1, 0, 0);
         break;
-    case 5:
-        rt->flags0 &= ~0x40;
-        if (rt->healthInfo->health > 0 && (rt->flags0 & 2)) {
+    case MSG_DEACTIVATE:
+        rt->flags0 &= ~GOBJ_ACTIVE;
+        if (rt->healthInfo->health > 0 && (rt->flags0 & GOBJ_ON)) {
             EGSDisplayFlashlightOff(gameObjectsInfo[rt->id].refId);
         }
         CobjRemoveBulletCollisionBoxGobj(rt);
         break;
-    case 13:
-    case 42:
+    case MSG_KILLED:
+    case MSG_RESTORE_STATE:
         if (rt->healthInfo->health <= 0) {
             EGSAnimShowDetailDef(rt->anim);
-            rt->anim->unk18 = 0;
-            rt->anim->unk09 = 0x14;
-            if (rt->flags0 & 2) {
-                rt->flags0 &= ~2;
+            rt->anim->cachedLight = 0;
+            rt->anim->lightAttr = ANIM_LIGHT_FIXED | 4;
+            if (rt->flags0 & GOBJ_ON) {
+                rt->flags0 &= ~GOBJ_ON;
                 EGSDisplayFlashlightOff(gameObjectsInfo[rt->id].refId);
             }
         }
         break;
-    case 20:
+    case MSG_TOGGLE:
         if (rt->healthInfo->health > 0) {
-            rt->flags0 ^= 2;
-            if (rt->flags0 & 2) {
-                rt->anim->unk18 = 0;
-                rt->anim->unk09 = 0x1C;
-                if (rt->flags0 & 0x40) {
+            rt->flags0 ^= GOBJ_ON;
+            if (rt->flags0 & GOBJ_ON) {
+                rt->anim->cachedLight = 0;
+                rt->anim->lightAttr = ANIM_LIGHT_FIXED | 0xC;
+                if (rt->flags0 & GOBJ_ACTIVE) {
                     EGSDisplayFlashlightOn(gameObjectsInfo[rt->id].refId);
                 }
             } else {
-                rt->anim->unk18 = 0;
-                rt->anim->unk09 = 0x14;
-                if (rt->flags0 & 0x40) {
+                rt->anim->cachedLight = 0;
+                rt->anim->lightAttr = ANIM_LIGHT_FIXED | 4;
+                if (rt->flags0 & GOBJ_ACTIVE) {
                     EGSDisplayFlashlightOff(gameObjectsInfo[rt->id].refId);
                 }
             }
         }
         break;
-    case 2:
-        func_801463A4(rt->id, 0);
-        rt->npcState = 0xC;
-        TargetInitGobj(rt, D_80145358, 0, 0);
+    case MSG_INIT:
+        LevelCreateGOBJ(rt->id, 0);
+        rt->kind = GOBJ_KIND_LIGHT;
+        TargetInitGobj(rt, &lightTargetInfo, 0, 0);
         rt->cas = NULL;
-        rt->unk21 = 0xC8;
-        rt->anim->unk18 = 0;
-        rt->anim->unk09 = 0x1C;
-        rt->flags0 |= 2;
-        rt->flags0 &= ~0xC0;
-        if (rt->anim->flags0A & 8) {
-            rt->unk20 |= 0x80;
+        rt->drawRange = 0xC8;
+        rt->anim->cachedLight = 0;
+        rt->anim->lightAttr = ANIM_LIGHT_FIXED | 0xC;
+        rt->flags0 |= GOBJ_ON;
+        rt->flags0 &= ~(GOBJ_ACTIVE | GOBJ_DEAD);
+        if (rt->anim->flags2 & 8) {
+            rt->flags20 |= 0x80;
         }
         PathSetupEX(rt, 1);
         if (rt->move != NULL) {

@@ -8,13 +8,93 @@
 #include "npc.h"
 #include "strings.h"
 
-/* Object types specific to this level */
-#define MUSEUM_TYPE_SWITCH_41 0x41
+/*
+ * museum.ovl holds the level code for MUSEUM and MUSEUM2 (iMuseumInit, iMuseum2Init),
+ * plus the falling plane and breakable window dispatchers.
+ */
+
+/* Object types (gameObjectsModelInfo[].type) of these levels */
 #define MUSEUM_TYPE_KEYPAD 0x1C
-#define MUSEUM_TYPE_PATH_SWITCH 0x22
+#define MUSEUM_TYPE_PATH_SWITCH 0x22      /* MUSEUM: meeting trigger; MUSEUM2: Aramov movie trigger */
+#define MUSEUM_TYPE_ELEVATOR_SWITCH 0x41
+#define MUSEUM_TYPE_PLANE_ANCHOR 0x44     /* the two cables the plane hangs from */
 #define MUSEUM_TYPE_PHAGAN 0x4C
-#define MUSEUM_TYPE_56 0x56
-#define MUSEUM_TYPE_PLANE_ANCHOR 0x44
+#define MUSEUM_TYPE_BIG_EXHIBIT 0x56      /* drawn from far away */
+#define MUSEUM_TYPE_KEYCARD 0x63
+#define MUSEUM_TYPE_CAMERA 0x77
+
+/* Objectives (museumObjectiveTexts) and parameters */
+#define OBJ_SHADOW_PHAGAN 0
+#define OBJ_FIND_CARDKEYS 1
+#define OBJ_CAPTURE_PHAGAN 2
+#define OBJ_CAPTURE_BOTH 3
+#define PARAM_NOT_SPOTTED 0   /* MUSEUM */
+#define PARAM_PHAGAN_ALIVE 0  /* MUSEUM2 */
+#define PARAM_ARAMOV_ALIVE 1
+
+/* Object message ids (SysMsg.id), shared by every dispatcher */
+#define MSG_INIT 2
+#define MSG_DEACTIVATE 5
+#define MSG_ACTIVATE 6
+#define MSG_UPDATE 10      /* per-tick update, reposted by the object itself */
+#define MSG_KILLED 13
+#define MSG_TOGGLE 20
+#define MSG_CALL 35        /* elevator */
+#define MSG_SAVE_STATE 41  /* data[0]: where to store it */
+#define MSG_RESTORE_STATE 42
+
+/* GameObjectRuntime.flags0 bits */
+#define GOBJ_ON 0x02
+#define GOBJ_MOVING 0x08
+#define GOBJ_USED 0x20
+#define GOBJ_ACTIVE 0x40
+#define GOBJ_DEAD 0x80
+/* GameObjectRuntime.flags23 bits */
+#define GOBJ_ALWAYS_ACTIVE 0x01
+#define GOBJ_DESTROYED 0x02  /* also keeps it hidden */
+/* GameObjectRuntime.npcState */
+#define GOBJ_KIND_PLANE 3
+#define GOBJ_KIND_9 9
+#define GOBJ_KIND_WINDOW 10
+
+/* MuseumAnim.lightAttr */
+#define ANIM_LIGHT_FIXED 0x10 /* low 4 bits: brightness */
+#define ANIM_LIGHT_TERRAIN 0x40
+/* MuseumAnim.flags2 */
+#define ANIM_FAR_VISIBLE 0x20
+/* PathState.collFlags */
+#define COLL_ON_STEEP 0x100000
+
+/* falling plane states (MOVER_STATE) */
+#define PLANE_HANGING 0
+#define PLANE_RELEASED 1
+#define PLANE_FALLING 2
+#define PLANE_DOWN 4
+
+/* XA tracks */
+#define XA_BENTON_DOWN 0x35
+#define XA_LOCK_HINT 0x36
+#define XA_CARDKEY_HINT 0x37
+#define XA_ARAMOV_DIED 0x41
+#define XA_PHAGAN_DIED 0x42
+#define XA_MUSEUM2_DONE 0x43
+#define XA_ARAMOV_SURRENDERS 0x45
+#define XA_SPOTTED 0x47
+#define XA_MEETING_OVER 0x49
+
+#define SND_AMBIENT 0x0C /* SysPlaySong */
+#define SND_RUMBLE 0x18
+#define DAMAGE_EXPLOSION 0x11
+#define CAS_ACTION_FLEE 0x25
+#define CAS_ACTION_WATCH 0x5B
+#define CAS_ACTION_SURRENDER 0x60
+#define NPC_FLAG_SURRENDERED 0x1000000 /* NPCInfo.flags */
+#define PLANE_CRUSH_RADIUS 0x180
+#define ARAMOV_SHOOTS_DELAY 0x17C /* ticks after the movie before Aramov shoots Phagan */
+
+#define TEX_ANIM_COUNT 6
+#define TEX_ANIM_FRAMES 9
+#define ARAMOV_TAUNT_COUNT 10
 
 
 /* Mission briefing shown while the level loads (init.ovl reads it through gBriefings). */
@@ -24,9 +104,10 @@ typedef struct Briefing {
     /* 0x10 */ char **objectives;
 } Briefing;
 
-static const s32 D_80140FE4[5] = {0, 1, 1, 1, 0};
+static const char mEmptyString[] = "";
+static const VECTOR32 mOneVector = {1, 1, 1, 0}; /* starts every game TU's .rdata */
 
-static char *D_80143DBC[2] = {
+static char *museumBriefingText[2] = {
     "AGENCY DIRECTIVE:\n\nYour mission is to shadow industrialist Jonathan Phagan, the founder and "
     "president of Pharcom Industries.  We know that he's meeting tonight with Rhoemer, and that he "
     "was involved with the incident in DC.\n",
@@ -35,18 +116,18 @@ static char *D_80143DBC[2] = {
     "Phagan alive for further questioning.",
 };
 Briefing museumBriefings = {
-    {"New York City", "PHARCOM Exposition Center", "08:25 19:00\n"}, 2, D_80143DBC,
+    {"New York City", "PHARCOM Exposition Center", "08:25 19:00\n"}, 2, museumBriefingText,
 };
-static char *D_80143DD8[4] = {
+static char *museumObjectiveTexts[4] = {
     "Shadow Phagan to secret meeting",
     "Find security cardkeys",
     "Capture Phagan alive",
     "Capture Aramov and Phagan alive",
 };
-static char *D_80143DE8[1] = {
+static char *museumParameterTexts[1] = {
     "Do not allow yourself to be spotted until you reach the meeting.  Do not shoot Phagan.",
 };
-static char *D_80143DEC[2] = {
+static char *museum2BriefingText[2] = {
     "INCOMING FROM LIAN:\n\nGabe, Aramov has Phagan in the dinosaur exhibit.  She's going to kill "
     "him after she gets the information she's looking for.  She wants to know about something "
     "called Syphon Filter.  \n",
@@ -54,66 +135,40 @@ static char *D_80143DEC[2] = {
     "radioed - you're not to kill Aramov either.  You've got to bring them both in alive.  Good luck.",
 };
 Briefing museum2Briefings = {
-    {"New York City", "PHARCOM Exposition Center", "08:25 19:15\n"}, 2, D_80143DEC,
+    {"New York City", "PHARCOM Exposition Center", "08:25 19:15\n"}, 2, museum2BriefingText,
 };
-static char *D_80143E08[2] = {"Do not allow Phagan to die", "Do not kill Aramov"};
-static char *D_80143E10 = "Benton";
-static char *D_80143E14 = "Gate Control Panel";
-/* texture animation sources (VRAM x, y) */
-static s16 D_80143E18[2] = {0x1C0, 0x20};
-static s16 D_80143E1C[2] = {0x1C0, 0x40};
-static s16 D_80143E20[2] = {0x1C0, 0x60};
-static s16 D_80143E24[2] = {0x1C0, 0x80};
-static s16 D_80143E28[2] = {0x1C0, 0xA0};
-static s16 D_80143E2C[2] = {0x1C0, 0xC0};
-/* texture animation frames (VRAM x, y) */
-static s16 D_80143E30[18] = {
-    0x1D0, 0x00, 0x1D0, 0x20, 0x1D0, 0x40, 0x1D0, 0x60, 0x1D0, 0x80,
-    0x1D0, 0xA0, 0x1D0, 0xC0, 0x1D0, 0xE0, 0x1E0, 0x00,
+static char *museum2ParameterTexts[2] = {"Do not allow Phagan to die", "Do not kill Aramov"};
+static char *bentonName = "Benton";
+static char *gateControlPanelText = "Gate Control Panel";
+/* MUSEUM2 animated textures: VRAM x, y of each target and of its 9 frames */
+static s16 texAnimTargets[TEX_ANIM_COUNT][2] = {
+    {0x1C0, 0x20}, {0x1C0, 0x40}, {0x1C0, 0x60}, {0x1C0, 0x80}, {0x1C0, 0xA0}, {0x1C0, 0xC0},
 };
-static s16 D_80143E54[18] = {
-    0x1D0, 0x00, 0x1D0, 0x20, 0x1D0, 0x40, 0x1D0, 0x60, 0x1D0, 0x80,
-    0x1D0, 0xA0, 0x1D0, 0xC0, 0x1D0, 0xE0, 0x1E0, 0x00,
+static s16 texAnimFrames[TEX_ANIM_COUNT][TEX_ANIM_FRAMES * 2] = {
+    {0x1D0, 0x00, 0x1D0, 0x20, 0x1D0, 0x40, 0x1D0, 0x60, 0x1D0, 0x80, 0x1D0, 0xA0, 0x1D0, 0xC0, 0x1D0, 0xE0, 0x1E0, 0x00},
+    {0x1D0, 0x00, 0x1D0, 0x20, 0x1D0, 0x40, 0x1D0, 0x60, 0x1D0, 0x80, 0x1D0, 0xA0, 0x1D0, 0xC0, 0x1D0, 0xE0, 0x1E0, 0x00},
+    {0x1D0, 0x00, 0x1D0, 0x20, 0x1D0, 0x40, 0x1D0, 0x60, 0x1D0, 0x80, 0x1D0, 0xA0, 0x1D0, 0xC0, 0x1D0, 0xE0, 0x1E0, 0x00},
+    {0x1D0, 0x00, 0x1D0, 0x20, 0x1D0, 0x40, 0x1D0, 0x60, 0x1D0, 0x80, 0x1D0, 0xA0, 0x1D0, 0xC0, 0x1D0, 0xE0, 0x1E0, 0x00},
+    {0x1D0, 0x00, 0x1D0, 0x20, 0x1D0, 0x40, 0x1D0, 0x60, 0x1D0, 0x80, 0x1D0, 0xA0, 0x1D0, 0xC0, 0x1D0, 0xE0, 0x1E0, 0x00},
+    {0x1D0, 0x00, 0x1D0, 0x20, 0x1D0, 0x40, 0x1D0, 0x60, 0x1D0, 0x80, 0x1D0, 0xA0, 0x1D0, 0xC0, 0x1D0, 0xE0, 0x1E0, 0x00},
 };
-static s16 D_80143E78[18] = {
-    0x1D0, 0x00, 0x1D0, 0x20, 0x1D0, 0x40, 0x1D0, 0x60, 0x1D0, 0x80,
-    0x1D0, 0xA0, 0x1D0, 0xC0, 0x1D0, 0xE0, 0x1E0, 0x00,
-};
-static s16 D_80143E9C[18] = {
-    0x1D0, 0x00, 0x1D0, 0x20, 0x1D0, 0x40, 0x1D0, 0x60, 0x1D0, 0x80,
-    0x1D0, 0xA0, 0x1D0, 0xC0, 0x1D0, 0xE0, 0x1E0, 0x00,
-};
-static s16 D_80143EC0[18] = {
-    0x1D0, 0x00, 0x1D0, 0x20, 0x1D0, 0x40, 0x1D0, 0x60, 0x1D0, 0x80,
-    0x1D0, 0xA0, 0x1D0, 0xC0, 0x1D0, 0xE0, 0x1E0, 0x00,
-};
-static s16 D_80143EE4[18] = {
-    0x1D0, 0x00, 0x1D0, 0x20, 0x1D0, 0x40, 0x1D0, 0x60, 0x1D0, 0x80,
-    0x1D0, 0xA0, 0x1D0, 0xC0, 0x1D0, 0xE0, 0x1E0, 0x00,
-};
-static LevelObjectives D_80143F08 = {4, D_80143DD8, 1, D_80143DE8}; /* museum saved objective state */
-static LevelObjectives D_80143F30 = {4, D_80143DD8, 2, D_80143E08}; /* museum2 saved objective state */
+static LevelObjectives museumObjectives = {4, museumObjectiveTexts, 1, museumParameterTexts};
+static LevelObjectives museum2Objectives = {4, museumObjectiveTexts, 2, museum2ParameterTexts};
 /* XA tracks of the Aramov taunts */
-static s32 D_80143F58[10] = {0x122, 0x187, 0x123, 0x186, 0x188, 0x125, 0x18E, 0x18B, 0x120, 0x189};
+static s32 aramovTauntXA[ARAMOV_TAUNT_COUNT] = {0x122, 0x187, 0x123, 0x186, 0x188, 0x125, 0x18E, 0x18B, 0x120, 0x189};
 
-/*
- * The 0xD8-byte target info sits 4-aligned right after the taunt counter, so the two
- * are one object (a separate >8-byte .lcomm would be 16-aligned).  The counter is
- * reached through its own label: as an array element or struct member cc1 would keep
- * its address in a register.
- */
-static u32 D_80143F80_s[0x37];
-extern u32 D_80143F80;                      /* next taunt (= D_80143F80_s[0]) */
-#define D_80143F84 ((u8 *)&D_80143F80_s[1]) /* target info */
-static s16 D_8014405C; /* object id of the path mover */
-static u8 D_80144060;  /* lock code hint played */
-static u8 D_80144064;  /* hostage shot */
+static u32 tauntIndex;         /* next of aramovTauntXA */
+static TargetInfo targetInfo;  /* shared by the falling plane and the windows */
+static s16 stealthMoverId;     /* path object that is moved aside once Phagan's meeting is over */
+static u8 lockHintPlayed;      /* XA_LOCK_HINT played */
+static u8 phaganShot;
 
 extern void *gHitNPCCallback;
 
 typedef struct TexAnim {
-    /* 0x00 */ u8 unk00[9];
-    /* 0x09 */ u8 flags;
+    /* 0x00 */ u8 unk00[8];
+    /* 0x08 */ u8 w; /* VRAM rect copied each frame */
+    /* 0x09 */ u8 h;
 } TexAnim;
 
 /* Path/physics state hanging off GameObjectRuntime+0x0C */
@@ -124,11 +179,11 @@ typedef struct PathState {
     /* 0x024 */ s32 velY;
     /* 0x028 */ s32 velZ;
     /* 0x02C */ u8 unk02C[0xC4];
-    /* 0x0F0 */ VECTOR32 push;
-    /* 0x100 */ u8 unk100;
-    /* 0x101 */ u8 unk101;
+    /* 0x0F0 */ VECTOR32 push; /* angular, applied by the movement update */
+    /* 0x100 */ u8 frozen;
+    /* 0x101 */ u8 gravity;
     /* 0x102 */ u8 unk102[6];
-    /* 0x108 */ u8 unk108;
+    /* 0x108 */ u8 moved;
     /* 0x109 */ u8 unk109[0x23];
     /* 0x12C */ s32 endProgress;
     /* 0x130 */ u8 unk130[0x44];
@@ -136,16 +191,18 @@ typedef struct PathState {
     /* 0x178 */ u8 unk178[4];
     /* 0x17C */ s32 active;
     /* 0x180 */ u8 unk180[0x24];
-    /* 0x1A4 */ u32 flags;
+    /* 0x1A4 */ u32 collFlags;
 } PathState;
 
 typedef struct MuseumAnim {
     /* 0x00 */ u8 unk00[9];
-    /* 0x09 */ u8 unk09;
-    /* 0x0A */ u8 unk0A[2];
+    /* 0x09 */ u8 lightAttr;
+    /* 0x0A */ u8 flags2;
+    /* 0x0B */ u8 unk0B;
     /* 0x0C */ EGSFrame *frame;
-    /* 0x10 */ u8 unk10[8];
-    /* 0x18 */ s32 unk18;
+    /* 0x10 */ GameObjectModel *model;
+    /* 0x14 */ u8 unk14[4];
+    /* 0x18 */ s32 cachedLight; /* recomputed when 0 */
 } MuseumAnim;
 
 /* GameObjectRuntime as seen by the moving objects of this level */
@@ -156,13 +213,13 @@ typedef struct MuseumMover {
     /* 0x04 */ s32 sector;
     /* 0x08 */ MuseumAnim *anim;
     /* 0x0C */ PathState *path;
-    /* 0x10 */ s32 unk10;
+    /* 0x10 */ void *cas;
     /* 0x14 */ u8 unk14[4];
     /* 0x18 */ GameObjectHealth *healthInfo;
     /* 0x1C */ struct NPCInfo *npc;
-    /* 0x20 */ u8 unk20;
-    /* 0x21 */ u8 unk21;
-    /* 0x22 */ u8 unk22;
+    /* 0x20 */ u8 flags20;
+    /* 0x21 */ u8 drawRange;
+    /* 0x22 */ u8 kind;
     /* 0x23 */ u8 flags23;
 } MuseumMover;
 
@@ -177,7 +234,7 @@ typedef struct ActivationList {
 #define IN_RANGE(x) ((u32)((x) + 0x2000) <= 0x4000)
 
 static inline u8 PathIsStopped(PathState *path) {
-    if (((path->unk108 && (path->flags & 0x100000)) || !path->unk101) && IN_RANGE(path->velX) &&
+    if (((path->moved && (path->collFlags & COLL_ON_STEEP)) || !path->gravity) && IN_RANGE(path->velX) &&
         IN_RANGE(path->velY) && IN_RANGE(path->velZ)) {
         return 1;
     }
@@ -187,10 +244,9 @@ static inline u8 PathIsStopped(PathState *path) {
 extern ActivationList *objActivationList;
 extern VECTOR32 gExploDir;
 
-#define RT_PATH(rt) (*(PathState **)&(rt)->move)
 
-s32 PathGetNumPoints(GameObjectRuntime *rt);
-void PathSetPositionToPoint(GameObjectRuntime *rt, s32 point);
+s32 PathGetNumPoints(MuseumMover *m);
+void PathSetPositionToPoint(MuseumMover *m, s32 point);
 void ObjectSetAmbientSndIdxCallback(s32 (*cb)());
 TexAnim *EGSDisplayInitTextureAnimation(void *a, void *b, s32 c, s32 d, s32 e);
 void NPCCombatModeCallback(void (*cb)());
@@ -214,52 +270,54 @@ void MovementGobjInit(MuseumMover *m, s32 a, s32 b, s32 c, s32 d);
 void PhysicsGobjBasicInit(MuseumMover *m, s32 a, s32 b);
 void CollisionGobjBasicInit(MuseumMover *m, s32 a, s32 b, s32 c, s32 d, s32 e);
 void TargetInitGobj(MuseumMover *m, void *info, s32 a, s32 b);
-void func_801463A4(s16 id, s32 arg1); /* LevelCreateGOBJ (init.ovl) */
-void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR32 *pos, VECTOR32 *move);
-/* museum passes only the first three arguments */
-#define EGSFrameSetPosition3 ((void (*)(EGSFrame *, s32, VECTOR32 *))EGSFrameSetPosition)
+void LevelCreateGOBJ(s16 id, s32 hmd); /* init.ovl */
+/* museum passes no movement vector ($a3 is left unset) */
+void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR32 *pos);
 void PlaneFallSetup(MuseumMover *m, s16 id);
 void PathHandleEx(MuseumMover *m, VECTOR32 *scale, s32 a, s32 b, s32 c, s32 d, s32 *out);
 void CobjAddWindowGobj(MuseumMover *m, s32 a, s32 b, s32 c);
 void CobjRemoveWindowGobj(MuseumMover *m);
-void func_80147AAC(MuseumMover *m, s32 a, s32 b, s32 c); /* init.ovl */
+void ObjectMakeMinimumBox(MuseumMover *m, s32 w, s32 h, s32 d); /* init.ovl */
 extern VECTOR32 gObjPathScaleVector;
 void WeaponDrop(GameObjectRuntime *rt, s32 arg1);
 void WeaponSetTaserHitNpcCallback(void (*cb)());
 void SysExeTickQueueTimer(void (*cb)(s32), s32 ticks, s32 arg);
 
-static void func_80141744(void);
-static void func_80142650(s32 arg0);
-static void func_80142A84(void);
-static void func_801417CC(s16 reason);
+#define START_TEX_ANIM(n) \
+    (EGSDisplayInitTextureAnimation(texAnimTargets[n], texAnimFrames[n], TEX_ANIM_FRAMES, 0x3C, n)->h = 0x20)
 
-static void func_80141608(void) {
-    EGSDisplayInitTextureAnimation(D_80143E18, D_80143E30, 9, 0x3C, 0)->flags = 0x20;
+static void MuseumEndStealth(void);
+static void Museum2AramovShootsPhagan(s32 arg0);
+static void Museum2QueueTaunt(void);
+static void MuseumPlayerSpotted(s16 reason);
+
+static void MuseumStartTexAnim0(void) {
+    START_TEX_ANIM(0);
 }
 
-static void func_80141644(void) {
-    EGSDisplayInitTextureAnimation(D_80143E2C, D_80143EE4, 9, 0x3C, 5)->flags = 0x20;
+static void MuseumStartTexAnim5(void) {
+    START_TEX_ANIM(5);
 }
 
-static void func_80141684(void) {
-    EGSDisplayInitTextureAnimation(D_80143E1C, D_80143E54, 9, 0x3C, 1)->flags = 0x20;
+static void MuseumStartTexAnim1(void) {
+    START_TEX_ANIM(1);
 }
 
-static void func_801416C4(void) {
-    EGSDisplayInitTextureAnimation(D_80143E24, D_80143E9C, 9, 0x3C, 3)->flags = 0x20;
+static void MuseumStartTexAnim3(void) {
+    START_TEX_ANIM(3);
 }
 
-static void func_80141704(void) {
-    EGSDisplayInitTextureAnimation(D_80143E20, D_80143E78, 9, 0x3C, 2)->flags = 0x20;
+static void MuseumStartTexAnim2(void) {
+    START_TEX_ANIM(2);
 }
 
 /* The level goes on alert: stop watching for the player being spotted. */
-static void func_80141744(void) {
+static void MuseumEndStealth(void) {
     s32 ref;
 
-    ref = gameObjectsInfo[D_8014405C].refId;
+    ref = gameObjectsInfo[stealthMoverId].refId;
     if (ref != -1) {
-        SysPostMessage(0x14, 1, D_8014405C, ref, 0, 0, 0, 0);
+        SysPostMessage(MSG_TOGGLE, 1, stealthMoverId, ref, 0, 0, 0, 0);
     }
     DamageSetDamagedCallback(NULL);
     NPCCombatModeCallback(NULL);
@@ -268,46 +326,46 @@ static void func_80141744(void) {
 }
 
 /* Player was spotted: Phagan flees and the mission fails. */
-static void func_801417CC(s16 reason) {
+static void MuseumPlayerSpotted(s16 reason) {
     GameObjectRuntime *phagan;
 
-    func_80141744();
-    if (!gMissionFailed && (gObjectives == NULL || !(gObjectives->completed & 1))) {
+    MuseumEndStealth();
+    if (!gMissionFailed && (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_SHADOW_PHAGAN)))) {
         phagan = gameObjectsInfo[gLevelSpecificNpcID].runtime;
         if (phagan->healthInfo->health > 0) {
-            *(u8 *)&gameObjectsInfo[phagan->id].flags24 = 4;
-            CASRequestAction(phagan->id, 0x25);
+            *(u8 *)&gameObjectsInfo[phagan->id].flags24 = 4; /* low byte only: gameobj.h has flags24 as a u16 */
+            CASRequestAction(phagan->id, CAS_ACTION_FLEE);
             phagan->npc->nameMsgId = 0x50;
             NPCSetAwarenessLevel(phagan, 2, 1, 0);
         }
         if (gObjectives != NULL) {
-            gObjectives->unk14 |= 1;
+            gObjectives->unk14 |= 1 << OBJ_SHADOW_PHAGAN;
         }
-        LevelMissionFailed(reason, 0x47, 0);
+        LevelMissionFailed(reason, XA_SPOTTED, 0);
     }
 }
 
-static void func_80141908(s16 id, s16 by) {
+static void MuseumDamagedCallback(s16 id, s16 by) {
     if (by == gPlayerOffset && !gMissionFailed && id == gLevelSpecificNpcID) {
-        func_801417CC(0);
+        MuseumPlayerSpotted(0);
     }
 }
 
-static void func_80141964(s16 id, s16 by) {
+static void MuseumDestroyedCallback(s16 id, s16 by) {
     if (!gMissionFailed && id == gLevelSpecificNpcID) {
-        func_801417CC(0);
+        MuseumPlayerSpotted(0);
     } else if (id == gLevelSpecificNpcID2) {
         if (SysSoundIsXAPlaying()) {
             SysStopXA();
         }
-        SysSoundQueueXA(-1, 0x35);
+        SysSoundQueueXA(-1, XA_BENTON_DOWN);
         GameSysSetLetterBoxMode(1);
         JoystickDeactivate();
-        CASRequestAction(gPlayerOffset, 0x5B);
+        CASRequestAction(gPlayerOffset, CAS_ACTION_WATCH);
     }
 }
 
-static s32 func_80141A14(void) {
+static s32 MuseumEOLCallback(void) {
     if (gMissionFailed) {
         LevelObjectivesIncomplete(gObjectivesIncompleteMsg);
         return 0;
@@ -315,83 +373,83 @@ static s32 func_80141A14(void) {
     return 1;
 }
 
-static void func_80141A54(s16 id) {
+static void MuseumCombatModeCallback(s16 id) {
     if (!gMissionFailed && id == gLevelSpecificNpcID) {
-        SysExeTickQueueTimer((void (*)(s32))func_801417CC, 2, 0);
+        SysExeTickQueueTimer((void (*)(s32))MuseumPlayerSpotted, 2, 0);
     }
 }
 
-static s32 func_80141AA0(s16 id) {
+static s32 MuseumSwitchCallback(s16 id) {
     s32 ref;
 
     if (id != GOBJ_ID_666 &&
-        gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == MUSEUM_TYPE_SWITCH_41) {
+        gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == MUSEUM_TYPE_ELEVATOR_SWITCH) {
         ref = gameObjectsInfo[gameObjectsInfo[id].runtime->id].refId;
-        if (ref != -1 && !(gameObjectsInfo[ref].runtime->flags0 & 8)) {
-            SysPostMessage(0x23, 3, id, ref, 0, 0, 0, 0);
+        if (ref != -1 && !(gameObjectsInfo[ref].runtime->flags0 & GOBJ_MOVING)) {
+            SysPostMessage(MSG_CALL, 3, id, ref, 0, 0, 0, 0);
         }
         return 2;
     }
     return 3;
 }
 
-static s32 func_80141BA8(s16 id) {
+static s32 MuseumQuipObjectCallback(s16 id) {
     s32 ref;
     u8 ret;
 
     ref = gameObjectsInfo[id].refId;
     ret = 1;
     if (ref != -1) {
-        ret = (*(s32 *)gameObjectsInfo[ref].runtime & 0x22) != 0x20;
+        ret = (*(s32 *)gameObjectsInfo[ref].runtime & (GOBJ_USED | GOBJ_ON)) != GOBJ_USED; /* word load of flags0 */
     }
     return ret;
 }
 
-static void func_80141C20(s16 id) {
+static void MuseumSpecialObjectCallback(s16 id) {
     if (!gMissionFailed) {
-        gameObjectsInfo[gLevelSpecificNpcID].runtime->flags23 |= 2;
+        gameObjectsInfo[gLevelSpecificNpcID].runtime->flags23 |= GOBJ_DESTROYED;
         ObjectDoMovieEx("MUSEUM", 0x2D, id, id);
     }
 }
 
 /* Meeting movie finished: back to the player, Benton is now in play. */
-static void func_80141C98(s16 id) {
-    gameObjectsInfo[gLevelSpecificNpcID2].runtime->flags23 &= ~2;
+static void MuseumMovieDoneCallback(s16 id) {
+    gameObjectsInfo[gLevelSpecificNpcID2].runtime->flags23 &= ~GOBJ_DESTROYED;
     ObjectTeleportPlayer(id, 0xC);
     GameCameraRequestCutToBehind();
-    func_80141744();
-    SysPlayXA(0x49, 0, 1);
-    LevelObjectiveAdd(2, -1);
-    LevelObjectiveComplete(0);
+    MuseumEndStealth();
+    SysPlayXA(XA_MEETING_OVER, 0, 1);
+    LevelObjectiveAdd(OBJ_CAPTURE_PHAGAN, -1);
+    LevelObjectiveComplete(OBJ_SHADOW_PHAGAN);
 }
 
-static s32 func_80141D2C(void) {
-    return 0xC;
+static s32 MuseumAmbientSoundIndex(void) {
+    return SND_AMBIENT;
 }
 
-static void *func_80141D34(s16 id) {
-    if (id == gameObjectsInfo[gLevelSpecificNpcID2].refId && !D_80144060) {
-        D_80144060 = 1;
-        SysPlayXA(0x36, 0, 1);
+static void *MuseumLockedString(s16 id) {
+    if (id == gameObjectsInfo[gLevelSpecificNpcID2].refId && !lockHintPlayed) {
+        lockHintPlayed = 1;
+        SysPlayXA(XA_LOCK_HINT, 0, 1);
     }
     return gLockCodeRequiredMsg;
 }
 
-static void *func_80141DBC(s16 id, s16 kind) {
+static void *MuseumUseString(s16 id, s16 kind) {
     if (kind != 4) {
         return NULL;
     }
     if (id != GOBJ_ID_666 && gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == MUSEUM_TYPE_KEYPAD) {
-        return D_80143E14;
+        return gateControlPanelText;
     }
     return gElevatorCallSwitchMsg;
 }
 
-static void func_80141E50(s16 id) {
+static void MuseumKeyCallback(s16 id) {
     if (gameObjectsInfo[id].refId == gameObjectsInfo[gLevelSpecificNpcID2].refId) {
-        SysPlayXA(0x37, 0, 1);
-        D_80144060 = 1;
-        LevelObjectiveAdd(1, -1);
+        SysPlayXA(XA_CARDKEY_HINT, 0, 1);
+        lockHintPlayed = 1;
+        LevelObjectiveAdd(OBJ_FIND_CARDKEYS, -1);
     }
     if (gLevelKeycards != gLevelKeycardsTaken) {
         if (!gMissionFailed) {
@@ -404,27 +462,26 @@ static void func_80141E50(s16 id) {
 }
 
 /* Firing a loud weapon alerts Phagan. */
-static void func_80141F40(s32 arg0, s16 weapon) {
+static void MuseumWeaponFiredCallback(s32 arg0, s16 weapon) {
     if (!gMissionFailed && !((gWeaponInfo[weapon].flags >> 14) & 1)) {
-        func_801417CC(0);
+        MuseumPlayerSpotted(0);
     }
 }
 
-/* iMuseumInit */
-static void func_80141F94(void) {
+static void iMuseumInit(void) {
     int i;
     s16 type;
     s16 ref;
     s32 bit;
     s32 count;
     s32 point;
-    GameObjectRuntime *rt;
+    MuseumMover *mover;
 
-    D_8014405C = -1;
-    D_80144060 = 0;
-    SaveObjectivesNTimersReinit(&D_80143F08, 0);
+    stealthMoverId = -1;
+    lockHintPlayed = 0;
+    SaveObjectivesNTimersReinit(&museumObjectives, 0);
     if (gObjectives->unk18 == 0) {
-        LevelObjectiveAdd(0, -1);
+        LevelObjectiveAdd(OBJ_SHADOW_PHAGAN, -1);
         if (gObjectives != NULL) {
             count = gObjectives->count;
             for (bit = 0; bit < count; bit++) {
@@ -434,145 +491,145 @@ static void func_80141F94(void) {
             }
         }
     }
-    SysStopSong(0, 0xC);
-    DamageSetDestroyedCallback(func_80141964);
-    if (gObjectives == NULL || !(gObjectives->completed & 1)) {
-        DamageSetDamagedCallback(func_80141908);
-        NPCCombatModeCallback(func_80141A54);
-        WeaponSetWeaponFiredCallback(func_80141F40);
+    SysStopSong(0, SND_AMBIENT);
+    DamageSetDestroyedCallback(MuseumDestroyedCallback);
+    if (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_SHADOW_PHAGAN))) {
+        DamageSetDamagedCallback(MuseumDamagedCallback);
+        NPCCombatModeCallback(MuseumCombatModeCallback);
+        WeaponSetWeaponFiredCallback(MuseumWeaponFiredCallback);
     } else {
         npcSetLevelAlert();
     }
-    LevelSetEOLCallback(func_80141A14);
-    UseSetSwitchCallback(func_80141AA0);
-    ObjectSetQuipObjectCallback(func_80141BA8);
-    ObjectSetSpecialObjectCallback(func_80141C20);
-    ObjectSetMovieDoneCallback(func_80141C98);
-    ObjectSetAmbientSndIdxCallback(func_80141D2C);
-    SetLockedStringCallback(func_80141D34);
-    SetUseStringCallback(func_80141DBC);
-    PickupSetKeyCallback(func_80141E50);
+    LevelSetEOLCallback(MuseumEOLCallback);
+    UseSetSwitchCallback(MuseumSwitchCallback);
+    ObjectSetQuipObjectCallback(MuseumQuipObjectCallback);
+    ObjectSetSpecialObjectCallback(MuseumSpecialObjectCallback);
+    ObjectSetMovieDoneCallback(MuseumMovieDoneCallback);
+    ObjectSetAmbientSndIdxCallback(MuseumAmbientSoundIndex);
+    SetLockedStringCallback(MuseumLockedString);
+    SetUseStringCallback(MuseumUseString);
+    PickupSetKeyCallback(MuseumKeyCallback);
     for (i = 0; i < gLevelGameObjCount; i++) {
         type = GOBJ_TYPE(i);
         if (type == MUSEUM_TYPE_PATH_SWITCH) {
             ref = gameObjectsInfo[i].refId;
-            if (ref != -1 && GOBJ_TYPE(ref) != 0x77 && (rt = gameObjectsInfo[ref].runtime) != NULL &&
-                rt->unk20[2] == 9) {
-                if (gObjectives == NULL || !(gObjectives->completed & 1)) {
-                    rt->flags0 |= 5;
-                    point = PathGetNumPoints(rt) - 1;
-                    if (RT_PATH(rt) != NULL) {
-                        RT_PATH(rt)->active = 1;
-                        RT_PATH(rt)->point = point;
+            if (ref != -1 && GOBJ_TYPE(ref) != MUSEUM_TYPE_CAMERA && (mover = (MuseumMover *)gameObjectsInfo[ref].runtime) != NULL &&
+                mover->kind == GOBJ_KIND_9) {
+                if (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_SHADOW_PHAGAN))) {
+                    mover->flags0 |= 5;
+                    point = PathGetNumPoints(mover) - 1;
+                    if (mover->path != NULL) {
+                        mover->path->active = 1;
+                        mover->path->point = point;
                     }
-                    PathSetPositionToPoint(rt, point);
+                    PathSetPositionToPoint(mover, point);
                 } else {
-                    rt->flags0 &= ~5;
-                    if (RT_PATH(rt) != NULL) {
-                        RT_PATH(rt)->active = 0;
-                        RT_PATH(rt)->point = 0;
+                    mover->flags0 &= ~5;
+                    if (mover->path != NULL) {
+                        mover->path->active = 0;
+                        mover->path->point = 0;
                     }
-                    PathSetPositionToPoint(rt, 0);
+                    PathSetPositionToPoint(mover, 0);
                 }
-                D_8014405C = i;
+                stealthMoverId = i;
             }
-        } else if (type == 0x63 && !D_80144060 && (gameObjectsInfo[i].runtime->flags0 & 0x20)) {
-            D_80144060 = 1;
+        } else if (type == MUSEUM_TYPE_KEYCARD && !lockHintPlayed && (gameObjectsInfo[i].runtime->flags0 & GOBJ_USED)) {
+            lockHintPlayed = 1;
         }
     }
     if (gLevelSpecificNpcID != -1) {
         gLevelSpecificNpcName = gPhaganMsg;
         gameObjectsInfo[gLevelSpecificNpcID].runtime->npc->nameMsgId = 9;
-        if (gObjectives != NULL && (gObjectives->completed & 1)) {
-            gameObjectsInfo[gLevelSpecificNpcID].runtime->flags23 |= 2;
+        if (gObjectives != NULL && (gObjectives->completed & (1 << OBJ_SHADOW_PHAGAN))) {
+            gameObjectsInfo[gLevelSpecificNpcID].runtime->flags23 |= GOBJ_DESTROYED;
         }
     }
     if (gLevelSpecificNpcID2 != -1) {
-        gLevelSpecificNpc2Name = D_80143E10;
+        gLevelSpecificNpc2Name = bentonName;
         gameObjectsInfo[gLevelSpecificNpcID2].runtime->npc->nameMsgId = 0x32;
-        if (gObjectives == NULL || !(gObjectives->completed & 1)) {
-            gameObjectsInfo[gLevelSpecificNpcID2].runtime->flags23 |= 2;
+        if (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_SHADOW_PHAGAN))) {
+            gameObjectsInfo[gLevelSpecificNpcID2].runtime->flags23 |= GOBJ_DESTROYED;
         }
     }
     gDefaultLevelDmgFX = 11;
 }
 
-static void func_80142524(s32 track) {
+static void Museum2PlayXA(s32 track) {
     if (SysSoundIsXAPlaying()) {
         SysStopXA();
     }
     SysPlayXA(track, 0, 1);
 }
 
-static void func_80142570(s16 id, s16 by) {
+static void Museum2DestroyedCallback(s16 id, s16 by) {
     if (!gMissionFailed) {
         if (id == gLevelSpecificNpcID) {
-            func_80142524(0x42);
+            Museum2PlayXA(XA_PHAGAN_DIED);
             if (gObjectives != NULL) {
-                gObjectives->unk14 |= 8;
+                gObjectives->unk14 |= 1 << OBJ_CAPTURE_BOTH;
             }
-            LevelMissionFailed(0, -1, 0);
+            LevelMissionFailed(PARAM_PHAGAN_ALIVE, -1, 0);
         }
         if (!gMissionFailed && id == gLevelSpecificNpcID2) {
-            func_80142524(0x41);
+            Museum2PlayXA(XA_ARAMOV_DIED);
             if (gObjectives != NULL) {
-                gObjectives->unk14 |= 8;
+                gObjectives->unk14 |= 1 << OBJ_CAPTURE_BOTH;
             }
-            LevelMissionFailed(1, -1, 0);
+            LevelMissionFailed(PARAM_ARAMOV_ALIVE, -1, 0);
         }
     }
 }
 
 /* Aramov shoots Phagan. */
-static void func_80142650(s32 arg0) {
+static void Museum2AramovShootsPhagan(s32 arg0) {
     GameObjectRuntime *aramov;
 
-    if (!D_80144064 && (gObjectives == NULL || !(gObjectives->completed & 8))) {
+    if (!phaganShot && (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_CAPTURE_BOTH)))) {
         aramov = gameObjectsInfo[gLevelSpecificNpcID2].runtime;
-        D_80144064 = 1;
+        phaganShot = 1;
         NPCSetAwarenessLevel(aramov, 2, 1, 0);
         NPCShootHostage(aramov->id);
         gHitNPCCallback = NULL;
         if (SysSoundIsXAPlaying()) {
             SysStopXA();
         }
-        SysExeTickQueueTimer(func_80142650, 0, 0);
+        SysExeTickQueueTimer(Museum2AramovShootsPhagan, 0, 0);
     }
 }
 
-static void func_80142730(void) {
+static void Museum2AramovTakesHostage(void) {
     NPCInitHostageTaker(gLevelSpecificNpcID2);
     gameObjectsInfo[gLevelSpecificNpcID].runtime->npc->nameMsgId = 9;
-    SysExeTickQueueTimer(func_80142650, 0, 0);
+    SysExeTickQueueTimer(Museum2AramovShootsPhagan, 0, 0);
     gHitNPCCallback = NULL;
 }
 
 /* Aramov gives up. */
-static void func_801427AC(void) {
+static void Museum2AramovSurrenders(void) {
     NPCDropGun(gLevelSpecificNpcID2);
-    if (!D_80144064 && (gObjectives == NULL || !(gObjectives->completed & 8))) {
+    if (!phaganShot && (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_CAPTURE_BOTH)))) {
         if (SysSoundIsXAPlaying()) {
             SysStopXA();
         }
-        SysPlayXA(0x45, 0, 1);
-        gameObjectsInfo[gLevelSpecificNpcID2].runtime->npc->flags |= 0x1000000;
-        CASRequestAction(gLevelSpecificNpcID2, 0x60);
-        LevelObjectiveComplete(3);
+        SysPlayXA(XA_ARAMOV_SURRENDERS, 0, 1);
+        gameObjectsInfo[gLevelSpecificNpcID2].runtime->npc->flags |= NPC_FLAG_SURRENDERED;
+        CASRequestAction(gLevelSpecificNpcID2, CAS_ACTION_SURRENDER);
+        LevelObjectiveComplete(OBJ_CAPTURE_BOTH);
     }
 }
 
 /* Aramov tasered. */
-static void func_80142890(s16 id) {
+static void Museum2TaserCallback(s16 id) {
     if (id == gLevelSpecificNpcID2 && gameObjectsInfo[gLevelSpecificNpcID].runtime->healthInfo->health > 0 &&
-        (gObjectives == NULL || !(gObjectives->completed & 8))) {
-        func_801427AC();
-        func_80142730();
+        (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_CAPTURE_BOTH)))) {
+        Museum2AramovSurrenders();
+        Museum2AramovTakesHostage();
     }
 }
 
-static s32 func_80142940(void) {
-    if (!gMissionFailed && gObjectives != NULL && (gObjectives->completed & 8)) {
-        SysPlayXA(0x43, 0, 1);
+static s32 Museum2EOLCallback(void) {
+    if (!gMissionFailed && gObjectives != NULL && (gObjectives->completed & (1 << OBJ_CAPTURE_BOTH))) {
+        SysPlayXA(XA_MUSEUM2_DONE, 0, 1);
         return 1;
     }
     if (gMissionFailed) {
@@ -583,28 +640,28 @@ static s32 func_80142940(void) {
     return 0;
 }
 
-static void func_801429D8(s16 id) {
+static void Museum2CombatModeCallback(s16 id) {
     if (id == gLevelSpecificNpcID2) {
-        func_80142650(0);
+        Museum2AramovShootsPhagan(0);
     }
 }
 
 /* Play the next Aramov taunt. */
-static void func_80142A0C(void) {
-    SysPlayXA(D_80143F58[D_80143F80], 0, 1);
-    D_80143F80++;
-    if (D_80143F80 < 10) {
-        SysExeTickQueueTimer(SndSysCheckXADoneCallback, 0x14, (s32)func_80142A84);
+static void Museum2PlayTaunt(void) {
+    SysPlayXA(aramovTauntXA[tauntIndex], 0, 1);
+    tauntIndex++;
+    if (tauntIndex < ARAMOV_TAUNT_COUNT) {
+        SysExeTickQueueTimer(SndSysCheckXADoneCallback, 0x14, (s32)Museum2QueueTaunt);
     }
 }
 
-static void func_80142A84(void) {
-    if (!gMissionFailed && (gObjectives == NULL || !(gObjectives->completed & 8))) {
-        SysExeTickQueueTimer((void (*)(s32))func_80142A0C, 1, 0);
+static void Museum2QueueTaunt(void) {
+    if (!gMissionFailed && (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_CAPTURE_BOTH)))) {
+        SysExeTickQueueTimer((void (*)(s32))Museum2PlayTaunt, 1, 0);
     }
 }
 
-static void func_80142AE4(s16 id) {
+static void Museum2SpecialObjectCallback(s16 id) {
     if (id != GOBJ_ID_666 && gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == MUSEUM_TYPE_PATH_SWITCH) {
         ObjectDoMovieEx("MUSEUM2", 0x2D, id, id);
         return;
@@ -612,12 +669,12 @@ static void func_80142AE4(s16 id) {
     if (SysSoundIsXAPlaying()) {
         SysStopXA();
     }
-    D_80143F80 = 0;
-    func_80142A84();
-    SysExeTickQueueTimer(func_80142650, 0x17C, 0);
+    tauntIndex = 0;
+    Museum2QueueTaunt();
+    SysExeTickQueueTimer(Museum2AramovShootsPhagan, ARAMOV_SHOOTS_DELAY, 0);
 }
 
-static void func_80142BB4(s16 id) {
+static void Museum2MovieDoneCallback(s16 id) {
     s32 ref;
     GameObjectRuntime *rt;
 
@@ -626,27 +683,27 @@ static void func_80142BB4(s16 id) {
     if (ref != -1) {
         rt = gameObjectsInfo[ref].runtime;
         rt->healthInfo->health = -1;
-        rt->flags23 |= 2;
+        rt->flags23 |= GOBJ_DESTROYED;
     }
     GameCameraRequestCutToBehind();
 }
 
-static void *func_80142C58(void) {
+static void *Museum2LockedString(void) {
     return gLockCodeRequiredMsg;
 }
 
-static void *func_80142C68(s16 id, s16 kind) {
+static void *Museum2UseString(s16 id, s16 kind) {
     void *msg;
 
     msg = NULL;
     if (kind == 4 && id != GOBJ_ID_666 &&
         gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == MUSEUM_TYPE_KEYPAD) {
-        msg = D_80143E14;
+        msg = gateControlPanelText;
     }
     return msg;
 }
 
-static void func_80142CF0(void) {
+static void Museum2KeyCallback(void) {
     if (gLevelKeycards != gLevelKeycardsTaken) {
         if (!gMissionFailed) {
             LevelMissionCtrMsg(gCheckpointMsg, 0);
@@ -658,20 +715,20 @@ static void func_80142CF0(void) {
 }
 
 /* Hit callback for Aramov. */
-static void func_80142D58(s16 id, s32 flags) {
+static void Museum2HitNPCCallback(s16 id, s32 flags) {
     if (id == gLevelSpecificNpcID2) {
         if (flags & 0x8100) {
             if (gameObjectsInfo[gLevelSpecificNpcID].runtime->healthInfo->health > 0 &&
-                (gObjectives == NULL || !(gObjectives->completed & 8))) {
-                func_801427AC();
-                func_80142730();
+                (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_CAPTURE_BOTH)))) {
+                Museum2AramovSurrenders();
+                Museum2AramovTakesHostage();
             }
         } else if (flags & 1) {
             if (gameObjectsInfo[gLevelSpecificNpcID].runtime->healthInfo->health > 0) {
-                func_80142730();
+                Museum2AramovTakesHostage();
             }
         } else {
-            func_80142650(0);
+            Museum2AramovShootsPhagan(0);
         }
     }
 }
@@ -685,17 +742,17 @@ void iMuseum2Init(void) {
     GameObjectRuntime *aramov;
     s16 id;
 
-    EGSDisplayInitTextureAnimation(D_80143E28, D_80143EC0, 9, 0x3C, 4)->flags = 0x20;
-    EGSDisplayQueueInterrupt(func_80141608, 10, 0);
-    EGSDisplayQueueInterrupt(func_80141644, 20, 0);
-    EGSDisplayQueueInterrupt(func_80141684, 30, 0);
-    EGSDisplayQueueInterrupt(func_801416C4, 40, 0);
-    EGSDisplayQueueInterrupt(func_80141704, 50, 0);
-    D_80144064 = 0;
-    SaveObjectivesNTimersReinit(&D_80143F30, 0);
+    START_TEX_ANIM(4);
+    EGSDisplayQueueInterrupt(MuseumStartTexAnim0, 10, 0);
+    EGSDisplayQueueInterrupt(MuseumStartTexAnim5, 20, 0);
+    EGSDisplayQueueInterrupt(MuseumStartTexAnim1, 30, 0);
+    EGSDisplayQueueInterrupt(MuseumStartTexAnim3, 40, 0);
+    EGSDisplayQueueInterrupt(MuseumStartTexAnim2, 50, 0);
+    phaganShot = 0;
+    SaveObjectivesNTimersReinit(&museum2Objectives, 0);
     if (gObjectives->unk18 == 0) {
-        LevelObjectiveAdd(1, -1);
-        LevelObjectiveAdd(3, -1);
+        LevelObjectiveAdd(OBJ_FIND_CARDKEYS, -1);
+        LevelObjectiveAdd(OBJ_CAPTURE_BOTH, -1);
         if (gObjectives != NULL) {
             count = gObjectives->count;
             for (bit = 0; bit < count; bit++) {
@@ -705,44 +762,44 @@ void iMuseum2Init(void) {
             }
         }
     }
-    if (gObjectives == NULL || !(gObjectives->completed & 8)) {
-        WeaponSetTaserHitNpcCallback(func_80142890);
-        NPCCombatModeCallback(func_801429D8);
-        gHitNPCCallback = func_80142D58;
+    if (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_CAPTURE_BOTH))) {
+        WeaponSetTaserHitNpcCallback(Museum2TaserCallback);
+        NPCCombatModeCallback(Museum2CombatModeCallback);
+        gHitNPCCallback = Museum2HitNPCCallback;
     }
-    DamageSetDestroyedCallback(func_80142570);
-    LevelSetEOLCallback(func_80142940);
-    ObjectSetSpecialObjectCallback(func_80142AE4);
-    ObjectSetMovieDoneCallback(func_80142BB4);
-    SetLockedStringCallback(func_80142C58);
-    SetUseStringCallback(func_80142C68);
-    PickupSetKeyCallback(func_80142CF0);
+    DamageSetDestroyedCallback(Museum2DestroyedCallback);
+    LevelSetEOLCallback(Museum2EOLCallback);
+    ObjectSetSpecialObjectCallback(Museum2SpecialObjectCallback);
+    ObjectSetMovieDoneCallback(Museum2MovieDoneCallback);
+    SetLockedStringCallback(Museum2LockedString);
+    SetUseStringCallback(Museum2UseString);
+    PickupSetKeyCallback(Museum2KeyCallback);
     for (i = 0; i < gLevelGameObjCount; i++) {
         type = GOBJ_TYPE(i);
         if (type == MUSEUM_TYPE_PHAGAN) {
             if (gLevelSpecificNpcID == -1) {
                 gLevelSpecificNpcID = i;
             }
-        } else if (type == MUSEUM_TYPE_56) {
-            gameObjectsInfo[i].runtime->anim->unk00[0xA] |= 0x20;
+        } else if (type == MUSEUM_TYPE_BIG_EXHIBIT) {
+            ((MuseumAnim *)gameObjectsInfo[i].runtime->anim)->flags2 |= ANIM_FAR_VISIBLE;
             gameObjectsInfo[i].runtime->anim->model->flags |= 0x8000;
         }
     }
     if (gLevelSpecificNpcID != -1) {
         gLevelSpecificNpcName = gPhaganMsg;
         phagan = gameObjectsInfo[gLevelSpecificNpcID].runtime;
-        phagan->flags23 |= 1;
+        phagan->flags23 |= GOBJ_ALWAYS_ACTIVE;
         aramov = ObjectMatchToRefID(phagan->id, 1);
         id = aramov->id;
         if (id != phagan->id) {
             gLevelSpecificNpcID2 = id;
             gLevelSpecificNpc2Name = gAramovMsg;
-            aramov->flags23 |= 1;
-            if (gObjectives == NULL || !(gObjectives->completed & 8)) {
+            aramov->flags23 |= GOBJ_ALWAYS_ACTIVE;
+            if (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_CAPTURE_BOTH))) {
                 NPCInitHostageTaker(gLevelSpecificNpcID2);
             } else if (aramov->healthInfo->health > 0) {
-                CASRequestAction(gLevelSpecificNpcID2, 0x60);
-                aramov->npc->flags |= 0x1000000;
+                CASRequestAction(gLevelSpecificNpcID2, CAS_ACTION_SURRENDER);
+                aramov->npc->flags |= NPC_FLAG_SURRENDERED;
                 WeaponDrop(aramov, 0);
                 *(u8 *)&gameObjectsInfo[aramov->id].flags24 = 0;
             }
@@ -806,7 +863,7 @@ void PlaneFallSetup(MuseumMover *m, s16 id) {
         pos.vy = (u16)pos.vy;
         pos.vz = (u16)pos.vz;
     }
-    SysPlaySong(0, 0x18, 0, (s32)&pos);
+    SysPlaySong(0, SND_RUMBLE, 0, (s32)&pos);
     MovementAddGobj(m);
     m->path->push.vx += vel.vx;
     m->path->push.vy += vel.vy;
@@ -830,26 +887,26 @@ void TGTMUSEUMObjDispatch(SysMsg *msg) {
 
     m = (MuseumMover *)gameObjectsInfo[msg->to].runtime;
     switch (msg->id) {
-    case 6:
+    case MSG_ACTIVATE:
         CobjAddBulletCollisionBoxGobj(m, 1, 0, 0);
         CobjAddCollisionBoxGobj(m, 1, 0, 1, 0);
         break;
-    case 5:
+    case MSG_DEACTIVATE:
         CobjRemoveBulletCollisionBoxGobj(m);
         CobjRemoveCollisionBoxGobj(m);
         break;
-    case 10:
+    case MSG_UPDATE:
         path = m->path;
         if (path == NULL) {
             break;
         }
         done = 0;
-        if (MOVER_STATE(m) == 1) {
-            MOVER_SET_STATE(m, 2);
+        if (MOVER_STATE(m) == PLANE_RELEASED) {
+            MOVER_SET_STATE(m, PLANE_FALLING);
             PathGetPoint(m, 1, &v);
             m->path->endProgress = v.vy;
             PlaneFallSetup(m, msg->from);
-        } else if (MOVER_STATE(m) == 2) {
+        } else if (MOVER_STATE(m) == PLANE_FALLING) {
             cur = path->cur;
             list = &objActivationList[m->sector];
             for (i = 0; i < list->count; i++) {
@@ -860,8 +917,8 @@ void TGTMUSEUMObjDispatch(SysMsg *msg) {
                     t.vz = other->anim->frame->pos.vz;
                     t.vy = -t.vy;
                     EGSGeometry_GetFuzzyDistancePoint2Point(&cur, &t, dist);
-                    if (dist[0] < 0x180) {
-                        DamageGOBJ(-1, m->id, other->id, 100, 0x11);
+                    if (dist[0] < PLANE_CRUSH_RADIUS) {
+                        DamageGOBJ(-1, m->id, other->id, 100, DAMAGE_EXPLOSION);
                     }
                 }
             }
@@ -872,35 +929,35 @@ void TGTMUSEUMObjDispatch(SysMsg *msg) {
             p.vy = -p.vy;
             ParticleSmoke(-1, &p, &gExploDir, 0x1000, 1);
             done = 1;
-            MOVER_SET_STATE(m, 4);
+            MOVER_SET_STATE(m, PLANE_DOWN);
             MovementRemoveGobj(m);
         }
         if (!done) {
-            SysPostMessage(10, 4, m->id, m->id, 0, 0, 0, 0);
+            SysPostMessage(MSG_UPDATE, 4, m->id, m->id, 0, 0, 0, 0);
         }
         break;
-    case 42:
+    case MSG_RESTORE_STATE:
         p.vx = m->anim->frame->pos.vx;
         p.vy = m->anim->frame->pos.vy;
         p.vz = m->anim->frame->pos.vz;
         p.vy = -p.vy;
         p.vy = *(s32 *)msg->data[0];
-        EGSFrameSetPosition3(m->anim->frame, 0, &p);
+        EGSFrameSetPosition(m->anim->frame, 0, &p);
         break;
-    case 41:
+    case MSG_SAVE_STATE:
         v.vx = m->anim->frame->pos.vx;
         v.vy = m->anim->frame->pos.vy;
         v.vz = m->anim->frame->pos.vz;
         v.vy = -v.vy;
         *(s32 *)msg->data[0] = v.vy;
         break;
-    case 2:
-        func_801463A4(m->id, 0);
-        m->unk22 = 3;
-        TargetInitGobj(m, D_80143F84, 0, 0);
-        m->flags0 &= 0x77;
-        m->unk10 = 0;
-        m->anim->unk09 = 0x40;
+    case MSG_INIT:
+        LevelCreateGOBJ(m->id, 0);
+        m->kind = GOBJ_KIND_PLANE;
+        TargetInitGobj(m, &targetInfo, 0, 0);
+        m->flags0 &= ~(GOBJ_DEAD | GOBJ_MOVING);
+        m->cas = NULL;
+        m->anim->lightAttr = ANIM_LIGHT_TERRAIN;
         m->flags1 &= 0xF8;
         MovementGobjInit(m, 0, 0, 0, 0);
         PhysicsGobjBasicInit(m, 0x10000, 1);
@@ -916,45 +973,45 @@ void TGTMUSEUM2ObjDispatch(SysMsg *msg) {
 
     m = (MuseumMover *)gameObjectsInfo[msg->to].runtime;
     switch (msg->id) {
-    case 10:
-        if (m->path != NULL && (m->flags0 & 0x40)) {
+    case MSG_UPDATE:
+        if (m->path != NULL && (m->flags0 & GOBJ_ACTIVE)) {
             PathHandleEx(m, &gObjPathScaleVector, 1, 1, -1, -1, &out);
-            SysPostMessage(10, 4, m->id, m->id, 0, 0, 0, 0);
+            SysPostMessage(MSG_UPDATE, 4, m->id, m->id, 0, 0, 0, 0);
         }
         break;
-    case 6:
-        m->flags0 |= 0x40;
+    case MSG_ACTIVATE:
+        m->flags0 |= GOBJ_ACTIVE;
         CobjAddWindowGobj(m, 1, 0, 0);
         if (m->path != NULL) {
-            SysPostMessage(10, 4, m->id, m->id, 0, 0, 0, 0);
+            SysPostMessage(MSG_UPDATE, 4, m->id, m->id, 0, 0, 0, 0);
         }
         break;
-    case 5:
-        m->flags0 &= ~0x40;
+    case MSG_DEACTIVATE:
+        m->flags0 &= ~GOBJ_ACTIVE;
         CobjRemoveWindowGobj(m);
         break;
-    case 42:
+    case MSG_RESTORE_STATE:
         if (m->healthInfo->health > 0) {
             break;
         }
         m->flags1 |= 0x80;
-    case 13:
-        if (m->healthInfo->health <= 0 && !(m->flags0 & 0x80)) {
-            m->flags0 |= 0x80;
-            m->flags23 |= 2;
+    case MSG_KILLED:
+        if (m->healthInfo->health <= 0 && !(m->flags0 & GOBJ_DEAD)) {
+            m->flags0 |= GOBJ_DEAD;
+            m->flags23 |= GOBJ_DESTROYED;
         }
         break;
-    case 2:
-        func_801463A4(m->id, 0);
-        m->unk22 = 10;
-        TargetInitGobj(m, D_80143F84, 0, 0);
-        m->flags0 &= 0x3D;
-        m->unk10 = 0;
+    case MSG_INIT:
+        LevelCreateGOBJ(m->id, 0);
+        m->kind = GOBJ_KIND_WINDOW;
+        TargetInitGobj(m, &targetInfo, 0, 0);
+        m->flags0 &= ~(GOBJ_DEAD | GOBJ_ACTIVE | GOBJ_ON);
+        m->cas = NULL;
         m->flags1 &= 0x7F;
-        m->anim->unk18 = 0;
-        m->anim->unk09 = 0x17;
-        m->unk20 |= 0x20;
-        func_80147AAC(m, 0x20, 0x10, 0x20);
+        m->anim->cachedLight = 0;
+        m->anim->lightAttr = ANIM_LIGHT_FIXED | 7;
+        m->flags20 |= 0x20;
+        ObjectMakeMinimumBox(m, 0x20, 0x10, 0x20);
         break;
     }
 }

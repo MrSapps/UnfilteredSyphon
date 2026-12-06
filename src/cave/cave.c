@@ -12,8 +12,91 @@
  * iSiloInit), plus the falling-object dispatcher used by those levels.
  */
 
-/* Object types specific to this overlay */
-#define CAVE_TYPE_EXPLOSIVE 0x04 /* counted at init; flags0 0x20 = already set */
+/* Object types (gameObjectsModelInfo[].type) of these levels */
+#define CAVE_TYPE_COMPUTER 0x04          /* power room safety computer; GOBJ_USED once used */
+#define CAVE_TYPE_SILO_DOOR 0x06         /* opened at load until the missile has launched */
+#define CAVE_TYPE_SILO_LIFT 0x0B         /* its top marks how high the launch exhaust reaches */
+#define CAVE_TYPE_ELEVATOR_CALL 0x1B
+#define CAVE_TYPE_ELEVATOR_PANEL 0x1C
+#define CAVE_TYPE_POWER_SWITCH 0x1D
+#define CAVE_TYPE_LAUNCH_FIRE 0x30       /* exhaust fire, shown at launch */
+#define CAVE_TYPE_LAUNCH_SMOKE 0x36      /* fire (path start 1) or smoke, fades out at launch */
+#define CAVE_TYPE_TRIGGER 0x5F           /* linked to the missile: launch trigger; else the silo marker */
+#define CAVE_TYPE_MISSILE 0x6C           /* R-9 Devyatka */
+#define CAVE_TYPE_ELEVATOR_CALL_B 0x79
+#define CAVE_TYPE_ELEVATOR_PANEL_B 0x7A
+#define CAVE_TYPE_POWER_SWITCH_B 0x7C
+
+/* Objectives (caveObjectiveTexts) and parameters (siloParameterTexts) */
+#define OBJ_DESTROY_POWER_ROOM 0
+#define OBJ_FIND_SILO 1
+#define OBJ_RETRIEVE_CODES 2
+#define OBJ_ACCESS_COMPUTER 3
+#define OBJ_ELIMINATE_RHOEMER 4
+#define PARAM_DONT_SHOOT_MISSILE 0
+#define PARAM_CODES_BEFORE_LAUNCH 1
+#define PARAM_COMPUTER_IN_TIME 2
+
+/* Object message ids (SysMsg.id), shared by every dispatcher */
+#define MSG_INIT 2
+#define MSG_DEACTIVATE 5
+#define MSG_ACTIVATE 6
+#define MSG_UPDATE 10      /* per-tick update, reposted by the object itself */
+#define MSG_TRIGGER 18     /* player in reach / triggered */
+#define MSG_TOGGLE 20
+#define MSG_OPEN 24
+#define MSG_TOUCHED 26     /* collided with the player */
+#define MSG_UNLOCK 27
+#define MSG_RESTORE_STATE 42
+
+/* GameObjectRuntime.flags0 bits */
+#define GOBJ_MOVING 0x08
+#define GOBJ_USED 0x20
+/* GameObjectRuntime.flags23 bits */
+#define GOBJ_ALWAYS_ACTIVE 0x01
+#define GOBJ_DESTROYED 0x02  /* also keeps it hidden */
+#define GOBJ_FLAGS23_4 0x04
+/* GameObjectInfo.flags24 */
+#define GOBJINFO_ENABLED 0x20 /* special object armed */
+/* GameObjectRuntime.npcState */
+#define GOBJ_KIND_NPC 2
+#define GOBJ_KIND_FALLING 6
+
+/* CaveAnim.lightAttr */
+#define ANIM_LIGHT_TERRAIN 0x40
+/* CaveAnim.flags2 */
+#define ANIM_FAR_VISIBLE 0x20
+/* CaveMoveInfo.collFlags */
+#define COLL_ON_STEEP 0x100000
+
+/* XA tracks */
+#define XA_NO_POWER_HINT 0x0C
+#define XA_CAVE2_DONE 0x12
+#define XA_DONT_SHOOT_MISSILE 0x30
+#define XA_RHOEMER_TAUNT 0x71
+#define XA_LAUNCHED_WITHOUT_CODES 0x72
+#define XA_COMPUTER_TOO_LATE 0x73
+#define XA_COMMAND_COMPUTER 0x74
+#define XA_LAUNCH_WARNING 0x75
+
+#define SND_RUMBLE 0x18 /* SysPlaySong: falling rocks, missile launch */
+#define DAMAGE_EXPLOSION 0x11
+#define DAMAGE_CRUSHED 0xF
+#define CAS_ACTION_WATCH 0x5B
+
+#define LAUNCH_DELAY_TICKS 0x4B0  /* from entering the silo to the launch warning */
+#define COMPUTER_COUNTDOWN 180    /* seconds to reach the command computer after the launch */
+#define FALLING_CHAIN_DELAY 10    /* ticks between falling objects without a path speed */
+
+/* Camera shake (GameCameraShakeStart, gamecam.c), 0x44 bytes. */
+typedef struct GameCamShake {
+    /* 0x00 */ u8 active;
+    /* 0x04 */ s32 magnitude; /* <0: until stopped */
+    /* 0x08 */ s32 rate;
+    /* 0x0C */ VECTOR32 axis;
+    /* 0x1C */ EGSFrame *frame;
+    /* 0x20 */ EGSFrame ownFrame;
+} GameCamShake;
 
 /* Path/movement state hanging off GameObjectRuntime+0x0C. */
 typedef struct CaveMoveInfo {
@@ -21,21 +104,21 @@ typedef struct CaveMoveInfo {
     /* 0x010 */ u8 unk10[0x10];
     /* 0x020 */ VECTOR32 vel;
     /* 0x030 */ u8 unk30[0x40];
-    /* 0x070 */ VECTOR32 unk70;
+    /* 0x070 */ VECTOR32 accel; /* next tick's */
     /* 0x080 */ u8 unk80[0x81];
-    /* 0x101 */ u8 unk101;
+    /* 0x101 */ u8 gravity;
     /* 0x102 */ u8 unk102[6];
-    /* 0x108 */ u8 unk108;
+    /* 0x108 */ u8 moved;
     /* 0x109 */ u8 unk109[0x23];
-    /* 0x12C */ s32 unk12C;
+    /* 0x12C */ s32 floorY;
     /* 0x130 */ u8 unk130[0x74];
-    /* 0x1A4 */ u32 unk1A4;
+    /* 0x1A4 */ u32 collFlags;
 } CaveMoveInfo;
 
 typedef struct CaveAnim {
     /* 0x00 */ u8 unk00[9];
-    /* 0x09 */ u8 unk09;
-    /* 0x0A */ u8 flagsA;
+    /* 0x09 */ u8 lightAttr;
+    /* 0x0A */ u8 flags2;
     /* 0x0B */ u8 unk0B;
     /* 0x0C */ EGSFrame *frame;
     /* 0x10 */ GameObjectModel *model;
@@ -45,7 +128,7 @@ typedef struct CaveNPCInfo {
     /* 0x00 */ u8 unk00[0x2C];
     /* 0x2C */ s16 unk2C;
     /* 0x2E */ u8 unk2E[0xA];
-    /* 0x38 */ s16 unk38;
+    /* 0x38 */ s16 shotInterval; /* ticks between shots */
     /* 0x3A */ u8 unk3A[7];
     /* 0x41 */ u8 unk41;
 } CaveNPCInfo;
@@ -55,18 +138,23 @@ typedef struct CaveRuntime {
     /* 0x00 */ u8 flags0;
     /* 0x01 */ u8 flags1; /* falling objects: low 3 bits state, 0x80 has a path */
     /* 0x02 */ s16 id;
-    /* 0x04 */ s32 unk04; /* falling object: tick it starts to fall; missile: top of its path */
+    /* 0x04 */ s32 typeData; /* falling object: tick it starts to fall; missile: top of its path */
     /* 0x08 */ CaveAnim *anim;
     /* 0x0C */ CaveMoveInfo *move;
     /* 0x10 */ u8 unk10[8];
     /* 0x18 */ GameObjectHealth *healthInfo;
     /* 0x1C */ CaveNPCInfo *npc;
     /* 0x20 */ u8 unk20;
-    /* 0x21 */ u8 unk21;
-    /* 0x22 */ u8 unk22; /* 2 for Rhoemer */
+    /* 0x21 */ u8 drawRange; /* in 32-unit steps */
+    /* 0x22 */ u8 kind;
     /* 0x23 */ u8 flags23;
 } CaveRuntime;
 
+/* flags1 of the falling objects */
+#define FALLING_HAS_PATH 0x80
+#define FALLING_IDLE 0
+#define FALLING_DROPPING 2
+#define FALLING_DOWN 4
 #define FALLING_STATE(rt) ((rt)->flags1 & 7)
 #define FALLING_SET_STATE(rt, s) ((rt)->flags1 = ((rt)->flags1 & 0xF8) | (s))
 
@@ -78,9 +166,10 @@ typedef struct Briefing {
     /* 0x10 */ char **objectives;
 } Briefing;
 
-static const s32 D_80140FE4[5] = {0, 1, 1, 1, 0};
+static const char mEmptyString[] = "";
+static const VECTOR32 mOneVector = {1, 1, 1, 0}; /* starts every game TU's .rdata */
 
-static char *D_80143BF8[2] = {
+static char *caveBriefingText[2] = {
     "INCOMING FROM LIAN:\n\nGabe, you're almost there.  According to Aramov, there's a series of mining "
     "tunnels you'll have to find your way through to reach the silo.\n",
     "The whole site has become seismically unstable due to the explosions topside.  Watch out for "
@@ -88,9 +177,9 @@ static char *D_80143BF8[2] = {
     "should be crawling with them.",
 };
 Briefing caveBriefings = {
-    {"Almaty, Kazakhstan", "Abandoned Mine", "09:07 20:00\n"}, 2, D_80143BF8,
+    {"Almaty, Kazakhstan", "Abandoned Mine", "09:07 20:00\n"}, 2, caveBriefingText,
 };
-static char *D_80143C14[2] = {
+static char *cave2BriefingText[2] = {
     "INCOMING FROM LIAN:\n\nYou've done it!  The entire power grid for the tunnels is off-line, so the "
     "laser fields should be gone.  The silo is now running on emergency back up cells, so you'll still "
     "be able to access the DNA computers when you get there.\n",
@@ -98,9 +187,9 @@ static char *D_80143C14[2] = {
     "And bear in mind, that explosion has likely made the entire site even more unstable.  Keep moving.",
 };
 Briefing cave2Briefings = {
-    {"Almaty, Kazakhstan", "Abandoned Mine", "09:07 20:15\n"}, 2, D_80143C14,
+    {"Almaty, Kazakhstan", "Abandoned Mine", "09:07 20:15\n"}, 2, cave2BriefingText,
 };
-static char *D_80143C30[2] = {
+static char *siloBriefingText[2] = {
     "INCOMING FROM LIAN:\n\nThis is bad, very bad.  That Devyatka is primed to launch, and I don't think "
     "we can reverse the countdown.  Our only hope is that you get the disarm codes directly off the hull "
     "of the missile and enter them at a command computer.\n",
@@ -108,57 +197,54 @@ static char *D_80143C30[2] = {
     "is the least of our worries.  Hurry, Gabe.",
 };
 Briefing siloBriefings = {
-    {"Almaty, Kazakhstan", "Missile Silo", "09:07 20:30\n"}, 2, D_80143C30,
+    {"Almaty, Kazakhstan", "Missile Silo", "09:07 20:30\n"}, 2, siloBriefingText,
 };
-static char *D_80143C4C[5] = {
+static char *caveObjectiveTexts[5] = {
     "Destroy power room",
     "Find missile silo",
     "Retrieve missile destruct codes",
     "Access missile command computer",
     ".", /* replaced by gEliminateRhoemerMsg in the silo */
 };
-static char *D_80143C60[3] = {
+static char *siloParameterTexts[3] = {
     "Do not shoot at the missile",
     "Destruct codes must be retrieved before the missile launches",
     "Command computer must be accessed within 3 minutes after launch",
 };
-static char *D_80143C6C = "No Power";                   /* locked-door string (cave) */
-static char *D_80143C70 = "Power Relay";                /* use string (default switch) */
-static char *D_80143C74 = "Power rerouted to elevator"; /* switch thrown status message */
-static char *D_80143C78 = "Elevator Control Panel";     /* use string (types 0x1C/0x7A) */
-static char *D_80143C7C = "Control Panel";              /* use string (kind 1) */
-static char *D_80143C80 = "Safety Released";            /* computer status message */
-static char *D_80143C84 = "Need missile codes";         /* locked-door string (silo) */
-static char *D_80143C88 = "R-9 Devyatka Missile";       /* use string (silo, kind 3) */
-static char *D_80143C8C = "Command Computer";           /* use string (silo, kind 1) */
-static LevelObjectives D_80143C90 = {5, D_80143C4C};                /* cave objectives/timers save info */
-static LevelObjectives D_80143CB8 = {5, D_80143C4C, 3, D_80143C60}; /* silo objectives/timers save info */
-/* camera shake vectors */
-static VECTOR32 D_80143CE0 = {0, 1, 0, 0};
-static VECTOR32 D_80143CF0 = {1, 4, 1, 0};
-static VECTOR32 D_80143D00 = {2, 8, 2, 0};
-static VECTOR32 D_80143D10 = {9, 9, 9, 0}; /* missile launch camera shake vector */
+static char *noPowerText = "No Power";                   /* locked-door string (cave) */
+static char *powerRelayText = "Power Relay";                /* use string (default switch) */
+static char *powerReroutedText = "Power rerouted to elevator"; /* switch thrown status message */
+static char *elevatorControlPanelText = "Elevator Control Panel";     /* use string (elevator panels) */
+static char *controlPanelText = "Control Panel";              /* use string (kind 1) */
+static char *safetyReleasedText = "Safety Released";            /* computer status message */
+static char *needMissileCodesText = "Need missile codes";         /* locked-door string (silo) */
+static char *missileName = "R-9 Devyatka Missile";       /* use string (silo, kind 3) */
+static char *commandComputerText = "Command Computer";           /* use string (silo, kind 1) */
+static LevelObjectives caveObjectives = {5, caveObjectiveTexts};                /* cave objectives/timers save info */
+static LevelObjectives siloObjectives = {5, caveObjectiveTexts, 3, siloParameterTexts}; /* silo objectives/timers save info */
+/* camera shake axes */
+static VECTOR32 shakeAxisWeak = {0, 1, 0, 0};
+static VECTOR32 shakeAxisMedium = {1, 4, 1, 0};
+static VECTOR32 shakeAxisStrong = {2, 8, 2, 0};
+static VECTOR32 shakeAxisLaunch = {9, 9, 9, 0};
 
-/* camera shake states: one .lcomm (a separate 0x44-byte one would be 16-aligned) */
-static struct {
-    u8 computer[0x44]; /* computer camera shake state */
-    u8 falling[0x44];  /* falling objects camera shake state */
-} D_80143D20;
-static s16 D_80143DA8; /* falling objects triggered */
-static s16 D_80143DAC; /* falling objects landed */
-static u8 D_80143DB0;  /* explosives total */
-static u8 D_80143DB4;  /* explosives set / computer uses */
-static u8 D_80143DB8;  /* switch thrown */
-static u8 D_80143DBC;  /* locked message played */
-static s32 D_80143DC0;                          /* height below which the missile exhaust kills the player */
-static s16 D_80143DC4; /* game-cam script played at the special NPC */
-static s16 D_80143DC8; /* silo missile object */
-static s16 D_80143DCC; /* Rhoemer (boss fight movie / message target) */
-static s16 D_80143DD0; /* Rhoemer at the missile console */
-static u8 D_80143DD4;  /* hit-the-device warning played */
-static u8 D_80143DD8;  /* missile launched */
-static u8 D_80143DDC;
-static u8 D_80143DE0;  /* special NPC hit warning played */
+static GameCamShake computerShake; /* power room rumble, grows with each computer used */
+static GameCamShake fallingShake;  /* rumble while a falling chain comes down */
+static s16 fallingTriggered; /* objects of the falling chain in motion */
+static s16 fallingLanded;
+static u8 computersTotal; /* power room computers */
+static u8 computersUsed;
+static u8 powerRerouted;    /* elevator power switch thrown */
+static u8 lockedHintPlayed; /* XA_NO_POWER_HINT played */
+static s32 exhaustKillHeight; /* the player below this height burns in the launch exhaust */
+static s16 bossDeathCamId;    /* game-cam trigger played when Rhoemer dies */
+static s16 siloMissileId;
+static s16 commandDoorId;     /* unlocked by the destruct codes; the boss fight movie plays at it */
+static s16 launchTriggerId;   /* special object (linked to the missile) that starts the launch movie */
+static u8 missileHitWarned;   /* XA_DONT_SHOOT_MISSILE played */
+static u8 missileLaunched;
+static u8 launchMovieRunning;
+static u8 rhoemerTauntPlayed; /* XA_RHOEMER_TAUNT played */
 
 /* main.exe */
 extern s32 gExeTick;
@@ -197,45 +283,45 @@ void CobjRemoveCollisionBoxGobj(CaveRuntime *rt);
 void CollisionGobjBasicInit(CaveRuntime *rt, s32 a, s32 b, s32 c, s32 d, s32 e);
 /* cave passes no movement vector ($a3 is left unset) */
 void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR32 *pos);
-void func_801463A4(s16 id, s32 arg1); /* LevelCreateGOBJ (init.ovl) */
+void LevelCreateGOBJ(s16 id, s32 hmd); /* init.ovl */
 
 /* Start a chain of falling objects, each one later than the previous. */
-static void func_801417E8(CaveRuntime *rt) {
+static void FallingStartChain(CaveRuntime *rt) {
     CaveRuntime *first;
     s32 next;
     s32 tick;
     s32 delay;
 
     tick = gExeTick;
-    rt->unk04 = tick;
-    SysPlaySong(0, 0x18, (s32)rt, 0);
-    SysPostMessage(10, 4, rt->id, rt->id, 0, 0, 0, 0);
+    rt->typeData = tick;
+    SysPlaySong(0, SND_RUMBLE, (s32)rt, 0);
+    SysPostMessage(MSG_UPDATE, 4, rt->id, rt->id, 0, 0, 0, 0);
     first = rt;
     while ((next = gameObjectsInfo[rt->id].refId) != -1) {
         rt = (CaveRuntime *)gameObjectsInfo[next].runtime;
-        if (rt->flags1 & 0x80) {
+        if (rt->flags1 & FALLING_HAS_PATH) {
             delay = PathGetVelocity(rt);
         } else {
-            delay = 10;
+            delay = FALLING_CHAIN_DELAY;
         }
         tick += delay;
-        rt->unk04 = tick;
-        D_80143DA8++;
-        SysPostMessage(10, 4, first->id, next, 0, 0, 0, 0);
+        rt->typeData = tick;
+        fallingTriggered++;
+        SysPostMessage(MSG_UPDATE, 4, first->id, next, 0, 0, 0, 0);
     }
-    GameCameraShakeStart(0, tick - gExeTick + D_80143DA8, 1, &D_80143D00, 0, 0);
+    GameCameraShakeStart(0, tick - gExeTick + fallingTriggered, 1, &shakeAxisStrong, 0, 0);
 }
 
-static s32 func_80141958(void) {
-    switch (++D_80143DB4) {
+static s32 CaveComputerCallback(void) {
+    switch (++computersUsed) {
     case 1:
-        TextStatusMessage(D_80143C80, 0);
-        GameCameraShakeStart(D_80143D20.computer, -1, 1, &D_80143CE0, 0, 0);
-        SysPlaySong(0, 0x18, 0, 0);
+        TextStatusMessage(safetyReleasedText, 0);
+        GameCameraShakeStart(&computerShake, -1, 1, &shakeAxisWeak, 0, 0);
+        SysPlaySong(0, SND_RUMBLE, 0, 0);
         break;
     case 2:
-        TextStatusMessage(D_80143C80, 0);
-        GameCameraShakeModifyMagnitude(D_80143D20.computer, &D_80143CF0);
+        TextStatusMessage(safetyReleasedText, 0);
+        GameCameraShakeModifyMagnitude(&computerShake, &shakeAxisMedium);
         break;
     case 3:
         LevelDoEOL(0);
@@ -244,7 +330,7 @@ static s32 func_80141958(void) {
     return 0;
 }
 
-static s32 func_80141A48(s16 id) {
+static s32 CaveSwitchCallback(s16 id) {
     GameObjectRuntime *rt;
     int type;
     s16 target;
@@ -255,17 +341,17 @@ static s32 func_80141A48(s16 id) {
     } else {
         type = GOBJ_ID_666;
     }
-    if (type == 0x1D || type == 0x7C) {
+    if (type == CAVE_TYPE_POWER_SWITCH || type == CAVE_TYPE_POWER_SWITCH_B) {
         target = rt->id;
-        SysPostMessage(0x1B, 3, target, gameObjectsInfo[gameObjectsInfo[target].refId].runtime->id, 0, 0, 0, 0);
-        D_80143DB8 = 1;
-        TextStatusMessage(D_80143C74, 0);
+        SysPostMessage(MSG_UNLOCK, 3, target, gameObjectsInfo[gameObjectsInfo[target].refId].runtime->id, 0, 0, 0, 0);
+        powerRerouted = 1;
+        TextStatusMessage(powerReroutedText, 0);
         return 0;
     }
     return 3;
 }
 
-static s32 func_80141B6C(s16 id) {
+static s32 CaveQuipObjectCallback(s16 id) {
     s32 ref;
     u8 alive;
 
@@ -277,34 +363,34 @@ static s32 func_80141B6C(s16 id) {
     return alive;
 }
 
-static void func_80141BE4(s16 id) {
-    LevelObjectiveAdd(0, id);
+static void CaveSpecialObjectCallback(s16 id) {
+    LevelObjectiveAdd(OBJ_DESTROY_POWER_ROOM, id);
 }
 
-static void *func_80141C0C(void) {
-    if (!D_80143DB8 && !D_80143DBC) {
-        D_80143DBC = 1;
-        SysSoundQueueXA(-1, 0xC);
+static void *CaveLockedString(void) {
+    if (!powerRerouted && !lockedHintPlayed) {
+        lockedHintPlayed = 1;
+        SysSoundQueueXA(-1, XA_NO_POWER_HINT);
         StringContactMeiXingMsg();
     }
-    return D_80143C6C;
+    return noPowerText;
 }
 
-static void *func_80141C68(s16 id, s16 kind) {
+static void *CaveUseString(s16 id, s16 kind) {
     int type;
 
     if (kind == 1) {
-        return D_80143C7C;
+        return controlPanelText;
     }
     if (kind == 4) {
         type = GOBJ_TYPE(id);
-        if (type == 0x1B || type == 0x79) {
+        if (type == CAVE_TYPE_ELEVATOR_CALL || type == CAVE_TYPE_ELEVATOR_CALL_B) {
             return gElevatorCallSwitchMsg;
         }
-        if (type == 0x1C || type == 0x7A) {
-            return D_80143C78;
+        if (type == CAVE_TYPE_ELEVATOR_PANEL || type == CAVE_TYPE_ELEVATOR_PANEL_B) {
+            return elevatorControlPanelText;
         }
-        return D_80143C70;
+        return powerRelayText;
     }
     return NULL;
 }
@@ -313,40 +399,40 @@ void iCaveInit(void) {
     int i;
     int type;
 
-    D_80143DB0 = 0;
-    D_80143DB4 = 0;
-    D_80143DA8 = 1;
-    D_80143DAC = 0;
-    D_80143DB8 = 0;
-    D_80143DBC = 0;
-    SaveObjectivesNTimersReinit(&D_80143C90, 0);
+    computersTotal = 0;
+    computersUsed = 0;
+    fallingTriggered = 1;
+    fallingLanded = 0;
+    powerRerouted = 0;
+    lockedHintPlayed = 0;
+    SaveObjectivesNTimersReinit(&caveObjectives, 0);
     if (gObjectives->unk18 == 0) {
-        LevelObjectiveAdd(1, -1);
+        LevelObjectiveAdd(OBJ_FIND_SILO, -1);
     }
-    UseSetComputerCallback(func_80141958);
-    UseSetSwitchCallback(func_80141A48);
-    ObjectSetQuipObjectCallback(func_80141B6C);
-    ObjectSetSpecialObjectCallback(func_80141BE4);
-    SetLockedStringCallback(func_80141C0C);
-    SetUseStringCallback(func_80141C68);
+    UseSetComputerCallback(CaveComputerCallback);
+    UseSetSwitchCallback(CaveSwitchCallback);
+    ObjectSetQuipObjectCallback(CaveQuipObjectCallback);
+    ObjectSetSpecialObjectCallback(CaveSpecialObjectCallback);
+    SetLockedStringCallback(CaveLockedString);
+    SetUseStringCallback(CaveUseString);
     for (i = 0; i < gLevelGameObjCount; i++) {
         type = GOBJ_TYPE(i);
-        if (type == CAVE_TYPE_EXPLOSIVE) {
-            D_80143DB0++;
-            if (gameObjectsInfo[i].runtime->flags0 & 0x20) {
-                D_80143DB4++;
+        if (type == CAVE_TYPE_COMPUTER) {
+            computersTotal++;
+            if (gameObjectsInfo[i].runtime->flags0 & GOBJ_USED) {
+                computersUsed++;
             }
         }
     }
     gDefaultLevelDmgFX = 11;
 }
 
-static s32 func_80141EFC(void) {
-    SysPlayXA(0x12, 0, 1);
+static s32 Cave2EOLCallback(void) {
+    SysPlayXA(XA_CAVE2_DONE, 0, 1);
     return 1;
 }
 
-static void *func_80141F24(s16 id, s16 kind) {
+static void *Cave2UseString(s16 id, s16 kind) {
     void *msg;
 
     msg = NULL;
@@ -357,41 +443,41 @@ static void *func_80141F24(s16 id, s16 kind) {
 }
 
 void iCave2Init(void) {
-    D_80143DA8 = 1;
-    D_80143DAC = 0;
-    SaveObjectivesNTimersReinit(&D_80143C90, 0);
-    LevelObjectiveAdd(1, -1);
-    LevelSetEOLCallback(func_80141EFC);
-    SetUseStringCallback(func_80141F24);
+    fallingTriggered = 1;
+    fallingLanded = 0;
+    SaveObjectivesNTimersReinit(&caveObjectives, 0);
+    LevelObjectiveAdd(OBJ_FIND_SILO, -1);
+    LevelSetEOLCallback(Cave2EOLCallback);
+    SetUseStringCallback(Cave2UseString);
     gDefaultLevelDmgFX = 11;
 }
 
-static void func_80141FBC(void) {
-    if (gObjectives == NULL || !(gObjectives->completed & 8)) {
-        LevelMissionFailed(2, 0x73, 0);
+static void SiloCountdownExpired(void) {
+    if (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_ACCESS_COMPUTER))) {
+        LevelMissionFailed(PARAM_COMPUTER_IN_TIME, XA_COMPUTER_TOO_LATE, 0);
     }
 }
 
 
-static void func_80142004(void) {
+static void SiloLaunchEffects(void) {
     int i;
     int type;
 
     for (i = 0; i < gLevelGameObjCount; i++) {
         type = GOBJ_TYPE(i);
-        if (type == 0x30) {
-            gameObjectsInfo[i].runtime->flags23 &= ~2;
-            gameObjectsInfo[i].runtime->flags23 |= 1;
+        if (type == CAVE_TYPE_LAUNCH_FIRE) {
+            gameObjectsInfo[i].runtime->flags23 &= ~GOBJ_DESTROYED;
+            gameObjectsInfo[i].runtime->flags23 |= GOBJ_ALWAYS_ACTIVE;
             GSActivateGameObject(gameObjectsInfo[i].runtime, *gCamera, 0);
         }
-        if (type == 0x36) {
-            gameObjectsInfo[i].runtime->flags23 |= 2;
+        if (type == CAVE_TYPE_LAUNCH_SMOKE) {
+            gameObjectsInfo[i].runtime->flags23 |= GOBJ_DESTROYED;
         }
     }
-    GameCameraShakeStart(0, 0x140, 1, &D_80143D10, 0, 0);
+    GameCameraShakeStart(0, 0x140, 1, &shakeAxisLaunch, 0, 0);
 }
 
-static void func_8014217C(s32 unused) {
+static void SiloFadeEffects(s32 unused) {
     int i;
     int type;
     s32 start;
@@ -400,7 +486,7 @@ static void func_8014217C(s32 unused) {
 
     for (i = 0; i < gLevelGameObjCount; i++) {
         type = GOBJ_TYPE(i);
-        if (type == 0x36) {
+        if (type == CAVE_TYPE_LAUNCH_SMOKE) {
             LevelGetPathInfo(i, &start, &path);
             if (start == 1) {
                 burning = ParticleFireFade(i);
@@ -408,7 +494,7 @@ static void func_8014217C(s32 unused) {
                 burning = ParticleSmokeFade(i);
             }
             if (burning == 0) {
-                gameObjectsInfo[i].runtime->flags23 |= 2;
+                gameObjectsInfo[i].runtime->flags23 |= GOBJ_DESTROYED;
             }
         }
     }
@@ -419,17 +505,17 @@ void SiloMissileStart(s16 id) {
     VECTOR32 pos;
 
     rt = (CaveRuntime *)gameObjectsInfo[id].runtime;
-    rt->flags0 |= 8;
+    rt->flags0 |= GOBJ_MOVING;
     MovementAddGobj(rt);
     PathGetPoint(rt, PathGetNumPoints(rt) - 1, &pos);
-    rt->unk04 = pos.vy;
-    SysPlaySong(0, 0x18, (s32)rt, 0);
-    func_80142004();
-    SysPostMessage(10, 4, id, id, 0, 0, 0, 0);
+    rt->typeData = pos.vy;
+    SysPlaySong(0, SND_RUMBLE, (s32)rt, 0);
+    SiloLaunchEffects();
+    SysPostMessage(MSG_UPDATE, 4, id, id, 0, 0, 0, 0);
 }
 
 
-static const VECTOR32 D_801416E4 = { 0, 0x100, 0, 0 }; /* missile climb per tick */
+static const VECTOR32 missileClimbVel = { 0, 0x100, 0, 0 }; /* missile climb per tick */
 
 void SiloMissileAction(CaveRuntime *rt) {
     VECTOR32 pos;
@@ -444,181 +530,181 @@ void SiloMissileAction(CaveRuntime *rt) {
         pos.vy -= 0x120;
         ParticleExplosion(rt->id, &pos, gExploDir, 0x800, 0);
     }
-    if (rt->unk04 > pos.vy) {
-        rt->move->unk70.vx += D_801416E4.vx;
-        rt->move->unk70.vy += D_801416E4.vy;
-        rt->move->unk70.vz += D_801416E4.vz;
-        SysPostMessage(10, 4, rt->id, rt->id, 0, 0, 0, 0);
-        SysSetSongVolPan(0, 0x18, rt, -1, -1);
+    if (rt->typeData > pos.vy) {
+        rt->move->accel.vx += missileClimbVel.vx;
+        rt->move->accel.vy += missileClimbVel.vy;
+        rt->move->accel.vz += missileClimbVel.vz;
+        SysPostMessage(MSG_UPDATE, 4, rt->id, rt->id, 0, 0, 0, 0);
+        SysSetSongVolPan(0, SND_RUMBLE, rt, -1, -1);
     } else {
-        rt->flags23 = (rt->flags23 & ~4) | 2;
-        rt->flags0 &= ~8;
+        rt->flags23 = (rt->flags23 & ~GOBJ_FLAGS23_4) | GOBJ_DESTROYED;
+        rt->flags0 &= ~GOBJ_MOVING;
         MovementRemoveGobj(rt);
-        SysStopSong(0, 0x18);
+        SysStopSong(0, SND_RUMBLE);
     }
 }
 
 /* Missile launch: anyone still under it burns, then the countdown starts. */
-static void func_80142528(void) {
+static void SiloMissileLaunch(void) {
     VECTOR32 pos;
     s32 burned;
     GameObjectHealth *health;
 
-    if (!D_80143DD8 && !D_80143DDC && gameObjectsInfo[D_80143DC8].runtime->healthInfo->health > 0) {
+    if (!missileLaunched && !launchMovieRunning && gameObjectsInfo[siloMissileId].runtime->healthInfo->health > 0) {
         pos = ((CaveRuntime *)gObjPlayer)->move->pos;
-        burned = pos.vy < D_80143DC0;
+        burned = pos.vy < exhaustKillHeight;
         if (burned) {
             health = ((CaveRuntime *)gObjPlayer)->healthInfo;
-            DamageGOBJ(-1, gPlayerOffset, gPlayerOffset, health->armor + health->health, 0x11);
+            DamageGOBJ(-1, gPlayerOffset, gPlayerOffset, health->armor + health->health, DAMAGE_EXPLOSION);
             ParticleFireWaveDeath();
         }
-        D_80143DD8 = 1;
-        if (gObjectives == NULL || !(gObjectives->completed & 4)) {
-            LevelMissionFailed(1, 0x72, 0);
+        missileLaunched = 1;
+        if (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_RETRIEVE_CODES))) {
+            LevelMissionFailed(PARAM_CODES_BEFORE_LAUNCH, XA_LAUNCHED_WITHOUT_CODES, 0);
         } else if (!burned) {
-            InterfaceStartCountdown(0xB4, 0, func_80141FBC);
+            InterfaceStartCountdown(COMPUTER_COUNTDOWN, 0, SiloCountdownExpired);
         }
         if (SysSoundIsXAPlaying()) {
             SysStopXA();
         }
-        func_8014217C(0);
-        SiloMissileStart(D_80143DC8);
+        SiloFadeEffects(0);
+        SiloMissileStart(siloMissileId);
     }
 }
 
-static void func_801426D4(s32 unused) {
-    func_8014217C(0);
-    SysPlayXA(0x75, 0, 1);
-    SysExeTickQueueTimer(SndSysCheckXADoneCallback, 0x14, (s32)func_80142528);
+static void SiloLaunchCountdown(s32 unused) {
+    SiloFadeEffects(0);
+    SysPlayXA(XA_LAUNCH_WARNING, 0, 1);
+    SysExeTickQueueTimer(SndSysCheckXADoneCallback, 0x14, (s32)SiloMissileLaunch);
 }
 
-static void func_8014271C(void) {
-    SysExeTickQueueTimer(func_801426D4, 0x4B0, 0);
+static void SiloStartLaunchTimer(void) {
+    SysExeTickQueueTimer(SiloLaunchCountdown, LAUNCH_DELAY_TICKS, 0);
 }
 
 
-static void func_80142748(s16 id) {
-    if (!D_80143DE0 && id == gLevelSpecificNpcID) {
-        D_80143DE0 = 1;
-        SysPlayXA(0x71, (s32)gameObjectsInfo[id].runtime, 0);
+static void SiloRhoemerSpottedCallback(s16 id) {
+    if (!rhoemerTauntPlayed && id == gLevelSpecificNpcID) {
+        rhoemerTauntPlayed = 1;
+        SysPlayXA(XA_RHOEMER_TAUNT, (s32)gameObjectsInfo[id].runtime, 0);
     }
 }
 
-static void func_801427BC(void) {
-    gameObjectsInfo[gLevelSpecificNpcID].runtime->flags23 &= ~2;
+static void SiloShowRhoemer(void) {
+    gameObjectsInfo[gLevelSpecificNpcID].runtime->flags23 &= ~GOBJ_DESTROYED;
 }
 
-static void func_80142804(s16 id, s16 by) {
-    if (by == gPlayerOffset && !D_80143DD4 && id != GOBJ_ID_666 &&
-        gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == 0x6C) {
-        D_80143DD4 = 1;
-        SysPlayXA(0x30, 0, 1);
+static void SiloDamagedCallback(s16 id, s16 by) {
+    if (by == gPlayerOffset && !missileHitWarned && id != GOBJ_ID_666 &&
+        gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == CAVE_TYPE_MISSILE) {
+        missileHitWarned = 1;
+        SysPlayXA(XA_DONT_SHOOT_MISSILE, 0, 1);
     }
 }
 
-static void func_801428B8(void) {
+static void SiloBossCamDone(void) {
     gGameCamScriptEndCallback = NULL;
     LevelDoEOL(0);
 }
 
-static void func_801428E0(s16 id) {
+static void SiloDestroyedCallback(s16 id) {
     VECTOR32 pos; /* never filled in */
     GameObjectHealth *health;
 
     if (id == gLevelSpecificNpcID2 && !gDeviceDetonated) {
-        gGameCamScriptEndCallback = func_801428B8;
-        SysPostMessage(0x12, SYS_MSG_IMMEDIATE, gPlayerOffset, D_80143DC4, 0, 0, 0, 0);
+        gGameCamScriptEndCallback = SiloBossCamDone;
+        SysPostMessage(MSG_TRIGGER, SYS_MSG_IMMEDIATE, gPlayerOffset, bossDeathCamId, 0, 0, 0, 0);
         return;
     }
-    if (id != GOBJ_ID_666 && gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == 0x6C) {
+    if (id != GOBJ_ID_666 && gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == CAVE_TYPE_MISSILE) {
         gDeviceDetonated = 1;
-        LevelMissionFailed(0, -1, 0);
+        LevelMissionFailed(PARAM_DONT_SHOOT_MISSILE, -1, 0);
         ParticleFireWaveDeath();
         ObjectBigExplosionFX(id, &pos, 0x1000, 5, 10);
         health = ((CaveRuntime *)gObjPlayer)->healthInfo;
-        DamageGOBJ(-1, gPlayerOffset, gPlayerOffset, health->armor + health->health, 0x11);
+        DamageGOBJ(-1, gPlayerOffset, gPlayerOffset, health->armor + health->health, DAMAGE_EXPLOSION);
         if (SysSoundIsXAPlaying()) {
             SysStopXA();
         }
-        SysExeTickQueueTimer(func_801426D4, 0, 0);
-        SysExeTickQueueTimer((void (*)(s32))func_80142528, 0, 0);
+        SysExeTickQueueTimer(SiloLaunchCountdown, 0, 0);
+        SysExeTickQueueTimer((void (*)(s32))SiloMissileLaunch, 0, 0);
     }
 }
 
-static void func_80142A8C(void) {
-    ObjectDoMovieEx("TEMP", 0x2D, D_80143DCC, D_80143DCC);
+static void SiloBossMovie(void) {
+    ObjectDoMovieEx("TEMP", 0x2D, commandDoorId, commandDoorId);
     LevelMissionCtrMsg("MOVIE FOR FINAL RHOEMER BOSS FIGHT", 0);
 }
 
-static void func_80142AD0(void) {
-    SysExeTickQueueTimer((void (*)(s32))func_80142A8C, 2, 0);
+static void SiloQueueBossMovie(void) {
+    SysExeTickQueueTimer((void (*)(s32))SiloBossMovie, 2, 0);
 }
 
-static s32 func_80142AFC(void) {
+static s32 SiloCommandComputerCallback(void) {
     if (!gMissionFailed) {
         InterfaceCountdownAbort();
-        SysSoundQueueXA(-1, 0x74);
+        SysSoundQueueXA(-1, XA_COMMAND_COMPUTER);
         GameSysSetLetterBoxMode(1);
         JoystickDeactivate();
-        CASRequestAction(gPlayerOffset, 0x5B);
-        SysExeTickQueueTimer(SndSysCheckXADoneCallback, 0x14, (s32)func_80142AD0);
+        CASRequestAction(gPlayerOffset, CAS_ACTION_WATCH);
+        SysExeTickQueueTimer(SndSysCheckXADoneCallback, 0x14, (s32)SiloQueueBossMovie);
     }
     return 0;
 }
 
-static void func_80142B6C(s16 id) {
+static void SiloCodesRetrievedCallback(s16 id) {
     GameObjectInfo *info;
 
     if (!gMissionFailed) {
-        SysPostMessage(0x1B, SYS_MSG_IMMEDIATE, id, D_80143DCC, 0, 0, 0, 0);
-        info = &gameObjectsInfo[D_80143DD0];
-        info->flags24 &= ~0x20;
-        SaveInternalTimer(SysExeTickGetTimerTicks(func_801426D4));
-        LevelObjectiveComplete(2);
+        SysPostMessage(MSG_UNLOCK, SYS_MSG_IMMEDIATE, id, commandDoorId, 0, 0, 0, 0);
+        info = &gameObjectsInfo[launchTriggerId];
+        info->flags24 &= ~GOBJINFO_ENABLED;
+        SaveInternalTimer(SysExeTickGetTimerTicks(SiloLaunchCountdown));
+        LevelObjectiveComplete(OBJ_RETRIEVE_CODES);
     }
 }
 
-static s32 func_80142C14(s16 id) {
+static s32 SiloQuipObjectCallback(s16 id) {
     s32 ok;
 
     ok = 1;
-    if (gameObjectsInfo[id].refId != -1 && (gObjectives == NULL || !(gObjectives->completed & 4))) {
+    if (gameObjectsInfo[id].refId != -1 && (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_RETRIEVE_CODES)))) {
         ok = 0;
     }
     return ok;
 }
 
-static void func_80142C80(void) {
-    ObjectDoMovieEx("TEMP", 0x2D, D_80143DD0, D_80143DD0);
+static void SiloLaunchMovie(void) {
+    ObjectDoMovieEx("TEMP", 0x2D, launchTriggerId, launchTriggerId);
     LevelMissionCtrMsg("MOVIE OF RHOEMER FIRING MISSILE", 0);
 }
 
-static void func_80142CC4(s16 id) {
-    if (id == D_80143DD0 && !gMissionFailed && !D_80143DD8) {
-        D_80143DDC = 1;
-        SysExeTickQueueTimer(func_801426D4, 0, 0);
+static void SiloSpecialObjectCallback(s16 id) {
+    if (id == launchTriggerId && !gMissionFailed && !missileLaunched) {
+        launchMovieRunning = 1;
+        SysExeTickQueueTimer(SiloLaunchCountdown, 0, 0);
         SysExeTickQueueTimer(SndSysCheckXADoneCallback, 0, 0);
         if (SysSoundIsXAPlaying()) {
             SysStopXA();
         }
-        SysExeTickQueueTimer((void (*)(s32))func_80142C80, 2, 0);
+        SysExeTickQueueTimer((void (*)(s32))SiloLaunchMovie, 2, 0);
     }
 }
 
-static void func_80142D78(s16 id) {
+static void SiloMovieDoneCallback(s16 id) {
     int type;
 
     type = GOBJ_TYPE(id);
-    if (type == 0x5F) {
-        D_80143DDC = 0;
-        SysExeTickQueueTimer((void (*)(s32))func_80142528, 1, 0);
-        SysExeTickQueueTimer((void (*)(s32))func_801427BC, 2, 0);
+    if (type == CAVE_TYPE_TRIGGER) {
+        launchMovieRunning = 0;
+        SysExeTickQueueTimer((void (*)(s32))SiloMissileLaunch, 1, 0);
+        SysExeTickQueueTimer((void (*)(s32))SiloShowRhoemer, 2, 0);
         return;
     }
-    gameObjectsInfo[gLevelSpecificNpcID2].runtime->flags23 &= ~2;
+    gameObjectsInfo[gLevelSpecificNpcID2].runtime->flags23 &= ~GOBJ_DESTROYED;
     SaveInternalTimer(0);
-    LevelObjectiveAdd(4, -1);
-    LevelObjectiveComplete(3);
+    LevelObjectiveAdd(OBJ_ELIMINATE_RHOEMER, -1);
+    LevelObjectiveComplete(OBJ_ACCESS_COMPUTER);
 }
 
 /* Misnamed in the map: the silo's use-string callback. */
@@ -629,17 +715,17 @@ void *iSubwayInit(s16 id, s16 kind) {
         return gElevatorCallSwitchMsg;
     }
     if (kind == 1) {
-        return D_80143C8C;
+        return commandComputerText;
     }
     msg = NULL;
     if (kind == 3) {
-        msg = D_80143C88;
+        msg = missileName;
     }
     return msg;
 }
 
-static void *func_80142EEC(void) {
-    return D_80143C84;
+static void *SiloLockedString(void) {
+    return needMissileCodesText;
 }
 
 void iSiloInit(void) {
@@ -652,109 +738,110 @@ void iSiloInit(void) {
     int type;
     s32 ref;
 
-    D_80143DC0 = 0;
-    D_80143DD0 = -1;
-    D_80143DC8 = -1;
-    D_80143DD4 = 0;
-    D_80143DCC = -1;
-    D_80143DC4 = -1;
-    SaveObjectivesNTimersReinit(&D_80143CB8, (s32)&timer);
+    exhaustKillHeight = 0;
+    launchTriggerId = -1;
+    siloMissileId = -1;
+    missileHitWarned = 0;
+    commandDoorId = -1;
+    bossDeathCamId = -1;
+    SaveObjectivesNTimersReinit(&siloObjectives, (s32)&timer);
     if (gObjectives->unk18 == 0) {
-        LevelObjectiveAdd(2, -1);
-        LevelObjectiveAdd(3, -1);
+        LevelObjectiveAdd(OBJ_RETRIEVE_CODES, -1);
+        LevelObjectiveAdd(OBJ_ACCESS_COMPUTER, -1);
         if (gObjectives != NULL) {
-            gObjectives->unk24 |= 7;
+            gObjectives->unk24 |= (1 << PARAM_DONT_SHOOT_MISSILE) | (1 << PARAM_CODES_BEFORE_LAUNCH) |
+                                  (1 << PARAM_COMPUTER_IN_TIME);
         }
     }
-    D_80143CB8.primaryTexts[4] = (char *)gEliminateRhoemerMsg;
+    siloObjectives.primaryTexts[4] = (char *)gEliminateRhoemerMsg;
     silo = NULL;
-    DamageSetDamagedCallback(func_80142804);
-    DamageSetDestroyedCallback(func_801428E0);
-    UseSetComputerCallback(func_80142AFC);
-    UseSetLevSpecObjCallback(func_80142B6C);
-    ObjectSetQuipObjectCallback(func_80142C14);
-    ObjectSetSpecialObjectCallback(func_80142CC4);
-    ObjectSetMovieDoneCallback(func_80142D78);
-    SetLockedStringCallback(func_80142EEC);
+    DamageSetDamagedCallback(SiloDamagedCallback);
+    DamageSetDestroyedCallback(SiloDestroyedCallback);
+    UseSetComputerCallback(SiloCommandComputerCallback);
+    UseSetLevSpecObjCallback(SiloCodesRetrievedCallback);
+    ObjectSetQuipObjectCallback(SiloQuipObjectCallback);
+    ObjectSetSpecialObjectCallback(SiloSpecialObjectCallback);
+    ObjectSetMovieDoneCallback(SiloMovieDoneCallback);
+    SetLockedStringCallback(SiloLockedString);
     SetUseStringCallback(iSubwayInit);
-    D_80143DD8 = gObjectives != NULL ? gObjectives->completed & 8 : 0;
-    D_80143DDC = 0;
-    D_80143DE0 = gObjectives != NULL ? gObjectives->completed & 8 : 0;
-    InterfaceSetAddLevelSpecificNPCCallback(func_80142748);
+    missileLaunched = gObjectives != NULL ? gObjectives->completed & (1 << OBJ_ACCESS_COMPUTER) : 0;
+    launchMovieRunning = 0;
+    rhoemerTauntPlayed = gObjectives != NULL ? gObjectives->completed & (1 << OBJ_ACCESS_COMPUTER) : 0;
+    InterfaceSetAddLevelSpecificNPCCallback(SiloRhoemerSpottedCallback);
     for (i = 0; i < gLevelGameObjCount; i++) {
         type = GOBJ_TYPE(i);
-        if (type == 6) {
-            if (!D_80143DD8) {
-                SysPostMessage(0x18, 3, i, i, 0, 0, 0, 0);
+        if (type == CAVE_TYPE_SILO_DOOR) {
+            if (!missileLaunched) {
+                SysPostMessage(MSG_OPEN, 3, i, i, 0, 0, 0, 0);
             }
-        } else if (type == 0x5F) {
+        } else if (type == CAVE_TYPE_TRIGGER) {
             ref = gameObjectsInfo[i].refId;
             if (ref != -1) {
-                if (GOBJ_TYPE(ref) == 0x6C) {
-                    D_80143DD0 = i;
-                    if (!D_80143DD8 && (gObjectives == NULL || !(gObjectives->completed & 4))) {
-                        info = &gameObjectsInfo[D_80143DD0];
-                        info->flags24 |= 0x20;
+                if (GOBJ_TYPE(ref) == CAVE_TYPE_MISSILE) {
+                    launchTriggerId = i;
+                    if (!missileLaunched && (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_RETRIEVE_CODES)))) {
+                        info = &gameObjectsInfo[launchTriggerId];
+                        info->flags24 |= GOBJINFO_ENABLED;
                     }
                     rt = (CaveRuntime *)gameObjectsInfo[ref].runtime;
-                    D_80143DC8 = ref;
-                    rt->anim->flagsA |= 0x20;
+                    siloMissileId = ref;
+                    rt->anim->flags2 |= ANIM_FAR_VISIBLE;
                     rt->anim->model->flags |= 0x8000;
-                    rt->unk21 = 0xFA;
-                    rt->flags23 |= 4;
+                    rt->drawRange = 0xFA;
+                    rt->flags23 |= GOBJ_FLAGS23_4;
                     MovementGobjInit(rt, 0, 0, 0, 0);
                     PhysicsGobjBasicInit(rt, 0x1000, 0);
                     ref = gameObjectsInfo[ref].refId;
                     if (ref != -1) {
-                        D_80143DCC = ref;
+                        commandDoorId = ref;
                         ref = gameObjectsInfo[ref].refId;
                         if (ref != -1) {
-                            D_80143DC4 = ref;
+                            bossDeathCamId = ref;
                         }
                     }
                 }
             } else {
                 silo = &gameObjectsInfo[(s16)i];
             }
-        } else if (type == 0xB) {
+        } else if (type == CAVE_TYPE_SILO_LIFT) {
             VECTOR32 pos;
 
             rt = (CaveRuntime *)gameObjectsInfo[i].runtime;
             PathGetPoint(rt, PathGetNumPoints(rt) - 1, &pos);
-            D_80143DC0 = pos.vy;
-        } else if (type == 0x30 || (type == 0x36 && D_80143DD8)) {
-            gameObjectsInfo[i].runtime->flags23 |= 2;
+            exhaustKillHeight = pos.vy;
+        } else if (type == CAVE_TYPE_LAUNCH_FIRE || (type == CAVE_TYPE_LAUNCH_SMOKE && missileLaunched)) {
+            gameObjectsInfo[i].runtime->flags23 |= GOBJ_DESTROYED;
         }
     }
     if (gLevelSpecificNpcID != -1) {
         npc = (CaveRuntime *)gameObjectsInfo[gLevelSpecificNpcID].runtime;
-        if (npc->unk22 == 2) {
+        if (npc->kind == GOBJ_KIND_NPC) {
             gLevelSpecificNpcName = gRhoemerMsg;
             npc->healthInfo->health = 0x7FFF;
-            npc->flags23 |= 2;
+            npc->flags23 |= GOBJ_DESTROYED;
         }
     }
     if (gLevelSpecificNpcID2 != -1) {
         npc = (CaveRuntime *)gameObjectsInfo[gLevelSpecificNpcID2].runtime;
-        if (npc->unk22 == 2) {
+        if (npc->kind == GOBJ_KIND_NPC) {
             gLevelSpecificNpc2Name = gRhoemerMsg;
-            if (gObjectives == NULL || !(gObjectives->completed & 8)) {
-                npc->flags23 |= 2;
+            if (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_ACCESS_COMPUTER))) {
+                npc->flags23 |= GOBJ_DESTROYED;
             }
-            npc->npc->unk38 = 100;
+            npc->npc->shotInterval = 100;
             npc->npc->unk2C = 100;
             npc->npc->unk41 = 0;
         }
     }
-    if (silo != NULL && !D_80143DD8) {
+    if (silo != NULL && !missileLaunched) {
         if (timer == 0) {
-            if (!(silo->flags24 & 0x20)) {
-                SysExeTickQueueTimer(GameCamCheckScriptCamDoneCallback, 20, (s32)func_8014271C);
+            if (!(silo->flags24 & GOBJINFO_ENABLED)) {
+                SysExeTickQueueTimer(GameCamCheckScriptCamDoneCallback, 20, (s32)SiloStartLaunchTimer);
             } else {
-                func_801426D4(0);
+                SiloLaunchCountdown(0);
             }
         } else {
-            SysExeTickQueueTimer(func_801426D4, timer, 0);
+            SysExeTickQueueTimer(SiloLaunchCountdown, timer, 0);
         }
     }
     gDefaultLevelDmgFX = 15;
@@ -762,7 +849,7 @@ void iSiloInit(void) {
 
 /* On the ground (or not on anything) and no longer moving. */
 static inline u8 FallingLanded(CaveMoveInfo *move) {
-    if ((move->unk108 && (move->unk1A4 & 0x100000)) || !move->unk101) {
+    if ((move->moved && (move->collFlags & COLL_ON_STEEP)) || !move->gravity) {
         if (move->vel.vx >= -0x2000 && move->vel.vx <= 0x2000 &&
             move->vel.vy >= -0x2000 && move->vel.vy <= 0x2000 &&
             move->vel.vz >= -0x2000 && move->vel.vz <= 0x2000) {
@@ -786,54 +873,54 @@ void FALLINGObjDispatch(SysMsg *msg) {
 
     rt = (CaveRuntime *)gameObjectsInfo[msg->to].runtime;
     switch (msg->id) {
-    case 10:
+    case MSG_UPDATE:
         move = rt->move;
         if (move == NULL) {
             break;
         }
         done = 0;
-        if ((u32)gExeTick > (u32)rt->unk04) {
-            if (FALLING_STATE(rt) == 0) {
-                FALLING_SET_STATE(rt, 2);
+        if ((u32)gExeTick > (u32)rt->typeData) {
+            if (FALLING_STATE(rt) == FALLING_IDLE) {
+                FALLING_SET_STATE(rt, FALLING_DROPPING);
                 PathGetPoint(rt, 1, &pt);
                 MovementAddGobj(rt);
-                rt->move->unk12C = pt.vy;
-            } else if (FALLING_STATE(rt) == 2) {
+                rt->move->floorY = pt.vy;
+            } else if (FALLING_STATE(rt) == FALLING_DROPPING) {
                 landed = FallingLanded(move);
                 if (!landed) {
-                    SysSetSongVolPan(0, 0x18, rt, -1, -1);
+                    SysSetSongVolPan(0, SND_RUMBLE, rt, -1, -1);
                 } else {
-                    FALLING_SET_STATE(rt, 4);
+                    FALLING_SET_STATE(rt, FALLING_DOWN);
                     MovementRemoveGobj(rt);
                     PathSetPositionToPoint(rt, 1);
                     done = 1;
-                    if (++D_80143DAC & 4) {
+                    if (++fallingLanded & 4) {
                         pos.vx = rt->anim->frame->pos.vx;
                         pos.vy = rt->anim->frame->pos.vy;
                         pos.vz = rt->anim->frame->pos.vz;
                         pos.vy = -pos.vy;
                         ParticleSmoke(-1, &pos, gExploDir, 0x1000, 1);
                     }
-                    if (D_80143DA8 == D_80143DAC) {
+                    if (fallingTriggered == fallingLanded) {
                         pos.vx = rt->anim->frame->pos.vx;
                         pos.vy = rt->anim->frame->pos.vy;
-                        D_80143DAC = 0;
-                        D_80143DA8 = 1;
+                        fallingLanded = 0;
+                        fallingTriggered = 1;
                         pos.vz = rt->anim->frame->pos.vz;
                         pos.vy = -pos.vy;
                         ParticleSmoke(-1, &pos, gExploDir, 0x1000, 1);
-                        GameCameraShakeStop(D_80143D20.falling);
-                        SysStopSong(0, 0x18);
+                        GameCameraShakeStop(&fallingShake);
+                        SysStopSong(0, SND_RUMBLE);
                     }
                 }
             }
         }
         if (!done) {
-            SysPostMessage(10, 4, rt->id, rt->id, 0, 0, 0, 0);
+            SysPostMessage(MSG_UPDATE, 4, rt->id, rt->id, 0, 0, 0, 0);
         }
         break;
-    case 18:
-    case 20:
+    case MSG_TRIGGER:
+    case MSG_TOGGLE:
         health = rt->healthInfo;
         if (health->health > 0) {
             health->health = -1;
@@ -845,46 +932,46 @@ void FALLINGObjDispatch(SysMsg *msg) {
                     ref = gameObjectsInfo[other->id].refId;
                 } while (ref != -1);
             }
-            GameCameraShakeStart(D_80143D20.falling, -1, 1, &D_80143CF0, 0, 0);
-            SysExeTickQueueTimer((void (*)(s32))func_801417E8, (rt->flags1 & 0x80) ? PathGetVelocity(rt) : 10, (s32)rt);
+            GameCameraShakeStart(&fallingShake, -1, 1, &shakeAxisMedium, 0, 0);
+            SysExeTickQueueTimer((void (*)(s32))FallingStartChain, (rt->flags1 & FALLING_HAS_PATH) ? PathGetVelocity(rt) : FALLING_CHAIN_DELAY, (s32)rt);
         }
         break;
-    case 26:
-        if (FALLING_STATE(rt) == 2) {
+    case MSG_TOUCHED:
+        if (FALLING_STATE(rt) == FALLING_DROPPING) {
             health = ((CaveRuntime *)gObjPlayer)->healthInfo;
             hp = health->health;
             if (hp > 0) {
-                DamageGOBJ(-1, rt->id, gPlayerOffset, health->armor + hp, 0xF);
+                DamageGOBJ(-1, rt->id, gPlayerOffset, health->armor + hp, DAMAGE_CRUSHED);
             }
         }
         break;
-    case 6:
+    case MSG_ACTIVATE:
         CobjAddBulletCollisionBoxGobj(rt, 1, 0, 0);
         CobjAddCollisionBoxGobj(rt, 1, 0, 1, 1);
         break;
-    case 5:
+    case MSG_DEACTIVATE:
         CobjRemoveBulletCollisionBoxGobj(rt);
         CobjRemoveCollisionBoxGobj(rt);
         break;
-    case 2:
-        rt->unk22 = 0;
-        func_801463A4(rt->id, 0);
+    case MSG_INIT:
+        rt->kind = 0;
+        LevelCreateGOBJ(rt->id, 0);
         PathSetupEX(rt, 1);
         if (rt->move != NULL) {
-            rt->flags1 |= 0x80;
+            rt->flags1 |= FALLING_HAS_PATH;
         } else {
-            rt->flags1 &= 0x7F;
+            rt->flags1 &= ~FALLING_HAS_PATH;
         }
-        rt->unk22 = 6;
-        rt->anim->unk09 = 0x40;
-        rt->unk04 = 0;
+        rt->kind = GOBJ_KIND_FALLING;
+        rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
+        rt->typeData = 0;
         rt->flags1 &= 0xF8;
         PathGetPoint(rt, 0, &pt);
         MovementGobjInit(rt, 0, (s32)&pt, 0, 0);
         PhysicsGobjBasicInit(rt, 0x2000, 1);
         CollisionGobjBasicInit(rt, rt->move->pos.vy, 0x333, 0x800, 0x800, 0x333);
         break;
-    case 42:
+    case MSG_RESTORE_STATE:
         if (rt->healthInfo->health <= 0) {
             PathGetPoint(rt, PathGetNumPoints(rt) - 1, &pos);
             EGSFrameSetPosition(rt->anim->frame, 0, &pos);
