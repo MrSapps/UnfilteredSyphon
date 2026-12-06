@@ -153,12 +153,6 @@ typedef struct GameCamPoly2D {
     /* 0x04 */ VECTOR v[5];
 } GameCamPoly2D;
 
-/* Axis-aligned box. */
-typedef struct GameCamBox {
-    VECTOR min;
-    VECTOR max;
-} GameCamBox;
-
 /* Level path (LevelGetPathInfo): count points of 8 bytes. */
 typedef struct GameCamPath {
     /* 0x0 */ s32 count;
@@ -2453,7 +2447,7 @@ void GameCamProbePoly(GameCamProbe *probe) {
     }
 }
 
-void GameCamSweepBox(VECTOR *pos, s32 radius, s32 yLow, s32 yHigh, VECTOR *delta, s32 rxz, s32 ry, GameCamBox *box) {
+void GameCamSweepBox(VECTOR *pos, s32 radius, s32 yLow, s32 yHigh, VECTOR *delta, s32 rxz, s32 ry, EGSBox *box) {
     box->min.vx = pos->vx + FIX12(delta->vx <= 0 ? delta->vx - rxz : -rxz) - radius;
     box->min.vy = yLow + FIX12(delta->vy <= 0 ? delta->vy - ry : -ry);
     box->min.vz = pos->vz + FIX12(delta->vz <= 0 ? delta->vz - rxz : -rxz) - radius;
@@ -2462,7 +2456,7 @@ void GameCamSweepBox(VECTOR *pos, s32 radius, s32 yLow, s32 yHigh, VECTOR *delta
     box->max.vz = pos->vz + FIX12(MAX(delta->vz, 0) + rxz) + radius;
 }
 
-u8 GameCamBoxTouchesPoly(GameCamBox *box, GameCamPoly *poly) {
+u8 GameCamBoxTouchesPoly(EGSBox *box, GameCamPoly *poly) {
     SVECTOR *a = poly->verts[0];
     SVECTOR *b = poly->verts[1];
     SVECTOR *c = poly->verts[2];
@@ -2548,7 +2542,7 @@ static inline void iDotSV(SVECTOR *a, VECTOR *b, s32 *out) {
 u8 GameCamCollide(VECTOR *cur, VECTOR *d, VECTOR *dir, VECTOR *pos) {
     VECTOR ndir;
     GameCamProbe probe;
-    GameCamBox box;
+    EGSBox box;
     VECTOR push;
     s32 dot;
     u8 hit;
