@@ -1996,13 +1996,13 @@ void InterfaceTargetGetAimPoint(VECTOR *out) {
     VECTOR b;
 
     if (obj->kind == GOBJ_KIND_PLAYER || obj->kind == GOBJ_KIND_NPC) {
-        a.vx = obj->anim->frames[0]->matrix.t[0];
-        a.vy = obj->anim->frames[0]->matrix.t[1];
-        a.vz = obj->anim->frames[0]->matrix.t[2];
+        a.vx = obj->anim->data.frames[0]->matrix.t[0];
+        a.vy = obj->anim->data.frames[0]->matrix.t[1];
+        a.vz = obj->anim->data.frames[0]->matrix.t[2];
         a.vy = -a.vy;
-        b.vx = obj->anim->frames[13]->matrix.t[0];
-        b.vy = obj->anim->frames[13]->matrix.t[1];
-        b.vz = obj->anim->frames[13]->matrix.t[2];
+        b.vx = obj->anim->data.frames[13]->matrix.t[0];
+        b.vy = obj->anim->data.frames[13]->matrix.t[1];
+        b.vz = obj->anim->data.frames[13]->matrix.t[2];
         b.vy = -b.vy;
         out->vx = (a.vx * 3 + b.vx) >> 2;
         out->vy = (a.vy * 3 + b.vy) >> 2;

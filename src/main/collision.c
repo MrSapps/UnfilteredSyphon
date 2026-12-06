@@ -1151,7 +1151,7 @@ static s32 CollisionGobjUpdateModeGrab(Gobj *obj) {
         if (grab->bone == -1) {
             frame = obj->anim->frame;
         } else {
-            frame = obj->anim->frames[grab->bone];
+            frame = obj->anim->data.frames[grab->bone];
         }
         fpos.vx = frame->matrix.t[0];
         fpos.vy = frame->matrix.t[1];
@@ -1222,7 +1222,7 @@ s32 CollisionGobjSetModeEdgeGrab(Gobj *obj, CollisionEdgeGrab *eg) {
         }
     }
     if (eg->isEdge == 1) {
-        frame = obj->anim->frames[eg->grab.bone];
+        frame = obj->anim->data.frames[eg->grab.bone];
         zero = eg->grab.offset.vx == 0 && eg->grab.offset.vy == 0 && eg->grab.offset.vz == 0;
         if (zero == 1) {
             p.vx = frame->matrix.t[0];

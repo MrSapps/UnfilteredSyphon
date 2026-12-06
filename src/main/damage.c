@@ -78,7 +78,7 @@ extern s32 gPlayerOffset;
 s32 BulletTextureGet(s16 material);
 void EGSDisplayRegisterDamage(void *arg0, void *arg1, void *arg2, s32 tex, Gobj *gobj);
 void NPCDropPickupStuff(s16 id);
-void EGSAnimShowDetailDef(GameObjectAnim *anim);
+void EGSAnimShowDetailDef(EGSAnim *anim);
 s32 DamageRadius(s16 id, VECTOR *pos, s32 damage, s32 inner, s32 outer, s32 kind, u8 self);
 void SysExeTickQueueTimer(void (*cb)(), s32 ticks, void *arg);
 void DamageGOBJ(s16 from, s16 by, s16 to, s16 amount, s16 type);
@@ -223,7 +223,7 @@ void DamageGetHitDirection(VECTOR *from, Gobj *gobj, VECTOR *out) {
 #define DAMAGE_FIX(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
 
 /* Pick the bone a bullet coming along dir hits: by the angle to the object's facing. */
-s32 WhichBoneIsHit(GameObjectAnim *anim, VECTOR *dir, s32 **bones, s32 *count) {
+s32 WhichBoneIsHit(EGSAnim *anim, VECTOR *dir, s32 **bones, s32 *count) {
     VECTOR d;
     VECTOR side;
     VECTOR facing;
@@ -314,14 +314,14 @@ typedef struct DamageBox {
 } DamageBox;
 
 extern u8 gPlayerOnFireFlag;
-s32 EGSDisplayRegisterHMDDamage(GameObjectAnim *anim, s32 bone, VECTOR *in, VECTOR *out, u8 byVertex);
+s32 EGSDisplayRegisterHMDDamage(EGSAnim *anim, s32 bone, VECTOR *in, VECTOR *out, u8 byVertex);
 void ParticleHitGobj(s32 id, s32 gobjId, VECTOR *pos, VECTOR *normal);
 void ParticleWood(s32 id, VECTOR *pos, VECTOR *normal, s32 color);
 void ParticleHitFlakJacket(s32 id, s32 gobjId, VECTOR *pos, VECTOR *normal);
 void ParticleHitSnow(s32 id, VECTOR *pos, s32 color);
 void ParticleHitWallChopper(s32 id, VECTOR *pos, VECTOR *normal, s32 color);
 void ParticleHitChopper(s32 id, VECTOR *pos, VECTOR *normal);
-void EGSCollideGetTransformedBox(GameObjectAnim *anim, s32 unused, DamageBox *out);
+void EGSCollideGetTransformedBox(EGSAnim *anim, s32 unused, DamageBox *out);
 void EGSGeometry_GetBoundingBox(VECTOR *pts, s32 n, DamageSegment *out);
 void ParticleGlassPaneCeiling(s32 id, s32 gobjId, VECTOR *min, VECTOR *max);
 void ParticleGlassPaneWall(s32 id, s32 gobjId, VECTOR *min, VECTOR *max, VECTOR *normal);
@@ -366,9 +366,9 @@ void iDamageShowParticle(s32 id, Gobj *gobj, s32 kind, VECTOR *pos, VECTOR *norm
             dir.vy = seg.p0.vy - seg.p1.vy;
             dir.vz = seg.p0.vz - seg.p1.vz;
             bone = WhichBoneIsHit(gobj->anim, &dir, &bones, &count);
-            bonePos.vx = gobj->anim->frames[bone]->matrix.t[0];
-            bonePos.vy = gobj->anim->frames[bone]->matrix.t[1];
-            bonePos.vz = gobj->anim->frames[bone]->matrix.t[2];
+            bonePos.vx = gobj->anim->data.frames[bone]->matrix.t[0];
+            bonePos.vy = gobj->anim->data.frames[bone]->matrix.t[1];
+            bonePos.vz = gobj->anim->data.frames[bone]->matrix.t[2];
             bonePos.vy = -bonePos.vy;
             if ((u16)(weapon - 6) < 2) {
                 for (i = 0; i < count; i++) {
@@ -831,9 +831,9 @@ void DamageGobjCAS(s16 id, s32 action) {
             }
         } else {
             if ((u32)(gobj->kind - 1) < 2) {
-                mDamageHitPos.vx = gobj->anim->frames[rand() % 15]->matrix.t[0];
-                mDamageHitPos.vy = gobj->anim->frames[rand() % 15]->matrix.t[1];
-                mDamageHitPos.vz = gobj->anim->frames[rand() % 15]->matrix.t[2];
+                mDamageHitPos.vx = gobj->anim->data.frames[rand() % 15]->matrix.t[0];
+                mDamageHitPos.vy = gobj->anim->data.frames[rand() % 15]->matrix.t[1];
+                mDamageHitPos.vz = gobj->anim->data.frames[rand() % 15]->matrix.t[2];
                 mDamageHitPos.vy = -mDamageHitPos.vy;
             } else {
                 mDamageHitPos.vx = gobj->anim->frame->matrix.t[0];
@@ -904,7 +904,7 @@ void DamageDeathCAS(s16 id, s32 action) {
     } else if (gobj->kind == GOBJ_KIND_NPC) {
         NPCDropPickupStuff(id);
     }
-    if (gobj->anim->unk00[0xA] & 8) {
+    if (gobj->anim->flags2 & 8) {
         EGSAnimShowDetailDef(gobj->anim);
     }
 }

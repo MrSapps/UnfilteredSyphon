@@ -15,6 +15,7 @@
 #include "main.h"
 #include "egsdev.h"
 #include "egsdisp.h"
+#include "egshmd.h"
 #include "camera.h"
 
 void PLAYERObjDispatch(SysMsg *msg), NPCObjDispatch(SysMsg *msg), COMPUTERObjDispatch(SysMsg *msg);
@@ -142,7 +143,7 @@ void SysChangeLevel(u32 level) {
 void SysInit(u8 mode) {
     int i;
     GameObjectRuntime *rt;
-    GameObjectModel *model;
+    EGSMasterAnim *model;
 
     gSystemTick = 0;
     EGSDebugInit(0);
@@ -155,10 +156,10 @@ void SysInit(u8 mode) {
             model = NULL;
             if (rt != NULL) {
                 if (rt->anim != NULL) {
-                    model = rt->anim->model;
+                    model = rt->anim->master;
                 }
-                if (model != NULL && (model->flags & GOBJ_MODEL_FLAG_400000)) {
-                    model->display->unk10 = 0;
+                if (model != NULL && (model->flags & EGS_MASTER_HMD)) {
+                    model->model.hmd->cache = NULL;
                 }
             }
         }

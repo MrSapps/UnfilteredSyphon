@@ -717,7 +717,7 @@ u8 force;
     s32 j;
     s32 k;
     s32 newIdx;
-    GameObjectAnim *objAnim;
+    EGSAnim *objAnim;
     s32 idx;
     s16 s;
     s16 cur;

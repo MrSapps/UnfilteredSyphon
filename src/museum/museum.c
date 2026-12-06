@@ -11,6 +11,7 @@ static const char mEmptyString[] = "";
 #include "npc.h"
 #include "strings.h"
 #include "sound.h"
+#include "egsdisp.h"
 
 /*
  * museum.ovl holds the level code for MUSEUM and MUSEUM2 (iMuseumInit, iMuseum2Init),
@@ -38,8 +39,6 @@ static const char mEmptyString[] = "";
 
 /* Object message ids (SysMsg.id), shared by every dispatcher */
 
-/* MuseumAnim.flags2 */
-#define ANIM_FAR_VISIBLE 0x20
 /* PathState.collFlags */
 #define COLL_ON_STEEP 0x100000
 
@@ -123,12 +122,6 @@ static u8 phaganShot;
 
 extern void *gHitNPCCallback;
 
-typedef struct TexAnim {
-    /* 0x00 */ u8 unk00[8];
-    /* 0x08 */ u8 w; /* VRAM rect copied each frame */
-    /* 0x09 */ u8 h;
-} TexAnim;
-
 /* Path/physics state hanging off GameObjectRuntime+0x0C */
 typedef struct PathState {
     /* 0x000 */ VECTOR cur; /* cur.vy is the progress along the path */
@@ -152,24 +145,13 @@ typedef struct PathState {
     /* 0x1A4 */ u32 collFlags;
 } PathState;
 
-typedef struct MuseumAnim {
-    /* 0x00 */ u8 unk00[9];
-    /* 0x09 */ u8 lightAttr;
-    /* 0x0A */ u8 flags2;
-    /* 0x0B */ u8 unk0B;
-    /* 0x0C */ EGSFrame *frame;
-    /* 0x10 */ GameObjectModel *model;
-    /* 0x14 */ u8 unk14[4];
-    /* 0x18 */ s32 cachedLight; /* recomputed when 0 */
-} MuseumAnim;
-
 /* GameObjectRuntime as seen by the moving objects of this level */
 typedef struct MuseumMover {
     /* 0x00 */ u8 flags0;
     /* 0x01 */ u8 flags1; /* low 3 bits: state */
     /* 0x02 */ s16 id;
     /* 0x04 */ s32 sector;
-    /* 0x08 */ MuseumAnim *anim;
+    /* 0x08 */ EGSAnim *anim;
     /* 0x0C */ PathState *path;
     /* 0x10 */ void *cas;
     /* 0x14 */ u8 unk14[4];
@@ -205,7 +187,7 @@ extern VECTOR gExploDir;
 s32 PathGetNumPoints(MuseumMover *m);
 void PathSetPositionToPoint(MuseumMover *m, s32 point);
 void ObjectSetAmbientSndIdxCallback(s32 (*cb)());
-TexAnim *EGSDisplayInitTextureAnimation(void *a, void *b, s32 c, s32 d, s32 e);
+EGSTexAnim *EGSDisplayInitTextureAnimation(void *a, void *b, s32 c, s32 d, s32 e);
 void NPCCombatModeCallback(void (*cb)());
 void NPCSetAwarenessLevel(GameObjectRuntime *rt, s32 level, s32 arg2, s32 arg3);
 void SysSoundQueueXA(s32 arg0, s32 track);
@@ -213,7 +195,7 @@ void NPCShootHostage(s16 id);
 void NPCDropGun(s16 id);
 void SndSysCheckXADoneCallback(s32 arg);
 void MovementAddGobj(MuseumMover *m);
-s32 EGSDisplayGetAnimSector(MuseumAnim *anim);
+s32 EGSDisplayGetAnimSector(EGSAnim *anim);
 void CobjAddBulletCollisionBoxGobj(MuseumMover *m, s32 a, s32 b, s32 c);
 void CobjAddCollisionBoxGobj(MuseumMover *m, s32 a, s32 b, s32 c, s32 d);
 void CobjRemoveBulletCollisionBoxGobj(MuseumMover *m);
@@ -738,8 +720,8 @@ void iMuseum2Init(void) {
                 gLevelSpecificNpcID = i;
             }
         } else if (type == MUSEUM_TYPE_BIG_EXHIBIT) {
-            ((MuseumAnim *)gameObjectsInfo[i].runtime->anim)->flags2 |= ANIM_FAR_VISIBLE;
-            gameObjectsInfo[i].runtime->anim->model->flags |= 0x8000;
+            gameObjectsInfo[i].runtime->anim->flags2 |= EGS_ANIM2_FAR_VISIBLE;
+            gameObjectsInfo[i].runtime->anim->master->flags |= EGS_MASTER_BXV_WIDE;
         }
     }
     if (gLevelSpecificNpcID != -1) {
@@ -913,7 +895,7 @@ void TGTMUSEUMObjDispatch(SysMsg *msg) {
         TargetInitGobj(m, &targetInfo, 0, 0);
         m->flags0 &= ~(GOBJ_FLAG0_DEAD | GOBJ_FLAG0_MOVING);
         m->cas = NULL;
-        m->anim->lightAttr = ANIM_LIGHT_TERRAIN;
+        m->anim->lightAttr = EGS_ANIM_LIGHT_TERRAIN;
         m->flags1 &= 0xF8;
         MovementGobjInit(m, 0, 0, 0, 0);
         PhysicsGobjBasicInit(m, 0x10000, 1);
@@ -964,8 +946,8 @@ void TGTMUSEUM2ObjDispatch(SysMsg *msg) {
         m->flags0 &= ~(GOBJ_FLAG0_DEAD | GOBJ_FLAG0_ACTIVE | GOBJ_FLAG0_ON);
         m->cas = NULL;
         m->flags1 &= 0x7F;
-        m->anim->cachedLight = 0;
-        m->anim->lightAttr = ANIM_LIGHT_FIXED | 7;
+        m->anim->data.color = 0;
+        m->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 7;
         m->flags20 |= GOBJ_FLAG20_KEEP_UPRIGHT;
         ObjectMakeMinimumBox(m, 0x20, 0x10, 0x20);
         break;

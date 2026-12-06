@@ -282,7 +282,7 @@ static void iCASEnterAnimSet(GameObjectRuntime *rt, CASAnimSet *set, u8 *req, s3
         rt->cas->flags &= ~set->clearFlags;
     }
     if (set->modelData != NULL) {
-        *(CASModelData *)rt->anim->model = *set->modelData;
+        *(CASModelData *)rt->anim->master = *set->modelData;
     }
     if (req[0] == 1 && (rt->cas->flags & 0x100000)) {
         rt->cas->flags &= ~0x100000;
@@ -438,7 +438,7 @@ typedef struct CASModelExt {
     /* 0x164 */ u8 *data;
 } CASModelExt;
 
-/* GameObjectModel with the field past 0x28 */
+/* EGSMasterAnim with the field past 0x28 */
 typedef struct CASModel {
     /* 0x00 */ u8 unk00[0x28];
     /* 0x28 */ u32 flags;
@@ -459,11 +459,11 @@ void CASSetAnimFrame(s32 id, s32 anim, s32 frame) {
     rt = gameObjectsInfo[id].runtime;
     EGSDisplayHAStartUnique(rt->anim, anim, 0);
     EGSDisplayHASetCurrentFrame(rt->anim, anim, frame);
-    if (rt->anim->unk00[8] & 0x10) {
+    if (rt->anim->flags & EGS_ANIM_UNPOSED) {
         EGSDisplayAnimateHMD(rt->anim);
         EGSFrameUpdateHierarchy(rt->anim->frame);
-        rt->anim->unk00[8] |= 4;
-        rt->anim->unk00[8] &= ~0x10;
+        rt->anim->flags |= 4;
+        rt->anim->flags &= ~0x10;
     }
 }
 
@@ -484,7 +484,7 @@ CASHipMotion *CASGetHipMotion(s32 id) {
         hips = EGSDisplayHAGetHipMotionArray(ha);
         if (hips != NULL) {
             if (GOBJ_TYPE(id) != GOBJ_TYPE_BOSS) {
-                model = (CASModel *)rt->anim->model;
+                model = (CASModel *)rt->anim->master;
                 if (model->flags & 0x2000000) {
                     data = model->data;
                 } else {
@@ -720,11 +720,11 @@ static void iCASStartAnimSet(GameObjectRuntime *rt, CASAnimSet *set, u8 *req, s3
                 layer = -1;
             }
         } while (layer != -1);
-        if (started && (rt->anim->unk00[8] & 0x10)) {
+        if (started && (rt->anim->flags & EGS_ANIM_UNPOSED)) {
             EGSDisplayAnimateHMD(rt->anim);
             EGSFrameUpdateHierarchy(rt->anim->frame);
-            rt->anim->unk00[8] |= 4;
-            rt->anim->unk00[8] &= ~0x10;
+            rt->anim->flags |= 4;
+            rt->anim->flags &= ~0x10;
         }
     }
 }

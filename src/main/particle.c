@@ -225,7 +225,7 @@ static VECTOR mWireDir; /* wire direction */
 static VECTOR mWind; /* wind (x, z used) */
 #line 171
 
-/* View of the player's GameObjectAnim used by the fence sparks. */
+/* View of the player's EGSAnim used by the fence sparks. */
 typedef struct PlayerAnimView {
     /* 0x00 */ u8 unk00[0xB];
     /* 0x0B */ u8 flags0B;
@@ -702,13 +702,13 @@ void ParticleBreath(s32 id) {
     if (id == gPlayerOffset && gSniperMode && gCurrentWeapon == WEAPON_SNIPER_RIFLE) {
         return;
     }
-    pos.vx = gobj->anim->frames[0]->matrix.t[0];
-    pos.vy = gobj->anim->frames[0]->matrix.t[1];
-    pos.vz = gobj->anim->frames[0]->matrix.t[2];
+    pos.vx = gobj->anim->data.frames[0]->matrix.t[0];
+    pos.vy = gobj->anim->data.frames[0]->matrix.t[1];
+    pos.vz = gobj->anim->data.frames[0]->matrix.t[2];
     pos.vy = -pos.vy + 8;
-    dir.vx = gobj->anim->frames[0]->matrix.m[0][2];
-    dir.vy = gobj->anim->frames[0]->matrix.m[1][2];
-    dir.vz = gobj->anim->frames[0]->matrix.m[2][2];
+    dir.vx = gobj->anim->data.frames[0]->matrix.m[0][2];
+    dir.vy = gobj->anim->data.frames[0]->matrix.m[1][2];
+    dir.vz = gobj->anim->data.frames[0]->matrix.m[2][2];
     dir.vy = -dir.vy;
     ParticleInitLifeColorNoInfrared(8, 0x1E1E1E);
     mStartFlags = 0x10;
@@ -768,7 +768,7 @@ s32 ParticleDamageDelay(s32 id, VECTOR *target) {
         if (GOBJ_TYPE(gobj->id) != GOBJ_TYPE_CHOPPER) {
             return 0;
         }
-        gun = gobj->anim->frames[4];
+        gun = gobj->anim->data.frames[4];
         tip.vx = gun->matrix.t[0];
         tip.vy = gun->matrix.t[1];
         tip.vz = gun->matrix.t[2];
@@ -819,9 +819,9 @@ void ParticleTaserGetDestination(GameObjectRuntime *target, VECTOR *out) {
     if (mTaserFromSniper) {
         *out = *SniperGetTarget(tmp);
     } else if (target != NULL) {
-        out->vx = target->anim->frames[mTaserTargetBone]->matrix.t[0];
-        out->vy = target->anim->frames[mTaserTargetBone]->matrix.t[1];
-        out->vz = target->anim->frames[mTaserTargetBone]->matrix.t[2];
+        out->vx = target->anim->data.frames[mTaserTargetBone]->matrix.t[0];
+        out->vy = target->anim->data.frames[mTaserTargetBone]->matrix.t[1];
+        out->vz = target->anim->data.frames[mTaserTargetBone]->matrix.t[2];
         out->vy = -out->vy;
     } else {
         *out = mTaserShooter->target->losPos;
@@ -846,9 +846,9 @@ void ParticleTaser(VECTOR *pos) {
     mTaserShooter = gObjPlayer;
     mTaserFromSniper = gSniperMode;
     if (target != NULL) {
-        dest.vx = target->anim->frames[mTaserTargetBone]->matrix.t[0];
-        dest.vy = target->anim->frames[mTaserTargetBone]->matrix.t[1];
-        dest.vz = target->anim->frames[mTaserTargetBone]->matrix.t[2];
+        dest.vx = target->anim->data.frames[mTaserTargetBone]->matrix.t[0];
+        dest.vy = target->anim->data.frames[mTaserTargetBone]->matrix.t[1];
+        dest.vz = target->anim->data.frames[mTaserTargetBone]->matrix.t[2];
         dest.vy = -dest.vy;
     } else {
         dest = *pos;
@@ -1148,7 +1148,7 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
     }
 }
 
-/* Ambient light of the object's sector (GameObjectAnim 0x1C) */
+/* Ambient light of the object's sector (EGSAnim 0x1C) */
 typedef struct AnimLightView {
     /* 0x00 */ u8 unk00[4];
     /* 0x04 */ s16 r;
@@ -1156,7 +1156,7 @@ typedef struct AnimLightView {
     /* 0x08 */ s16 b;
 } AnimLightView;
 
-/* View of GameObjectAnim with the light and per-bone frames. */
+/* View of EGSAnim with the light and per-bone frames. */
 typedef struct FootAnimView {
     /* 0x00 */ u8 unk00[0xC];
     /* 0x0C */ EGSFrame *frame;
@@ -1213,7 +1213,7 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR *target) {
         VECTOR dir;
         EGSFrame *gun;
 
-        gun = gobj->anim->frames[4];
+        gun = gobj->anim->data.frames[4];
         mGunTip.vx = gun->matrix.t[0];
         mGunTip.vy = gun->matrix.t[1];
         mGunTip.vz = gun->matrix.t[2];
@@ -1287,18 +1287,18 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR *target) {
 
             fd = &mGunTip;
             fd->vx = anim->frames[8]->matrix.t[0];
-            fd->vy = gobj->anim->frames[8]->matrix.t[1];
-            fd->vz = gobj->anim->frames[8]->matrix.t[2];
+            fd->vy = gobj->anim->data.frames[8]->matrix.t[1];
+            fd->vz = gobj->anim->data.frames[8]->matrix.t[2];
             fd->vy = -fd->vy + 8;
-            mat.m[0][0] = gobj->anim->frames[8]->matrix.m[0][0];
-            mat.m[0][1] = -gobj->anim->frames[8]->matrix.m[0][1];
-            mat.m[0][2] = gobj->anim->frames[8]->matrix.m[0][2];
-            mat.m[1][0] = -gobj->anim->frames[8]->matrix.m[1][0];
-            mat.m[1][1] = gobj->anim->frames[8]->matrix.m[1][1];
-            mat.m[1][2] = -gobj->anim->frames[8]->matrix.m[1][2];
-            mat.m[2][0] = gobj->anim->frames[8]->matrix.m[2][0];
-            mat.m[2][1] = -gobj->anim->frames[8]->matrix.m[2][1];
-            mat.m[2][2] = gobj->anim->frames[8]->matrix.m[2][2];
+            mat.m[0][0] = gobj->anim->data.frames[8]->matrix.m[0][0];
+            mat.m[0][1] = -gobj->anim->data.frames[8]->matrix.m[0][1];
+            mat.m[0][2] = gobj->anim->data.frames[8]->matrix.m[0][2];
+            mat.m[1][0] = -gobj->anim->data.frames[8]->matrix.m[1][0];
+            mat.m[1][1] = gobj->anim->data.frames[8]->matrix.m[1][1];
+            mat.m[1][2] = -gobj->anim->data.frames[8]->matrix.m[1][2];
+            mat.m[2][0] = gobj->anim->data.frames[8]->matrix.m[2][0];
+            mat.m[2][1] = -gobj->anim->data.frames[8]->matrix.m[2][1];
+            mat.m[2][2] = gobj->anim->data.frames[8]->matrix.m[2][2];
             mShotDir.vx = mat.m[0][1];
             mShotDir.vy = mat.m[1][1];
             mShotDir.vz = mat.m[2][1];
@@ -1318,9 +1318,9 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR *target) {
             register void *pa __asm__("$4");
 
             p = &mParticles[g->head];
-            hand.vx = gobj->anim->frames[7]->matrix.t[0];
-            hand.vy = gobj->anim->frames[7]->matrix.t[1];
-            hand.vz = gobj->anim->frames[7]->matrix.t[2];
+            hand.vx = gobj->anim->data.frames[7]->matrix.t[0];
+            hand.vy = gobj->anim->data.frames[7]->matrix.t[1];
+            hand.vz = gobj->anim->data.frames[7]->matrix.t[2];
             hand.vy = -hand.vy;
             mLastShellGroup = g;
             floor = mDefaultFloorY;
@@ -1380,8 +1380,8 @@ void ParticleFootSplash(s32 foot) {
             bone = BONE_RIGHT_FOOT;
         }
         pos.vx = anim->frames[bone]->matrix.t[0];
-        pos.vy = gObjPlayer->anim->frames[bone]->matrix.t[1];
-        pos.vz = gObjPlayer->anim->frames[bone]->matrix.t[2];
+        pos.vy = gObjPlayer->anim->data.frames[bone]->matrix.t[1];
+        pos.vz = gObjPlayer->anim->data.frames[bone]->matrix.t[2];
         pos.vy = -pos.vy;
         pos.vy = mDefaultFloorY; /* the foot height is overridden by the floor */
         ParticleInitAngle(0x555, 0, 0xFF);
@@ -3670,7 +3670,7 @@ void ParticleUpdateGlass(ParticleGroup *g) {
     }
 }
 
-/* View of GameObjectAnim's bounding box */
+/* View of EGSAnim's bounding box */
 typedef struct SnowAnimView {
     /* 0x00 */ u8 unk00[0x1C];
     /* 0x1C */ struct {
@@ -3741,9 +3741,9 @@ void ParticleDisplayRain(ParticleGroup *g) {
         head &= 0xFF00FF00;
         tail &= 0xFF00;
     }
-    player.vx = gobj->anim->frames[13]->matrix.t[0];
-    player.vy = gobj->anim->frames[13]->matrix.t[1];
-    player.vz = gobj->anim->frames[13]->matrix.t[2];
+    player.vx = gobj->anim->data.frames[13]->matrix.t[0];
+    player.vy = gobj->anim->data.frames[13]->matrix.t[1];
+    player.vz = gobj->anim->data.frames[13]->matrix.t[2];
     top = player.vy = -player.vy;
     floor = ParticleFindFloor(mDefaultFloorY);
     cam.vx = (*mCameraFrame)->matrix.t[0];
@@ -4628,13 +4628,13 @@ void ParticleUpdate(void) {
             if (!gSniperMode) {
                 WeaponGetTip(gObjPlayer, &mWireStart);
             } else {
-                mWireStart.vx = gObjPlayer->anim->frames[11]->matrix.t[0];
-                mWireStart.vy = gObjPlayer->anim->frames[11]->matrix.t[1];
-                mWireStart.vz = gObjPlayer->anim->frames[11]->matrix.t[2];
+                mWireStart.vx = gObjPlayer->anim->data.frames[11]->matrix.t[0];
+                mWireStart.vy = gObjPlayer->anim->data.frames[11]->matrix.t[1];
+                mWireStart.vz = gObjPlayer->anim->data.frames[11]->matrix.t[2];
                 mWireStart.vy = -mWireStart.vy;
-                base.vx = gObjPlayer->anim->frames[5]->matrix.t[0];
-                base.vy = gObjPlayer->anim->frames[5]->matrix.t[1];
-                base.vz = gObjPlayer->anim->frames[5]->matrix.t[2];
+                base.vx = gObjPlayer->anim->data.frames[5]->matrix.t[0];
+                base.vy = gObjPlayer->anim->data.frames[5]->matrix.t[1];
+                base.vz = gObjPlayer->anim->data.frames[5]->matrix.t[2];
                 base.vy = -base.vy;
                 mWireStart.vx += mWireStart.vx - base.vx;
                 mWireStart.vz += mWireStart.vz - base.vz;

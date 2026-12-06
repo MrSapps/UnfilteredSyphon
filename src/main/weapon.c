@@ -142,7 +142,7 @@ typedef struct WeaponAnim {
     /* 0x10 */ WeaponMasterAnim *masterAnim;
     /* 0x14 */ u8 unk14[2];
     /* 0x16 */ u16 pickupData; /* low byte */
-    /* 0x18 */ GameObjectAnim *holder; /* owner's anim while held */
+    /* 0x18 */ EGSAnim *holder; /* owner's anim while held */
 } WeaponAnim;
 
 /* .bss (0x80118A58..0x80118FC0) */
@@ -428,18 +428,18 @@ s32 WeaponGetTip(Gobj *gobj, VECTOR *tip) {
     tip->vx = 0;
     tip->vy = info->tipY;
     tip->vz = info->tipZ;
-    mWeaponHandMatrix.m[0][0] = gobj->anim->frames[8]->matrix.m[0][0];
-    mWeaponHandMatrix.m[0][1] = -gobj->anim->frames[8]->matrix.m[0][1];
-    mWeaponHandMatrix.m[0][2] = gobj->anim->frames[8]->matrix.m[0][2];
-    mWeaponHandMatrix.m[1][0] = -gobj->anim->frames[8]->matrix.m[1][0];
-    mWeaponHandMatrix.m[1][1] = gobj->anim->frames[8]->matrix.m[1][1];
-    mWeaponHandMatrix.m[1][2] = -gobj->anim->frames[8]->matrix.m[1][2];
-    mWeaponHandMatrix.m[2][0] = gobj->anim->frames[8]->matrix.m[2][0];
-    mWeaponHandMatrix.m[2][1] = -gobj->anim->frames[8]->matrix.m[2][1];
-    mWeaponHandMatrix.m[2][2] = gobj->anim->frames[8]->matrix.m[2][2];
-    mWeaponHandMatrix.t[0] = gobj->anim->frames[8]->matrix.t[0];
-    mWeaponHandMatrix.t[1] = -gobj->anim->frames[8]->matrix.t[1];
-    mWeaponHandMatrix.t[2] = gobj->anim->frames[8]->matrix.t[2];
+    mWeaponHandMatrix.m[0][0] = gobj->anim->data.frames[8]->matrix.m[0][0];
+    mWeaponHandMatrix.m[0][1] = -gobj->anim->data.frames[8]->matrix.m[0][1];
+    mWeaponHandMatrix.m[0][2] = gobj->anim->data.frames[8]->matrix.m[0][2];
+    mWeaponHandMatrix.m[1][0] = -gobj->anim->data.frames[8]->matrix.m[1][0];
+    mWeaponHandMatrix.m[1][1] = gobj->anim->data.frames[8]->matrix.m[1][1];
+    mWeaponHandMatrix.m[1][2] = -gobj->anim->data.frames[8]->matrix.m[1][2];
+    mWeaponHandMatrix.m[2][0] = gobj->anim->data.frames[8]->matrix.m[2][0];
+    mWeaponHandMatrix.m[2][1] = -gobj->anim->data.frames[8]->matrix.m[2][1];
+    mWeaponHandMatrix.m[2][2] = gobj->anim->data.frames[8]->matrix.m[2][2];
+    mWeaponHandMatrix.t[0] = gobj->anim->data.frames[8]->matrix.t[0];
+    mWeaponHandMatrix.t[1] = -gobj->anim->data.frames[8]->matrix.t[1];
+    mWeaponHandMatrix.t[2] = gobj->anim->data.frames[8]->matrix.t[2];
     ApplyMatrixLV(&mWeaponHandMatrix, (VECTOR *)tip, (VECTOR *)tip);
     tip->vx += mWeaponHandMatrix.t[0];
     tip->vy += mWeaponHandMatrix.t[1];
@@ -540,7 +540,7 @@ void WeaponReplace(Gobj *gobj) {
         anim->holder = NULL;
         anim->unk09 = 0x11;
         anim->holder = gobj->anim;
-        frame = gobj->anim->frames;
+        frame = gobj->anim->data.frames;
         anim->frame = *(gobj->kind != GOBJ_KIND_CHOPPER ? &frame[8] : &frame[4]);
         anim->masterAnim = info->masterAnim;
         anim->pickupData = GOBJ_INFO_NPC_WEAPON(&gameObjectsInfo[gobj->id]);
@@ -624,7 +624,7 @@ void WeaponDrop(Gobj *gobj, u8 keep) {
                     if ((gobj->id == gPlayerOffset || (GOBJ_INFO_WORD(&gameObjectsInfo[gobj->id]) & GOBJ_INFO_FLAK_JACKET)) &&
                         gobj->healthInfo->armor != 0) {
                         vest = iWeaponAllocateAnim(mWeaponAnimOwner[i], &slot);
-                        mWeaponFrames[slot] = *gobj->anim->frames[0xD];
+                        mWeaponFrames[slot] = *gobj->anim->data.frames[0xD];
                         mWeaponFrames[slot].matrix.t[1] = frame->matrix.t[1];
                         mWeaponFrames[slot].node = NULL;
                         vest->pickupData = 0x80;

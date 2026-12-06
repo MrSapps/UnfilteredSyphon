@@ -270,7 +270,7 @@ void iTextPlaceMarker(TextString *s, s32 index) {
     gobj = gameObjectsInfo[s->speed].runtime;
     line = &mTextMarkerLines[index * 2];
     if (LevelGameObjectHasModel(gobj->id)) {
-        model = (TextModelBounds *)gobj->anim->model;
+        model = (TextModelBounds *)gobj->anim->master;
         pos.vx = gobj->anim->frame->matrix.t[0];
         pos.vy = gobj->anim->frame->matrix.t[1];
         pos.vz = gobj->anim->frame->matrix.t[2];

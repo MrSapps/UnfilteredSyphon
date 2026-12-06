@@ -36,15 +36,11 @@ typedef struct EGSMasterAnim {
                               * for distant objects, x-ray model, blinking pickup */
     /* 0x28 */ u32 flags; /* EGS_MASTER_* */
     /* 0x2C */ void *anims; /* HMD animation data (EGSAnimHMDLink) */
-    /* collision box (gtegeo.c's LOSBox), set up by InitBxv */
-    /* 0x30 */ s32 bxvId; /* 0 for see-through-proof objects, -1 otherwise */
-    /* 0x34 */ u8 unk34[6];
-    /* 0x3A */ s16 radius; /* collision test range */
-    /* 0x3C */ u8 unk3C[0x38];
-    /* 0x74 */ s32 bxvState; /* -1 until InitBxv ran */
+    /* 0x30 */ CobjBxv bxv; /* collision box, set up by InitBxv */
 } EGSMasterAnim; /* size 0x78 */
 
 /* EGSMasterAnim.flags */
+#define EGS_MASTER_BXV_WIDE 0x8000  /* InitBxv: collision test range from the full box size, not half */
 #define EGS_MASTER_ATTACHED 0x10000  /* weapon models: drawn with the anim they are attached to */
 #define EGS_MASTER_SECTOR_O 0x20000  /* terrain sectors (SetupTerrain, from the file name): name starts with O */
 #define EGS_MASTER_SECTOR_8 0x100000 /* ... with 8 */
@@ -74,14 +70,29 @@ typedef struct EGSAnim {
     /* 0x0B */ u8 flags3; /* EGS_ANIM3_* */
     /* 0x0C */ EGSFrame *frame;
     /* 0x10 */ EGSMasterAnim *master;
-    /* 0x14 */ s16 owner; /* EGS_ANIM_OWNER_GOBJ | gameObjectsInfo index */
-    /* 0x16 */ s16 side; /* 1/-1: in front of/behind the player, sorted with an OT bias */
+    /* 0x14 */ u16 owner; /* EGS_ANIM_OWNER_GOBJ | gameObjectsInfo index, 0 for none */
+    /* 0x16 */ s16 side; /* characters: 1/-1 in front of/behind the player (LOSGetSortOrder), sorted
+                          * with an OT bias; other models: 1 once collided with (GobjCollideLoop) */
     /* 0x18 */ EGSAnimData data;
     /* 0x1C */ EGSAnimLight *light; /* HMDs */
     /* 0x20 */ EGSListNode *haList; /* running hierarchical animations (HAnimation) */
     /* 0x24 */ SVECTOR *rot; /* per-bone rotations */
     /* 0x28 */ struct EGSFaceNode *faceList; /* collision faces gathered this frame */
 } EGSAnim; /* size 0x2C */
+
+/* The head of an EGSAnim: all an EGSAnimSimpleCreate anim has (0x1C bytes). */
+typedef struct EGSSimpleAnim {
+    /* 0x00 */ EGSListNode *node[2];
+    /* 0x08 */ u8 flags;
+    /* 0x09 */ u8 lightAttr;
+    /* 0x0A */ u8 flags2;
+    /* 0x0B */ u8 flags3;
+    /* 0x0C */ EGSFrame *frame;
+    /* 0x10 */ EGSMasterAnim *master;
+    /* 0x14 */ u16 owner;
+    /* 0x16 */ s16 side;
+    /* 0x18 */ EGSAnimData data;
+} EGSSimpleAnim; /* size 0x1C */
 
 /* EGSAnim.flags */
 #define EGS_ANIM_SKIP_FRAME 0x04 /* not drawn this frame (first frame of a new pose) */
@@ -101,19 +112,25 @@ typedef struct EGSAnim {
 
 /* EGSAnim.flags2 */
 #define EGS_ANIM2_DETAIL 0x04 /* drawing master->detail (EGSAnimShowDetailDef) */
+#define EGS_ANIM2_HAS_DETAIL 0x08 /* master->detail is set (x-ray / destroyed model) */
 #define EGS_ANIM2_GUN_FLASH 0x10 /* EGSAnimGunFlash: lit by the flash, a point source */
 #define EGS_ANIM2_FAR_VISIBLE 0x20 /* bigger on-screen test range */
 #define EGS_ANIM2_NO_CULL 0x40 /* drawn however far away */
 #define EGS_ANIM2_ATTACHED_LIT 0x80 /* lit by the anim it is attached to this frame */
 
 /* EGSAnim.flags3 */
-#define EGS_ANIM3_NEAR_BIAS 0x01
+#define EGS_ANIM3_NEAR_BIAS 0x01 /* player (CAS flags 0x100002): OT bias kept at 24 */
+#define EGS_ANIM3_SOLID 0x02     /* CobjAddCollisionBoxGobj solid: registered as a collision box */
+#define EGS_ANIM3_BULLETS 0x04   /* CobjAddCollisionBoxGobj bullets: blocks and pushes */
+#define EGS_ANIM3_COLLISION_BOX (EGS_ANIM3_SOLID | EGS_ANIM3_BULLETS)
 #define EGS_ANIM3_BEHIND 0x10 /* OT bias -72 */
-#define EGS_ANIM3_BEHIND_NEAR 0x20 /* OT bias -24 */
-#define EGS_ANIM3_CLOSE 0x80
+#define EGS_ANIM3_BEHIND_NEAR 0x20 /* OT bias -24; NPCs: a dead body in sight */
+#define EGS_ANIM3_IN_SIGHT 0x40 /* NPCs: not hidden by anything right in front of the camera (npc.c LOS check) */
+#define EGS_ANIM3_ON_TRIANGLE 0x80 /* friendly.c: standing on a triangle face (player OT bias 18) */
 
 /* EGSAnim.owner */
 #define EGS_ANIM_OWNER_GOBJ 0x2000
+#define EGS_ANIM_OWNER_INDEX 0x3FF /* gameObjectsInfo index of an EGS_ANIM_OWNER_GOBJ anim */
 
 /* Defined in egsanim.c */
 extern s16 masterAnimCount;

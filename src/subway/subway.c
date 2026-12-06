@@ -10,6 +10,7 @@ static const char mEmptyString[] = "";
 #include "particle.h"
 #include "sniper.h"
 #include "sound.h"
+#include "egsdisp.h"
 #include "strings.h"
 #include "egsdisp.h"
 #include "camera.h"
@@ -41,9 +42,6 @@ static const char mEmptyString[] = "";
 
 /* Object messages (SysMsg.id) */
 
-
-/* SubwayAnim.flags8 */
-#define ANIM_FLAG_HIDDEN 0x08
 
 /* Objectives */
 #define OBJ_KRAVITCH_COMM_ARRAY 0
@@ -120,29 +118,6 @@ typedef struct ChaseFlags {
     u8 done : 1;        /* reached the end of the chase area (or dead) */
 } ChaseFlags;
 
-/* EGSDisplay texture animation (EGSTexAnim in egsdisp.c) */
-typedef struct SubwayTexAnim {
-    /* 0x00 */ EGSListNode *node;
-    /* 0x04 */ u8 count;
-    /* 0x05 */ u8 delay;
-    /* 0x06 */ u16 frame;
-    /* 0x08 */ u8 w;
-    /* 0x09 */ u8 h;
-} SubwayTexAnim;
-
-/* EGSDisplay flashlight (EGSFlashlight in egsdisp.c) */
-typedef struct SubwayFlashlight {
-    /* 0x00 */ EGSListNode *node;
-    /* 0x04 */ s32 headFlag;
-    /* 0x08 */ struct SubwayFrame *frame;
-    /* 0x0C */ s32 range;
-    /* 0x10 */ s32 width;
-    /* 0x14 */ s32 shift;
-    /* 0x18 */ s32 unk18;
-    /* 0x1C */ s32 color;
-    /* 0x20 */ MATRIX ws;
-} SubwayFlashlight; /* size 0x40 */
-
 /* Camera shake (GameCamShake in gamecam.c) */
 typedef struct SubwayCamShake {
     /* 0x00 */ u8 active;
@@ -159,37 +134,13 @@ typedef struct SubwayMove {
     /* 0x190 */ s32 speed; /* path speed */
 } SubwayMove;
 
-typedef struct SubwayFrame {
-    /* 0x00 */ u8 unk00[4];
-    /* 0x04 */ s16 rot[8]; /* rotation matrix rows (rot[0], rot[3], rot[6]: facing) */
-    /* 0x14 */ VECTOR pos; /* y grows downwards */
-} SubwayFrame;
-
-
-typedef struct SubwayModel {
-    /* 0x00 */ s32 min[4]; /* bounding box: x, y, z */
-    /* 0x10 */ s32 max[4];
-    /* 0x20 */ u8 unk20[8];
-    /* 0x28 */ u32 flags;
-} SubwayModel;
-
-typedef struct SubwayAnim {
-    /* 0x00 */ u8 unk00[8];
-    /* 0x08 */ u8 flags8; /* ANIM_FLAG_HIDDEN */
-    /* 0x09 */ u8 lightAttr; /* ANIM_LIGHT_* */
-    /* 0x0A */ u8 flagsA;
-    /* 0x0B */ u8 flagsB;
-    /* 0x0C */ SubwayFrame *frame;
-    /* 0x10 */ SubwayModel *model;
-} SubwayAnim;
-
 /* GameObjectRuntime as used by this overlay */
 typedef struct SubwayRuntime {
     /* 0x00 */ u8 flags0;
     /* 0x01 */ u8 flags1; /* train cars: train index */
     /* 0x02 */ s16 id;
     /* 0x04 */ s32 pathSpeed; /* train cars: path speed at start */
-    /* 0x08 */ SubwayAnim *anim;
+    /* 0x08 */ EGSAnim *anim;
     /* 0x0C */ SubwayMove *move;
     /* 0x10 */ struct CASState *cas;
     /* 0x14 */ struct TargetInfo *target;
@@ -271,15 +222,15 @@ static VECTOR mPlatformLine[5] = { /* SUBWAY3 platform line points */
 static VECTOR mTrainShakeAxis = {0, 2, 0, 0};
 static s32 mAramovTaunts[3] = {0x121, 0x127, 0x12A}; /* XA lines */
 
-static SubwayTexAnim *mTexAnim0;
-static SubwayTexAnim *mTexAnim1;
+static EGSTexAnim *mTexAnim0;
+static EGSTexAnim *mTexAnim1;
 static u8 mTexAnim0On;
 static u8 mTexAnim1On;
-static SubwayFlashlight mHeadlight; /* train headlight */
+static EGSFlashlight mHeadlight; /* train headlight */
 static VECTOR mPlatformNormal;    /* SUBWAY3 platform line normal */
 static SubwayCamShake mTrainShake;
 static VECTOR mCarStartPos[TRAIN_MAX][TRAIN_MAX_CARS];
-static SubwayFrame *mHeadlightFrame;
+static EGSFrame *mHeadlightFrame;
 static SubwayRuntime *mAramov;
 static s32 mTauntsLeft;
 static u32 mChaseStopTick; /* tick Aramov's pause ends */
@@ -301,16 +252,16 @@ extern u8 gEliminateRhoemerMsg[];
 extern LevelData *gLevData;
 extern u8 gObjPathScaleVector[];
 
-void EGSDisplayStartTextureAnimation(SubwayTexAnim *anim);
-void EGSDisplayStopTextureAnimation(SubwayTexAnim *anim);
-SubwayTexAnim *EGSDisplayInitTextureAnimation(void *dest, void *frames, s32 count, s32 delay, s32 frame);
-void EGSDisplayFlashlightInit(SubwayFlashlight *light);
-void EGSDisplayFlashlightParams(SubwayFlashlight *light, s32 range, s32 width, s32 shift);
-void EGSDisplayFlashlightFrame(SubwayFlashlight *light, SubwayFrame *frame, s32 headFlag);
-void EGSDisplayFlashlightOn(SubwayFlashlight *light);
-void EGSDisplayFlashlightOff(SubwayFlashlight *light);
+void EGSDisplayStartTextureAnimation(EGSTexAnim *anim);
+void EGSDisplayStopTextureAnimation(EGSTexAnim *anim);
+EGSTexAnim *EGSDisplayInitTextureAnimation(void *dest, void *frames, s32 count, s32 delay, s32 frame);
+void EGSDisplayFlashlightInit(EGSFlashlight *light);
+void EGSDisplayFlashlightParams(EGSFlashlight *light, s32 range, s32 width, s32 shift);
+void EGSDisplayFlashlightFrame(EGSFlashlight *light, EGSFrame *frame, s32 headFlag);
+void EGSDisplayFlashlightOn(EGSFlashlight *light);
+void EGSDisplayFlashlightOff(EGSFlashlight *light);
 void EGSDisplaySetTerrainFog(s32 dist, s32 arg1);
-void EGSFrameSetPosition(SubwayFrame *frame, s32 arg1, VECTOR *pos);
+void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR *pos);
 s32 GameSysFuzzyMathXZDistance(VECTOR *a, VECTOR *b);
 void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
 void EGSGeometry_GetFuzzyXZDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
@@ -429,10 +380,10 @@ static void TrainBuild(SubwayRuntime *rt) {
     rt->flags1 = mTrains.count;
     do {
         mCarIds[mTrains.count][n] = rt->id;
-        CARPOS(mTrains.count, n).vx = rt->anim->frame->pos.vx;
+        CARPOS(mTrains.count, n).vx = rt->anim->frame->matrix.t[0];
         found = 0;
-        CARPOS(mTrains.count, n).vy = rt->anim->frame->pos.vy;
-        CARPOS(mTrains.count, n).vz = rt->anim->frame->pos.vz;
+        CARPOS(mTrains.count, n).vy = rt->anim->frame->matrix.t[1];
+        CARPOS(mTrains.count, n).vz = rt->anim->frame->matrix.t[2];
         CARPOS(mTrains.count, n).vy = -CARPOS(mTrains.count, n).vy;
         info = gameObjectsInfo;
         for (i = 0; i < gLevelGameObjCount; i++, info++) {
@@ -515,9 +466,9 @@ static SubwayRuntime *TrainNearestCar(s32 train, SubwayRuntime *obj) {
     for (i = 0; i < count; i++) {
         car = RT(mCarIds[train][i]);
         if (car->flags0 & GOBJ_FLAG0_ACTIVE) {
-            carPos.vx = car->anim->frame->pos.vx;
-            carPos.vy = car->anim->frame->pos.vy;
-            carPos.vz = car->anim->frame->pos.vz;
+            carPos.vx = car->anim->frame->matrix.t[0];
+            carPos.vy = car->anim->frame->matrix.t[1];
+            carPos.vz = car->anim->frame->matrix.t[2];
             carPos.vy = -carPos.vy;
             dist = GameSysFuzzyMathXZDistance(&pos, &carPos);
             if (dist < bestDist) {
@@ -545,9 +496,9 @@ static s32 TrainAtPlayerLevel(void) {
     pos = ((SubwayRuntime *)gObjPlayer)->move->pos;
     for (; i < mTrains.count; i++) {
         head = RT(mHeadIds[i]);
-        (heads + i)->vx = head->anim->frame->pos.vx;
-        (heads + i)->vy = head->anim->frame->pos.vy;
-        (heads + i)->vz = head->anim->frame->pos.vz;
+        (heads + i)->vx = head->anim->frame->matrix.t[0];
+        (heads + i)->vy = head->anim->frame->matrix.t[1];
+        (heads + i)->vz = head->anim->frame->matrix.t[2];
         (heads + i)->vy = -(heads + i)->vy;
         dist = pos.vy - heads[i].vy;
         if (dist < 0) {
@@ -569,9 +520,9 @@ static s16 SubwayBombObjective(s32 id) {
     if (id == -1) {
         return 0;
     }
-    pos.vx = RT(id)->anim->frame->pos.vx;
-    pos.vy = RT(id)->anim->frame->pos.vy;
-    pos.vz = RT(id)->anim->frame->pos.vz;
+    pos.vx = RT(id)->anim->frame->matrix.t[0];
+    pos.vy = RT(id)->anim->frame->matrix.t[1];
+    pos.vz = RT(id)->anim->frame->matrix.t[2];
     ret = OBJ_TERMINAL_BOMB;
     pos.vy = -pos.vy;
     if (pos.vy >= UPPER_LEVEL_Y) {
@@ -605,9 +556,9 @@ static void SubwayShatterNearbyGlass(SubwayRuntime *rt, s16 by) {
     u16 flags;
 
     if (!(rt->flags0 & GOBJ_FLAG0_DEAD)) {
-        pos.vx = rt->anim->frame->pos.vx;
-        pos.vy = rt->anim->frame->pos.vy;
-        pos.vz = rt->anim->frame->pos.vz;
+        pos.vx = rt->anim->frame->matrix.t[0];
+        pos.vy = rt->anim->frame->matrix.t[1];
+        pos.vz = rt->anim->frame->matrix.t[2];
         pos.vy = -pos.vy;
         CameraGetDisplay(gCamera, &display);
         for (node = display->objects; node != NULL; node = node->next) {
@@ -864,9 +815,9 @@ static void SubwayCommArrayCheckFacing(SubwayRuntime *rt, VECTOR *pos) {
     s32 dot;
 
     if (!(rt->flags0 & GOBJ_FLAG0_USED)) {
-        dir.vx = ((SubwayRuntime *)gObjPlayer)->anim->frame->rot[0];
-        dir.vy = ((SubwayRuntime *)gObjPlayer)->anim->frame->rot[3];
-        dir.vz = ((SubwayRuntime *)gObjPlayer)->anim->frame->rot[6];
+        dir.vx = ((SubwayRuntime *)gObjPlayer)->anim->frame->matrix.m[0][2];
+        dir.vy = ((SubwayRuntime *)gObjPlayer)->anim->frame->matrix.m[1][2];
+        dir.vz = ((SubwayRuntime *)gObjPlayer)->anim->frame->matrix.m[2][2];
         dir.vy = -dir.vy;
         dot = (mCommArrayPos.vx - pos->vx) * dir.vx + (mCommArrayPos.vz - pos->vz) * dir.vz;
         if (dot >= 0) {
@@ -977,7 +928,7 @@ void iSubwayInit(void) {
             ObjectSetupCar(i);
         } else if (type == SUBWAY_TYPE_TARGET_2C && !bumped) {
             bumped = 1;
-            rt->anim->model->max[1] += 0x20;
+            rt->anim->master->box.max.vy += 0x20;
         } else if (rt->kind == GOBJ_KIND_TRAIN_CAR && gameObjectsInfo[i].refId == -1) {
             TrainBuild(rt);
         } else if (type == SUBWAY_TYPE_POWER_SWITCH || type == SUBWAY_TYPE_POWER_SWITCH2) {
@@ -995,14 +946,14 @@ void iSubwayInit(void) {
                 mSubwayFlags.powerOff = 1;
             }
         } else if (type == SUBWAY_TYPE_VIRUS) {
-            rt->anim->flags8 &= ~ANIM_FLAG_HIDDEN;
+            rt->anim->flags &= ~EGS_ANIM_HIDDEN;
             rt->flags0 |= GOBJ_FLAG0_USED;
         } else if (type == SUBWAY_TYPE_COMM_ARRAY) {
             mCommArray = rt;
             rt->flags0 |= GOBJ_FLAG0_MOVING;
-            mCommArrayPos.vx = mCommArray->anim->frame->pos.vx;
-            mCommArrayPos.vy = mCommArray->anim->frame->pos.vy;
-            mCommArrayPos.vz = mCommArray->anim->frame->pos.vz;
+            mCommArrayPos.vx = mCommArray->anim->frame->matrix.t[0];
+            mCommArrayPos.vy = mCommArray->anim->frame->matrix.t[1];
+            mCommArrayPos.vz = mCommArray->anim->frame->matrix.t[2];
             mCommArrayPos.vy = -mCommArrayPos.vy;
             if (mCommArray->healthInfo->health <= 0) {
                 mSubwayFlags.commArrayDead = 1;
@@ -1057,9 +1008,9 @@ static void TrainRealign(s32 train) {
             pos.vz = head.vz - mCarStartPos[train][0].vz + mCarStartPos[train][i].vz;
             EGSFrameSetPosition(car->anim->frame, 0, &pos);
         } else {
-            head.vx = car->anim->frame->pos.vx;
-            head.vy = car->anim->frame->pos.vy;
-            head.vz = car->anim->frame->pos.vz;
+            head.vx = car->anim->frame->matrix.t[0];
+            head.vy = car->anim->frame->matrix.t[1];
+            head.vz = car->anim->frame->matrix.t[2];
             head.vy = -head.vy;
         }
     }
@@ -1153,9 +1104,9 @@ static u8 TrainBlocksAramov(s32 train, VECTOR *pt) {
     last = RT(mCarIds[train][mCarCounts[train] - 1]);
     ret = last != TrainNearestCar(train, mAramov);
     if (!ret) {
-        pos.vx = last->anim->frame->pos.vx;
-        pos.vy = last->anim->frame->pos.vy;
-        pos.vz = last->anim->frame->pos.vz;
+        pos.vx = last->anim->frame->matrix.t[0];
+        pos.vy = last->anim->frame->matrix.t[1];
+        pos.vz = last->anim->frame->matrix.t[2];
         pos.vy = -pos.vy;
         EGSGeometry_GetFuzzyXZDistancePoint2Point(&pos, pt, &dist);
         ret = dist < 0x140;
@@ -1391,10 +1342,10 @@ void iSubway3Init(s32 mode) {
     gDefaultLevelDmgFX = 11;
 }
 
-#define GET_POS(v, frame)          \
-    ((v).vx = (frame)->pos.vx, \
-     (v).vy = (frame)->pos.vy, \
-     (v).vz = (frame)->pos.vz, \
+#define GET_POS(v, frame)           \
+    ((v).vx = (frame)->matrix.t[0], \
+     (v).vy = (frame)->matrix.t[1], \
+     (v).vz = (frame)->matrix.t[2], \
      (v).vy = -(v).vy)
 
 void TRAINObjDispatch(SysMsg *msg) {
@@ -1404,12 +1355,12 @@ void TRAINObjDispatch(SysMsg *msg) {
     u8 done;
     SubwayRuntime *rt;
     SubwayRuntime *last;
-    SubwayFrame *frame;
+    EGSFrame *frame;
     GameObjectHealth *health;
     s32 dy;
     s32 dist;
     s16 hp;
-    SubwayFlashlight *light;
+    EGSFlashlight *light;
     s16 type;
 
     rt = RT(msg->to);
@@ -1556,10 +1507,10 @@ void TRAINObjDispatch(SysMsg *msg) {
         rt->kind = GOBJ_KIND_TRAIN_CAR;
         LevelCreateGOBJ(rt->id, 0);
         PathSetupEX(rt, 1);
-        rt->anim->flagsA |= 0x20;
-        rt->anim->model->flags |= 0x8000;
+        rt->anim->flags2 |= EGS_ANIM2_FAR_VISIBLE;
+        rt->anim->master->flags |= EGS_MASTER_BXV_WIDE;
         rt->flags0 &= ~(GOBJ_FLAG0_ACTIVE | GOBJ_FLAG0_MOVING);
-        rt->anim->lightAttr = ANIM_LIGHT_FAR;
+        rt->anim->lightAttr = EGS_ANIM_LIGHT_FAR_FOG;
         if (type == SUBWAY_TYPE_TRAIN) {
             rt->activationRange = 0x96;
         } else {

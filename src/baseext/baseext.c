@@ -40,10 +40,6 @@ static const char mEmptyString[] = "";
 
 /* Object message ids (SysMsg.id), shared by every dispatcher */
 
-/* BaseextAnim.flags */
-#define ANIM_HIDDEN 0x08
-
-
 /* SysPlaySong sounds */
 #define SND_ALERT_MUSIC 0x10
 #define SND_WIND 0x1C
@@ -278,34 +274,13 @@ void ObjectSetAmbientSndIdxCallback(s32 (*cb)());
 void InterfaceStartCountdownAfterGameCam(s32 seconds, s32 arg1, void (*done)());
 void LevelSetDirectionPointerFlag(u8 flag);
 
-typedef struct LightColor {
-    /* 0x00 */ u8 unk00[4];
-    /* 0x04 */ s16 r;
-    /* 0x06 */ s16 g;
-    /* 0x08 */ s16 b;
-} LightColor;
-
-/* GameObjectRuntime.anim as seen by this overlay. */
-typedef struct BaseextAnim {
-    /* 0x00 */ u8 unk00[8];
-    /* 0x08 */ u8 flags;
-    /* 0x09 */ u8 lightAttr;
-    /* 0x0A */ u8 flags2;
-    /* 0x0B */ u8 unk0B;
-    /* 0x0C */ EGSFrame *frame;
-    /* 0x10 */ GameObjectModel *model;
-    /* 0x14 */ u8 unk14[4];
-    /* 0x18 */ s32 cachedLight; /* recomputed when 0 */
-    /* 0x1C */ LightColor *light;
-} BaseextAnim;
-
 /* GameObjectRuntime as seen by the alert light and spotlight dispatchers. */
 typedef struct LightRuntime {
     /* 0x00 */ u8 flags0;
     /* 0x01 */ u8 flags1; /* spotlight: low 7 bits ticks left to sweep while switched off */
     /* 0x02 */ s16 id;
     /* 0x04 */ u8 unk04[4];
-    /* 0x08 */ BaseextAnim *anim;
+    /* 0x08 */ EGSAnim *anim;
     /* 0x0C */ MoveInfo *move;
     /* 0x10 */ void *cas;
     /* 0x14 */ void *target;
@@ -321,23 +296,6 @@ typedef struct LightRuntime {
 #define LIGHT_TIMER(rt) ((rt)->flags1 & 0x7F)
 #define LIGHT_SET_TIMER(rt, t) ((rt)->flags1 = ((rt)->flags1 & 0x80) | ((t) & 0x7F))
 
-typedef struct BaseextTexAnim {
-    /* 0x00 */ u8 unk00[8];
-    /* 0x08 */ u8 w; /* VRAM rect copied each frame */
-    /* 0x09 */ u8 h;
-} BaseextTexAnim;
-
-/* EGSFlashlight (egsdisp.c), 0x40 bytes. */
-typedef struct BaseextFlashlight {
-    /* 0x00 */ u8 unk00[0x1C];
-    /* 0x1C */ s32 color; /* 0xBBGGRR */
-} BaseextFlashlight;
-
-typedef struct BaseextDisplayObj {
-    /* 0x00 */ u8 unk00[0x14];
-    /* 0x14 */ u16 id; /* low 10 bits object id, 0x2000 = game object */
-} BaseextDisplayObj;
-
 s32 PathGetNumPoints(GameObjectRuntime *rt);
 u8 PathObjectIsAtPoint(GameObjectRuntime *rt, s32 point);
 void PathHandleEx(void *rt, void *scale, s32 b, s32 c, s32 d, s32 e, u8 *done);
@@ -352,13 +310,13 @@ void CollisionGobjBasicInit(LightRuntime *rt, s32 a, s32 b, s32 c, s32 d, s32 e)
 void CobjAddBulletCollisionBoxGobj(LightRuntime *rt, s32 a, s32 b, s32 c);
 void CobjRemoveBulletCollisionBoxGobj(LightRuntime *rt);
 void TargetInitGobj(LightRuntime *rt, void *profile, s32 a, s32 b);
-void EGSAnimHideDetailDef(BaseextAnim *anim);
-void EGSAnimShowDetailDef(BaseextAnim *anim);
+void EGSAnimHideDetailDef(EGSAnim *anim);
+void EGSAnimShowDetailDef(EGSAnim *anim);
 void EGSFrameLookAtPoint(EGSFrame *frame, s32 arg1, VECTOR *point, s32 arg3);
-BaseextTexAnim *EGSDisplayInitTextureAnimation(void *a, void *b, s32 c, s32 d, s32 e);
-void EGSDisplayFlashlightInit(BaseextFlashlight *light);
-void EGSDisplayFlashlightParams(BaseextFlashlight *light, s32 a, s32 b, s32 c);
-void EGSDisplayFlashlightFrame(BaseextFlashlight *light, EGSFrame *frame, s32 arg2);
+EGSTexAnim *EGSDisplayInitTextureAnimation(void *a, void *b, s32 c, s32 d, s32 e);
+void EGSDisplayFlashlightInit(EGSFlashlight *light);
+void EGSDisplayFlashlightParams(EGSFlashlight *light, s32 a, s32 b, s32 c);
+void EGSDisplayFlashlightFrame(EGSFlashlight *light, EGSFrame *frame, s32 arg2);
 void EGSDisplayFlashlightOn(s32 light);
 void EGSDisplayFlashlightOff(s32 light);
 void LevelCreateGOBJ(s16 id, s32 hmd); /* init.ovl */
@@ -369,7 +327,7 @@ void iBaseextExplosivesDeath(s16 reason);
 void BaseextAlert(void);
 static void BaseextUpdateChargesText(void);
 static u8 BaseextCheckChargeDestroyed(s16 id, s16 by, s16 reason);
-static void BaseextCheckPlayerLit(BaseextAnim *anim);
+static void BaseextCheckPlayerLit(EGSAnim *anim);
 static void BaseextPlayAlertMusic(void);
 static void BaseextSetAlert(s32 quiet);
 
@@ -476,8 +434,8 @@ static void BaseextDestroyedCallback(s16 id, s16 by) {
 }
 
 /* Flash of the alarm light: once it stays bright the base goes on alert. */
-static void BaseextCheckPlayerLit(BaseextAnim *anim) {
-    LightColor *light;
+static void BaseextCheckPlayerLit(EGSAnim *anim) {
+    EGSAnimLight *light;
 
     light = anim->light;
     if (light->r + light->g + light->b >= PLAYER_LIT_LEVEL) {
@@ -704,7 +662,7 @@ static void BaseextKeyCallback(void) {
 }
 
 void iBaseextInit(s32 mode) {
-    BaseextAnim *anim;
+    EGSAnim *anim;
     GameObjectRuntime *rt;
     GameObjectInfo *info;
     int i;
@@ -716,7 +674,7 @@ void iBaseextInit(s32 mode) {
     s32 word;
     u32 mask;
 
-    anim = (BaseextAnim *)gameObjectsInfo[gPlayerOffset].runtime->anim;
+    anim = gameObjectsInfo[gPlayerOffset].runtime->anim;
     EGSDisplayRegisterFogScrim(&fogScrim);
     alertTime = 0;
     chargesTotal = 0;
@@ -769,7 +727,7 @@ void iBaseextInit(s32 mode) {
             chargesTotal++;
             if (rt->flags0 & GOBJ_FLAG0_USED) {
                 chargesPlanted++;
-                ((BaseextAnim *)rt->anim)->flags &= ~ANIM_HIDDEN;
+                rt->anim->flags &= ~EGS_ANIM_HIDDEN;
             }
         } else if (type == BASEEXT_TYPE_MISSILE) {
             indexed = (*(u32 *)rt & (GOBJ_FLAG0_MOVING | GOBJ_FLAG0_USED)) == GOBJ_FLAG0_USED; /* word load of flags0 */
@@ -823,8 +781,8 @@ static void Baseext2CountdownExpired(void) {
 
     if (!gDeviceDetonated) {
         for (node = gCamera->display->anims; node != NULL; node = node->next) {
-            id = ((BaseextDisplayObj *)node->data)->id;
-            if ((id & 0x2000) && (id &= 0x3FF) != GOBJ_ID_666 &&
+            id = ((EGSAnim *)node->data)->owner;
+            if ((id & EGS_ANIM_OWNER_GOBJ) && (id &= EGS_ANIM_OWNER_INDEX) != GOBJ_ID_666 &&
                 gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == BASEEXT_TYPE_CHARGE) {
                 rt = gameObjectsInfo[id].runtime;
                 if (rt->healthInfo->health > 0) {
@@ -864,7 +822,7 @@ void iBaseext2Init(s32 mode) {
     for (i = 0; i < gLevelGameObjCount; i++) {
         if (i != GOBJ_ID_666 && gameObjectsModelInfo[gameObjectsInfo[i].modelIndex].type == BASEEXT_TYPE_CHARGE) {
             rt = gameObjectsInfo[i].runtime;
-            ((BaseextAnim *)rt->anim)->flags &= ~ANIM_HIDDEN;
+            rt->anim->flags &= ~EGS_ANIM_HIDDEN;
             rt->flags0 |= GOBJ_FLAG0_USED;
         }
     }
@@ -1011,7 +969,7 @@ static void *BunkerUseString(s16 id) {
 }
 
 void iBunkerInit(s32 mode) {
-    BaseextTexAnim *texAnim;
+    EGSTexAnim *texAnim;
     GameObjectRuntime *rt;
     int i;
     int type;
@@ -1072,7 +1030,7 @@ void iBunkerInit(s32 mode) {
 }
 
 /* Alert light helpers: the light's flashlight handle is kept in its refId. */
-static void AlertLightInitFlashlight(LightRuntime *rt, BaseextFlashlight *light) {
+static void AlertLightInitFlashlight(LightRuntime *rt, EGSFlashlight *light) {
     EGSDisplayFlashlightInit(light);
     EGSDisplayFlashlightParams(light, 0x78, 0xE, 4);
     light->color = 0xFF; /* red */
@@ -1097,7 +1055,7 @@ static void AlertLightStop(LightRuntime *rt) {
 
 void ALERTLIGHTObjDispatch(SysMsg *msg) {
     LightRuntime *rt;
-    BaseextFlashlight *light;
+    EGSFlashlight *light;
 
     rt = (LightRuntime *)gameObjectsInfo[msg->to].runtime;
     switch (msg->id) {
@@ -1145,8 +1103,8 @@ void ALERTLIGHTObjDispatch(SysMsg *msg) {
         TargetInitGobj(rt, &lightTargetInfo, 0, 0);
         rt->cas = NULL;
         rt->drawRange = 0xA0;
-        rt->anim->cachedLight = 0;
-        rt->anim->lightAttr = ANIM_LIGHT_FIXED | 7;
+        rt->anim->data.color = 0;
+        rt->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 7;
         rt->flags0 |= GOBJ_FLAG0_ON;
         rt->flags0 &= ~(GOBJ_FLAG0_ACTIVE | GOBJ_FLAG0_DEAD);
         MovementGobjInit(rt, 0, 0, 0, 0);
@@ -1162,7 +1120,7 @@ void ALERTLIGHTObjDispatch(SysMsg *msg) {
 
 void SPOTLIGHTObjDispatch(SysMsg *msg) {
     LightRuntime *rt;
-    BaseextFlashlight *light;
+    EGSFlashlight *light;
     EGSFrame *frame;
     MoveInfo *move;
     VECTOR saved;
@@ -1221,8 +1179,8 @@ void SPOTLIGHTObjDispatch(SysMsg *msg) {
     case MSG_RESTORE_STATE:
         if (rt->healthInfo->health <= 0) {
             EGSAnimShowDetailDef(rt->anim);
-            rt->anim->cachedLight = 0;
-            rt->anim->lightAttr = ANIM_LIGHT_FIXED | 4;
+            rt->anim->data.color = 0;
+            rt->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 4;
             if (rt->flags0 & GOBJ_FLAG0_ON) {
                 rt->flags0 &= ~GOBJ_FLAG0_ON;
                 EGSDisplayFlashlightOff(gameObjectsInfo[rt->id].refId);
@@ -1233,14 +1191,14 @@ void SPOTLIGHTObjDispatch(SysMsg *msg) {
         if (rt->healthInfo->health > 0) {
             rt->flags0 ^= GOBJ_FLAG0_ON;
             if (rt->flags0 & GOBJ_FLAG0_ON) {
-                rt->anim->cachedLight = 0;
-                rt->anim->lightAttr = ANIM_LIGHT_FIXED | 0xC;
+                rt->anim->data.color = 0;
+                rt->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 0xC;
                 if (rt->flags0 & GOBJ_FLAG0_ACTIVE) {
                     EGSDisplayFlashlightOn(gameObjectsInfo[rt->id].refId);
                 }
             } else {
-                rt->anim->cachedLight = 0;
-                rt->anim->lightAttr = ANIM_LIGHT_FIXED | 4;
+                rt->anim->data.color = 0;
+                rt->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 4;
                 if (rt->flags0 & GOBJ_FLAG0_ACTIVE) {
                     EGSDisplayFlashlightOff(gameObjectsInfo[rt->id].refId);
                 }
@@ -1253,8 +1211,8 @@ void SPOTLIGHTObjDispatch(SysMsg *msg) {
         TargetInitGobj(rt, &lightTargetInfo, 0, 0);
         rt->cas = NULL;
         rt->drawRange = 0xC8;
-        rt->anim->cachedLight = 0;
-        rt->anim->lightAttr = ANIM_LIGHT_FIXED | 0xC;
+        rt->anim->data.color = 0;
+        rt->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 0xC;
         rt->flags0 |= GOBJ_FLAG0_ON;
         rt->flags0 &= ~(GOBJ_FLAG0_ACTIVE | GOBJ_FLAG0_DEAD);
         if (rt->anim->flags2 & 8) {

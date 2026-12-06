@@ -384,7 +384,7 @@ void SortHMDs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer)
         } else {
             d = 24;
             if (isGabe && !(anim->flags3 & 1)) {
-                if (gabe->flags3 & EGS_ANIM3_CLOSE) {
+                if (gabe->flags3 & EGS_ANIM3_ON_TRIANGLE) {
                     d = 18;
                 } else {
                     d = 12;

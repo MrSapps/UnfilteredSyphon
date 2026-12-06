@@ -40,7 +40,7 @@ typedef struct ShadowBox {
     /* 0x08 */ s16 z;
 } ShadowBox;
 
-/* GameObjectAnim.unk1C as ShadowGetColor reads it (gameobj.h does not name it yet) */
+/* EGSAnim.unk1C as ShadowGetColor reads it (gameobj.h does not name it yet) */
 typedef struct ShadowAnim {
     /* 0x00 */ u8 unk00[0x1C];
     /* 0x1C */ ShadowBox *box;
@@ -138,7 +138,7 @@ u8 ShadowGetColor(Gobj *obj, u8 *rgb) {
     s32 level;
     s32 c;
 
-    if (obj->anim->model->flags & GOBJ_MODEL_FLAG_400000) {
+    if (obj->anim->master->flags & EGS_MASTER_HMD) {
         box = ((ShadowAnim *)obj->anim)->box;
         level = SHADOW_MAX3(box->x, box->y, box->z);
         level /= 16;
@@ -198,7 +198,7 @@ u8 ShadowGetFootprint(Gobj *obj, VECTOR *center, VECTOR *points, s32 count) {
     s32 i;
 
     if ((u32)(obj->kind - GOBJ_KIND_PLAYER) < 2) { /* player or NPC */
-        if ((obj->anim->model->flags & GOBJ_MODEL_FLAG_400000) && !(obj->anim->unk00[8] & 0x10) && obj->move != NULL) {
+        if ((obj->anim->master->flags & EGS_MASTER_HMD) && !(obj->anim->flags & EGS_ANIM_UNPOSED) && obj->move != NULL) {
             VECTOR bounds[2] = { { -32, 0, -16 }, { 32, 0, 16 } };
             MATRIX rot;
 
@@ -249,9 +249,9 @@ u8 ShadowGetFootprint(Gobj *obj, VECTOR *center, VECTOR *points, s32 count) {
                 VECTOR hi;
                 s32 b = bones[i];
 
-                p.vx = obj->anim->frames[b]->matrix.t[0];
-                p.vy = obj->anim->frames[b]->matrix.t[1];
-                p.vz = obj->anim->frames[b]->matrix.t[2];
+                p.vx = obj->anim->data.frames[b]->matrix.t[0];
+                p.vy = obj->anim->data.frames[b]->matrix.t[1];
+                p.vz = obj->anim->data.frames[b]->matrix.t[2];
                 p.vy = -p.vy;
                 p.vx -= pos.vx;
                 p.vy -= pos.vy;
