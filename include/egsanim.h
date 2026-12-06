@@ -36,10 +36,12 @@ typedef struct EGSMasterAnim {
                               * for distant objects, x-ray model, blinking pickup */
     /* 0x28 */ u32 flags; /* EGS_MASTER_* */
     /* 0x2C */ void *anims; /* HMD animation data (EGSAnimHMDLink) */
-    /* 0x30 */ u8 unk30[0xA];
-    /* 0x3A */ s16 unk3A; /* set up by InitBxv */
+    /* collision box (gtegeo.c's LOSBox), set up by InitBxv */
+    /* 0x30 */ s32 bxvId; /* 0 for see-through-proof objects, -1 otherwise */
+    /* 0x34 */ u8 unk34[6];
+    /* 0x3A */ s16 radius; /* collision test range */
     /* 0x3C */ u8 unk3C[0x38];
-    /* 0x74 */ s32 unk74; /* -1 on creation */
+    /* 0x74 */ s32 bxvState; /* -1 until InitBxv ran */
 } EGSMasterAnim; /* size 0x78 */
 
 /* EGSMasterAnim.flags */

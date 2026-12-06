@@ -56,7 +56,7 @@ EGSMasterAnim *FindMasterAnim(void *model, EGSAnim *anim, u32 flags) {
         mMasterAnims[masterAnimCount] = master;
         mMasterAnimModels[masterAnimCount++] = model;
         master->flags = flags;
-        master->unk74 = -1;
+        master->bxvState = -1;
         if (flags & EGS_MASTER_HMD) {
             EGSDisplayRegisterHMD(model);
         }

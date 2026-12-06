@@ -48,8 +48,6 @@ static const char mEmptyString[] = "";
 /* Object message ids (SysMsg.id), shared by every dispatcher */
 
 
-/* CaveAnim.lightAttr */
-#define ANIM_LIGHT_TERRAIN 0x40
 /* CaveAnim.flags2 */
 #define ANIM_FAR_VISIBLE 0x20
 /* CaveMoveInfo.collFlags */

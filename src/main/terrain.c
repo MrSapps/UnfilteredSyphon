@@ -123,15 +123,6 @@ typedef struct EMDOwner {
     /* 0x10 */ s32 unk10;
 } EMDOwner;
 
-/* Level data header (gLevData). */
-typedef struct LevData {
-    /* 0x00 */ u8 unk00[0x6C];
-    /* 0x6C */ u8 unk6C[0xC];
-    /* 0x78 */ s32 sectorCount;
-    /* 0x7C */ u8 unk7C[4];
-    /* 0x80 */ u8 sectorNeighbors[1][15]; /* per sector, 0xFF terminated, 0xFE marks far sectors */
-} LevData;
-
 typedef struct Vec3 {
     s32 x, y, z;
 } Vec3;
@@ -161,7 +152,7 @@ extern u8 mFaceCollisionSectors[];
 extern SHRequest gSHArray[];
 extern SectorMapEntry *gSectorMap;
 extern s16 gGabeSector;
-extern LevData *gLevData;
+extern LevelData *gLevData;
 extern VramMapEntry gVRAMMap[2][33];
 extern char gVramFileName[];
 void HotboxInit(TerrainAnim *anim);
@@ -281,16 +272,6 @@ void InitStreaming(void) {
     }
 }
 
-/* Level header fields used to preload terrain (levelLoadHeader). */
-typedef struct TerrLoadHeader {
-    /* 0x00 */ u8 unk00[8];
-    /* 0x08 */ s32 cacheOffset; /* terrain cache start, relative to base */
-    /* 0x0C */ u8 unk0C[0x24];
-    /* 0x30 */ u8 *base;
-    /* 0x34 */ u32 preloadCount;
-    /* 0x38 */ u8 preload[1]; /* sector of each preloaded cache block */
-} TerrLoadHeader;
-
 /* The terrain hog's directory (egshog.c's HogHeader). */
 typedef struct TerrHogDir {
     /* 0x00 */ s32 unk0;
@@ -306,7 +287,7 @@ typedef struct TerrCdlFILE {
     /* 0x08 */ char name[16];
 } TerrCdlFILE;
 
-extern TerrLoadHeader *levelLoadHeader;
+extern LevelLoadHeader *levelLoadHeader;
 extern char gTerrainFileName[];
 extern s32 gActivationDistance;
 s32 EGSHogOpenDirectoryOnly(char *path, s32 unused, TerrHogDir **out);
@@ -343,7 +324,7 @@ void SetupTerrain(s32 sectorsPerBlock, u8 preload) {
     u8 sector;
     u8 last;
     s32 part;
-    TerrLoadHeader *lh;
+    LevelLoadHeader *lh;
     u8 *ids;
 
     gSectorsPerBlock = sectorsPerBlock;
@@ -403,7 +384,7 @@ void SetupTerrain(s32 sectorsPerBlock, u8 preload) {
         }
     }
     for (i = 0; i < count; i++) {
-        neighbor = gLevData->sectorNeighbors[i];
+        neighbor = gLevData->sectors.links[i];
         blocks = gSectorMap[i].numParts / gSectorsPerBlock;
         for (j = 0; *neighbor != 0xFF && j < 14; j++, neighbor++) {
             if (*neighbor != 0xFE) {
@@ -497,7 +478,7 @@ s32 GameSysFuzzyDistPt2Pt(Vec3 *a, Vec3 *b) {
 void FindBadCacheEntries(void) {
     s32 i;
     s32 sector;
-    u8 *neighbors = gLevData->sectorNeighbors[gGabeSector];
+    u8 *neighbors = gLevData->sectors.links[gGabeSector];
 
     for (i = 0; i < gNumTerrainDataBlocks; i++) {
         TerrainCacheEntry *entry = &gTerrainCache[i];
@@ -841,8 +822,8 @@ u8 force;
     mTerrainSniperView = sniper;
     far = 0;
     if (force || reset || sector != gGabeSector) {
-        oldNbr = gLevData->sectorNeighbors[gGabeSector];
-        newNbr = gLevData->sectorNeighbors[sector];
+        oldNbr = gLevData->sectors.links[gGabeSector];
+        newNbr = gLevData->sectors.links[sector];
         if (gGabeSector >= 0) {
             FindBadCacheEntries();
             k = 0;
@@ -892,7 +873,7 @@ u8 force;
         gGabeSectorAnim = gTerrSector[sector].anim;
     }
     idx = 0;
-    nbr = gLevData->sectorNeighbors[sector];
+    nbr = gLevData->sectors.links[sector];
     secondCount = gTUTime;
 nextNeighbor:
     cur = *nbr;
@@ -1104,7 +1085,7 @@ void GSDeactivateGameObject(Gobj *gobj) {
 }
 
 void DeactivateCurrentTerrain(void) {
-    u8 *lev = gLevData->unk6C; /* the original indexes from 0x6C */
+    LevelSectors *secs = &gLevData->sectors;
     ActivationList *oldList;
     ActivationList *list;
     GameObjectRuntime *rt;
@@ -1114,7 +1095,7 @@ void DeactivateCurrentTerrain(void) {
     i = 0;
     n = 0;
     do {
-        sector = ((u8(*)[15])(lev + 0x14))[gGabeSector][i];
+        sector = secs->links[gGabeSector][i];
         if (sector == 0xFF || n == 14) {
             sector = gGabeSector;
         }
@@ -1302,7 +1283,7 @@ u8 TerrainGetOriginalId(s32 sector) {
 
 void TerrainMoveToSector(s32 sector) {
 #line 1679
-    ASSERT(sector < gLevData->sectorCount);
+    ASSERT(sector < gLevData->sectors.count);
     if (gGabeSector != sector) {
         DeactivateCurrentTerrain();
         gGabeSector = sector;

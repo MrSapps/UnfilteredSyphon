@@ -61,9 +61,9 @@ typedef struct DR_MODE {
 
 /* POLY_FT4 behind the EGS prim header */
 typedef struct PrimFT4 {
-    /* 0x00 */ void *node;
-    /* 0x04 */ u32 tag;
-    /* 0x08 */ u32 len;
+    /* 0x00 */ EGSListNode *node;
+    /* 0x04 */ u32 pri; /* OT depth */
+    /* 0x08 */ u32 tag;
     /* 0x0C */ u32 code;
     /* 0x10 */ u32 xy0;
     /* 0x14 */ u8 u0, v0;
@@ -81,9 +81,9 @@ typedef struct PrimFT4 {
 
 /* POLY_GT4 behind the EGS prim header */
 typedef struct PrimGT4 {
-    /* 0x00 */ void *node;
-    /* 0x04 */ u32 tag;
-    /* 0x08 */ u32 len;
+    /* 0x00 */ EGSListNode *node;
+    /* 0x04 */ u32 pri; /* OT depth */
+    /* 0x08 */ u32 tag;
     /* 0x0C */ u32 code;
     /* 0x10 */ u32 xy0;
     /* 0x14 */ u8 u0, v0;
@@ -483,8 +483,8 @@ s32 EGSDisplayDeletePoly(EGSCamera *camera, EGSPrim *poly) {
 }
 
 void EGSDisplayBuildPoly3F(EGSPrim *p, u32 color, u32 v0, u32 v1, u32 v2) {
-    p->len = 0x04000000;
-    p->tag = 0;
+    p->tag = 0x04000000;
+    p->pri = 0;
     p->code = color | 0x20000000;
     p->data[0] = v0;
     p->data[1] = v1;
@@ -492,8 +492,8 @@ void EGSDisplayBuildPoly3F(EGSPrim *p, u32 color, u32 v0, u32 v1, u32 v2) {
 }
 
 void EGSDisplayBuildPoly3FT(EGSPrim *p, u32 color, u32 v0, u32 uv0, u32 v1, u32 uv1, u32 v2, u32 uv2) {
-    p->len = 0x07000000;
-    p->tag = 0;
+    p->tag = 0x07000000;
+    p->pri = 0;
     p->code = color | 0x24000000;
     p->data[0] = v0;
     p->data[1] = uv0;
@@ -504,8 +504,8 @@ void EGSDisplayBuildPoly3FT(EGSPrim *p, u32 color, u32 v0, u32 uv0, u32 v1, u32 
 }
 
 void EGSDisplayBuildPoly3G(EGSPrim *p, u32 c0, u32 v0, u32 v1, u32 v2, u32 c1, u32 c2) {
-    p->len = 0x06000000;
-    p->tag = 0;
+    p->tag = 0x06000000;
+    p->pri = 0;
     p->code = c0 | 0x30000000;
     p->data[0] = v0;
     p->data[2] = v1;
@@ -515,8 +515,8 @@ void EGSDisplayBuildPoly3G(EGSPrim *p, u32 c0, u32 v0, u32 v1, u32 v2, u32 c1, u
 }
 
 void EGSDisplayBuildPoly4F(EGSPrim *p, u32 color, u32 v0, u32 v1, u32 v2, u32 v3) {
-    p->len = 0x05000000;
-    p->tag = 0;
+    p->tag = 0x05000000;
+    p->pri = 0;
     p->code = color | 0x28000000;
     p->data[0] = v0;
     p->data[1] = v1;
@@ -526,8 +526,8 @@ void EGSDisplayBuildPoly4F(EGSPrim *p, u32 color, u32 v0, u32 v1, u32 v2, u32 v3
 }
 
 void EGSDisplayBuildPoly4FTrans(EGSPrim *p, u32 color, u32 v0, u32 v1, u32 v2, u32 v3, u32 abr) {
-    p->len = 0x05000000;
-    p->tag = 0;
+    p->tag = 0x05000000;
+    p->pri = 0;
     p->code = color | 0x28000000;
     p->data[0] = v0;
     p->data[1] = v1;
@@ -553,8 +553,8 @@ void EGSDisplayBuildPoly4FT(PrimFT4 *p, u32 xy0, u32 xy1, u32 xy2, u32 xy3, u32 
     s32 u;
     s32 v;
 
-    p->tag = 0;
-    p->len = 0x09000000;
+    p->pri = 0;
+    p->tag = 0x09000000;
     p->xy0 = xy0;
     p->xy1 = xy1;
     p->xy2 = xy2;
@@ -596,8 +596,8 @@ void EGSDisplayBuildPoly4FT(PrimFT4 *p, u32 xy0, u32 xy1, u32 xy2, u32 xy3, u32 
 }
 
 void EGSDisplayBuildPoly4G(EGSPrim *p, u32 c0, u32 v0, u32 v1, u32 v2, u32 v3, u32 c1, u32 c2, u32 c3) {
-    p->len = 0x08000000;
-    p->tag = 0;
+    p->tag = 0x08000000;
+    p->pri = 0;
     p->code = c0 | 0x38000000;
     p->data[0] = v0;
     p->data[2] = v1;
@@ -610,8 +610,8 @@ void EGSDisplayBuildPoly4G(EGSPrim *p, u32 c0, u32 v0, u32 v1, u32 v2, u32 v3, u
 }
 
 void EGSDisplayBuildPoly4GTrans(EGSPrim *p, u32 c0, u32 v0, u32 v1, u32 v2, u32 v3, u32 c1, u32 c2, u32 c3, u32 abr) {
-    p->len = 0x08000000;
-    p->tag = 0;
+    p->tag = 0x08000000;
+    p->pri = 0;
     p->code = c0 | 0x38000000;
     p->data[0] = v0;
     p->data[2] = v1;
@@ -641,8 +641,8 @@ void EGSDisplayBuildPoly4GT(PrimGT4 *p, u32 xy0, u32 xy1, u32 xy2, u32 xy3, u32 
     s32 v;
 
     p->xy1 = xy1;
-    p->tag = 0;
-    p->len = 0x0C000000;
+    p->pri = 0;
+    p->tag = 0x0C000000;
     p->xy0 = xy0;
     p->xy2 = xy2;
     p->code = c0 | 0x3C000000;
@@ -686,25 +686,25 @@ void EGSDisplayBuildPoly4GT(PrimGT4 *p, u32 xy0, u32 xy1, u32 xy2, u32 xy3, u32 
 }
 
 void EGSDisplayBuildLineG(EGSPrim *p, u32 c0, u32 v0, u32 v1, u32 c1) {
-    p->len = 0x04000000;
-    p->tag = 0;
+    p->tag = 0x04000000;
+    p->pri = 0;
     p->code = c0 | 0x50000000;
     p->data[0] = v0;
     p->data[2] = v1;
     p->data[1] = c1;
 }
 
-void EGSDisplayBuildLineF(EGSPrim *p, u32 color, u32 v0, u32 v1) {
-    p->len = 0x03000000;
-    p->tag = 0;
-    p->code = color | 0x40000000;
-    p->data[0] = v0;
-    p->data[1] = v1;
+void EGSDisplayBuildLineF(EGSLineF *p, u32 color, u32 v0, u32 v1) {
+    p->tag = 0x03000000;
+    p->pri = 0;
+    p->color = color | 0x40000000;
+    p->xy0 = v0;
+    p->xy1 = v1;
 }
 
 void EGSDisplayBuildTile1(EGSPrim *p, u32 color, u32 xy) {
-    p->len = 0x02000000;
-    p->tag = 0;
+    p->tag = 0x02000000;
+    p->pri = 0;
     p->code = color | 0x68000000;
     p->data[0] = xy;
 }
@@ -919,7 +919,7 @@ s32 iEGSDisplaySort(EGSCamera *camera, u8 sortHMDs, s32 tick) {
     pkt = GsOUT_PACKET_P;
     while (polys != NULL && !skip) {
         prim = polys->data;
-        len = ((u8 *)&prim->len)[3];
+        len = ((u8 *)&prim->tag)[3];
         words = len + 1;
         code = ((s8 *)&prim->code)[3] & 0xFD;
         if (end < pkt + 0x28) {
@@ -932,17 +932,17 @@ s32 iEGSDisplaySort(EGSCamera *camera, u8 sortHMDs, s32 tick) {
             polys = polys->next;
             continue;
         }
-        EGSMiscMemcpy(pkt, &prim->len, words);
+        EGSMiscMemcpy(pkt, &prim->tag, words);
         if (transp && code == 0x3C) {
             ((u32 *)pkt)[1] &= 0xFF40FF00;
             ((u32 *)pkt)[4] &= 0xFF40FF00;
             ((u32 *)pkt)[7] &= 0xFF40FF00;
             ((u32 *)pkt)[10] &= 0xFF40FF00;
         }
-        if (prim->tag >= maxDepth) {
-            prim->tag = maxDepth - 1;
+        if (prim->pri >= maxDepth) {
+            prim->pri = maxDepth - 1;
         }
-        a_prim((u32 *)gOtbl[gSortBuffer].org + prim->tag, pkt);
+        a_prim((u32 *)gOtbl[gSortBuffer].org + prim->pri, pkt);
         pkt += words * 4;
         if ((code == 0x28 && (abr = prim->data[4]) != 4) || (code == 0x38 && (abr = prim->data[7]) != 4)) {
             SetDrawTPage(&tpage, 0, 1, GetTPage(2, abr, 0, 0));

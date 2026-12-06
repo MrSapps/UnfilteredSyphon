@@ -75,14 +75,25 @@ typedef struct EGSFlashlight {
     /* 0x20 */ MATRIX ws; /* world-screen matrix seen from the light */
 } EGSFlashlight; /* size 0x40 */
 
-/* Display primitive packets (EGSDisplayBuildPoly*, gLines): list node, then a GPU packet. */
+/* Display primitive (EGSDisplayBuildPoly*, EGSDisplayAddPoly): list node and OT depth, then
+ * the GPU packet that is copied to the packet area. */
 typedef struct EGSPrim {
     /* 0x00 */ EGSListNode *node; /* in EGSCamera.polys, NULL while not displayed */
-    /* 0x04 */ u32 tag;
-    /* 0x08 */ u32 len;
-    /* 0x0C */ u32 code;
+    /* 0x04 */ u32 pri;  /* OT depth */
+    /* 0x08 */ u32 tag;  /* GPU packet: length in words << 24 */
+    /* 0x0C */ u32 code; /* code << 24 | bgr */
     /* 0x10 */ u32 data[1];
 } EGSPrim;
+
+/* Flat line primitive (EGSDisplayBuildLineF) */
+typedef struct EGSLineF {
+    /* 0x00 */ EGSListNode *node; /* in EGSCamera.polys, NULL while not displayed */
+    /* 0x04 */ u32 pri;   /* OT depth */
+    /* 0x08 */ u32 tag;   /* 3 << 24 */
+    /* 0x0C */ u32 color; /* 0x40 << 24 | bgr */
+    /* 0x10 */ u32 xy0;   /* y << 16 | x */
+    /* 0x14 */ u32 xy1;
+} EGSLineF;
 
 /* Texture animation: copies frames of a strip to a VRAM rectangle (0x18 bytes). */
 typedef struct EGSTexAnim {
