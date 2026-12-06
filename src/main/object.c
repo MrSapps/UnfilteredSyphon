@@ -142,14 +142,6 @@ u16 ObjectDoQuip(s32 id);
 void ObjectUpdateAmbientObjectSetting(s32 id, s32 type);
 void ObjectUpdateAmbientSndObjectSetting(s32 id, s32 type);
 
-/* MoveInfo velocities */
-typedef struct ObjectMove {
-    /* 0x00 */ u8 unk00[0x70];
-    /* 0x70 */ VECTOR vel;
-    /* 0x80 */ u8 unk80[0x70];
-    /* 0xF0 */ VECTOR rotVel;
-} ObjectMove;
-
 static inline u8 ObjectIsInactive(s32 id) {
     Gobj *gobj = gameObjectsInfo[(s16)id].runtime;
     s32 ret = 0;
@@ -191,11 +183,6 @@ s32 EGSDisplayFindSectorWithLight(TerrSectorModel *model, s32 id);
 void EGSAnimHideDetailDef(GameObjectAnim *anim);
 void EGSDisplayKillAnimatedLight(s32 sector, s32 id);
 
-/* MoveInfo fields only used here */
-typedef struct MoveInfoRot {
-    /* 0x00 */ u8 unk00[0xE0];
-    /* 0xE0 */ VECTOR rotVel;
-} MoveInfoRot;
 extern s16 gGabeSector;
 extern LevelData *gLevData;
 extern ActivationList *objActivationList;
@@ -710,15 +697,15 @@ void iObjectBlowUp(Gobj *gobj, s16 type, s32 from, u8 *intact) {
         vel.vz = 0;
         vel.vx = 0;
         vel.vy = ((rand() % 10) * 327 + 0xCCC) << 5;
-        ((ObjectMove *)gobj->move)->vel.vx += vel.vx;
-        ((ObjectMove *)gobj->move)->vel.vy += vel.vy;
-        ((ObjectMove *)gobj->move)->vel.vz += vel.vz;
+        gobj->move->translation.next.accel.vx += vel.vx;
+        gobj->move->translation.next.accel.vy += vel.vy;
+        gobj->move->translation.next.accel.vz += vel.vz;
         vel.vx = (((rand() % 15) << 12) / 360) << 12;
         vel.vy = 0;
         vel.vz = (((rand() % 15) << 12) / 360) << 12;
-        ((ObjectMove *)gobj->move)->rotVel.vx += vel.vx;
-        ((ObjectMove *)gobj->move)->rotVel.vy += vel.vy;
-        ((ObjectMove *)gobj->move)->rotVel.vz += vel.vz;
+        gobj->move->rotation.next.accel.vx += vel.vx;
+        gobj->move->rotation.next.accel.vy += vel.vy;
+        gobj->move->rotation.next.accel.vz += vel.vz;
         ObjectRemoveAndIgnoreBulletHoles(gobj);
         *intact = 0;
         SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
@@ -871,10 +858,11 @@ void iObjectUpdateTwoPartDamage(Gobj *gobj, s16 type) {
     }
 }
 
+/* Random kick given to a destroyed two-part object */
 typedef struct ObjectKick {
-    s32 up;
-    s32 unk04;
-    s32 spin;
+    s32 up;   /* x 0x1EB80 */
+    s32 side; /* never applied */
+    s32 spin; /* rotation impulse around z */
 } ObjectKick;
 
 /* Destroy a two-part object (type 0x2C with its 0x38 part): explosions at both ends,
@@ -940,20 +928,21 @@ void iObjectDestroyTwoPart(Gobj *gobj, s16 type, s32 from) {
             { 2, -0x4A000, 0x4A000 }, { 2, 0x4A000, -0x4A000 }, { 2, 0, -0x94000 }, { 2, 0, -0xDB000 },
         };
 
+        /* byte offset first: &kicks[rand() & 7] scales after the mask (no match) */
         i = (rand() & 7) * sizeof(ObjectKick);
         kick = (ObjectKick *)((u8 *)kicks + i);
         v.vz = 0;
         v.vx = 0;
         v.vy = kick->up * 0x1EB80;
-        ((ObjectMove *)main->move)->vel.vx += v.vx;
-        ((ObjectMove *)main->move)->vel.vy += v.vy;
-        ((ObjectMove *)main->move)->vel.vz += v.vz;
+        main->move->translation.next.accel.vx += v.vx;
+        main->move->translation.next.accel.vy += v.vy;
+        main->move->translation.next.accel.vz += v.vz;
         v.vx = 0;
         v.vy = 0;
         v.vz = kick->spin;
-        ((ObjectMove *)main->move)->rotVel.vx += v.vx;
-        ((ObjectMove *)main->move)->rotVel.vy += v.vy;
-        ((ObjectMove *)main->move)->rotVel.vz += v.vz;
+        main->move->rotation.next.accel.vx += v.vx;
+        main->move->rotation.next.accel.vy += v.vy;
+        main->move->rotation.next.accel.vz += v.vz;
     }
     SysPostMessage(MSG_UPDATE, 4, main->id, main->id, 0, 0, 0, 0);
 }
@@ -1301,12 +1290,6 @@ void LASERObjDispatch(SysMsg *msg) {
     }
 }
 
-/* MoveInfo velocity as seen by the falling light */
-typedef struct LightMoveView {
-    /* 0x00 */ u8 unk00[0x20];
-    /* 0x20 */ VECTOR vel;
-} LightMoveView;
-
 void ParticleGlassPoint(s16 id, s16 gobjId, VECTOR *pos);
 void ParticleFire(s16 id, VECTOR *pos, s32 arg2, s32 color, s32 arg4, s32 arg5, s32 arg6);
 s32 DamageRadius(s16 id, VECTOR *pos, s32 damage, s32 inner, s32 outer, s32 kind, u8 self);
@@ -1319,13 +1302,13 @@ static inline u8 LightHasLanded(MoveInfo *move) {
     if (!((move->moved != 0 && (move->edgeFlags & 0x100000)) || move->gravity == 0)) {
         return 0;
     }
-    if (((LightMoveView *)move)->vel.vx < -0x2000 || ((LightMoveView *)move)->vel.vx > 0x2000) {
+    if (move->translation.cur.vel.vx < -0x2000 || move->translation.cur.vel.vx > 0x2000) {
         return 0;
     }
-    if (((LightMoveView *)move)->vel.vy < -0x2000 || ((LightMoveView *)move)->vel.vy > 0x2000) {
+    if (move->translation.cur.vel.vy < -0x2000 || move->translation.cur.vel.vy > 0x2000) {
         return 0;
     }
-    if (((LightMoveView *)move)->vel.vz < -0x2000 || ((LightMoveView *)move)->vel.vz > 0x2000) {
+    if (move->translation.cur.vel.vz < -0x2000 || move->translation.cur.vel.vz > 0x2000) {
         return 0;
     }
     return 1;
@@ -1555,7 +1538,7 @@ void ROTATINGObjDispatch(SysMsg *msg) {
         rotVel.vy = 0;
         rotVel.vx = 0;
         rotVel.vz = 0x2AAAAA;
-        ((MoveInfoRot *)gobj->move)->rotVel = rotVel;
+        gobj->move->rotation.next.vel = rotVel;
         break;
     case MSG_DEACTIVATE:
         CobjRemoveBulletCollisionBoxGobj(gobj);
@@ -1677,13 +1660,13 @@ static inline u8 TGTHasSettled(MoveInfo *move) {
     if (!((move->moved != 0 && (move->edgeFlags & 0x100000)) || move->gravity == 0)) {
         return 0;
     }
-    if (((LightMoveView *)move)->vel.vx < -0x2000 || ((LightMoveView *)move)->vel.vx > 0x2000) {
+    if (move->translation.cur.vel.vx < -0x2000 || move->translation.cur.vel.vx > 0x2000) {
         return 0;
     }
-    if (((LightMoveView *)move)->vel.vy < -0x2000 || ((LightMoveView *)move)->vel.vy > 0x2000) {
+    if (move->translation.cur.vel.vy < -0x2000 || move->translation.cur.vel.vy > 0x2000) {
         return 0;
     }
-    if (((LightMoveView *)move)->vel.vz < -0x2000 || ((LightMoveView *)move)->vel.vz > 0x2000) {
+    if (move->translation.cur.vel.vz < -0x2000 || move->translation.cur.vel.vz > 0x2000) {
         return 0;
     }
     if (move->rotation.cur.vel.vx < -0x2000 || move->rotation.cur.vel.vx > 0x2000) {
@@ -1730,7 +1713,7 @@ void TGTObjDispatch(SysMsg *msg) {
                     at.vy = -at.vy;
                     ParticleExplosion(-1, &at, &gExploDir, 0x800, 0);
                 }
-                pos = ((LightMoveView *)gobj->move)->vel;
+                pos = gobj->move->translation.cur.vel;
                 if (pos.vy <= 0) {
                     hit.vx = gobj->anim->frame->matrix.t[0];
                     hit.vy = gobj->anim->frame->matrix.t[1];
