@@ -76,6 +76,7 @@ void ReverbOff(void);
 void ReverbOn(void);
 void SetGlobalExcite(u8 level);
 void SetMasterVolume(s32 which, s16 vol);
+void SetStereoMode(); /* (s16 mode) 1: stereo, else mono; old-style: sound.c passes an unextended int */
 s16 SoundRegisterVABComplete(void);
 void StopMusicUnderscore(void);
 void StopXA(void);

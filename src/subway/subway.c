@@ -670,7 +670,6 @@ static s32 SubwayQuipObjectCallback(s16 id) {
     return ret;
 }
 
-void ObjectDoQuip(s16 id, s32 type);
 
 static void SubwaySpecialObjectCallback(s16 id) {
     s32 ref;
@@ -697,7 +696,7 @@ static void SubwaySpecialObjectCallback(s16 id) {
         LevelObjectiveAdd(objective, id);
         return;
     quip:
-        ObjectDoQuip(id, type);
+        ObjectDoQuip(id);
     }
 }
 

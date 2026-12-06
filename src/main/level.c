@@ -393,7 +393,6 @@ void LevelObjectiveAddedMsgAfterRadio(void) {
     LevelAddingObjectiveInstruction();
 }
 
-u16 ObjectDoQuip(s16 id);
 void LevelObjectiveAdd(s32 objective, s32 quipFrom) {
     u32 added;
     s32 bit;
@@ -408,7 +407,7 @@ void LevelObjectiveAdd(s32 objective, s32 quipFrom) {
             if (mLastTickAddedObjectives != gExeTick) {
                 gAddingObjectiveViaQuip = 0;
                 if ((s16)quipFrom != -1) {
-                    quip = ObjectDoQuip(quipFrom);
+                    quip = ObjectDoQuip((s16)quipFrom);
                 } else {
                     quip = 0xFFFF;
                 }

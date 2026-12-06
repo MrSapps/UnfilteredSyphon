@@ -485,7 +485,6 @@ Gobj *iObjectFindNearbyLight(Gobj *gobj, s32 type) {
     return NULL;
 }
 
-u16 ObjectDoQuip(s32 id);
 u16 ObjectDoQuip(s32 id) {
     u16 msg = 0xFFFF;
     s32 xa = gameObjectsInfo[id].pathStart;

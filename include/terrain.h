@@ -31,7 +31,7 @@ void InitStreaming(void);
 void TerrainReplaceSector(s32 sector, s32 with);
 void AckVram(void);
 void FixupEMDGameObject(EMDHeader *emd, EGSAnim *anim);
-void FlushedStreamCallback(s32 *req);
+void FlushedStreamCallback(StreamReq *req);
 void GSActivateGameObject(Gobj *gobj, EGSCamera *display, EGSCamera *sniperDisplay);
 void GSDeactivateGameObject(Gobj *gobj, EGSCamera *display, EGSCamera *sniperDisplay);
 void SetupTerrain(s32 sectorsPerBlock, u8 preload);

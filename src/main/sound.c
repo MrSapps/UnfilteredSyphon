@@ -185,7 +185,6 @@ void SoundSetupFootsteps(void) {
     }
 }
 
-void SetStereoMode(s32 flag);
 void SysInitSound(char *path, s32 arg1, void *unused2, s32 unused3) {
     char buf[32];
     EGSHog *hog;
