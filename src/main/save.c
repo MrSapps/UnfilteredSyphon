@@ -68,8 +68,7 @@ typedef struct ContinueData {
     /* 0x090 */ s32 countdown;
     /* 0x094 */ s32 internalTimer;
     /* 0x098 */ s32 exeTick;
-    /* 0x09C */ s32 orient[3];
-    /* 0x0A8 */ s32 unkA8;
+    /* 0x09C */ s32 orient[4]; /* the player's facing (frame z axis), y negated; [3] unused */
     /* 0x0AC */ s32 position[4]; /* x, y, z, sector for TerrainZoomAndOrient */
     /* 0x0BC */ u16 health;
     /* 0x0BE */ u16 armor;
@@ -94,7 +93,7 @@ typedef struct PlayerSave {
 typedef struct GameObjectWeaponInfo {
     /* 0x00 */ u8 unk00[0x24];
     /* 0x24 */ u32 weapon : 8;
-    u32 unk24 : 4;
+    u32 flags24 : 4;
     u32 kind : 2;
 } GameObjectWeaponInfo;
 
