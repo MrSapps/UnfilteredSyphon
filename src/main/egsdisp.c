@@ -483,7 +483,6 @@ void MoveImage(RECT *rect, s32 x, s32 y);
 void EGSListInit(void);
 void GsSortClear(u8 r, u8 g, u8 b, GsOT *ot);
 void EGSDeviceRender(void);
-s32 EGSDisplayCameraMalloc(EGSCamera *camera, s32 packets);
 void EGSHAnimationInit(void);
 void EGSDisplaySetupTransformLocalToScreen(EGSCamera *camera, MATRIX *m);
 void EGSDisplayOnScreen();

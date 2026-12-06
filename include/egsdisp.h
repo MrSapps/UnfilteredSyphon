@@ -55,6 +55,7 @@ extern s32 gFogFlag;
 extern s32 gPacketAreaMallocSize;
 extern s32 gPointSourceCount;
 extern s32 gTerrainFog;
+s32 EGSDisplayCameraMalloc(EGSCamera *camera, s32 packets);
 void EGSDisplayNoSort(void);
 void EGSDisplayRegisterFogScrim(void *info);
 void EGSDisplaySetAlternateViewpoint(MATRIX *m);

@@ -689,7 +689,6 @@ typedef struct InitRect {
     s16 x, y, w, h;
 } InitRect;
 
-extern u8 D_8012D934[];
 extern u8 gPCHan[];
 extern EGSHog gFakeHanHog;
 extern EGSHog *gHanHogFile;
@@ -697,7 +696,6 @@ extern EGSHog hanLvlHogFile;
 extern EGSHog *gHanLvlHogFile;
 extern EGSHog permHogFile;
 extern s16 gGabeSector;
-void EGSDisplayCameraMalloc(void *buf, s32 size);
 void LoadPlayerAnimations(s32 arg0, ...);
 void SetupSound(s32 arg0);
 void EGSFileOpenFog(char *path);
@@ -737,7 +735,7 @@ void ENTEROverlay(SysMsg *msg) {
     GameCameraInit();
     TextInitialize(1);
     InterfaceSetup();
-    EGSDisplayCameraMalloc(D_8012D934, 500);
+    EGSDisplayCameraMalloc(&gCameraArray[1], 500);
     SysStatePush(1);
     EGSDisplayFadeOff();
     gSysMovieDoneCallback = NULL;
