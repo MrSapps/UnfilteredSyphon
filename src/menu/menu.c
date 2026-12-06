@@ -9,6 +9,7 @@ static const char mEmptyString[] = "";
 #include "egsdisp.h"
 #include "interface.h"
 #include "joystick.h"
+#include "egsdev.h"
 #include "npc.h"
 #include "save.h"
 #include "stream.h"
@@ -143,7 +144,6 @@ enum {
 #define PAD_DOWN 14
 #define PAD_LEFT 15
 #define PAD_DPAD_MASK 0xF000
-#define PAD_NONE 0xFF /* PadState.status of a missing pad */
 #define PAD_BUTTONS_MASK 0x0FFF /* everything but the d-pad */
 
 /* Directions read by MenuInput */
@@ -359,13 +359,6 @@ typedef struct MenuPrims {
     /* 0x1760 */ u8 unused[0x800];
 } MenuPrims; /* size 0x1F60 */
 
-/* Pad state from EGSDeviceControllerRead (main.c's PadState) */
-typedef struct PadState {
-    /* 0x0 */ u8 status; /* PAD_NONE: no pad */
-    /* 0x1 */ u8 unk1[3];
-    /* 0x4 */ u16 buttons;
-} PadState;
-
 /* Where an objective (or the player) is drawn on the level map */
 typedef struct MapLocation {
     /* 0x00 */ u8 unk00;
@@ -432,7 +425,6 @@ void EGSDisplayBuildLineF(MenuLine *line, s32 color, s32 xy0, s32 xy1);
 void EGSDisplayBuildPoly4F(MenuQuad *quad, s32 color, s32 xy0, s32 xy1, s32 xy2, s32 xy3);
 void EGSDisplayBuildPoly4G(MenuQuad *quad, s32 c0, s32 xy0, s32 xy1, s32 xy2, s32 xy3, s32 c1, s32 c2, s32 c3);
 s32 StreamHogBlock(char *name, void *dst, u32 size, s32 tag, void (*done)());
-void EGSDeviceControllerRead(PadState **pad, s32 port);
 void JoystickSetFlightControls(u8 enable);
 
 /* The game view (display camera 0) behind the menu.  Through a pointer, the flags
@@ -2359,7 +2351,7 @@ void MenuControllerInput(u16 pressed) {
 
 /* Reads the pad and drives the menu: cursor moves, value changes, auto-repeat. */
 void MenuInput(void) {
-    PadState *pad;
+    Controller *pad;
     u16 pressed;
     s32 dir = MENU_DIR_NONE;
     s32 handled;
@@ -2369,7 +2361,7 @@ void MenuInput(void) {
         return;
     }
     EGSDeviceControllerRead(&pad, 0);
-    if (pad->status == PAD_NONE) {
+    if (pad->status == PAD_STATUS_NONE) {
         if (mRepeatButtons != 0xFFFF) {
             mRepeatButtons = 0xFFFF;
             MenuDialog(mNoControllerString, DIALOG_MESSAGE, 0, NULL);
