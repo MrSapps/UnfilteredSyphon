@@ -440,13 +440,13 @@ void TargetSetThreatLevel(s32 id) {
                       && (kind = GOBJ_INFO_WORD(&gameObjectsInfo[rt->id]) & GOBJ_INFO_WEAPON_KIND) != GOBJ_INFO_GRENADES
                       && kind != GOBJ_INFO_GAS_GRENADES
                 : gCurrentWeapon == 0)) {
-        target->unkB8 = 0;
+        target->unusedB8 = 0;
         target->threat = 0;
         target->flags &= ~TARGET_FLAG_ENGAGED;
-        target->unkB0 = target->unkAC;
+        target->level = target->baseLevel;
     } else if (rt->kind != GOBJ_KIND_NPC || rt->npc->awareness == 2) {
         if (target->threat < 0xAB8) {
-            target->unkB8 = 0;
+            target->unusedB8 = 0;
         }
         target->threat = (target->hitChance << 12) / 100;
         if (target->threat <= 0) {
@@ -664,7 +664,7 @@ void TargetInit(void) {
     mTargetProfiles[1].engageStep = *(u16 *)(gLevData + 0x4C);
 }
 
-void TargetInitGobj(GameObjectRuntime *rt, TargetInfo *target, s32 kind, u8 arg3) {
+void TargetInitGobj(GameObjectRuntime *rt, TargetInfo *target, s32 kind, u8 level) {
     int i;
 
     if (target == NULL) {
@@ -701,12 +701,12 @@ void TargetInitGobj(GameObjectRuntime *rt, TargetInfo *target, s32 kind, u8 arg3
     } else if (kind == 0) {
         target->actions[0] = NULL;
     }
-    target->unkAC = arg3;
-    target->unkB0 = arg3;
-    target->unkA8 = -1;
-    target->unk52 = 0;
-    target->unk54 = 0;
-    target->unk56 = 0;
+    target->baseLevel = level;
+    target->level = level;
+    target->unusedA8 = -1;
+    target->unused52[0] = 0;
+    target->unused52[1] = 0;
+    target->unused52[2] = 0;
     target->engageTick = 0;
     target->dmgFX = 0;
     target->kind = 0;
@@ -999,10 +999,10 @@ void TargetClear(GameObjectRuntime *rt) {
     target->shotTargetId = -1;
     target->shotGobj = -1;
     target->threat = 0;
-    target->unkB8 = 0;
+    target->unusedB8 = 0;
     target->shotTick = 0;
     target->flags &= ~TARGET_FLAG_ENGAGED;
-    target->unkB0 = target->unkAC;
+    target->level = target->baseLevel;
 }
 
 /* Fire rt's weapon at its target. Returns the hit chance on a hit, 0 on a miss. */

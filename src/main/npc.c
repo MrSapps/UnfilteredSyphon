@@ -428,7 +428,6 @@ void WeaponReplace(Gobj *obj);
 s32 NPCGenerate(s32 genIdx);
 void EGSAnimHMDLinkModel(GameObjectAnim *anim, s32 model);
 void NPCGobjInit(Gobj *obj);
-void TargetInitGobj(Gobj *obj, TargetInfo *target, s32 arg2, s32 arg3);
 void MovementGobjInit(Gobj *obj, s32 arg1, s32 arg2, s32 arg3, s32 arg4);
 void MovementGobjInitCAS(Gobj *obj, s32 arg1, s32 arg2, s32 arg3, s32 arg4, s32 arg5, s32 arg6);
 void PhysicsGobjBasicInit(Gobj *obj, s32 arg1, s32 arg2);
@@ -4479,8 +4478,8 @@ void NPCInitSlot(Gobj *obj, s32 slot) {
     (obj)->npc->slot = slot;
     TargetInitGobj(obj, &mNPCTargets[slot], 2, 2);
     obj->target->kind = 1;
-    obj->target->unkB4 = 0;
-    obj->target->unkB8 = 0;
+    obj->target->unusedB4 = 0;
+    obj->target->unusedB8 = 0;
     obj->move = &mNPCMoves[slot];
     MovementGobjInit(obj, 0, 0, 0, 0);
     NPC_MOVE(obj)->pathCtrl = &mNPCPathCtrls[slot];

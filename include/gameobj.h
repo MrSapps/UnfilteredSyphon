@@ -147,31 +147,29 @@ typedef struct TargetInfo {
     /* 0x08 */ void (*actions[10])(struct GameObjectRuntime *rt); /* scoring steps, NULL-terminated */
     /* 0x30 */ struct TargetProfile *profile;
     /* 0x34 */ s16 scores[15]; /* TARGET_SCORE_* (target.h) */
-    /* 0x52 */ s16 unk52;
-    /* 0x54 */ s16 unk54;
-    /* 0x56 */ s16 unk56;
+    /* 0x52 */ s16 unused52[3]; /* cleared by TargetInitGobj, never read */
     /* 0x58 */ s16 hitChance; /* percent */
     /* 0x5A */ s16 hitId; /* gobj the aim ray hit, -1 for none (then aim at losPos) */
     /* 0x5C */ s16 losVictim; /* gobj the line of fire hits, -1 for none */
     /* 0x5E */ s16 shotGobj; /* window/gobj in the line of fire every shot also damages, -1 for none */
     /* 0x60 */ s16 dmgFX; /* surface damage fx of the last shot, 0: level default */
-    /* 0x62 */ u8 unk62[2];
+    /* 0x62 */ u8 pad62[2];
     /* 0x64 */ VECTOR targetPos;    /* aim point on the target */
     /* 0x74 */ VECTOR losPos;       /* where the line of fire ends */
     /* 0x84 */ VECTOR targetNormal;
     /* 0x94 */ VECTOR losNormal;
     /* 0xA4 */ s32 engageTick; /* when the NPC started attacking, 0 when not */
-    /* 0xA8 */ s32 unkA8;
-    /* 0xAC */ s32 unkAC; /* TargetInitGobj arg3; unkB0 is reset to it */
-    /* 0xB0 */ s32 unkB0;
-    /* 0xB4 */ s32 unkB4;
-    /* 0xB8 */ s32 unkB8;
+    /* 0xA8 */ s32 unusedA8; /* -1 from TargetInitGobj, never read */
+    /* 0xAC */ s32 baseLevel; /* TargetInitGobj level: player 1, NPCs/chopper 2, others 0 */
+    /* 0xB0 */ s32 level; /* back to baseLevel whenever the target is dropped; never read */
+    /* 0xB4 */ s32 unusedB4; /* player 4, NPCs 0; never read */
+    /* 0xB8 */ s32 unusedB8; /* cleared with the threat; never read */
     /* 0xBC */ s16 shotTargetId; /* target of the last shots, -1 for none */
-    /* 0xBE */ u8 unkBE[2];
+    /* 0xBE */ u8 padBE[2];
     /* 0xC0 */ u32 shotTick;
     /* 0xC4 */ u32 prevShotTick;
     /* 0xC8 */ s8 shotCount; /* consecutive shots at shotTargetId, max 100 */
-    /* 0xC9 */ u8 unkC9[3];
+    /* 0xC9 */ u8 padC9[3];
     /* 0xCC */ s32 startTick; /* when the current aim started */
     /* 0xD0 */ s32 lastTick;  /* last shot */
     /* 0xD4 */ s32 threat; /* 0..0x1000 */

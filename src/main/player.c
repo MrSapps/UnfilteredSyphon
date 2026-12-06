@@ -18,6 +18,7 @@
 #include "egsdisp.h"
 #include "camera.h"
 #include "weapon.h"
+#include "target.h"
 
 #define abs(x) __builtin_abs(x)
 
@@ -44,39 +45,43 @@ typedef struct PlayerFloorFace {
     /* 0x04 */ u8 *data; /* the face's material byte precedes it */
 } PlayerFloorFace;
 
-typedef struct PlayerFeetState {
-    /* 0x00 */ u8 unk00;
-    /* 0x01 */ u8 unk01;
-    /* 0x02 */ u8 unk02;
-    /* 0x03 */ u8 unk03;
-} PlayerFeetState;
+/* Axes on which the hold velocity is applied as is (CollisionInfo.lock; {1, 1, 1} while jumping) */
+typedef struct CollisionLock {
+    /* 0x00 */ u8 x;
+    /* 0x01 */ u8 y;
+    /* 0x02 */ u8 z;
+    /* 0x03 */ u8 pad;
+} CollisionLock;
 
-/* Feet collision detector (MoveInfo.coll) */
-typedef struct PlayerFeet {
+/* MoveInfo.coll (collision.c CollisionInfo, fields used here) */
+struct CollisionInfo {
     /* 0x00 */ s32 mode;
     /* 0x04 */ u8 unk04[8];
-    /* 0x0C */ VECTOR vel;
-    /* 0x1C */ PlayerFeetState state;
+    /* 0x0C */ VECTOR vel; /* hold velocity: right, up, forward */
+    /* 0x1C */ CollisionLock lock;
     /* 0x20 */ u8 unk20[8];
-    /* 0x28 */ s32 unk28;
-    /* 0x2C */ s32 unk2C;
-    /* 0x30 */ s32 unk30;
+    /* 0x28 */ s32 hold;      /* body detector */
+    /* 0x2C */ s32 holdSaved;
+    /* 0x30 */ s32 frameDetector;
     /* 0x34 */ u8 unk34[4];
     /* 0x38 */ PlayerFloorFace *floor;
-} PlayerFeet;
+};
 
-/* Collision physics (MoveInfo.collFlags pointer at 0x1A8) */
-typedef struct PlayerCollPhys {
-    /* 0x00 */ s32 unk00;
-    /* 0x04 */ s32 unk04;
-    /* 0x08 */ u8 unk08[0x78];
-    /* 0x80 */ s32 unk80;
-    /* 0x84 */ u8 unk84[0xC];
-    /* 0x90 */ s32 unk90;
-    /* 0x94 */ u8 unk94[0x18];
-    /* 0xAC */ s32 unkAC;
-    /* 0xB0 */ s32 unkB0;
-} PlayerCollPhys;
+/* Ledge found by the edge probes (collision.c CollEdge) */
+typedef struct PlayerEdge {
+    /* 0x00 */ VECTOR pt;
+    /* 0x10 */ VECTOR dir; /* along the edge, not normalised */
+} PlayerEdge;
+
+/* MoveInfo.charMove (movement.c CharacterMovement, fields used here) */
+struct CharacterMovement {
+    /* 0x00 */ s32 turnSpeedStill;
+    /* 0x04 */ s32 turnSpeedMoving;
+    /* 0x08 */ u8 unk08[0x74];
+    /* 0x7C */ PlayerEdge edge;
+    /* 0x9C */ u8 unk9C[0x10];
+    /* 0xAC */ VECTOR jumpVel; /* -z, -y of the jump velocity when there is no coll */
+};
 
 /* Collision contact (0x88 bytes) */
 typedef struct PlayerContact {
@@ -158,40 +163,11 @@ void CollisionDetectorCreate(s32 *out, CollisionDetectorDesc *desc, Gobj *gobj);
 s32 CollisionDetectorAddToList(s32 detector, s32 index, s32 *list);
 void CollisionGobjSetPushDetectorList(Gobj *gobj, s32 list);
 
-/* MoveInfo fields used here */
-typedef struct PlayerMoveInfo {
-    /* 0x000 */ u8 unk000[0x20];
-    /* 0x020 */ VECTOR vel;
-    /* 0x030 */ u8 unk030[0x10];
-    /* 0x040 */ VECTOR launchPos; /* read by MovementAddGobj */
-    /* 0x050 */ VECTOR step;      /* displacement per tick, 20.12 */
-    /* 0x060 */ VECTOR launchVel;
-    /* 0x070 */ VECTOR impulse;
-    /* 0x080 */ u8 unk080[0x84];
-    /* 0x104 */ s32 scale; /* 0x1000 = 1.0 */
-    /* 0x108 */ u8 unk108[8];
-    /* 0x110 */ s32 unk110;
-    /* 0x114 */ u8 unk114[0x1C];
-    /* 0x130 */ s32 restitution;
-    /* 0x134 */ s32 friction;
-    /* 0x138 */ u8 unk138[0x18];
-    /* 0x150 */ VECTOR groundPos;
-    /* 0x160 */ u8 unk160[0x48];
-    /* 0x1A8 */ PlayerCollPhys *phys;
-    /* 0x1AC */ u8 unk1AC[4];
-    /* 0x1B0 */ PlayerFeet *feet;
-} PlayerMoveInfo;
-
-typedef struct PlayerAnimFrames {
-    /* 0x00 */ u8 unk00[0x18];
-    /* 0x18 */ void **frames;
-} PlayerAnimFrames;
-
 extern u8 gSoundFootstep[];
 s32 mFootFx; /* common, $gp */
 
 s32 SpriteFootFxTextureGet(s32 foot);
-void EGSDisplayRegisterFootprint(void *frame, s32 tex, VECTOR *pos);
+void EGSDisplayRegisterFootprint(struct EGSFrame *frame, s32 tex, VECTOR *normal);
 void SysPlaySong(s32 arg0, s32 song, void *arg2, s32 arg3);
 
 u8 mShootReqFlag; /* (common, $gp) 1: shot requested, 2: shot queued, 3: shot queued unrequested */
@@ -382,7 +358,7 @@ char *gAddlLevelAnimFiles[20][8] = {
 
 /* .sdata (0x8010F7B0-0x8010F7B8, unreferenced, player or cas, stays in the blob) */
 static u8 mInHazard = 0; /* set while the player stands in a hazard (0x40000 movement flag) */
-static PlayerFeetState mJumpFeetState = { 1, 1, 1, 0 }; /* feet state set on jump */
+static CollisionLock mJumpFeetState = { 1, 1, 1, 0 }; /* feet state set on jump */
 
 /* Collision probe used while hanging on an edge, one per animation frame */
 typedef struct EdgeGrabProbe {
@@ -441,7 +417,6 @@ static s16 mMissionFailedXA[0x22] = { /* "mission failed" XA list */
 };
 
 void PlayerCreate(Gobj *gobj, struct EGSFrame **frameOut, MoveInfo *move);
-void TargetInitGobj(Gobj *gobj, TargetInfo *target, s32 kind, u8 arg3);
 void SniperSetupCamera(void);
 u16 TextAddMarker(u16 id, char *str, s32 ticks, void *sprites);
 void SoundProcessThreat(Gobj *player);
@@ -485,8 +460,8 @@ void PLAYERObjDispatch(SysMsg *msg) {
             TargetInitGobj(gobj, NULL, 1, 1);
         }
         gobj->target->kind = 2;
-        gobj->target->unkB4 = 4;
-        gobj->target->unkB8 = 0;
+        gobj->target->unusedB4 = 4;
+        gobj->target->unusedB8 = 0;
         gTargetModeFlag = 0;
         PlayerCASInit(gobj, gWeaponInfo[gobj->id != gPlayerOffset ? GOBJ_INFO_NPC_WEAPON(&gameObjectsInfo[gobj->id])
                                                                   : gCurrentWeapon]
@@ -852,17 +827,17 @@ s32 PlayerCollisionInit(Gobj *gobj) {
     desc.contacts = mFeetContacts;
     CollisionDetectorCreate(&mPlayerFeetCollisionDetector_Left, &desc, gobj);
 
-    ((PlayerMoveInfo *)gobj->move)->feet->unk30 = 0;
-    ((PlayerMoveInfo *)gobj->move)->feet->unk28 = mBodyCollisionDetector;
+    gobj->move->coll->frameDetector = 0;
+    gobj->move->coll->hold = mBodyCollisionDetector;
     list = 0;
-    ((PlayerMoveInfo *)gobj->move)->feet->unk2C = mBodyCollisionDetector;
+    gobj->move->coll->holdSaved = mBodyCollisionDetector;
     CollisionDetectorAddToList(mPlayerFeetCollisionDetector_Right, 0, &list);
     CollisionDetectorAddToList(mPlayerFeetCollisionDetector_Left, 1, &list);
     CollisionDetectorAddToList(mHeadCollisionDetector, 2, &list);
     CollisionGobjSetPushDetectorList(gobj, list);
     CollisionGobjSetPushDetector(gobj, -1);
-    ((PlayerMoveInfo *)gobj->move)->feet->mode = 3;
-    ((PlayerMoveInfo *)gobj->move)->phys->unk04 = 0x599;
+    gobj->move->coll->mode = 3;
+    gobj->move->charMove->turnSpeedMoving = 0x599;
     return 1;
 }
 
@@ -872,20 +847,20 @@ s32 PlayerCollisionInit(Gobj *gobj) {
  */
 void PlayerLandCASAnimCB(s16 id) {
     Gobj *gobj = gameObjectsInfo[id].runtime;
-    VECTOR pos = ((PlayerMoveInfo *)gobj->move)->groundPos;
+    VECTOR normal = gobj->move->edgeNormal;
     PlayerFloorFace *floor;
     u8 *material;
 
     if (id == gPlayerOffset) {
-        floor = ((PlayerMoveInfo *)gobj->move)->feet->floor;
+        floor = gobj->move->coll->floor;
         material = floor->data - (floor->kind == 4 ? 2 : 0xD);
         SysPlaySong(0, gSoundFootstep[*material & 0x1F] + 2, gobj, 0);
     } else {
         SysPlaySong(0, gSoundFootstep[0] + 2, gobj, 0);
     }
     if (mFootFx == 2) {
-        EGSDisplayRegisterFootprint(((PlayerAnimFrames *)gobj->anim)->frames[7], SpriteFootFxTextureGet(0), &pos);
-        EGSDisplayRegisterFootprint(((PlayerAnimFrames *)gobj->anim)->frames[1], SpriteFootFxTextureGet(1), &pos);
+        EGSDisplayRegisterFootprint(gobj->anim->frames[7], SpriteFootFxTextureGet(0), &normal);
+        EGSDisplayRegisterFootprint(gobj->anim->frames[1], SpriteFootFxTextureGet(1), &normal);
     }
 }
 
@@ -898,11 +873,11 @@ void PlayerFootCB(s16 id, s32 arg1, s32 arg2, u8 right) {
     PlayerFloorFace *floor;
     u8 *material;
     s32 kind;
-    VECTOR pos;
+    VECTOR normal;
     void *f;
 
     if (id == gPlayerOffset) {
-        floor = ((PlayerMoveInfo *)gobj->move)->feet->floor;
+        floor = gobj->move->coll->floor;
         material = floor->data - (floor->kind == 4 ? 2 : 0xD);
         kind = *material & 0x1F;
         if (!(gobj->cas->flags & 0x100000)) {
@@ -917,8 +892,8 @@ void PlayerFootCB(s16 id, s32 arg1, s32 arg2, u8 right) {
         SysPlaySong(0, gSoundFootstep[0] + r, gobj, 0);
     }
     if (mFootFx == 2) {
-        f = ((PlayerAnimFrames *)gobj->anim)->frames[right ? 7 : 1];
-        EGSDisplayRegisterFootprint(f, SpriteFootFxTextureGet(right == 0), (pos = ((PlayerMoveInfo *)gobj->move)->groundPos, &pos));
+        f = gobj->anim->frames[right ? 7 : 1];
+        EGSDisplayRegisterFootprint(f, SpriteFootFxTextureGet(right == 0), (normal = gobj->move->edgeNormal, &normal));
     }
 }
 
@@ -932,26 +907,26 @@ void PlayerLeftFootCASAnimCB(s16 id, s32 arg1, s32 arg2) {
 
 void PlayerFootCASAnimCB(s16 id) {
     Gobj *gobj = gameObjectsInfo[id].runtime;
-    PlayerFeet *feet;
+    struct CollisionInfo *feet;
 
-    if (gobj != NULL && gobj->move != NULL && (feet = ((PlayerMoveInfo *)gobj->move)->feet) != NULL) {
-        feet->state.unk00 = 0;
-        feet->state.unk01 = 0;
-        feet->state.unk02 = 0;
+    if (gobj != NULL && gobj->move != NULL && (feet = gobj->move->coll) != NULL) {
+        feet->lock.x = 0;
+        feet->lock.y = 0;
+        feet->lock.z = 0;
     }
 }
 
 /* Jump/land feet callback: 0x18 starts a jump whose height reaches the grabbed edge. */
 void PlayerJumpFeet(Gobj *gobj, u32 action) {
     VECTOR vel = { 0, 0, 0, 0 };
-    PlayerFeetState state = mJumpFeetState;
-    PlayerFeet *feet = ((PlayerMoveInfo *)gobj->move)->feet;
-    PlayerCollPhys *phys;
+    CollisionLock state = mJumpFeetState;
+    struct CollisionInfo *feet = gobj->move->coll;
+    struct CharacterMovement *phys;
     s32 top;
     s32 height;
     s32 speed;
     s32 scale;
-    PlayerMoveInfo *move;
+    MoveInfo *move;
     s32 feetY;
     s32 size;
     s32 base;
@@ -959,27 +934,27 @@ void PlayerJumpFeet(Gobj *gobj, u32 action) {
     switch (action) {
     case 6:
         if (feet != NULL) {
-            feet->state.unk00 = 0;
-            feet->state.unk01 = 0;
-            feet->state.unk02 = 0;
+            feet->lock.x = 0;
+            feet->lock.y = 0;
+            feet->lock.z = 0;
         }
         break;
     case 7:
         if (feet != NULL && (gobj->cas->flags & 0x100000)) {
-            feet->state.unk00 = 0;
-            feet->state.unk01 = 0;
-            feet->state.unk02 = 0;
+            feet->lock.x = 0;
+            feet->lock.y = 0;
+            feet->lock.z = 0;
         }
         break;
     case 0x18:
         if (feet != NULL) {
-            feet->state = state;
+            feet->lock = state;
         }
         SysPlaySong(0, 0x26, gobj, 0);
-        move = (PlayerMoveInfo *)gobj->move;
-        feetY = move->unk110 - 9;
-        size = move->phys->unk90;
-        base = move->phys->unk80;
+        move = gobj->move;
+        feetY = move->lowest.vy - 9;
+        size = move->charMove->edge.dir.vy;
+        base = move->charMove->edge.pt.vy;
         height = size >= 0 ? base + (size >> 1) : base - (-size >> 1);
         height = height - feetY - 0xA9;
         if (height < 0) {
@@ -992,7 +967,7 @@ void PlayerJumpFeet(Gobj *gobj, u32 action) {
         vel.vy -= speed;
         break;
     }
-    scale = ((PlayerMoveInfo *)gobj->move)->scale;
+    scale = gobj->move->mass;
     if (scale != 0x1000) {
         vel.vx = EGSMathFIXMul(vel.vx, scale);
         vel.vy = EGSMathFIXMul(vel.vy, scale);
@@ -1000,10 +975,10 @@ void PlayerJumpFeet(Gobj *gobj, u32 action) {
     }
     if (feet != NULL) {
         feet->vel = vel;
-    } else if (gobj != NULL && gobj->move != NULL && ((PlayerMoveInfo *)gobj->move)->phys != NULL) {
-        phys = ((PlayerMoveInfo *)gobj->move)->phys;
-        phys->unkAC = -vel.vz;
-        phys->unkB0 = -vel.vy;
+    } else if (gobj != NULL && gobj->move != NULL && gobj->move->charMove != NULL) {
+        phys = gobj->move->charMove;
+        phys->jumpVel.vx = -vel.vz;
+        phys->jumpVel.vy = -vel.vy;
     }
 }
 
@@ -1048,16 +1023,16 @@ void PlayerClimbDownCAS(s16 id, s32 arg1) {
     Gobj *gobj = gameObjectsInfo[id].runtime;
     VECTOR dir;
 
-    dir.vx = ((s16 *)gobj->anim->frame)[2];
-    dir.vy = ((s16 *)gobj->anim->frame)[5];
-    dir.vz = ((s16 *)gobj->anim->frame)[8];
+    dir.vx = gobj->anim->frame->matrix.m[0][2];
+    dir.vy = gobj->anim->frame->matrix.m[1][2];
+    dir.vz = gobj->anim->frame->matrix.m[2][2];
     dir.vy = -dir.vy;
     dir.vx = -dir.vx;
     dir.vy = -dir.vy;
     dir.vz = -dir.vz;
-    EGSGeometryFIX_VectorGetAngleFromXZPlane(&dir, (u8 *)gobj->move + 0xC0);
-    *(s32 *)((u8 *)gobj->move + 0xC4) = ratan2(dir.vx, dir.vz);
-    *(s32 *)((u8 *)gobj->move + 0xC8) = 0;
+    EGSGeometryFIX_VectorGetAngleFromXZPlane(&dir, &gobj->move->rotation.next.pos.vx);
+    gobj->move->rotation.next.pos.vy = ratan2(dir.vx, dir.vz);
+    gobj->move->rotation.next.pos.vz = 0;
     CollisionGobjReleaseModeGrabCAS(id, arg1);
     CASRequestAction(id, 0x20);
 }
@@ -1581,7 +1556,7 @@ void iWeaponGrenadeCB(Gobj *grenade) {
     VECTOR vel;
     VECTOR tang;
     VECTOR norm;
-    PlayerMoveInfo *move;
+    MoveInfo *move;
     Gobj *hit;
     LOSHitView *los;
     s32 kind;
@@ -1609,8 +1584,8 @@ void iWeaponGrenadeCB(Gobj *grenade) {
         gobj->flags0 = 1;
         return;
     }
-    move = (PlayerMoveInfo *)gobj->move;
-    step = move->step;
+    move = gobj->move;
+    step = move->translation.next.delta;
     next.vx = pos.vx + GRENADE_FIX(step.vx);
     next.vy = pos.vy + GRENADE_FIX(step.vy);
     next.vz = pos.vz + GRENADE_FIX(step.vz);
@@ -1651,18 +1626,18 @@ void iWeaponGrenadeCB(Gobj *grenade) {
             push.vx <<= 12;
             push.vy <<= 12;
             push.vz <<= 12;
-            ((PlayerMoveInfo *)gobj->move)->step.vx += push.vx;
-            ((PlayerMoveInfo *)gobj->move)->step.vy += push.vy;
-            ((PlayerMoveInfo *)gobj->move)->step.vz += push.vz;
+            gobj->move->translation.next.delta.vx += push.vx;
+            gobj->move->translation.next.delta.vy += push.vy;
+            gobj->move->translation.next.delta.vz += push.vz;
             push.vx = hitNormal.vx << 4;
             push.vy = hitNormal.vy << 4;
             push.vz = hitNormal.vz << 4;
-            ((PlayerMoveInfo *)gobj->move)->step.vx += push.vx;
-            ((PlayerMoveInfo *)gobj->move)->step.vy += push.vy;
-            ((PlayerMoveInfo *)gobj->move)->step.vz += push.vz;
-            vel.vx = ((PlayerMoveInfo *)gobj->move)->launchVel.vx + ((PlayerMoveInfo *)gobj->move)->impulse.vx;
-            vel.vy = ((PlayerMoveInfo *)gobj->move)->launchVel.vy + ((PlayerMoveInfo *)gobj->move)->impulse.vy;
-            vel.vz = ((PlayerMoveInfo *)gobj->move)->launchVel.vz + ((PlayerMoveInfo *)gobj->move)->impulse.vz;
+            gobj->move->translation.next.delta.vx += push.vx;
+            gobj->move->translation.next.delta.vy += push.vy;
+            gobj->move->translation.next.delta.vz += push.vz;
+            vel.vx = gobj->move->translation.next.vel.vx + gobj->move->translation.next.accel.vx;
+            vel.vy = gobj->move->translation.next.vel.vy + gobj->move->translation.next.accel.vy;
+            vel.vz = gobj->move->translation.next.vel.vz + gobj->move->translation.next.accel.vz;
             GrenadeDot(&vel, &hitNormal, &dot);
             norm.vx = EGSMathFIXMul(hitNormal.vx, dot);
             norm.vy = EGSMathFIXMul(hitNormal.vy, dot);
@@ -1671,7 +1646,7 @@ void iWeaponGrenadeCB(Gobj *grenade) {
             tang.vy = vel.vy - norm.vy;
             tang.vz = vel.vz - norm.vz;
             {
-                s32 fr = ((PlayerMoveInfo *)gobj->move)->friction;
+                s32 fr = gobj->move->unk134;
                 GrenadeFixDiv(GrenadeFuzzyLength(norm.vx, norm.vy, norm.vz), GrenadeFuzzyLength(vel.vx, vel.vy, vel.vz) + 1, &ratio);
                 scale = fr * ratio;
             }
@@ -1680,18 +1655,18 @@ void iWeaponGrenadeCB(Gobj *grenade) {
             tang.vx = EGSMathFIXMul(tang.vx, scale);
             tang.vy = EGSMathFIXMul(tang.vy, scale);
             tang.vz = EGSMathFIXMul(tang.vz, scale);
-            ((PlayerMoveInfo *)gobj->move)->impulse.vx += tang.vx;
-            ((PlayerMoveInfo *)gobj->move)->impulse.vy += tang.vy;
-            ((PlayerMoveInfo *)gobj->move)->impulse.vz += tang.vz;
-            scale = ((PlayerMoveInfo *)gobj->move)->restitution;
+            gobj->move->translation.next.accel.vx += tang.vx;
+            gobj->move->translation.next.accel.vy += tang.vy;
+            gobj->move->translation.next.accel.vz += tang.vz;
+            scale = gobj->move->unk130;
             scale = -scale;
             scale -= 0x1000;
             norm.vx = EGSMathFIXMul(norm.vx, scale);
             norm.vy = EGSMathFIXMul(norm.vy, scale);
             norm.vz = EGSMathFIXMul(norm.vz, scale);
-            ((PlayerMoveInfo *)gobj->move)->impulse.vx += norm.vx;
-            ((PlayerMoveInfo *)gobj->move)->impulse.vy += norm.vy;
-            ((PlayerMoveInfo *)gobj->move)->impulse.vz += norm.vz;
+            gobj->move->translation.next.accel.vx += norm.vx;
+            gobj->move->translation.next.accel.vy += norm.vy;
+            gobj->move->translation.next.accel.vz += norm.vz;
             if ((u32)(norm.vx + 0xCCC0) > 0x19980 || (u32)(norm.vy + 0xCCC0) > 0x19980 ||
                 (u32)(norm.vz + 0xCCC0) > 0x19980) {
                 SysPlaySong(1, 0xB, gobj, 0);
@@ -1762,7 +1737,7 @@ void WeaponThrowGrenade(Gobj *gobj, Gobj *target, s32 power, VECTOR *aim) {
         vel.vx = EGSMathFIXMul(dir.vx, speed);
         vel.vy = EGSMathFIXMul(dir.vy, speed);
         vel.vz = EGSMathFIXMul(dir.vz, speed);
-        base = ((PlayerMoveInfo *)gobj->move)->vel;
+        base = gobj->move->translation.cur.vel;
         vel.vx += base.vx;
         vel.vy += base.vy;
         vel.vz += base.vz;
@@ -1808,8 +1783,8 @@ void WeaponThrowGrenade(Gobj *gobj, Gobj *target, s32 power, VECTOR *aim) {
         vel.vz = EGSMathFIXMul(dir.vz, arc.speed);
         vel.vy = arc.vy;
     }
-    ((PlayerMoveInfo *)grenade->move)->launchPos = pos;
-    ((PlayerMoveInfo *)grenade->move)->launchVel = vel;
+    grenade->move->translation.next.pos = pos;
+    grenade->move->translation.next.vel = vel;
     MovementAddGobj(grenade);
     display = gCamera->display;
     grenade->flags1 = 0;
