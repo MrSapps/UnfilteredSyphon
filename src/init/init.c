@@ -28,49 +28,102 @@
  * the per-type object init functions (objinit.c is #included into this file).
  */
 
+/* Model of an animation (GameObjectModel / egsdisp.c's EGSModel): the bounding box first. */
+typedef struct InitModel {
+    /* 0x00 */ s32 min[4]; /* x, y, z */
+    /* 0x10 */ s32 max[4];
+    /* 0x20 */ void *display;
+    /* 0x24 */ s32 xrayModel; /* drawn with the infrared/x-ray goggles */
+    /* 0x28 */ u32 flags;
+    /* 0x2C */ u8 unk2C[0xE];
+    /* 0x3A */ s16 unk3A; /* set up by InitBxv */
+} InitModel;
+
 /* GameObjectRuntime.anim as seen by the object init functions. */
 typedef struct InitAnim {
     /* 0x00 */ u8 unk00[8];
     /* 0x08 */ u8 flags08;
     /* 0x09 */ u8 unk09;
-    /* 0x0A */ u8 unk0A;
+    /* 0x0A */ u8 flags0A;
     /* 0x0B */ u8 flags0B;
-    /* 0x0C */ void *frame;
-    /* 0x10 */ s32 *box; /* min x,y,z at 0x0, max x,y,z at 0x10 */
-    /* 0x14 */ s16 unk14;
+    /* 0x0C */ MATRIX *frame;
+    /* 0x10 */ InitModel *model;
+    /* 0x14 */ s16 owner; /* ANIM_OWNER_GOBJ | gameObjectsInfo index */
     /* 0x16 */ u8 unk16[2];
     /* 0x18 */ s32 unk18;
 } InitAnim;
+
+#define ANIM_OWNER_GOBJ 0x2000 /* InitAnim.owner: the anim belongs to a placed object */
+#define ANIM_HAS_XRAY 8        /* InitAnim.flags0A: model->xrayModel is set */
 
 /* GameObjectRuntime as seen by the object init functions. */
 typedef struct InitRuntime {
     /* 0x00 */ u8 flags0;
     /* 0x01 */ u8 flags1;
     /* 0x02 */ s16 id;
-    /* 0x04 */ s32 unk04;
+    /* 0x04 */ s32 typeData; /* per type: linked camera id, a tick, a velocity... */
     /* 0x08 */ InitAnim *anim;
-    /* 0x0C */ s32 *move;
+    /* 0x0C */ MoveInfo *move;
     /* 0x10 */ void *cas;
     /* 0x14 */ void *target;
     /* 0x18 */ GameObjectHealth *healthInfo;
     /* 0x1C */ void *npc;
-    /* 0x20 */ u8 flags20;
-    /* 0x21 */ u8 unk21;
-    /* 0x22 */ u8 npcState;
+    /* 0x20 */ u8 flags20; /* RT_* */
+    /* 0x21 */ u8 activationRange; /* in 32 unit steps, 0: gActivationDistance */
+    /* 0x22 */ u8 objClass; /* OBJ_CLASS_* */
     /* 0x23 */ u8 flags23;
 } InitRuntime;
 
-typedef struct InitAnimSlot {
-    /* 0x00 */ u8 active;
-    /* 0x04 */ s32 unk04;
-    /* 0x08 */ s32 unk08;
-    /* 0x0C */ s32 unk0C;
-    /* 0x10 */ s32 unk10;
-    /* 0x14 */ u8 unk14;
-    /* 0x15 */ u8 unk15;
-    /* 0x18 */ u32 unk18;
-    /* 0x1C */ void (*unk1C)();
-} InitAnimSlot; /* size 0x20 */
+/* gameObjectsModelInfo[].type values used here by name */
+#define OBJ_TYPE_CAMERA_VIEW 0x22 /* view the camera cuts to when a use object/door is used */
+#define OBJ_TYPE_CAR 0x2C
+#define OBJ_TYPE_CAMERA 0x77      /* CAMERAObjDispatch */
+
+/* InitRuntime.objClass (GameObjectRuntime.npcState): which kind of object it is */
+#define OBJ_CLASS_GENERIC 0
+#define OBJ_CLASS_NPC 2
+#define OBJ_CLASS_TARGET 3
+#define OBJ_CLASS_LIGHT 4
+#define OBJ_CLASS_LASER 5
+#define OBJ_CLASS_DOOR 9
+#define OBJ_CLASS_GLASS 0xA
+#define OBJ_CLASS_PICKUP 0xB
+#define OBJ_CLASS_ELEVATOR 0xD
+
+#define HEALTH_INVULNERABLE 0x7FFF
+
+/* level ids (gSysInfo.level) used here */
+#define LEVEL_PARK 3
+
+/* ENTEROverlay modes (SysInit's mode, also passed to the level init hooks) */
+#define ENTER_FRONT_END 1 /* boot: common data only, then the title screen */
+#define ENTER_LEVEL 2     /* load the level */
+#define ENTER_RESTART 3   /* restart the loaded level */
+
+/* SysPostMessage ids */
+#define MSG_INIT 1        /* the level has been loaded */
+#define MSG_OBJECT_INIT 2 /* to each placed object: run its XXXObjInit */
+
+/* InitRuntime.flags20 */
+#define RT_NOTIFY_ACTIVATE 2      /* message 6 to the object when it gets displayed */
+#define RT_NOTIFY_DEACTIVATE 4    /* message 5 when it stops being displayed */
+#define RT_ALIGN_TO_SURFACE 8     /* matrix follows the terrain face it stands on */
+#define RT_IGNORE_OBJECT_DAMAGE 0x10
+#define RT_KEEP_UPRIGHT 0x20
+#define RT_BULLET_HOLES 0x80      /* shots leave bullet holes on it */
+
+/* CAS action (cas.c's CASAction): flags applied when an animation sequence runs it. */
+typedef struct CASAction {
+    /* 0x00 */ u8 hasEvents;
+    /* 0x04 */ u32 setFlags;
+    /* 0x08 */ u32 clearFlags;
+    /* 0x0C */ u32 setFlags2;
+    /* 0x10 */ u32 clearFlags2;
+    /* 0x14 */ u8 doneCall; /* run the anim set's onDone */
+    /* 0x15 */ u8 donePost; /* post the anim set's doneMsg */
+    /* 0x18 */ u32 doneEvent; /* animation event that finishes the action */
+    /* 0x1C */ void (*events)(); /* event list (playcas.c iCallback* tables) */
+} CASAction; /* size 0x20 */
 
 /* Level data loaded from \<LEVEL>\<LEVEL>.DAT */
 typedef struct LevelData {
@@ -91,7 +144,7 @@ void EGSDisplaySort(s32 arg0, s32 arg1);
 void TextSetStringIntensity(u16 str, s32 r, s32 g, s32 b);
 
 /* main.exe */
-extern u8 D_5EE8[]; /* linker constant */
+extern u8 initOvlSize[]; /* linker constant: size of init.ovl */
 /* Mission briefing shown while the level loads. */
 typedef struct Briefing {
     /* 0x00 */ char *lines[3];
@@ -109,7 +162,7 @@ u8 LevelGameObjectIsInvisibleClass(s16 id);
 void InterfaceSetMode(s32 mode);
 u8 TextAddWindow(s32 x, s32 y, s32 w, s32 h);
 void TextSetWindowColor(u8 window, s32 r, s32 g, s32 b);
-u16 TextAddString(u8 window, char *str, s32 arg2, EGSSprite *sprites);
+u16 TextAddString(u8 window, char *str, s32 ticks, EGSSprite *sprites);
 s32 TextStringLength(u16 id, s32 arg1);
 void TextSpriteInitialize(void *buf, s32 count);
 int strlen(const char *);
@@ -159,7 +212,7 @@ void PathSetPositionToPoint(void *rt, s32 point);
 u8 IsWideDoor(void *rt);
 s32 PathGetVelocity(void *rt);
 s32 PathGetNumPoints(void *rt);
-void InitBxv(void *box);
+void InitBxv(InitModel *model);
 u8 PickupGetData(void);
 u8 LevelGameObjectHasModel(s16 id);
 
@@ -178,71 +231,53 @@ void EGSFrameUpdateHierarchy(void *frame);
 void UseObjectTeleportCameraSetup(InitRuntime *rt);
 void ObjectMakeMinimumBox(InitRuntime *rt, s32 w, s32 h, s32 d);
 void ObjectRaiseTopOfBoxIfTooShort(InitRuntime *rt, s32 h);
-static void func_80147F38(s16 id);
+static void ObjectCreateKeycardModel(s16 id);
 
 
 static const s32 initHeader[5] = {0, 1, 1, 1, 0};
 
 /* overlay name per level */
-static char *D_8014BA30[20] = {
+static char *mLevelOverlayNames[SYS_LEVEL_COUNT] = {
     "SUBWAY", "SUBWAY2", "SUBWAY",  "PARK",    "PARK2",   "MUSEUM",  "MUSEUM",
     "BASEEXT", "BASEEXT", "CHOPPER", "BASEEXT", "LEVSPEC", "LEVSPEC", "LEVSPEC",
     "WHOUSE", "WHOUSE", "CAVE",    "CAVE",    "CAVE",    "SUBWAY",
 };
 
-/* briefing per level, in the level overlays (shared addresses: absolute) */
-static Briefing *D_8014BA80[20] = {
-    (Briefing *)0x80145584, /* subwayBriefings */
-    (Briefing *)0x80142048, /* subway2Briefings */
-    (Briefing *)0x801455A0, /* subway3Briefings */
-    (Briefing *)0x80142848, /* parkBriefings */
-    (Briefing *)0x80143354, /* park2Briefings */
-    (Briefing *)0x80143DC4, /* museumBriefings */
-    (Briefing *)0x80143DF4, /* museum2Briefings */
-    (Briefing *)0x80144A0C, /* baseextBriefings */
-    (Briefing *)0x80144A28, /* bunkerBriefings */
-    (Briefing *)0x801454D8, /* chopperPreSwitchBriefings */
-    (Briefing *)0x80144A44, /* baseext2Briefings */
-    (Briefing *)0x801429A0, /* churchBriefings */
-    (Briefing *)0x801429B8, /* church2Briefings */
-    (Briefing *)0x801429D4, /* catacombsBriefings */
-    (Briefing *)0x801426B4, /* whouseBriefings */
-    (Briefing *)0x801426CC, /* inwhouseBriefings */
-    (Briefing *)0x80143C00, /* caveBriefings */
-    (Briefing *)0x80143C1C, /* cave2Briefings */
-    (Briefing *)0x80143C38, /* siloBriefings */
-    (Briefing *)0x80145584, /* subwayBriefings */
+/* Level briefings, defined by the level overlays */
+extern Briefing subwayBriefings, subway2Briefings, subway3Briefings, parkBriefings, park2Briefings;
+extern Briefing museumBriefings, museum2Briefings, baseextBriefings, bunkerBriefings, baseext2Briefings;
+extern Briefing chopperPreSwitchBriefings, churchBriefings, church2Briefings, catacombsBriefings;
+extern Briefing whouseBriefings, inwhouseBriefings, caveBriefings, cave2Briefings, siloBriefings;
+
+/* briefing per level */
+static Briefing *mLevelBriefings[SYS_LEVEL_COUNT] = {
+    &subwayBriefings,   &subway2Briefings,   &subway3Briefings,  &parkBriefings,
+    &park2Briefings,    &museumBriefings,    &museum2Briefings,  &baseextBriefings,
+    &bunkerBriefings,   &chopperPreSwitchBriefings, &baseext2Briefings, &churchBriefings,
+    &church2Briefings,  &catacombsBriefings, &whouseBriefings,   &inwhouseBriefings,
+    &caveBriefings,     &cave2Briefings,     &siloBriefings,     &subwayBriefings,
 };
 
 u16 gLoadingString = 0xFFFF;
-static s32 D_8014BAD4 = 0; /* in LevelLoadCallback */
+static s32 mInLoadCallback = 0; /* in LevelLoadCallback */
 
-/* level init function per level, in the level overlays (absolute) */
-static void (*const D_80145C54[20])(s32) = {
-    (void (*)(s32))0x80142E90, /* iSubwayInit */
-    (void (*)(s32))0x80141C74, /* iSubway2Init */
-    (void (*)(s32))0x80144814, /* iSubway3Init */
-    (void (*)(s32))0x801420F0, /* iParkInit */
-    (void (*)(s32))0x80141578, /* iPark2Init */
-    (void (*)(s32))0x80141F94, /* iMuseumInit */
-    (void (*)(s32))0x80142E88, /* iMuseum2Init */
-    (void (*)(s32))0x80142B0C, /* iBaseextInit */
-    (void (*)(s32))0x80143CBC, /* iBunkerInit */
-    (void (*)(s32))0x80144BD0, /* iChopperLevelInit */
-    (void (*)(s32))0x80143258, /* iBaseext2Init */
-    (void (*)(s32))0x80142674, /* iChurchInit */
-    (void (*)(s32))0x80142674, /* iChurchInit */
-    (void (*)(s32))0x80141F28, /* iCatacombsInit */
-    (void (*)(s32))0x80141E18, /* iWhouseInit */
-    (void (*)(s32))0x80141620, /* iInwhouseInit */
-    (void (*)(s32))0x80141D48, /* iCaveInit */
-    (void (*)(s32))0x80141F48, /* iCave2Init */
-    (void (*)(s32))0x80142EFC, /* iSiloInit */
-    (void (*)(s32))0x80142E90, /* iSubwayInit */
+/* Level init hooks (LevelSpecificInit), defined by the level overlays */
+void iSubwayInit(s32 mode), iSubway2Init(s32 mode), iSubway3Init(s32 mode), iParkInit(s32 mode);
+void iPark2Init(s32 mode), iMuseumInit(s32 mode), iMuseum2Init(s32 mode), iBaseextInit(s32 mode);
+void iBunkerInit(s32 mode), iChopperLevelInit(s32 mode), iBaseext2Init(s32 mode), iChurchInit(s32 mode);
+void iCatacombsInit(s32 mode), iWhouseInit(s32 mode), iInwhouseInit(s32 mode), iCaveInit(s32 mode);
+void iCave2Init(s32 mode), iSiloInit(s32 mode);
+
+/* level init hook per level */
+static void (*const mLevelInitFuncs[SYS_LEVEL_COUNT])(s32 mode) = {
+    iSubwayInit,  iSubway2Init, iSubway3Init,      iParkInit,     iPark2Init,
+    iMuseumInit,  iMuseum2Init, iBaseextInit,      iBunkerInit,   iChopperLevelInit,
+    iBaseext2Init, iChurchInit, iChurchInit,       iCatacombsInit, iWhouseInit,
+    iInwhouseInit, iCaveInit,   iCave2Init,        iSiloInit,     iSubwayInit,
 };
 
 /* Opens \<dir>\<name>.HOG;1; returns nonzero on success. */
-static s32 func_80145F34(char *dir, char *name, s32 arg2, s32 arg3) {
+static s32 LevelOpenHog(char *dir, char *name, s32 arg2, s32 arg3) {
     char path[32];
 
     sprintf(path, "\\%s\\%s.HOG;1", dir, name);
@@ -264,12 +299,16 @@ typedef struct WorldBin {
     /* 0x28 */ s32 generatorActivation;
 } WorldBin;
 
+/* Header of \<LEVEL>\DLF.RFF (the level's data file); the fields are offsets from its start. */
 typedef struct LevelLoadHeader {
-    /* 0x00 */ s32 permHog;
-    /* 0x04 */ u8 unk04[8];
-    /* 0x0C */ s32 worldOffset;
-    /* 0x10 */ u8 unk10[0x20];
-    /* 0x30 */ s32 base;
+    /* 0x00 */ s32 permHog;     /* permanent hog; everything from here on is freed on restart */
+    /* 0x04 */ s32 hanHog;      /* level animations hog ... */
+    /* 0x08 */ s32 hanHogEnd;   /* ... and its end (equal: none) */
+    /* 0x0C */ s32 worldOffset; /* <LEVEL>.BIN */
+    /* 0x10 */ s32 levData;     /* <LEVEL>.DAT */
+    /* 0x14 */ u8 unk14[0x18];
+    /* 0x2C */ s32 headerCopy;  /* where the header is kept once loaded */
+    /* 0x30 */ s32 base;        /* set when loaded: address of the file */
 } LevelLoadHeader;
 
 /* GameObjectModelInfo as relocated at load time. */
@@ -303,10 +342,10 @@ extern NPCGenerator *generatorInfo;
 extern InitActivationList *objActivationList;
 extern InitActivationList *generatorActivationList;
 
-static const char D_80145CB4[16] = "\\%s\\%s.BIN;1";
+static const char mWorldBinPathFmt[16] = "\\%s\\%s.BIN;1";
 
 /* Loads (or locates, when preloaded) the level's world file and relocates its tables. */
-static void func_80145F98(u8 preloaded) {
+static void LevelLoadWorld(u8 preloaded) {
     char path[32];
     s32 base;
     s32 i;
@@ -324,7 +363,7 @@ static void func_80145F98(u8 preloaded) {
         base = (s32)gWorldBin;
     } else {
         name = gLevelNames[gSysInfo.level];
-        sprintf(path, D_80145CB4, name, name);
+        sprintf(path, mWorldBinPathFmt, name, name);
         SysLoadData(path, &gWorldBin, 0);
         base = (s32)gWorldBin;
     }
@@ -373,7 +412,7 @@ static void func_80145F98(u8 preloaded) {
 }
 
 /* Loads the level data and the level overlay. */
-static void func_801462CC(void) {
+static void LevelLoadDataAndOverlay(void) {
     char path[32];
     char ovl[16];
     char *name;
@@ -382,7 +421,7 @@ static void func_801462CC(void) {
     sprintf(path, "\\%s\\%s.DAT;1", name, name);
     gLevData = &levdata;
     SysLoadData(path, &gLevData, 0x800);
-    sprintf(ovl, "%s.OVL", D_8014BA30[gSysInfo.level]);
+    sprintf(ovl, "%s.OVL", mLevelOverlayNames[gSysInfo.level]);
     SysLoadOverlay(ovl, D_80140FE0, 1);
     EGSDisplaySetCollideXZ(gLevData->collideX, gLevData->collideZ);
 }
@@ -451,7 +490,7 @@ void LevelCreateGOBJ(s16 id, s32 hmd) {
         }
         if (anim != NULL) {
             frame = anim->frame;
-            anim->unk14 = id + 0x2000;
+            anim->owner = id + ANIM_OWNER_GOBJ;
             LevelGetGameObjectStartPosition(id, &pos);
             EGSFrameSetPosition(frame, 0, &pos);
             LevelGetGameObjectMatrix(id, &mat);
@@ -463,8 +502,8 @@ void LevelCreateGOBJ(s16 id, s32 hmd) {
     }
     rt->anim = anim;
     if (anim != NULL && xmodel != 0) {
-        anim->box[9] = xmodel;
-        rt->anim->unk0A |= 8;
+        anim->model->xrayModel = xmodel;
+        rt->anim->flags0A |= ANIM_HAS_XRAY;
     }
     rt->healthInfo = (GameObjectHealth *)gameObjectsInfo[rt->id].unk38;
 }
@@ -491,7 +530,7 @@ void EGSDisplayRegisterInfraredModel(s32 model);
     }
 
 /* Looks up the level's models and resets the level specific NPCs. */
-static void func_801466C8(void) {
+static void LevelFindModels(void) {
     s32 ir;
     s32 err;
     InitModelInfo *mi;
@@ -501,7 +540,7 @@ static void func_801466C8(void) {
     gLevelSpecificNpcID2 = -1;
     gLevelSpecificNpcName = NULL;
     gLevelSpecificNpc2Name = NULL;
-    if (gSysInfo.level == 3) {
+    if (gSysInfo.level == LEVEL_PARK) {
         err = EGSHogGetBlockByName(gPermHogFile, "TERROX.HMD", &ir);
     } else {
         err = EGSHogGetBlockByName(gPermHogFile, "IRMODEL.HMD", &ir);
@@ -518,24 +557,23 @@ static void func_801466C8(void) {
     }
 #undef MODELS
     for (i = 0; i < gLevelGameObjCount; i++) {
-        SysPostMessage(2, 5, 0xFFFE, i, 0, 0, 0, 0);
+        SysPostMessage(MSG_OBJECT_INIT, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, i, 0, 0, 0, 0);
     }
 }
 
-/* Allocates the runtime ("gobj") of every visible placed object. */
-/* named: the asm func_80146C6C uses them too */
-static const char D_80145D14[] = "bin/init.c";
-static const char D_80145D20[] = "\\COMMON\\INTRFACE";
-static const char D_80145D34[] = "\\COMMON\\SPFX";
+static const char mInitSourceFile[] = "bin/init.c";
+static const char mInterfaceHogName[] = "\\COMMON\\INTRFACE";
+static const char mSpfxHogName[] = "\\COMMON\\SPFX";
 
-static void func_80146B14(void) {
+/* Allocates the runtime ("gobj") of every visible placed object. */
+static void LevelCreateRuntimes(void) {
     InitRuntime *rt;
     s32 i;
     GameObjectInfo *info;
 
     rt = EGSMemMalloc(gLevelGameObjCount * sizeof(InitRuntime));
     if (rt == NULL) {
-        EGSDebugAssert(1, 0, D_80145D14, 0x2AF);
+        EGSDebugAssert(1, 0, mInitSourceFile, 0x2AF);
     }
     for (i = 0; i < gLevelGameObjCount; i++) {
         rt->cas = NULL;
@@ -548,10 +586,10 @@ static void func_80146B14(void) {
             rt->flags0 = 0;
             rt->flags1 = 0;
             rt->flags23 = 0;
-            rt->flags20 = 6;
-            rt->unk21 = 0;
-            rt->npcState = 0;
-            rt->unk04 = 0;
+            rt->flags20 = RT_NOTIFY_ACTIVATE | RT_NOTIFY_DEACTIVATE;
+            rt->activationRange = 0;
+            rt->objClass = OBJ_CLASS_GENERIC;
+            rt->typeData = 0;
             rt->npc = NULL;
             gameObjectsInfo[i].runtime = (GameObjectRuntime *)rt;
             rt++;
@@ -565,7 +603,7 @@ static void func_80146B14(void) {
 }
 
 /* Loads every texture of a common hog (\COMMON\INTRFACE or \COMMON\SPFX). */
-static void func_80146C6C(char *name) {
+static void LoadCommonHog(char *name) {
     char unused[32];
     EGSTex tex;
     EGSHog hog;
@@ -584,15 +622,15 @@ static void func_80146C6C(char *name) {
     if (count > 0) {
         do {
             if (EGSHogGetBlock(h, i, &tex) != 0) {
-                EGSDebugAssert(1, 0, D_80145D14, 0x306);
+                EGSDebugAssert(1, 0, mInitSourceFile, 0x306);
             }
             EGSTextureCreate(&tex);
             EGSTextureLoad(&tex);
         } while (++i < count);
     }
-    if (strcmp(name, D_80145D20) == 0) {
+    if (strcmp(name, mInterfaceHogName) == 0) {
         SpriteSetupInterface(h);
-    } else if (strcmp(name, D_80145D34) == 0) {
+    } else if (strcmp(name, mSpfxHogName) == 0) {
         SetupMultiTextures(h, 5, gMultiTextures);
         SpriteCreateFootFx(h);
         ObjectTextureAnimationsHack();
@@ -601,8 +639,8 @@ static void func_80146C6C(char *name) {
 
 /* Per-tick callback while the level loads: animates the interface and the "loading" text. */
 void LevelLoadCallback(void) {
-    if (D_8014BAD4 == 0) {
-        D_8014BAD4 = 1;
+    if (mInLoadCallback == 0) {
+        mInLoadCallback = 1;
         gSystemTick++;
         TextUpdate();
         if (gInterfaceCurrentMode == 9) {
@@ -620,12 +658,12 @@ void LevelLoadCallback(void) {
                 TextSetStringIntensity(gLoadingString, 0x50, 0x70, 0xFF);
             }
         }
-        D_8014BAD4 = 0;
+        mInLoadCallback = 0;
     }
 }
 
 /* Shows the mission briefing while the level loads. */
-static void func_80146EA4(void) {
+static void LevelShowBriefing(void) {
     s32 i;
     s32 count;
     s32 len;
@@ -663,18 +701,13 @@ void ClearHeapBelow(s32 *top) {
 
     p = top - 1;
     count = ((s32)EGSMemAvail() >> 2) - 2;
-    count -= (u32)D_5EE8 >> 2;
+    count -= (u32)initOvlSize >> 2;
     count -= 0x1D4C0;
     for (i = 0; i < count; i++) {
         *p-- = 0;
     }
 }
 
-
-typedef struct EnterArgs {
-    /* 0x00 */ u8 unk00[0xC];
-    /* 0x0C */ s32 mode; /* 1: front end, 3: restart the level */
-} EnterArgs;
 
 typedef struct InitRect {
     s16 x, y, w, h;
@@ -706,24 +739,24 @@ void CobjInit(s32 arg0);
 void CollisionInit(void);
 void GameCameraActivateAndDisplay(s32 arg0, GameObjectRuntime *rt);
 
-/* Level overlay entry: loads (or reloads) the level and sets up every subsystem. */
-void ENTEROverlay(EnterArgs *args) {
+/* MSG_INIT handler (SysInit posts it): loads (or reloads) the level and sets up every subsystem. */
+void ENTEROverlay(SysMsg *msg) {
     char path[32];
     u8 sound[32];
     char str[80];
     s32 callback;
-    s32 *hog;
+    EGSHog *hog;
     s32 mode;
     s32 i;
     u32 *data;
     u32 pages;
     s32 page;
-    s32 *file;
+    LevelLoadHeader *file;
     u8 reload;
     EGSSprite *sprites;
 
     callback = 0;
-    mode = args->mode;
+    mode = msg->data[0];
     gSystemTick += 10;
     GameCameraInit();
     TextInitialize(1);
@@ -732,21 +765,21 @@ void ENTEROverlay(EnterArgs *args) {
     SysStatePush(1);
     EGSDisplayFadeOff();
     gSysMovieDoneCallback = NULL;
-    gBriefings = D_8014BA80[gSysInfo.level];
-    if (mode == 1) {
-        func_80146C6C(D_80145D20);
-        func_80146C6C(D_80145D34);
+    gBriefings = mLevelBriefings[gSysInfo.level];
+    if (mode == ENTER_FRONT_END) {
+        LoadCommonHog(mInterfaceHogName);
+        LoadCommonHog(mSpfxHogName);
         gFakeHanHog.data = gPCHan;
         gHanHogFile = &gFakeHanHog;
         LoadPlayerAnimations(1);
         SetupSound(1);
         SysInitMenuSoundBank();
         gLevelStartHeap = EGSMemGetHeap();
-    } else if (mode == 3) {
+    } else if (mode == ENTER_RESTART) {
         if (gLevelRestartHeap == NULL) {
-            EGSDebugAssert(1, 0, D_80145D14, 0x3E4);
+            EGSDebugAssert(1, 0, mInitSourceFile, 0x3E4);
         }
-        func_801462CC();
+        LevelLoadDataAndOverlay();
         SysPlaySong(3, 0, 0, 0);
         EGSMemSetHeap(gLevelRestartHeap);
         InitStreamRequests();
@@ -754,7 +787,7 @@ void ENTEROverlay(EnterArgs *args) {
     } else {
         sprintf(str, "\\FOG\\%s.FOG;1", gLevelNames[gSysInfo.level]);
         EGSFileOpenFog(str);
-        sprintf(str, "%s.OVL", D_8014BA30[gSysInfo.level]);
+        sprintf(str, "%s.OVL", mLevelOverlayNames[gSysInfo.level]);
         SysLoadOverlay(str, D_80140FE0, 1);
         InitStreaming();
         sprites = gInitHeap;
@@ -766,7 +799,7 @@ void ENTEROverlay(EnterArgs *args) {
         TextSetStringIntensity(gLoadingString, 0x20, 0xFF, 0x90);
         sprintf(str, gLoadingStringFmt, gLevelPrettyNames[gSysInfo.level]);
         gLoadingString = TextReplaceString(gLoadingString, str);
-        func_80146EA4();
+        LevelShowBriefing();
         EGSDeviceCounterSetPeriodicCallback(LevelLoadCallback, 3, &callback);
         EGSMemSetHeap(gLevelStartHeap);
         ClearHeapBelow(gLevelStartHeap);
@@ -775,11 +808,11 @@ void ENTEROverlay(EnterArgs *args) {
         SysPlaySong(3, 0, 0, 0);
         sprintf(path, "\\%s\\VLF.RFF;1", gLevelNames[gSysInfo.level]);
         if (EGSHogOpen(path, 0, (s32)&hog) != 0) {
-            EGSDebugAssert(1, 0, D_80145D14, 0x444);
+            EGSDebugAssert(1, 0, mInitSourceFile, 0x444);
         }
-        pages = *(u32 *)*hog;
+        pages = *(u32 *)hog->data; /* bit per texture page in the file */
         page = 0;
-        data = (u32 *)*hog;
+        data = (u32 *)hog->data;
         do {
             InitRect rect = { 0, 0, 64, 256 };
 
@@ -811,19 +844,19 @@ void ENTEROverlay(EnterArgs *args) {
         EGSHogClose(&hog);
         sprintf(path, "\\%s\\DLF.RFF;1", gLevelNames[gSysInfo.level]);
         if (EGSHogOpen(path, 0, (s32)&hog) != 0) {
-            EGSDebugAssert(1, 0, D_80145D14, 0x470);
+            EGSDebugAssert(1, 0, mInitSourceFile, 0x470);
         }
-        file = (s32 *)*hog;
-        levelLoadHeader = (LevelLoadHeader *)((u8 *)file + file[11]);
+        file = (LevelLoadHeader *)hog->data;
+        levelLoadHeader = (LevelLoadHeader *)((u8 *)file + file->headerCopy);
         EGSMiscMemcpy(levelLoadHeader, file, 0x2E);
         levelLoadHeader->base = (s32)file;
-        EGSMiscMemcpy(&levdata, (u8 *)file + file[4], 0x200);
+        EGSMiscMemcpy(&levdata, (u8 *)file + file->levData, 0x200);
         gLevData = &levdata;
         EGSDisplaySetCollideXZ(levdata.collideX, levdata.collideZ);
-        permHogFile.data = (u8 *)file + file[0];
+        permHogFile.data = (u8 *)file + file->permHog;
         gPermHogFile = (s32)&permHogFile;
-        if (file[1] != file[2]) {
-            hanLvlHogFile.data = (u8 *)file + file[1];
+        if (file->hanHog != file->hanHogEnd) {
+            hanLvlHogFile.data = (u8 *)file + file->hanHog;
             gHanLvlHogFile = &hanLvlHogFile;
             LoadPlayerAnimations(0);
         }
@@ -831,12 +864,12 @@ void ENTEROverlay(EnterArgs *args) {
         EGSMemFree(gLevelRestartHeap);
     }
     EGSDisplaySetTerrainFog(gLevData->fogDist != 0 ? gLevData->fogDist : 0x7FF, gLevData->fogColor);
-    if (mode != 1) {
-        if (mode == 3) {
+    if (mode != ENTER_FRONT_END) {
+        if (mode == ENTER_RESTART) {
             ClearHeapBelow(gLevelRestartHeap);
         }
-        reload = mode != 3;
-        func_80145F98(reload);
+        reload = mode != ENTER_RESTART;
+        LevelLoadWorld(reload);
         EGSMemFree(gWorldBin);
         ClearHeapBelow((s32 *)gWorldBin);
         ParticleInit();
@@ -848,15 +881,15 @@ void ENTEROverlay(EnterArgs *args) {
         DamageInit();
         NPCInitData();
         PickupInitData();
-        if (mode == 3) {
+        if (mode == ENTER_RESTART) {
             FixupTerrain();
         }
         gGabeSector = gLevData->gabeSector;
         CobjInit(0);
         gExeTick = 0;
         SysExeTickQueueInit();
-        func_80146B14();
-        func_801466C8();
+        LevelCreateRuntimes();
+        LevelFindModels();
         LevelSetupLights();
         CollisionInit();
         gStartedEOLFade = 0;
@@ -867,17 +900,17 @@ void ENTEROverlay(EnterArgs *args) {
         GameCameraRequestCutToBehind();
         gLevelAlerted = 0;
         gMissionFailed = 0;
-        SysPostMessage(1, 5, 0xFFFE, 0xFFFE, 0, 0, 0, 0);
+        SysPostMessage(MSG_INIT, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
     }
     if (callback != 0) {
         EGSDeviceCounterUnsetPeriodicCallback(callback);
         callback = 0;
     }
     SysStatePop();
-    if (mode != 1) {
+    if (mode != ENTER_FRONT_END) {
         LevelSpecificInit(mode);
         GameSysSetLetterBoxMode(3);
-        if (mode != 3) {
+        if (mode != ENTER_RESTART) {
             EGSDisplayQueueInterrupt(LevelPlaySOLMovie, 2, 0);
         } else {
             EGSDisplayFadeFull();
@@ -895,7 +928,7 @@ void ENTEROverlay(EnterArgs *args) {
     } else {
         EGSDisplayMalloc(EGSMemAvail());
     }
-    if (mode == 3) {
+    if (mode == ENTER_RESTART) {
         InterfaceSetMode(1);
     } else {
         InterfaceSetMode(0);
@@ -926,31 +959,31 @@ void LevelSpecificInit(s32 arg0) {
     GameCameraSetDefaultPitchAngle(0x62);
     gDefaultLevelDmgFX = 2;
     gElectricFenceFlag = 1;
-    D_80145C54[gSysInfo.level](arg0);
+    mLevelInitFuncs[gSysInfo.level](arg0);
 }
 
 /* Grows the collision box to at least w x h x d. */
 void ObjectMakeMinimumBox(InitRuntime *rt, s32 w, s32 h, s32 d) {
     if (rt->anim != NULL) {
-        s32 *box = rt->anim->box;
-        s32 sx = box[4] - box[0];
+        InitModel *box = rt->anim->model;
+        s32 sx = box->max[0] - box->min[0];
         s32 sy, sz;
         if (sx < w) {
             sx = (w - sx) >> 1;
-            box[0] -= sx;
-            box[4] += sx;
+            box->min[0] -= sx;
+            box->max[0] += sx;
         }
-        sy = box[5] - box[1];
+        sy = box->max[1] - box->min[1];
         if (sy < h) {
             sy = (h - sy) >> 1;
-            box[1] -= sy;
-            box[5] += sy;
+            box->min[1] -= sy;
+            box->max[1] += sy;
         }
-        sz = box[6] - box[2];
+        sz = box->max[2] - box->min[2];
         if (sz < d) {
             sz = (d - sz) >> 1;
-            box[2] -= sz;
-            box[6] += sz;
+            box->min[2] -= sz;
+            box->max[2] += sz;
         }
     }
 }
@@ -958,25 +991,25 @@ void ObjectMakeMinimumBox(InitRuntime *rt, s32 w, s32 h, s32 d) {
 /* Shrinks the collision box to at most w x h x d. */
 void ObjectMakeMaximumBox(InitRuntime *rt, s32 w, s32 h, s32 d) {
     if (rt->anim != NULL) {
-        s32 *box = rt->anim->box;
-        s32 sx = box[4] - box[0];
+        InitModel *box = rt->anim->model;
+        s32 sx = box->max[0] - box->min[0];
         s32 sy, sz;
         if (w < sx) {
             sx = (sx - w) >> 1;
-            box[0] += sx;
-            box[4] -= sx;
+            box->min[0] += sx;
+            box->max[0] -= sx;
         }
-        sy = box[5] - box[1];
+        sy = box->max[1] - box->min[1];
         if (h < sy) {
             sy = (sy - h) >> 1;
-            box[1] += sy;
-            box[5] -= sy;
+            box->min[1] += sy;
+            box->max[1] -= sy;
         }
-        sz = box[6] - box[2];
+        sz = box->max[2] - box->min[2];
         if (d < sz) {
             sz = (sz - d) >> 1;
-            box[2] += sz;
-            box[6] -= sz;
+            box->min[2] += sz;
+            box->max[2] -= sz;
         }
     }
 }
@@ -988,7 +1021,7 @@ void ObjectRaiseTopOfBoxIfTooShort(InitRuntime *rt, s32 h) {
     MATRIX m;
     VECTOR axes[3];
     InitAnim *anim;
-    s32 *box;
+    InitModel *box;
     s32 ax;
     s32 ay;
     s32 az;
@@ -998,16 +1031,16 @@ void ObjectRaiseTopOfBoxIfTooShort(InitRuntime *rt, s32 h) {
 
     anim = rt->anim;
     if (anim != NULL) {
-        box = anim->box;
-        m.m[0][0] = ((s16 *)rt->anim->frame)[0];
-        m.m[0][1] = -((s16 *)rt->anim->frame)[1];
-        m.m[0][2] = ((s16 *)rt->anim->frame)[2];
-        m.m[1][0] = -((s16 *)rt->anim->frame)[3];
-        m.m[1][1] = ((s16 *)rt->anim->frame)[4];
-        m.m[1][2] = -((s16 *)rt->anim->frame)[5];
-        m.m[2][0] = ((s16 *)rt->anim->frame)[6];
-        m.m[2][1] = -((s16 *)rt->anim->frame)[7];
-        m.m[2][2] = ((s16 *)rt->anim->frame)[8];
+        box = anim->model;
+        m.m[0][0] = rt->anim->frame->m[0][0];
+        m.m[0][1] = -rt->anim->frame->m[0][1];
+        m.m[0][2] = rt->anim->frame->m[0][2];
+        m.m[1][0] = -rt->anim->frame->m[1][0];
+        m.m[1][1] = rt->anim->frame->m[1][1];
+        m.m[1][2] = -rt->anim->frame->m[1][2];
+        m.m[2][0] = rt->anim->frame->m[2][0];
+        m.m[2][1] = -rt->anim->frame->m[2][1];
+        m.m[2][2] = rt->anim->frame->m[2][2];
         axes[0].vx = m.m[0][0];
         axes[0].vy = m.m[1][0];
         axes[0].vz = m.m[2][0];
@@ -1022,59 +1055,60 @@ void ObjectRaiseTopOfBoxIfTooShort(InitRuntime *rt, s32 h) {
         az = axes[2].vy >= 0 ? axes[2].vy : -axes[2].vy;
         up = INIT_MAX(ax, INIT_MAX(ay, az));
         if (up == ax) {
-            len = box[4] - box[0];
+            len = box->max[0] - box->min[0];
             grow = h - len;
             if (grow < 0) {
                 grow = 0;
             }
             if (axes[0].vy >= 0) {
-                box[4] += grow;
+                box->max[0] += grow;
             } else {
-                box[0] -= grow;
+                box->min[0] -= grow;
             }
         } else if (up == ay) {
-            len = box[5] - box[1];
+            len = box->max[1] - box->min[1];
             grow = h - len;
             if (grow < 0) {
                 grow = 0;
             }
             if (axes[1].vy >= 0) {
-                box[1] -= grow;
+                box->min[1] -= grow;
             } else {
-                box[5] += grow;
+                box->max[1] += grow;
             }
         } else if (up == az) {
-            len = box[6] - box[2];
+            len = box->max[2] - box->min[2];
             grow = h - len;
             if (grow < 0) {
                 grow = 0;
             }
             if (axes[2].vy >= 0) {
-                box[6] += grow;
+                box->max[2] += grow;
             } else {
-                box[2] -= grow;
+                box->min[2] -= grow;
             }
         }
     }
 }
 
-/* Links a use object to the camera of its teleport target, if any. */
+/* Remembers the view the camera cuts to when a use object is used: the OBJ_TYPE_CAMERA_VIEW
+ * linked to the camera object the use object is linked to (typeData, -1 if none). */
 void UseObjectTeleportCameraSetup(InitRuntime *rt) {
-    s16 teleport;
     s16 camera;
+    s16 view;
 
-    rt->unk04 = -1;
-    teleport = ObjectInvisibleMatchToRefID(rt->id, 0x77);
-    if (rt->id != teleport && rt->npcState != 2) {
-        camera = ObjectInvisibleMatchToRefID(teleport, 0x22);
-        if (camera != teleport) {
-            rt->unk04 = camera;
+    rt->typeData = -1;
+    camera = ObjectInvisibleMatchToRefID(rt->id, OBJ_TYPE_CAMERA);
+    if (rt->id != camera && rt->objClass != OBJ_CLASS_NPC) {
+        view = ObjectInvisibleMatchToRefID(camera, OBJ_TYPE_CAMERA_VIEW);
+        if (view != camera) {
+            rt->typeData = view;
         }
     }
 }
 
 /* Creates the keycard model (and its X-ray variant) for a pickup object. */
-static void func_80147F38(s16 id) {
+static void ObjectCreateKeycardModel(s16 id) {
     GOBJ_MATRIX mat;
     VECTOR32 pos;
     s32 model;
@@ -1101,7 +1135,7 @@ static void func_80147F38(s16 id) {
         if (anim != NULL) {
             anim->unk18 = 0;
             anim->unk09 = 0x11;
-            anim->unk14 = id + 0x2000;
+            anim->owner = id + ANIM_OWNER_GOBJ;
             frame = anim->frame;
             LevelGetGameObjectStartPosition(id, &pos);
             EGSFrameSetPosition(frame, 0, &pos);
@@ -1114,8 +1148,8 @@ static void func_80147F38(s16 id) {
     }
     rt->anim = anim;
     if (anim != NULL && xmodel != 0) {
-        anim->box[9] = xmodel;
-        rt->anim->unk0A |= 8;
+        anim->model->xrayModel = xmodel;
+        rt->anim->flags0A |= ANIM_HAS_XRAY;
     }
     rt->healthInfo = (GameObjectHealth *)gameObjectsInfo[rt->id].unk38;
 }
@@ -1123,31 +1157,31 @@ static void func_80147F38(s16 id) {
 void AUTOPICKUPObjInit(InitRuntime *rt) {
     GameObjectHealth *health;
 
-    rt->npcState = 0;
-    func_80147F38(rt->id);
+    rt->objClass = OBJ_CLASS_GENERIC;
+    ObjectCreateKeycardModel(rt->id);
     rt->flags1 = 0x40;
     rt->anim->flags08 |= 8;
     health = rt->healthInfo;
     rt->flags0 &= 0x9D;
-    health->armor = 0x7FFF;
-    health->health = 0x7FFF;
+    health->armor = HEALTH_INVULNERABLE;
+    health->health = HEALTH_INVULNERABLE;
     gLevelKeycards++;
 }
 
 void BOMBObjInit(InitRuntime *rt) {
-    rt->npcState = 0;
+    rt->objClass = OBJ_CLASS_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
     TargetInitGobj(rt, target, 0, 0);
     rt->anim->unk09 = 0x40;
     rt->flags0 &= ~0x20;
     rt->flags1 &= ~0x80;
-    rt->flags20 |= 0x80;
+    rt->flags20 |= RT_BULLET_HOLES;
     SysExeTickQueueTimer(UseBeaconUpdate, 1, rt);
     UseObjectTeleportCameraSetup(rt);
 }
 
 void COMPUTERObjInit(InitRuntime *rt, s32 type) {
-    rt->npcState = 0;
+    rt->objClass = OBJ_CLASS_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
     rt->anim->unk09 = 0x40;
     rt->flags0 &= 0x16;
@@ -1156,28 +1190,28 @@ void COMPUTERObjInit(InitRuntime *rt, s32 type) {
     } else {
         rt->flags0 |= 0x10;
     }
-    rt->flags20 |= 0x80;
+    rt->flags20 |= RT_BULLET_HOLES;
     TargetInitGobj(rt, target, 0, 0);
     rt->cas = NULL;
     UseObjectTeleportCameraSetup(rt);
 }
 
-/* Finds the camera an object is linked to through at most two pass-through objects. */
-static void func_801482D4(InitRuntime *rt) {
+/* Finds the camera view a door is linked to, through at most two pass-through objects. */
+static void DoorFindCameraView(InitRuntime *rt) {
     GameObjectInfo *info = gameObjectsInfo;
     GameObjectRuntime *runtime;
     s16 id;
     s32 type;
     s32 depth;
 
-    rt->unk04 = -1;
+    rt->typeData = -1;
     id = info[rt->id].refId;
     depth = 1;
     while (id != -1) {
         runtime = info[id].runtime;
         type = id != GOBJ_ID_666 ? gameObjectsModelInfo[info[id].modelIndex].type : GOBJ_ID_666;
-        if (type == 0x22) {
-            rt->unk04 = id;
+        if (type == OBJ_TYPE_CAMERA_VIEW) {
+            rt->typeData = id;
             return;
         }
         if (runtime != NULL && type != 6 && type != 0x49 && type != 0x71 && type != 0x76 && type != 0x3E &&
@@ -1195,7 +1229,7 @@ static void func_801482D4(InitRuntime *rt) {
 void DOORObjInit(InitRuntime *rt, s32 type) {
     s32 hi;
 
-    rt->npcState = 9;
+    rt->objClass = OBJ_CLASS_DOOR;
     LevelCreateGOBJ(rt->id, 0);
     rt->anim->unk09 = 0x40;
     PathSetupEX(rt, 1);
@@ -1216,7 +1250,7 @@ void DOORObjInit(InitRuntime *rt, s32 type) {
         rt->flags0 |= 0x10;
     }
     if (type != 0x49 && type != 0x60 && type != 0x3B && type != 0x76 && type != 0x54 && type != 0x3E) {
-        rt->flags20 |= 0x80;
+        rt->flags20 |= RT_BULLET_HOLES;
         rt->flags1 &= 0x7F;
     } else {
         rt->flags1 |= 0x80;
@@ -1226,16 +1260,16 @@ void DOORObjInit(InitRuntime *rt, s32 type) {
             rt->flags1 = f;
             MovementGobjInit(rt, 0, 0, 0, 0);
             PhysicsGobjBasicInit(rt, 0x2000, 1);
-            CollisionGobjBasicInit(rt, rt->move[1], 0x666, 0x800, 1, 0xC00);
+            CollisionGobjBasicInit(rt, rt->move->pos.vy, 0x666, 0x800, 1, 0xC00);
         }
     }
     if (type == 0x71 || type == 0x76) {
         TargetInitGobj(rt, target, 0, 0);
-        rt->flags20 |= 0x10;
+        rt->flags20 |= RT_IGNORE_OBJECT_DAMAGE;
     }
     ObjectMakeMinimumBox(rt, 0x20, 0x10, 0x20);
-    rt->anim->unk0A |= 0x20;
-    rt->anim->box[10] |= 0x8000;
+    rt->anim->flags0A |= 0x20;
+    rt->anim->model->flags |= 0x8000;
     rt->flags1 &= 0x80;
     hi = rt->flags1;
     if (type != 0x3B && type != 7) {
@@ -1243,16 +1277,16 @@ void DOORObjInit(InitRuntime *rt, s32 type) {
     } else {
         rt->flags1 = hi;
     }
-    rt->unk04 = -1;
+    rt->typeData = -1;
     if (type != 0x3E) {
-        func_801482D4(rt);
+        DoorFindCameraView(rt);
     }
 }
 
 void EFFECTSObjInit(InitRuntime *rt, s32 type) {
     s32 n;
 
-    rt->npcState = 0;
+    rt->objClass = OBJ_CLASS_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
     rt->anim->flags08 |= 8;
     if (type == 0x75) {
@@ -1266,10 +1300,10 @@ void EFFECTSObjInit(InitRuntime *rt, s32 type) {
 }
 
 void EFFECTS2ObjInit(InitRuntime *rt) {
-    rt->npcState = 0;
+    rt->objClass = OBJ_CLASS_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
     rt->flags0 &= ~0x40;
-    rt->unk04 = gExeTick;
+    rt->typeData = gExeTick;
 }
 
 /* The flag bit goes through an s32 temp (tested and stored) and an s16 copy that the arms
@@ -1278,7 +1312,7 @@ void ELEVATORObjInit(InitRuntime *rt, s32 type) {
     s16 hi;
     s32 t;
 
-    rt->npcState = 0xD;
+    rt->objClass = OBJ_CLASS_ELEVATOR;
     LevelCreateGOBJ(rt->id, 0);
     rt->anim->unk09 = 0x40;
     PathSetupEX(rt, 1);
@@ -1288,8 +1322,8 @@ void ELEVATORObjInit(InitRuntime *rt, s32 type) {
             PathSetPositionToPoint(rt, 0);
         } else {
             PathSetPositionToPoint(rt, PathGetNumPoints(rt) - 1);
-            rt->move[0x174 / 4] = 0;
-            rt->move[0x17C / 4] = 1;
+            rt->move->unk174 = 0;
+            rt->move->unk17C = 1;
         }
         t = rt->flags1 & 0x80;
         hi = t;
@@ -1313,12 +1347,12 @@ void ELEVATORObjInit(InitRuntime *rt, s32 type) {
     } else {
         rt->flags0 |= 0x10;
     }
-    rt->unk04 = 0;
+    rt->typeData = 0;
     rt->flags23 |= 4;
 }
 
 void FIREObjInit(InitRuntime *rt, s32 type) {
-    rt->npcState = 0;
+    rt->objClass = OBJ_CLASS_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
     rt->flags0 &= ~0x80;
     switch (type) {
@@ -1330,7 +1364,7 @@ void FIREObjInit(InitRuntime *rt, s32 type) {
         rt->anim->flags08 |= 8;
         break;
     }
-    rt->unk04 = 0;
+    rt->typeData = 0;
     rt->flags0 &= ~0x40;
 }
 
@@ -1338,21 +1372,21 @@ void GENObjInit(InitRuntime *rt) {
     s32 type;
 
     type = GOBJ_TYPE(rt->id);
-    rt->npcState = 0;
+    rt->objClass = OBJ_CLASS_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
     switch (type) {
     case 0x11:
         rt->anim->unk09 = 0x40;
-        rt->flags20 |= 0x80;
+        rt->flags20 |= RT_BULLET_HOLES;
         break;
     case 0x4E:
         rt->anim->unk09 = 0x40;
-        rt->flags20 |= 0x20;
+        rt->flags20 |= RT_KEEP_UPRIGHT;
         break;
     case 0x19:
         rt->anim->unk18 = 0;
         rt->anim->unk09 = 0x18;
-        rt->flags20 |= 0x80;
+        rt->flags20 |= RT_BULLET_HOLES;
         break;
     }
 }
@@ -1361,13 +1395,13 @@ void GLASSObjInit(InitRuntime *rt, s32 type) {
     GameObjectHealth *health;
 
     LevelCreateGOBJ(rt->id, 0);
-    rt->npcState = 0xA;
+    rt->objClass = OBJ_CLASS_GLASS;
     rt->cas = NULL;
     rt->flags0 &= 0x7D;
     rt->flags1 &= 0x7F;
     if (type == 0x20) {
-        InitBxv(rt->anim->box);
-        *(s16 *)((u8 *)rt->anim->box + 0x3A) = 0x180;
+        InitBxv(rt->anim->model);
+        rt->anim->model->unk3A = 0x180;
     }
     if (type != 0x4D && type != 0x70) {
         if (type != 0x51 && type != 0x52) {
@@ -1381,10 +1415,10 @@ void GLASSObjInit(InitRuntime *rt, s32 type) {
         rt->flags0 |= 1;
         rt->anim->unk18 = 0;
         rt->anim->unk09 = 0x17;
-        rt->flags20 |= 0x20;
+        rt->flags20 |= RT_KEEP_UPRIGHT;
     }
-    if (rt->anim->unk0A & 8) {
-        rt->flags20 |= 0x80;
+    if (rt->anim->flags0A & ANIM_HAS_XRAY) {
+        rt->flags20 |= RT_BULLET_HOLES;
     } else {
         rt->flags20 &= 0x7F;
     }
@@ -1392,8 +1426,8 @@ void GLASSObjInit(InitRuntime *rt, s32 type) {
         TargetInitGobj(rt, target, 0, 0);
     } else {
         health = rt->healthInfo;
-        health->armor = 0x7FFF;
-        health->health = 0x7FFF;
+        health->armor = HEALTH_INVULNERABLE;
+        health->health = HEALTH_INVULNERABLE;
     }
     ObjectMakeMinimumBox(rt, 0x20, 0x10, 0x20);
 }
@@ -1402,7 +1436,7 @@ void INTERACTObjInit(InitRuntime *rt, s32 type) {
     GameObjectHealth *health;
     InitAnim *anim;
 
-    rt->npcState = 0;
+    rt->objClass = OBJ_CLASS_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
     UseObjectTeleportCameraSetup(rt);
     PathSetupEX(rt, 1);
@@ -1413,15 +1447,15 @@ void INTERACTObjInit(InitRuntime *rt, s32 type) {
         rt->anim->unk18 = 0;
         rt->anim->unk09 = 0x10;
         health = rt->healthInfo;
-        health->armor = 0x7FFF;
-        health->health = 0x7FFF;
+        health->armor = HEALTH_INVULNERABLE;
+        health->health = HEALTH_INVULNERABLE;
         break;
     default:
         anim = rt->anim;
         anim->unk09 = 0x40;
         health = rt->healthInfo;
-        health->armor = 0x7FFF;
-        health->health = 0x7FFF;
+        health->armor = HEALTH_INVULNERABLE;
+        health->health = HEALTH_INVULNERABLE;
         break;
     case 0x58:
         rt->anim->flags08 |= 8;
@@ -1431,8 +1465,8 @@ void INTERACTObjInit(InitRuntime *rt, s32 type) {
         anim = rt->anim;
         anim->flags08 |= 8;
         health = rt->healthInfo;
-        health->armor = 0x7FFF;
-        health->health = 0x7FFF;
+        health->armor = HEALTH_INVULNERABLE;
+        health->health = HEALTH_INVULNERABLE;
         SysExeTickQueueTimer(UseBeaconUpdate, 1, rt);
         break;
     case 0x64:
@@ -1440,8 +1474,8 @@ void INTERACTObjInit(InitRuntime *rt, s32 type) {
         if (rt->move != NULL) {
             rt->anim->unk18 = 0;
             rt->anim->unk09 = 0x16;
-            rt->anim->unk0A |= 0x20;
-            rt->anim->box[10] |= 0x8000;
+            rt->anim->flags0A |= 0x20;
+            rt->anim->model->flags |= 0x8000;
             rt->flags0 |= 0x20;
         } else {
             rt->anim->flags08 |= 8;
@@ -1456,13 +1490,13 @@ void INTERACTObjInit(InitRuntime *rt, s32 type) {
 void LASERObjInit(InitRuntime *rt) {
     GameObjectHealth *health;
 
-    rt->npcState = 5;
+    rt->objClass = OBJ_CLASS_LASER;
     LevelCreateGOBJ(rt->id, 0);
     PathSetupEX(rt, 1);
     health = rt->healthInfo;
     rt->flags0 &= 0x3F;
-    health->armor = 0x7FFF;
-    health->health = 0x7FFF;
+    health->armor = HEALTH_INVULNERABLE;
+    health->health = HEALTH_INVULNERABLE;
     rt->anim->unk18 = 0;
     rt->anim->unk09 = 0x17;
 }
@@ -1472,8 +1506,8 @@ void LIGHTObjInit(InitRuntime *rt, s32 type) {
     s32 v;
 
     LevelCreateGOBJ(rt->id, 0);
-    rt->npcState = 4;
-    rt->unk21 = 0xA0;
+    rt->objClass = OBJ_CLASS_LIGHT;
+    rt->activationRange = 0xA0;
     rt->cas = NULL;
     rt->anim->unk18 = 0;
     rt->anim->unk09 = 0x17;
@@ -1481,32 +1515,32 @@ void LIGHTObjInit(InitRuntime *rt, s32 type) {
     rt->flags1 &= 0x7F;
     PathSetupEX(rt, type == 0x6D);
     if (type == 0x34) {
-        rt->flags20 |= 0x80;
+        rt->flags20 |= RT_BULLET_HOLES;
     } else {
         rt->flags20 &= 0x7F;
     }
     ObjectMakeMinimumBox(rt, 0x20, 0x20, 0x20);
     if (type == 0x15 || type == 0x23 || type == 0x6B || type == 0x6F || type == 0x28) {
-        rt->flags20 |= 8;
+        rt->flags20 |= RT_ALIGN_TO_SURFACE;
         ObjectMakeMaximumBox(rt, 0x40, 0x40, 0x20);
         if (type == 0x6B || type == 0x6F) {
             v = PathGetVelocity(rt);
-            rt->unk04 = v;
+            rt->typeData = v;
             rt->flags1 = v;
             rt->flags0 |= 8;
             if (type == 0x6F) {
                 health = rt->healthInfo;
-                health->armor = 0x7FFF;
-                health->health = 0x7FFF;
+                health->armor = HEALTH_INVULNERABLE;
+                health->health = HEALTH_INVULNERABLE;
             }
         }
     } else if (type == 0x6D) {
         MovementGobjInit(rt, 0, 0, 0, 0);
         PhysicsGobjBasicInit(rt, 0x10000, 1);
-        CollisionGobjBasicInit(rt, rt->move[1], 0, 0x1000, 0, 0x1000);
+        CollisionGobjBasicInit(rt, rt->move->pos.vy, 0, 0x1000, 0, 0x1000);
     } else if (type == 0x34) {
-        rt->unk04 = 0;
-        rt->unk21 = 0xA0;
+        rt->typeData = 0;
+        rt->activationRange = 0xA0;
     }
     if (type != 0x6F) {
         TargetInitGobj(rt, target, 0, 0);
@@ -1516,7 +1550,7 @@ void LIGHTObjInit(InitRuntime *rt, s32 type) {
 void PICKUPObjInit(InitRuntime *rt) {
     GameObjectHealth *health;
 
-    rt->npcState = 0xB;
+    rt->objClass = OBJ_CLASS_PICKUP;
     if (*(s32 *)&gameObjectsInfo[rt->id].flags24 != 0) {
         rt->flags1 = PickupGetData();
         *(s32 *)&gameObjectsInfo[rt->id].flags24 = 0;
@@ -1533,24 +1567,24 @@ void PICKUPObjInit(InitRuntime *rt) {
     }
     health = rt->healthInfo;
     rt->flags0 &= ~0x20;
-    health->armor = 0x7FFF;
-    health->health = 0x7FFF;
+    health->armor = HEALTH_INVULNERABLE;
+    health->health = HEALTH_INVULNERABLE;
     UseObjectTeleportCameraSetup(rt);
 }
 
 void ROTATINGObjInit(InitRuntime *rt) {
-    rt->npcState = 0;
+    rt->objClass = OBJ_CLASS_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
     rt->anim->unk09 = 0x40;
     MovementGobjInit(rt, 0, 0, 0, 0);
     PhysicsGobjBasicInit(rt, 0x2000, 1);
-    CollisionGobjBasicInit(rt, rt->move[1], 0x666, 0x1000, 0x800, 0);
+    CollisionGobjBasicInit(rt, rt->move->pos.vy, 0x666, 0x1000, 0x800, 0);
 }
 
 void SWITCHObjInit(InitRuntime *rt, s32 type) {
     GameObjectHealth *health;
 
-    rt->npcState = 0;
+    rt->objClass = OBJ_CLASS_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
     if (type != 0x79 && type != 0x7A && type != 0x7B && type != 0x7C) {
         rt->anim->unk09 = 0x40;
@@ -1566,9 +1600,9 @@ void SWITCHObjInit(InitRuntime *rt, s32 type) {
     }
     if (type != 0x3A) {
         health = rt->healthInfo;
-        rt->flags20 |= 0x80;
-        health->armor = 0x7FFF;
-        health->health = 0x7FFF;
+        rt->flags20 |= RT_BULLET_HOLES;
+        health->armor = HEALTH_INVULNERABLE;
+        health->health = HEALTH_INVULNERABLE;
     }
     if (type == 0x3A || (type != 0x1C && type != 0x7A && type != 0x24 && type != 0x7B && type != 0x79 &&
                          type != 0x7C && type != 0x6A)) {
@@ -1578,28 +1612,28 @@ void SWITCHObjInit(InitRuntime *rt, s32 type) {
     if (type != 0x41 && type != 0x6A && type != 0x3A) {
         UseObjectTeleportCameraSetup(rt);
     } else {
-        rt->unk04 = -1;
+        rt->typeData = -1;
     }
 }
 
-void EGSFrameCreateWithNode(void **frame, void *parent);
+void EGSFrameCreateWithNode(MATRIX **frame, MATRIX *parent);
 void EGSFrameSetMatrix(void *frame, s32 arg1, MATRIX *m);
 
 /* Re-creates rt's frame as a child of parent, keeping its matrix (y flipped). */
 #define INIT_ATTACH_FRAME(rt, parent)                                              \
     if (&(rt)->anim->frame != NULL && (rt)->anim->frame != NULL) {                 \
-        m.m[0][0] = ((MATRIX *)(rt)->anim->frame)->m[0][0];                        \
-        m.m[0][1] = -((MATRIX *)(rt)->anim->frame)->m[0][1];                       \
-        m.m[0][2] = ((MATRIX *)(rt)->anim->frame)->m[0][2];                        \
-        m.m[1][0] = -((MATRIX *)(rt)->anim->frame)->m[1][0];                       \
-        m.m[1][1] = ((MATRIX *)(rt)->anim->frame)->m[1][1];                        \
-        m.m[1][2] = -((MATRIX *)(rt)->anim->frame)->m[1][2];                       \
-        m.m[2][0] = ((MATRIX *)(rt)->anim->frame)->m[2][0];                        \
-        m.m[2][1] = -((MATRIX *)(rt)->anim->frame)->m[2][1];                       \
-        m.m[2][2] = ((MATRIX *)(rt)->anim->frame)->m[2][2];                        \
-        m.t[0] = ((MATRIX *)(rt)->anim->frame)->t[0];                              \
-        m.t[1] = -((MATRIX *)(rt)->anim->frame)->t[1];                             \
-        m.t[2] = ((MATRIX *)(rt)->anim->frame)->t[2];                              \
+        m.m[0][0] = (rt)->anim->frame->m[0][0];                        \
+        m.m[0][1] = -(rt)->anim->frame->m[0][1];                       \
+        m.m[0][2] = (rt)->anim->frame->m[0][2];                        \
+        m.m[1][0] = -(rt)->anim->frame->m[1][0];                       \
+        m.m[1][1] = (rt)->anim->frame->m[1][1];                        \
+        m.m[1][2] = -(rt)->anim->frame->m[1][2];                       \
+        m.m[2][0] = (rt)->anim->frame->m[2][0];                        \
+        m.m[2][1] = -(rt)->anim->frame->m[2][1];                       \
+        m.m[2][2] = (rt)->anim->frame->m[2][2];                        \
+        m.t[0] = (rt)->anim->frame->t[0];                              \
+        m.t[1] = -(rt)->anim->frame->t[1];                             \
+        m.t[2] = (rt)->anim->frame->t[2];                              \
         EGSFrameCreateWithNode(&(rt)->anim->frame, parent);                        \
         EGSFrameSetMatrix((rt)->anim->frame, 0, &m);                               \
         EGSFrameUpdateHierarchy((rt)->anim->frame);                                \
@@ -1620,17 +1654,17 @@ void ObjectSetupCar(s16 id) {
         return;
     }
     type = GOBJ_TYPE(next);
-    if (type == 0x2C) {
+    if (type == OBJ_TYPE_CAR) {
         car = (InitRuntime *)gameObjectsInfo[next].runtime;
-        carPos.vx = ((MATRIX *)car->anim->frame)->t[0];
-        carPos.vy = ((MATRIX *)car->anim->frame)->t[1];
-        carPos.vz = ((MATRIX *)car->anim->frame)->t[2];
+        carPos.vx = car->anim->frame->t[0];
+        carPos.vy = car->anim->frame->t[1];
+        carPos.vz = car->anim->frame->t[2];
         carPos.vy = -carPos.vy;
-        pos.vx = ((MATRIX *)rt->anim->frame)->t[0];
-        pos.vy = ((MATRIX *)rt->anim->frame)->t[1];
-        pos.vz = ((MATRIX *)rt->anim->frame)->t[2];
+        pos.vx = rt->anim->frame->t[0];
+        pos.vy = rt->anim->frame->t[1];
+        pos.vz = rt->anim->frame->t[2];
         pos.vy = -pos.vy;
-        car->anim->box[1] = carPos.vy - pos.vy + rt->anim->box[5];
+        car->anim->model->min[1] = carPos.vy - pos.vy + rt->anim->model->max[1];
         INIT_ATTACH_FRAME(car, NULL);
         INIT_ATTACH_FRAME(rt, car->anim->frame);
         next = gameObjectsInfo[car->id].refId;
@@ -1642,12 +1676,12 @@ void ObjectSetupCar(s16 id) {
 }
 
 void TGTObjInit(InitRuntime *rt, s32 type) {
-    if (type == 0x2C && *(s32 *)&gameObjectsInfo[rt->id].flags24 != 0) {
+    if (type == OBJ_TYPE_CAR && *(s32 *)&gameObjectsInfo[rt->id].flags24 != 0) {
         rt->flags1 = PickupGetData();
         *(s32 *)&gameObjectsInfo[rt->id].flags24 = 0;
     }
     LevelCreateGOBJ(rt->id, 0);
-    rt->npcState = 3;
+    rt->objClass = OBJ_CLASS_TARGET;
     TargetInitGobj(rt, target, 0, 0);
     rt->cas = NULL;
     rt->flags0 &= 0x37;
@@ -1660,33 +1694,33 @@ void TGTObjInit(InitRuntime *rt, s32 type) {
     case 0x66:
         MovementGobjInit(rt, 0, 0, 0, 0);
         PhysicsGobjBasicInit(rt, 0x3000, 1);
-        CollisionGobjBasicInit(rt, rt->move[1], 0x666, 0x1000, 0x800, 0);
+        CollisionGobjBasicInit(rt, rt->move->pos.vy, 0x666, 0x1000, 0x800, 0);
         rt->anim->unk09 = 0x40;
-        rt->flags20 |= 0x80;
+        rt->flags20 |= RT_BULLET_HOLES;
         break;
-    case 0x2C:
-        rt->unk21 = 0x8C;
-        rt->unk04 = 0;
+    case OBJ_TYPE_CAR:
+        rt->activationRange = 0x8C;
+        rt->typeData = 0;
         rt->flags0 &= ~0x20;
         rt->flags1 = (rt->flags1 & 0x80) | 1;
         rt->anim->unk18 = 0;
         rt->anim->unk09 = 0x18;
-        rt->anim->unk0A |= 0x20;
-        rt->anim->box[10] |= 0x8000;
+        rt->anim->flags0A |= 0x20;
+        rt->anim->model->flags |= 0x8000;
         MovementGobjInit(rt, 0, 0, 0, 0);
         PhysicsGobjBasicInit(rt, 0x10000, 1);
-        CollisionGobjBasicInit(rt, rt->move[1], 0x666, 0x800, -1, 0xC00);
-        rt->flags20 |= 0x80;
+        CollisionGobjBasicInit(rt, rt->move->pos.vy, 0x666, 0x800, -1, 0xC00);
+        rt->flags20 |= RT_BULLET_HOLES;
         break;
     case 0x38:
-        rt->unk04 = 0;
-        rt->unk21 = 0x8C;
+        rt->typeData = 0;
+        rt->activationRange = 0x8C;
         rt->anim->flags08 |= 8;
-        rt->flags20 |= 0x80;
+        rt->flags20 |= RT_BULLET_HOLES;
         break;
     case 0x44:
         rt->anim->unk09 = 0x40;
-        rt->flags20 |= 0x20;
+        rt->flags20 |= RT_KEEP_UPRIGHT;
         break;
     case 0x42:
         rt->anim->unk09 = 0x40;
@@ -1694,86 +1728,86 @@ void TGTObjInit(InitRuntime *rt, s32 type) {
     case 0x21:
     default:
         rt->anim->unk09 = 0x40;
-        rt->flags20 |= 0x80;
+        rt->flags20 |= RT_BULLET_HOLES;
         break;
     }
 }
 
-/* Clears count animation slots. */
-void InitAnimStruct(InitAnimSlot *slots, s32 count) {
+/* Clears count CAS actions. */
+void InitAnimStruct(CASAction *slots, s32 count) {
     s32 i;
 
     for (i = 0; i < count; i++) {
-        slots[i].active = 0;
-        slots[i].unk0C = 0;
-        slots[i].unk10 = 0;
-        slots[i].unk04 = 0;
-        slots[i].unk08 = 0;
-        slots[i].unk18 = 0;
-        slots[i].unk1C = 0;
+        slots[i].hasEvents = 0;
+        slots[i].setFlags2 = 0;
+        slots[i].clearFlags2 = 0;
+        slots[i].setFlags = 0;
+        slots[i].clearFlags = 0;
+        slots[i].doneEvent = 0;
+        slots[i].events = 0;
     }
 }
 
-extern InitAnimSlot gCASAnimInfo[];
+extern CASAction gCASAnimInfo[];
 
 /* r13AF..r17: gcc 2.7.2 quirks reproduced here (see git log for the trace):
  * - cse1 stops at LOOP_END, so after each empty do-while(0) a constant-address store (gCASAnimInfo[k].f)
  *   becomes s0-relative while a cas[k].f MEM is folded back to an absolute address by cse2; the
  *   do-whiles are also sched barriers (the insn after the notes is scheduled first).
- * - cas[83].active before the 2nd barrier (absolute), cas[84].active/cas[0].active after it (so the
- *   first constant-address store of that block is cas[0], sym+0, and the later .active run stays s0-relative).
+ * - cas[83].hasEvents before the 2nd barrier (absolute), cas[84].hasEvents/cas[0].hasEvents after it (so the
+ *   first constant-address store of that block is cas[0], sym+0, and the later .hasEvents run stays s0-relative).
  * - c1/c2/p4 are born before the barrier so sched2 places consts, la and sb83 in the original order; the
  *   empty asm uses of c1/c2 raise their local-alloc priority above const 2 (a1/a3 vs a2).
- * - cas[75].unk14 follows its own barrier (it is the barrier insn, so it schedules first).
- * - [138].unk0C = 8 before unk1C: li 8 gets the higher sched1 LUID, so sched2 emits it before la WK. */
+ * - cas[75].doneCall follows its own barrier (it is the barrier insn, so it schedules first).
+ * - [138].setFlags2 = 8 before unk1C: li 8 gets the higher sched1 LUID, so sched2 emits it before la WK. */
 /* Sets up the per-animation callbacks and timing of the CAS animation table. */
 void CASAnimInit(void) {
-    InitAnimSlot *cas = gCASAnimInfo;
+    CASAction *cas = gCASAnimInfo;
 
     InitAnimStruct(gCASAnimInfo, 0xA3);
-    gCASAnimInfo[149].active = 1;
-    gCASAnimInfo[151].active = 1;
-    gCASAnimInfo[99].active = 1;
-    gCASAnimInfo[101].active = 1;
-    gCASAnimInfo[43].active = 1;
-    cas[149].unk1C = iCallbackLAND;
-    cas[151].unk1C = iCallbackLAND;
-    cas[99].unk1C = iCallbackLAND;
-    cas[101].unk1C = iCallbackLAND;
-    cas[43].unk1C = iCallbackLAND;
-    gCASAnimInfo[91].active = 1;
-    cas[91].unk08 = 0x20;
-    cas[91].unk1C = iCallbackAIM;
-    gCASAnimInfo[94].active = 1;
-    cas[94].unk08 = 0x20;
-    cas[94].unk1C = iCallbackAIM;
-    gCASAnimInfo[114].active = 1;
-    cas[114].unk08 = 0x20;
-    cas[114].unk1C = iCallbackAIM;
-    gCASAnimInfo[115].active = 1;
-    cas[115].unk08 = 0x20;
-    cas[115].unk1C = iCallbackAIM;
-    gCASAnimInfo[54].active = 1;
-    cas[54].unk08 = 0x20;
-    cas[54].unk1C = iCallbackAIM;
-    gCASAnimInfo[55].active = 1;
-    cas[55].unk08 = 0x20;
-    cas[55].unk1C = iCallbackAIM;
-    gCASAnimInfo[4].active = 1;
-    cas[4].unk08 = 0x20;
-    cas[4].unk1C = iCallbackAIM;
-    gCASAnimInfo[6].active = 1;
-    cas[6].unk08 = 0x20;
-    cas[6].unk1C = iCallbackAIM;
-    gCASAnimInfo[140].active = 1;
-    cas[140].unk08 = 0x20;
-    cas[140].unk1C = iCallbackAIM;
-    gCASAnimInfo[143].active = 1;
-    cas[143].unk08 = 0x20;
-    cas[143].unk1C = iCallbackAIM;
-    gCASAnimInfo[118].active = 1;
-    cas[118].unk08 = 0x1000000;
-    cas[118].unk10 = 2;
+    gCASAnimInfo[149].hasEvents = 1;
+    gCASAnimInfo[151].hasEvents = 1;
+    gCASAnimInfo[99].hasEvents = 1;
+    gCASAnimInfo[101].hasEvents = 1;
+    gCASAnimInfo[43].hasEvents = 1;
+    cas[149].events = iCallbackLAND;
+    cas[151].events = iCallbackLAND;
+    cas[99].events = iCallbackLAND;
+    cas[101].events = iCallbackLAND;
+    cas[43].events = iCallbackLAND;
+    gCASAnimInfo[91].hasEvents = 1;
+    cas[91].clearFlags = 0x20;
+    cas[91].events = iCallbackAIM;
+    gCASAnimInfo[94].hasEvents = 1;
+    cas[94].clearFlags = 0x20;
+    cas[94].events = iCallbackAIM;
+    gCASAnimInfo[114].hasEvents = 1;
+    cas[114].clearFlags = 0x20;
+    cas[114].events = iCallbackAIM;
+    gCASAnimInfo[115].hasEvents = 1;
+    cas[115].clearFlags = 0x20;
+    cas[115].events = iCallbackAIM;
+    gCASAnimInfo[54].hasEvents = 1;
+    cas[54].clearFlags = 0x20;
+    cas[54].events = iCallbackAIM;
+    gCASAnimInfo[55].hasEvents = 1;
+    cas[55].clearFlags = 0x20;
+    cas[55].events = iCallbackAIM;
+    gCASAnimInfo[4].hasEvents = 1;
+    cas[4].clearFlags = 0x20;
+    cas[4].events = iCallbackAIM;
+    gCASAnimInfo[6].hasEvents = 1;
+    cas[6].clearFlags = 0x20;
+    cas[6].events = iCallbackAIM;
+    gCASAnimInfo[140].hasEvents = 1;
+    cas[140].clearFlags = 0x20;
+    cas[140].events = iCallbackAIM;
+    gCASAnimInfo[143].hasEvents = 1;
+    cas[143].clearFlags = 0x20;
+    cas[143].events = iCallbackAIM;
+    gCASAnimInfo[118].hasEvents = 1;
+    cas[118].clearFlags = 0x1000000;
+    cas[118].clearFlags2 = 2;
     cas[119] = gCASAnimInfo[118];
     cas[146] = gCASAnimInfo[118];
     cas[147] = gCASAnimInfo[118];
@@ -1787,9 +1821,9 @@ void CASAnimInit(void) {
     cas[12] = gCASAnimInfo[118];
     do {
     } while (0);
-    gCASAnimInfo[125].active = 1;
-    cas[125].unk04 = 0x1000000;
-    cas[125].unk0C = 2;
+    gCASAnimInfo[125].hasEvents = 1;
+    cas[125].setFlags = 0x1000000;
+    cas[125].setFlags2 = 2;
     cas[126] = gCASAnimInfo[125];
     cas[153] = gCASAnimInfo[125];
     cas[154] = gCASAnimInfo[125];
@@ -1801,195 +1835,195 @@ void CASAnimInit(void) {
     cas[14] = gCASAnimInfo[125];
     cas[15] = gCASAnimInfo[125];
     cas[16] = gCASAnimInfo[125];
-    gCASAnimInfo[53].active = 1;
-    gCASAnimInfo[122].active = 1;
-    cas[122].unk14 = 1;
-    cas[122].unk18 = 0x80000000;
-    cas[122].unk04 = 0x80000;
-    cas[122].unk08 = 0x80000;
-    cas[122].unk0C = 6;
-    cas[122].unk10 = 6;
+    gCASAnimInfo[53].hasEvents = 1;
+    gCASAnimInfo[122].hasEvents = 1;
+    cas[122].doneCall = 1;
+    cas[122].doneEvent = 0x80000000;
+    cas[122].setFlags = 0x80000;
+    cas[122].clearFlags = 0x80000;
+    cas[122].setFlags2 = 6;
+    cas[122].clearFlags2 = 6;
     cas[123] = gCASAnimInfo[122];
-    gCASAnimInfo[75].active = 1;
+    gCASAnimInfo[75].hasEvents = 1;
     do {
     } while (0);
-    cas[75].unk14 = 1;
-    cas[75].unk04 = 0x80000;
-    cas[75].unk18 = 0x80000000;
-    cas[75].unk08 = 0x180000;
-    cas[75].unk0C = 6;
-    cas[75].unk10 = 6;
+    cas[75].doneCall = 1;
+    cas[75].setFlags = 0x80000;
+    cas[75].doneEvent = 0x80000000;
+    cas[75].clearFlags = 0x180000;
+    cas[75].setFlags2 = 6;
+    cas[75].clearFlags2 = 6;
     cas[76] = gCASAnimInfo[75];
-    gCASAnimInfo[59].active = 1;
-    cas[59].unk0C = 6;
-    cas[59].unk10 = 6;
-    gCASAnimInfo[17].active = 1;
-    cas[17].unk0C = 6;
-    cas[17].unk10 = 6;
-    gCASAnimInfo[128].active = 1;
-    cas[128].unk04 = 0x8000008;
-    cas[128].unk08 = 0x8000000;
-    cas[128].unk14 = 1;
-    cas[128].unk18 = 0x80000000;
+    gCASAnimInfo[59].hasEvents = 1;
+    cas[59].setFlags2 = 6;
+    cas[59].clearFlags2 = 6;
+    gCASAnimInfo[17].hasEvents = 1;
+    cas[17].setFlags2 = 6;
+    cas[17].clearFlags2 = 6;
+    gCASAnimInfo[128].hasEvents = 1;
+    cas[128].setFlags = 0x8000008;
+    cas[128].clearFlags = 0x8000000;
+    cas[128].doneCall = 1;
+    cas[128].doneEvent = 0x80000000;
     cas[129] = gCASAnimInfo[128];
-    gCASAnimInfo[108].active = 1;
-    cas[108].unk04 = 0x4000008;
-    cas[108].unk08 = 0x4000008;
-    cas[108].unk0C = 2;
-    cas[108].unk10 = 2;
-    cas[108].unk14 = 1;
-    cas[108].unk18 = 0x80000000;
+    gCASAnimInfo[108].hasEvents = 1;
+    cas[108].setFlags = 0x4000008;
+    cas[108].clearFlags = 0x4000008;
+    cas[108].setFlags2 = 2;
+    cas[108].clearFlags2 = 2;
+    cas[108].doneCall = 1;
+    cas[108].doneEvent = 0x80000000;
     cas[109] = gCASAnimInfo[108];
-    gCASAnimInfo[132].active = 1;
-    cas[132].unk04 = 0x80;
-    cas[132].unk08 = 0x80;
+    gCASAnimInfo[132].hasEvents = 1;
+    cas[132].setFlags = 0x80;
+    cas[132].clearFlags = 0x80;
     cas[77] = gCASAnimInfo[132];
     {
     s32 c1 = 0x82000, c2 = 0x882000;
     void (*p4)() = iCallbackPul4;
-    cas[83].active = 1;
+    cas[83].hasEvents = 1;
     do {
     } while (0);
-    cas[83].unk1C = p4;
-    cas[84].unk1C = iCallbackPul8;
-    cas[83].unk04 = c1;
-    cas[83].unk08 = c2;
-    cas[83].unk18 = 0x80000000;
-    cas[83].unk14 = 1;
-    cas[84].active = 1;
-    cas[84].unk04 = c1;
-    cas[84].unk08 = c2;
+    cas[83].events = p4;
+    cas[84].events = iCallbackPul8;
+    cas[83].setFlags = c1;
+    cas[83].clearFlags = c2;
+    cas[83].doneEvent = 0x80000000;
+    cas[83].doneCall = 1;
+    cas[84].hasEvents = 1;
+    cas[84].setFlags = c1;
+    cas[84].clearFlags = c2;
     __asm__("" : : "r"(c1), "r"(c2));
     }
-    cas[84].unk18 = 0x80000000;
-    cas[84].unk14 = 1;
-    cas[0].active = 1;
-    cas[0].unk1C = iCallbackClimbA;
-    cas[0].unk0C = 2;
-    cas[0].unk10 = 2;
-    gCASAnimInfo[113].active = 1;
-    gCASAnimInfo[48].active = 1;
-    gCASAnimInfo[46].active = 1;
-    gCASAnimInfo[45].active = 1;
-    gCASAnimInfo[49].active = 1;
-    gCASAnimInfo[47].active = 1;
-    gCASAnimInfo[124].active = 1;
-    cas[124].unk04 = 0x800;
-    cas[124].unk08 = 0x800;
-    cas[124].unk0C = 2;
-    cas[124].unk10 = 2;
-    cas[124].unk1C = iCallbackSTLOB;
+    cas[84].doneEvent = 0x80000000;
+    cas[84].doneCall = 1;
+    cas[0].hasEvents = 1;
+    cas[0].events = iCallbackClimbA;
+    cas[0].setFlags2 = 2;
+    cas[0].clearFlags2 = 2;
+    gCASAnimInfo[113].hasEvents = 1;
+    gCASAnimInfo[48].hasEvents = 1;
+    gCASAnimInfo[46].hasEvents = 1;
+    gCASAnimInfo[45].hasEvents = 1;
+    gCASAnimInfo[49].hasEvents = 1;
+    gCASAnimInfo[47].hasEvents = 1;
+    gCASAnimInfo[124].hasEvents = 1;
+    cas[124].setFlags = 0x800;
+    cas[124].clearFlags = 0x800;
+    cas[124].setFlags2 = 2;
+    cas[124].clearFlags2 = 2;
+    cas[124].events = iCallbackSTLOB;
     cas[152] = gCASAnimInfo[124];
-    cas[152].unk1C = iCallbackWKLOB;
+    cas[152].events = iCallbackWKLOB;
     cas[102] = gCASAnimInfo[124];
-    cas[102].unk1C = iCallbackRNLOB;
+    cas[102].events = iCallbackRNLOB;
     cas[65] = gCASAnimInfo[124];
-    cas[65].unk1C = iCallbackKNLOB;
+    cas[65].events = iCallbackKNLOB;
     cas[13] = gCASAnimInfo[124];
-    cas[13].unk1C = iCallbackCWLOB;
-    gCASAnimInfo[103].active = 1;
-    cas[103].unk04 = 0x400;
-    cas[103].unk08 = 0x400;
-    gCASAnimInfo[104].active = 1;
-    cas[104].unk04 = 0x400;
-    cas[104].unk08 = 0x400;
-    gCASAnimInfo[105].active = 1;
-    cas[105].unk04 = 0x400;
-    cas[105].unk08 = 0x400;
-    gCASAnimInfo[130].active = 1;
-    cas[130].unk04 = 0x400;
-    cas[130].unk08 = 0x400;
-    gCASAnimInfo[131].active = 1;
-    cas[131].unk04 = 0x400;
-    cas[131].unk08 = 0x400;
-    gCASAnimInfo[72].active = 1;
-    cas[72].unk04 = 0x400;
-    cas[72].unk08 = 0x400;
-    gCASAnimInfo[73].active = 1;
-    cas[73].unk04 = 0x400;
-    cas[73].unk08 = 0x400;
-    gCASAnimInfo[74].active = 1;
-    cas[74].unk04 = 0x400;
-    cas[74].unk08 = 0x400;
-    gCASAnimInfo[51].active = 1;
-    cas[51].unk08 = 0x1000;
-    cas[51].unk1C = iCallbackJP1;
-    cas[51].unk04 = 0x801000;
-    gCASAnimInfo[127].active = 1;
-    cas[127].unk0C = 0x22;
-    cas[127].unk10 = 0x22;
-    cas[127].unk04 = 0x1000000;
-    cas[127].unk08 = 0x1000000;
-    cas[127].unk14 = 1;
-    cas[127].unk18 = 0x80000000;
-    cas[127].unk1C = iCallbackReloadSnd_STRLD1B;
+    cas[13].events = iCallbackCWLOB;
+    gCASAnimInfo[103].hasEvents = 1;
+    cas[103].setFlags = 0x400;
+    cas[103].clearFlags = 0x400;
+    gCASAnimInfo[104].hasEvents = 1;
+    cas[104].setFlags = 0x400;
+    cas[104].clearFlags = 0x400;
+    gCASAnimInfo[105].hasEvents = 1;
+    cas[105].setFlags = 0x400;
+    cas[105].clearFlags = 0x400;
+    gCASAnimInfo[130].hasEvents = 1;
+    cas[130].setFlags = 0x400;
+    cas[130].clearFlags = 0x400;
+    gCASAnimInfo[131].hasEvents = 1;
+    cas[131].setFlags = 0x400;
+    cas[131].clearFlags = 0x400;
+    gCASAnimInfo[72].hasEvents = 1;
+    cas[72].setFlags = 0x400;
+    cas[72].clearFlags = 0x400;
+    gCASAnimInfo[73].hasEvents = 1;
+    cas[73].setFlags = 0x400;
+    cas[73].clearFlags = 0x400;
+    gCASAnimInfo[74].hasEvents = 1;
+    cas[74].setFlags = 0x400;
+    cas[74].clearFlags = 0x400;
+    gCASAnimInfo[51].hasEvents = 1;
+    cas[51].clearFlags = 0x1000;
+    cas[51].events = iCallbackJP1;
+    cas[51].setFlags = 0x801000;
+    gCASAnimInfo[127].hasEvents = 1;
+    cas[127].setFlags2 = 0x22;
+    cas[127].clearFlags2 = 0x22;
+    cas[127].setFlags = 0x1000000;
+    cas[127].clearFlags = 0x1000000;
+    cas[127].doneCall = 1;
+    cas[127].doneEvent = 0x80000000;
+    cas[127].events = iCallbackReloadSnd_STRLD1B;
     cas[141] = gCASAnimInfo[127];
-    cas[141].unk1C = iCallbackReloadSnd_WK1RLD_WK2RLD;
+    cas[141].events = iCallbackReloadSnd_WK1RLD_WK2RLD;
     cas[92] = gCASAnimInfo[127];
-    cas[92].unk1C = iCallbackReloadSnd_RN1RLD;
+    cas[92].events = iCallbackReloadSnd_RN1RLD;
     cas[117] = gCASAnimInfo[127];
-    cas[117].unk1C = iCallbackReloadSnd_ST2RLD_RN2RLD_KN2RLD;
+    cas[117].events = iCallbackReloadSnd_ST2RLD_RN2RLD_KN2RLD;
     cas[116] = gCASAnimInfo[127];
-    cas[116].unk0C |= 0x10;
-    cas[116].unk10 |= 0x10;
+    cas[116].setFlags2 |= 0x10;
+    cas[116].clearFlags2 |= 0x10;
     cas[144] = gCASAnimInfo[127];
-    cas[144].unk0C |= 0x10;
-    cas[144].unk10 |= 0x10;
+    cas[144].setFlags2 |= 0x10;
+    cas[144].clearFlags2 |= 0x10;
     cas[145] = gCASAnimInfo[127];
-    cas[145].unk1C = iCallbackReloadSnd_WK1RLD_WK2RLD;
+    cas[145].events = iCallbackReloadSnd_WK1RLD_WK2RLD;
     cas[96] = gCASAnimInfo[127];
-    cas[96].unk1C = iCallbackReloadSnd_ST2RLD_RN2RLD_KN2RLD;
+    cas[96].events = iCallbackReloadSnd_ST2RLD_RN2RLD_KN2RLD;
     cas[95] = gCASAnimInfo[127];
-    cas[95].unk0C = 0x12;
-    cas[95].unk10 = 0x12;
-    cas[95].unk1C = iCallbackReloadSnd_ST2RLD_RN2RLD_KN2RLD;
+    cas[95].setFlags2 = 0x12;
+    cas[95].clearFlags2 = 0x12;
+    cas[95].events = iCallbackReloadSnd_ST2RLD_RN2RLD_KN2RLD;
     cas[58] = gCASAnimInfo[127];
-    cas[58].unk1C = iCallbackReloadSnd_ST2RLD_RN2RLD_KN2RLD;
+    cas[58].events = iCallbackReloadSnd_ST2RLD_RN2RLD_KN2RLD;
     cas[57] = gCASAnimInfo[127];
-    cas[57].unk1C = iCallbackReloadSnd_ST2RLD_RN2RLD_KN2RLD;
+    cas[57].events = iCallbackReloadSnd_ST2RLD_RN2RLD_KN2RLD;
     cas[56] = gCASAnimInfo[127];
-    cas[56].unk1C = iCallbackReloadSnd_ST2RLD_RN2RLD_KN2RLD;
-    cas[56].unk0C |= 0x10;
-    cas[56].unk10 |= 0x10;
+    cas[56].events = iCallbackReloadSnd_ST2RLD_RN2RLD_KN2RLD;
+    cas[56].setFlags2 |= 0x10;
+    cas[56].clearFlags2 |= 0x10;
     cas[7] = gCASAnimInfo[127];
-    cas[7].unk1C = iCallbackReloadSnd_ST2RLD_RN2RLD_KN2RLD;
-    cas[7].unk0C |= 0x10;
-    cas[7].unk10 |= 0x10;
+    cas[7].events = iCallbackReloadSnd_ST2RLD_RN2RLD_KN2RLD;
+    cas[7].setFlags2 |= 0x10;
+    cas[7].clearFlags2 |= 0x10;
     cas[9] = gCASAnimInfo[127];
-    cas[9].unk1C = iCallbackReloadSnd_CW2RLD;
+    cas[9].events = iCallbackReloadSnd_CW2RLD;
     cas[8] = gCASAnimInfo[127];
-    cas[8].unk1C = iCallbackReloadSnd_CW2RLD;
-    cas[44].unk1C = iCallbackIdle13;
-    cas[44].active = 1;
-    gCASAnimInfo[110].active = 1;
-    cas[110].unk04 = 0x20000;
-    cas[110].unk1C = iCallbackShimL;
-    cas[110].unk08 = 0x20000;
-    cas[110].unk18 = 0x80000000;
-    cas[110].unk14 = 1;
-    gCASAnimInfo[111].active = 1;
-    cas[111].unk04 = 0x20000;
-    cas[111].unk08 = 0x20000;
-    cas[111].unk1C = iCallbackShimR;
-    cas[111].unk18 = 0x80000000;
-    cas[111].unk14 = 1;
-    gCASAnimInfo[138].active = 1;
-    cas[138].unk0C = 8;
-    cas[138].unk1C = iCallbackWK;
-    cas[138].unk10 = 8;
-    gCASAnimInfo[89].active = 1;
-    cas[89].unk1C = iCallbackRN;
-    cas[89].unk0C = 8;
-    cas[89].unk10 = 8;
-    gCASAnimInfo[1].active = 1;
-    cas[1].unk1C = iCallbackCW;
-    cas[1].unk0C = 8;
-    cas[1].unk10 = 8;
-    gCASAnimInfo[26].active = 1;
-    cas[26].unk18 = 0x80000000;
-    cas[26].unk14 = 1;
-    cas[26].unk15 = 1;
-    cas[26].unk1C = iCallbackDeathCamGunshot;
+    cas[8].events = iCallbackReloadSnd_CW2RLD;
+    cas[44].events = iCallbackIdle13;
+    cas[44].hasEvents = 1;
+    gCASAnimInfo[110].hasEvents = 1;
+    cas[110].setFlags = 0x20000;
+    cas[110].events = iCallbackShimL;
+    cas[110].clearFlags = 0x20000;
+    cas[110].doneEvent = 0x80000000;
+    cas[110].doneCall = 1;
+    gCASAnimInfo[111].hasEvents = 1;
+    cas[111].setFlags = 0x20000;
+    cas[111].clearFlags = 0x20000;
+    cas[111].events = iCallbackShimR;
+    cas[111].doneEvent = 0x80000000;
+    cas[111].doneCall = 1;
+    gCASAnimInfo[138].hasEvents = 1;
+    cas[138].setFlags2 = 8;
+    cas[138].events = iCallbackWK;
+    cas[138].clearFlags2 = 8;
+    gCASAnimInfo[89].hasEvents = 1;
+    cas[89].events = iCallbackRN;
+    cas[89].setFlags2 = 8;
+    cas[89].clearFlags2 = 8;
+    gCASAnimInfo[1].hasEvents = 1;
+    cas[1].events = iCallbackCW;
+    cas[1].setFlags2 = 8;
+    cas[1].clearFlags2 = 8;
+    gCASAnimInfo[26].hasEvents = 1;
+    cas[26].doneEvent = 0x80000000;
+    cas[26].doneCall = 1;
+    cas[26].donePost = 1;
+    cas[26].events = iCallbackDeathCamGunshot;
     cas[27] = gCASAnimInfo[26];
     cas[28] = gCASAnimInfo[26];
     cas[29] = gCASAnimInfo[26];
@@ -2011,18 +2045,18 @@ void CASAnimInit(void) {
     cas[38] = gCASAnimInfo[26];
     cas[39] = gCASAnimInfo[26];
     cas[34] = gCASAnimInfo[26];
-    gCASAnimInfo[134].active = 1;
-    cas[134].unk14 = 1;
-    cas[134].unk18 = 0x80000000;
+    gCASAnimInfo[134].hasEvents = 1;
+    cas[134].doneCall = 1;
+    cas[134].doneEvent = 0x80000000;
     cas[135] = gCASAnimInfo[134];
-    gCASAnimInfo[52].active = 1;
-    cas[52].unk14 = 1;
-    cas[52].unk18 = 0x80000000;
-    cas[52].unk1C = iCallbackKIKDR;
-    gCASAnimInfo[87].active = 1;
-    cas[87].unk15 = 1;
-    cas[87].unk18 = 0x80000000;
+    gCASAnimInfo[52].hasEvents = 1;
+    cas[52].doneCall = 1;
+    cas[52].doneEvent = 0x80000000;
+    cas[52].events = iCallbackKIKDR;
+    gCASAnimInfo[87].hasEvents = 1;
+    cas[87].donePost = 1;
+    cas[87].doneEvent = 0x80000000;
     cas[88] = gCASAnimInfo[87];
-    gCASAnimInfo[133].active = 1;
-    cas[133].unk1C = iCallbackSurrender;
+    gCASAnimInfo[133].hasEvents = 1;
+    cas[133].events = iCallbackSurrender;
 }
