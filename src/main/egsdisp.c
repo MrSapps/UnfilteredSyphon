@@ -316,7 +316,7 @@ s32 EGSDisplayInit(void) {
 __asm__("\t.bss\nmFadeTiles:\t.space\t32\nmFadeModes:\t.space\t24\n"
         "mOTDrawAreas:\t.space\t120\n\t.text");
 
-s32 EGSDisplayAddMovie(EGSCamera *camera) {
+s32 EGSDisplayAddMovie(EGSCamera *camera, s32 mode) {
     if (camera->flags & 2) {
         return 0x1D;
     }

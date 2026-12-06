@@ -286,7 +286,7 @@ void EGSAnimHMDLink(EGSAnim *anim, void *model, void *anims, s32 copies);
 void EGSAnimSetReferenceAnim(void *anim);
 s32 EGSCameraSetProjectionAngle(EGSCamera *camera, s32 angle);
 s32 EGSDisplayAddAnim(EGSCamera *camera, EGSAnim *anim);
-s32 EGSDisplayAddMovie(EGSCamera *camera);
+s32 EGSDisplayAddMovie(EGSCamera *camera, s32 mode); /* mode unused (SysPlayMovieCB passes 1) */
 s32 EGSDisplayAddPoly(EGSCamera *camera, EGSPrim *poly);
 s32 EGSDisplayAddSprite(EGSCamera *camera, struct EGSSprite *sprite);
 void EGSDisplayBuildLineF(EGSLineF *p, u32 color, u32 v0, u32 v1);

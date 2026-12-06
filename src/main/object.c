@@ -311,7 +311,7 @@ void iElectronicStopShockSnd(s32 handle) {
     SysStopSong(1, handle);
 }
 
-void ObjectElectronicDestruction(Gobj *gobj) {
+void ObjectElectronicDestruction(Gobj *gobj, s32 from) {
     VECTOR pos;
 
     pos.vx = gobj->anim->frame->matrix.t[0];
@@ -906,7 +906,7 @@ void EFFECTSObjDispatch(SysMsg *msg) {
     case MSG_DEACTIVATE:
         gobj->flags0 &= ~GOBJ_FLAG0_ACTIVE;
         if (type != 0x75) {
-            ((void (*)())ParticleFireHide)(gobj->id, type, gobj); /* the original passes an extra argument here (only matches that way) */
+            ParticleFireHide(gobj->id, type, gobj);
         } else if (--mScrimEffectCount <= 0) {
             GameCameraSetScrimScrollRate(0);
             mScrimEffectCount = 0;
@@ -1715,7 +1715,7 @@ void TGTObjDispatch(SysMsg *msg) {
                 gobj->flags0 |= GOBJ_FLAG0_DEAD;
                 if (type == 0x45) {
                     intact = 0;
-                    ((void (*)())ObjectElectronicDestruction)(gobj, msg->from);
+                    ObjectElectronicDestruction(gobj, msg->from);
                 } else if (type == 0x21 || type == 0x66 || type == 0x67 || type == 0x3D) {
                     iObjectBlowUp(gobj, type, msg->from, &intact);
                 } else if (type == 0x2C || type == 0x38) {

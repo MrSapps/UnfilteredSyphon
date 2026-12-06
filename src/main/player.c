@@ -821,7 +821,7 @@ void PlayerClimbDownCAS(s16 id, s32 arg1) {
     EGSGeometryFIX_VectorGetAngleFromXZPlane(&dir, &gobj->move->rotation.next.pos.vx);
     gobj->move->rotation.next.pos.vy = ratan2(dir.vx, dir.vz);
     gobj->move->rotation.next.pos.vz = 0;
-    ((void (*)())CollisionGobjReleaseModeGrabCAS)(id, arg1); /* the original passes an extra argument here (only matches that way) */
+    CollisionGobjReleaseModeGrabCAS(id, arg1);
     CASRequestAction(id, 0x20);
 }
 

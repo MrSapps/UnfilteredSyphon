@@ -1129,7 +1129,7 @@ void DeactivateSector(s32 sector) {
             }
         }
     }
-    ((void (*)())FlushStreamRequests)(); /* the original passes no tag (only matches that way) */
+    FlushStreamRequests();
     model = anim->master;
     if ((model->model.addr >> 24) == -0x80) {
         model->model.addr &= 0x7FFFFFFF;

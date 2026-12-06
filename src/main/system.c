@@ -738,7 +738,7 @@ void SysPlayMovieCB(void) {
     gMovieInfo.playing = 1;
     EGSDisplayFlush();
     EGSDeviceGraphicsSetResolution(gMovieInfo.width, gMovieInfo.height);
-    ((s32 (*)())EGSDisplayAddMovie)(gCamera->display, 1); /* the original passes an extra argument here (only matches that way) */
+    EGSDisplayAddMovie(gCamera->display, 1);
     PrepareMovieSound();
 }
 

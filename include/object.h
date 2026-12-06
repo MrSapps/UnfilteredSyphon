@@ -22,7 +22,7 @@ void LASERObjDispatch(SysMsg *msg);
 void LIGHTObjDispatch(SysMsg *msg);
 void ObjectBigExplosionFX(s16 id, VECTOR *pos, s32 radius, s32 shakeTicks, s32 flashTicks);
 void ObjectDoMovieEx(char *name, s32 doneMsgId, s32 doneMsgTo, s32 doneMsgFrom);
-void ObjectElectronicDestruction(Gobj *gobj);
+void ObjectElectronicDestruction(Gobj *gobj, s32 from); /* from: the MSG_DAMAGED sender, unused */
 s32 ObjectInvisibleMatchToRefID(s16 id, s16 type);
 GameObjectRuntime *ObjectMatchToRefID(s16 id, s16 type);
 GameObjectRuntime *ObjectMatchToRefIDByCatID(s16 id, s16 category);

@@ -1087,7 +1087,7 @@ s32 TargetShoot(GameObjectRuntime *rt, u8 canHit, s32 unused) {
         }
     }
     if (rt->kind == GOBJ_KIND_NPC) {
-        if (t->id == gPlayerOffset && ((s32 (*)())NPCDoNoDamage)(rt->id)) { /* the original passes an extra argument here (only matches that way) */
+        if (t->id == gPlayerOffset && NPCDoNoDamage(rt->id)) {
             value = 0;
         }
         if (value >= 120) {
