@@ -55,7 +55,6 @@ extern s32 gExeTick;
 int ratan2(int y, int x);
 void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR *pos, VECTOR *move);
 void SysChangeLevel(u32 level);
-void InterfaceSetMode(s32 mode);
 void EGSDisplayFromLetterbox(void (*done)(void));
 void EGSDisplayToLetterbox(void (*done)(void));
 static void GameSysLetterboxDone(void);
@@ -269,21 +268,21 @@ static void GameSysLetterboxDone(void) {
 void GameSysSetLetterBoxMode(u32 mode) {
     switch (mode) {
     case LETTERBOX_OFF:
-        InterfaceSetMode(1);
+        InterfaceSetMode(IFACE_MODE_NORMAL);
         EGSDisplayFromLetterbox(GameSysLetterboxDone);
         break;
     case LETTERBOX_ON:
-        InterfaceSetMode(0);
+        InterfaceSetMode(IFACE_MODE_NONE);
         EGSDisplayToLetterbox(GameSysLetterboxDone);
         break;
     case LETTERBOX_ON_NOW:
-        InterfaceSetMode(0);
+        InterfaceSetMode(IFACE_MODE_NONE);
         EGSDisplayToLetterbox(NULL);
         break;
     case LETTERBOX_OFF_NOW:
         EGSDisplayFromLetterbox(NULL);
-        if (gInterfaceCurrentMode == 0) {
-            InterfaceSetMode(1);
+        if (gInterfaceCurrentMode == IFACE_MODE_NONE) {
+            InterfaceSetMode(IFACE_MODE_NORMAL);
         }
         break;
     }

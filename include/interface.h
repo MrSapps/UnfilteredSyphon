@@ -25,6 +25,7 @@ void InterfaceCountdownReset(s32 ticks);
 void InterfaceCountdownUpdate(void);
 void InterfaceDeleteBomb(void);
 u8 InterfaceRadarIsOn(void);
+s32 InterfaceSetMode(s32 mode); /* IFACE_MODE_*; returns the previous mode */
 void InterfaceSetRadarWorldRadius(s32 radius);
 void InterfaceSetSniperDoodads(s32 angle, s32 pitch, s32 zoom);
 

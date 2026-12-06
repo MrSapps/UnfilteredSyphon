@@ -276,7 +276,7 @@ s32 LevelDoEOL(u8 force) {
         if (!mGameOverMsgFlag && !mMissionFailedMsgFlag) {
             mMissionFailedMsgFlag = 1;
             mGameOverMsgFlag = 1;
-            InterfaceSetMode(0);
+            InterfaceSetMode(IFACE_MODE_NONE);
             SavePlayerPreserve();
             if (!force) {
                 StringMissionCompletedMsg(buf);
@@ -315,7 +315,7 @@ static void LevelGameOverNow(s32 how) {
     if (!mGameOverMsgFlag) {
         mGameOverMsgFlag = 1;
         InterfaceDeleteBomb();
-        InterfaceSetMode(0);
+        InterfaceSetMode(IFACE_MODE_NONE);
         LevelMissionCtrMsg(gGameOverMsg, (how == -1) * 16);
         EGSDisplayFade(1, 4, LevelDoRestart);
     }

@@ -549,7 +549,6 @@ void EGSDisplayBuildPoly4G(void *prim, s32 c0, s32 xy0, s32 xy1, s32 xy2, s32 xy
 void LoadImage(IfaceRect *rect, void *pixels);
 void SpriteSuperSetXY(IfaceSprite *sprites, s32 count, s32 x, s32 y);
 void TextSpriteInitialize(void *buf, s32 count);
-s32 InterfaceSetMode(s32 mode);
 
 #define OFFSCREEN 0x04000400
 
@@ -706,7 +705,7 @@ void InterfaceSetup(void) {
     }
     mDirectionSpritesV = NULL;
     mDirectionSpritesH = SpriteGet(0x33);
-    InterfaceSetMode(0);
+    InterfaceSetMode(IFACE_MODE_NONE);
     mModeChanging = 1;
     {
         s32 none = -1;

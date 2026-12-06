@@ -77,7 +77,6 @@ extern s32 gPlayerOffset;
 
 s32 BulletTextureGet(s16 material);
 void EGSDisplayRegisterDamage(void *arg0, void *arg1, void *arg2, s32 tex, Gobj *gobj);
-void SniperSetMode(s32 mode);
 void NPCDropPickupStuff(s16 id);
 void EGSAnimShowDetailDef(GameObjectAnim *anim);
 s32 DamageRadius(s16 id, VECTOR *pos, s32 damage, s32 inner, s32 outer, s32 kind, u8 self);

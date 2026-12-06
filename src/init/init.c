@@ -138,7 +138,6 @@ typedef struct EGSSprite {
 extern Briefing *gBriefings;
 extern EGSSprite *gInitHeap;
 u8 LevelGameObjectIsInvisibleClass(s16 id);
-void InterfaceSetMode(s32 mode);
 u8 TextAddWindow(s32 x, s32 y, s32 w, s32 h);
 void TextSetWindowColor(u8 window, s32 r, s32 g, s32 b);
 u16 TextAddString(u8 window, char *str, s32 ticks, EGSSprite *sprites);
@@ -619,7 +618,7 @@ void LevelLoadCallback(void) {
         mInLoadCallback = 1;
         gSystemTick++;
         TextUpdate();
-        if (gInterfaceCurrentMode == 9) {
+        if (gInterfaceCurrentMode == IFACE_MODE_CHANGING) {
             SPAD_ENTER();
             InterfaceAnimate();
             SPAD_LEAVE();
@@ -645,7 +644,7 @@ static void LevelShowBriefing(void) {
     s32 len;
     EGSSprite *sprites;
 
-    InterfaceSetMode(6);
+    InterfaceSetMode(IFACE_MODE_BRIEFING);
     gSpareTextWindow = TextAddWindow(-150, -100, 300, 200);
     TextSetWindowColor(gSpareTextWindow, 0x50, 0x82, 0xF0);
     for (i = 0; i < 3; i++) {
@@ -902,9 +901,9 @@ void ENTEROverlay(SysMsg *msg) {
         EGSDisplayMalloc(EGSMemAvail());
     }
     if (mode == ENTER_RESTART) {
-        InterfaceSetMode(1);
+        InterfaceSetMode(IFACE_MODE_NORMAL);
     } else {
-        InterfaceSetMode(0);
+        InterfaceSetMode(IFACE_MODE_NONE);
     }
 }
 

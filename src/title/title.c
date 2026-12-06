@@ -234,7 +234,6 @@ void SysLoadData(char *path, void *addr, s32 size);
 void SysChangeLevel(s32 level);
 void SaveGetDataBuffer(void **buf, s32 *size);
 void SaveMemoryCardLoaded(void);
-void InterfaceSetMode(s32 mode);
 void InterfaceAnimate(void);
 u8 TextAddWindow(s32 x, s32 y, s32 w, s32 h);
 void TextRemoveWindowNow(u8 window);
@@ -666,7 +665,7 @@ static void TitleClose(void) {
     MemCardStop();
     mCardState = CARD_UNKNOWN;
     EGSDisplayDeletePoly(gTextCamera, &mSelectionHighlight);
-    InterfaceSetMode(0);
+    InterfaceSetMode(IFACE_MODE_NONE);
     TextRemoveWindowNow(mTitleWindow);
     EGSDisplayPacketAreaFree();
     if (bkgd.next != NULL) {
@@ -962,7 +961,7 @@ static void TitleMainConfirm(void) {
     MovieSetLoopFlag(0);
     SysStopMovie();
     EGSDisplayTextOverMovies(0);
-    InterfaceSetMode(7);
+    InterfaceSetMode(IFACE_MODE_MEMCARD);
     for (i = 0; i < 2; i++) {
         TitleColor black = mBlack;
         const u8 *c = &black.r; /* reads via const u8 * are RTX_UNCHANGING: loop hoists them above the copy */
@@ -1136,7 +1135,7 @@ static void TitleSlotsSelect(s32 item) {
 static void TitleMainShown(void) {
     MovieInfo movie = { "\\SOL\\TITLE", 320, 240 };
 
-    InterfaceSetMode(0);
+    InterfaceSetMode(IFACE_MODE_NONE);
     InterfaceForceOff();
     InterfaceAnimate();
     RECT_XY(mTitleSelection[SEL_CUR]) = RECT_WH(mTitleSelection[SEL_CUR]) = 0;
@@ -1369,7 +1368,7 @@ void TitleExecute(void) {
 
     InterfaceAnimate();
     if (mTitleMode >= TITLE_MODE_NEW_GAME) {
-        if (gInterfaceCurrentMode == 0) {
+        if (gInterfaceCurrentMode == IFACE_MODE_NONE) {
             for (i = 0; i < 2; i++) {
                 if (&mTitleScreenSprite[i].link != NULL /* always true (original bug) */) {
                     EGSDisplayDeleteSprite(gTextCamera, &mTitleScreenSprite[i]);
@@ -1503,7 +1502,7 @@ static void CardSaveLoaded(void) {
 void TitleSaveScreen(void) {
     TitleOpen();
     TitlePushMode(TITLE_MODE_SAVE);
-    InterfaceSetMode(7);
+    InterfaceSetMode(IFACE_MODE_MEMCARD);
     mCurItem = 1;
     mCardMessagesOff = 1;
 }

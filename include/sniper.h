@@ -24,6 +24,7 @@ extern struct Camera gSniperCam; /* the scope camera (a common) */
 extern SniperView gSniperView;
 extern s32 sWindowCount;
 void SniperInit(void);
+u8 SniperSetMode(u8 on);
 void SniperShoot(void);
 void SniperUpdate(void);
 u8 SniperToggleMode(void);

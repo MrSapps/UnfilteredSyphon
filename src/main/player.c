@@ -246,7 +246,6 @@ void SysSoundPlayRandXA(void *list);
 void PlayerFootCB(s16 id, s32 arg1, s32 arg2, u8 right);
 void ParticleFootSplash(u8 right);
 void PlayerJumpFeet(Gobj *gobj, u32 action);
-void SniperSetMode(s32 mode);
 void WeaponTaser(Gobj *gobj, s32 arg1);
 void InterfaceWeaponSelect(s32 arg0, s32 arg1);
 void EGSDisplayFlashlightOn(void *light);

@@ -206,9 +206,6 @@ enum {
 #define MENU_LINES 132    /* gMenuLines */
 
 /* InterfaceSetMode modes */
-#define IFACE_MODE_OFF 0
-#define IFACE_MODE_HUD 1
-#define IFACE_MODE_MENU 4
 
 /* Weapon ids (gWeaponInfo) */
 
@@ -414,7 +411,6 @@ extern MenuLine *gMenuLines;
 extern MenuQuad *gMenuPolys;
 extern Briefings *gBriefings;
 void SysChangeLevel(u32 level);
-void InterfaceSetMode(s32 mode);
 void TextSetStringIntensity(u16 str, s32 r, s32 g, s32 b);
 u16 TextAddString(u8 window, char *str, s32 ticks, TextChar *chars);
 s32 TextStringLength(u16 str, s32 all);
@@ -1164,21 +1160,21 @@ void MenuPop(void) {
 
 void MenuQuitGame(void) {
     MenuClose();
-    InterfaceSetMode(IFACE_MODE_OFF);
+    InterfaceSetMode(IFACE_MODE_NONE);
     MenuHideGameView();
     SysHalt(HALT_TO_TITLE);
 }
 
 void MenuRestartCheckpoint(void) {
     MenuClose();
-    InterfaceSetMode(IFACE_MODE_OFF);
+    InterfaceSetMode(IFACE_MODE_NONE);
     LevelDoRestart();
 }
 
 void MenuRestartMission(void) {
     SaveReturnToSOL();
     MenuClose();
-    InterfaceSetMode(IFACE_MODE_OFF);
+    InterfaceSetMode(IFACE_MODE_NONE);
     SysChangeLevel(gSysInfo.level);
 }
 
@@ -2953,7 +2949,7 @@ void MenuCenteringBuild(void) {
     u16 id;
     RECT *rect;
 
-    InterfaceSetMode(IFACE_MODE_HUD);
+    InterfaceSetMode(IFACE_MODE_NORMAL);
     MenuSetHelp(HELP_NONE);
     for (i = 1; i < BACKGROUND_QUADS; i++) {
         EGSDisplayDeletePoly(gInterfaceWindow, &mBackground[i]);
@@ -3240,7 +3236,7 @@ void MenuClose(void) {
     gMenuPolys = NULL;
     gMenuLines = NULL;
     TextActivateAllWindows(1);
-    InterfaceSetMode(IFACE_MODE_HUD);
+    InterfaceSetMode(IFACE_MODE_NORMAL);
     EGSDisplayPacketAreaFree();
     InterfaceWeaponChange();
     SysStatePop();
@@ -3327,7 +3323,7 @@ void MenuExecute(void) {
         mIncomingInterfaceMode = 0;
         MenuReset();
         if (gPacketAreaMallocSize != 0) {
-            InterfaceSetMode(IFACE_MODE_OFF);
+            InterfaceSetMode(IFACE_MODE_NONE);
         }
     }
     if (gPacketAreaMallocSize == 0) {

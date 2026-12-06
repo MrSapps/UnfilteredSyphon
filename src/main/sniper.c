@@ -192,7 +192,6 @@ void TextChangeStringDuration(u16 str, s32 ticks);
 void GameCameraSetModeGrenade(s32 on, s32 arg1, s32 arg2);
 void GameCameraSetModeAim(s32 on, s32 arg1, s32 arg2);
 void GameCameraSetModeSniper(s32 on, s32 arg1, s32 arg2);
-void InterfaceSetMode(s32 mode);
 void EGSDisplayAddAnim(void *display, void *anim);
 void EGSDisplayDeleteAnim(void *display, void *anim);
 void EGSCameraSetProjectionAngle(void *display, s32 angle);

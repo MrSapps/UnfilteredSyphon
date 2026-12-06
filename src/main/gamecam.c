@@ -2761,7 +2761,7 @@ void GameCamScriptSyncWatchPath(Gobj *eye, Gobj *watch) {
 }
 
 void GameCamCheckScriptCamDoneCallback(void (*done)()) {
-    if (mScriptCamActive != 0 || gInterfaceCurrentMode == 0 || gInterfaceCurrentMode == 9) {
+    if (mScriptCamActive != 0 || gInterfaceCurrentMode == IFACE_MODE_NONE || gInterfaceCurrentMode == IFACE_MODE_CHANGING) {
         SysExeTickQueueTimer(GameCamCheckScriptCamDoneCallback, 1, done);
         return;
     }
