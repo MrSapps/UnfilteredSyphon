@@ -152,7 +152,6 @@ extern s32 gHanHogFile;
 extern s32 gHanLvlHogFile;
 extern void *gLevelRestartHeap;
 extern LevelData *gLevData; /* the level data (init.c loads it) */
-/* (in the order level.c defines them: the first declaration sets the order of the commons) */
 extern u32 mNextTickAllowMsgIncompleteObjectives;
 extern u32 mNextTickAllowMsgMissionFailed;
 extern LevelLoadHeader *levelLoadHeader;

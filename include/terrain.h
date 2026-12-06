@@ -22,12 +22,6 @@ typedef struct EMDHeader {
 /* Defined in terrain.c */
 extern s32 gTerrSectorCount;
 extern void *gTextureCache;
-/* (terrain.c's commons, declared here in its definition order: the first declaration of each
- * sets their order) */
-extern s32 gNumTerrainDataBlocks;
-extern struct TerrainCacheEntry *gTerrainCache;
-extern s32 gTerrainCacheFreeBlocks;
-extern s32 gTerrainCacheInactiveBlocks;
 extern TerrSector *gTerrSector;
 void FixupTerrain(void);
 void GSAddAnim(void *anim);

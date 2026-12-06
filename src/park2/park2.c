@@ -433,7 +433,6 @@ static s32 HansUpdateFlameBurst(void) {
     return npc->burstShots != 0;
 }
 
-extern s32 gPlayerNumConsecutiveHits;
 void BOSSObjDispatch(SysMsg *msg) {
     MATRIX mat;
     GameObjectRuntime *boss;

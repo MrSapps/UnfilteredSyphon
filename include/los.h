@@ -40,7 +40,4 @@ void LOSSetupGTE(MATRIX *mtx);
 void LOSSetupGTEBoth(MATRIX *m, MATRIX *rev);
 void LOSVectorNormal(VECTOR *in, VECTOR *out);
 
-/* Defined in cobj.c; declared here, as cobj.c must not see it before its definition (common order). */
-extern LOSHit *losBlocker; /* what stopped the last line of sight, NULL: nothing */
-
 #endif /* LOS_H */

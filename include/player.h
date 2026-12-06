@@ -7,7 +7,7 @@
 
 /* Defined in player.c */
 extern s32 gPlayerNumConsecutiveHits;
-extern Gobj *mGrenadeGobj[];
+extern Gobj *mGrenadeGobj[]; /* player.c must not see this unsized declaration (it would leave $gp) */
 void PlayerConfirmOrders(void);
 void PlayerFailMission(void);
 void PlayerReinit(void);

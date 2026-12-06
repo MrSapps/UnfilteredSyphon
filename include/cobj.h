@@ -177,6 +177,7 @@ void GTELOSLoop(CobjQuery *query, u8 windows, u8 arg2);
 void InitBxv(EGSMasterAnim *master);
 s32 LOSGetSortOrder(void);
 void PreSortHits(CobjQuery *query);
+extern LOSHit *losBlocker; /* what stopped the last line of sight, NULL: nothing */
 extern u32 losSortedCount;
 extern LOSHit *losHitsSorted[LOS_HIT_MAX]; /* losHitArray entries, nearest first */
 extern Gobj *losWindowArray[];             /* the windows the last line of sight went through */
