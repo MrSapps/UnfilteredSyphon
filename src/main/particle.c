@@ -20,6 +20,7 @@
 #include "egsdebug.h"
 #include "egsmem.h"
 #include "sound.h"
+#include "path.h"
 
 #line 46
 
@@ -1701,15 +1702,6 @@ ParticleGroup *ParticleFindGroup(s32 id) {
     return found;
 }
 
-typedef struct PathPoint {
-    s16 x, y, z, pad;
-} PathPoint;
-
-typedef struct PathData {
-    /* 0x00 */ s32 numPoints;
-    /* 0x04 */ PathPoint *points;
-} PathData;
-
 u8 LevelGetPathInfo(s32 id, s32 *velocity, PathData **path);
 void ParticleFireShow(s16 id, VECTOR *pos, s32 size, s32 type) {
     s32 velocity;
@@ -1728,9 +1720,9 @@ void ParticleFireShow(s16 id, VECTOR *pos, s32 size, s32 type) {
         VECTOR v;
 
         ParticleInitLifeColorNoInfrared(16, 0x808080);
-        v.vx = path->points[0].x;
-        v.vy = path->points[0].y;
-        v.vz = path->points[0].z;
+        v.vx = path->points[0].vx;
+        v.vy = path->points[0].vy;
+        v.vz = path->points[0].vz;
         kind = 0;
         mStartFlags = 0x41010;
         if (gSysInfo.level != LEVEL_SILO || type != 0) {
@@ -1747,9 +1739,9 @@ void ParticleFireShow(s16 id, VECTOR *pos, s32 size, s32 type) {
             g->fade = !(id & 1) ? 0x801F7F7F : 0x80007F7F;
         }
         if (g != NULL) {
-            v.vx = (path->points[1].x - v.vx) >> 4;
-            v.vy = (path->points[1].y - v.vy) << 8;
-            v.vz = (path->points[1].z - v.vz) >> 4;
+            v.vx = (path->points[1].vx - v.vx) >> 4;
+            v.vy = (path->points[1].vy - v.vy) << 8;
+            v.vz = (path->points[1].vz - v.vz) >> 4;
             life = 1;
             for (i = g->head; i >= 0; i = p->next) {
                 p = &mParticles[i];
@@ -2830,7 +2822,7 @@ ParticleGroup *ParticleGlassPaneCeiling(s32 unused, s32 id, VECTOR *min, VECTOR 
     LevelGetPathInfo(id, &velocity, &path);
     textured = 0;
     if (path != NULL) {
-        floor = path->points[1].y;
+        floor = path->points[1].vy;
     } else {
         floor = ParticleFindFloor(min->vy);
     }

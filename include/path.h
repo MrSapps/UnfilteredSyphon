@@ -4,6 +4,13 @@
 #include "common.h"
 #include "gobj.h"
 
+/* A level path (LevelGetPathInfo). In the level file points is fixed up to point at data[]. */
+typedef struct PathData {
+    /* 0x00 */ s32 numPoints;
+    /* 0x04 */ SVECTOR *points;
+    /* 0x08 */ SVECTOR data[1];
+} PathData;
+
 /* Defined in path.c */
 u8 PathHandleOneWay(Gobj *gobj, VECTOR *scale, s32 orient, u8 *done, u8 *reachedEnd);
 s32 PathGetNumPoints(Gobj *gobj);

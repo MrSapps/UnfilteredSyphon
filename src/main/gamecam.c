@@ -102,11 +102,6 @@ typedef struct GameCamPoly2D {
     /* 0x04 */ VECTOR v[5];
 } GameCamPoly2D;
 
-/* Level path (LevelGetPathInfo): count points of 8 bytes. */
-typedef struct GameCamPath {
-    /* 0x0 */ s32 count;
-    /* 0x4 */ SVECTOR *points;
-} GameCamPath;
 
 /* PathHandleOneWay results. */
 typedef struct GameCamPathState {
@@ -2807,11 +2802,11 @@ u8 GameCameraSlotRemove(s32 mode, VECTOR *pos, GameCamSlot *slot) {
 extern void (*gGameCamScriptEndCallback)(void);
 
 /* Moves the last point of a path to pos. */
-static inline void iSetPathEnd(GameCamPath *path, VECTOR *pos) {
+static inline void iSetPathEnd(PathData *path, VECTOR *pos) {
     s32 last;
 
     if (path != NULL) {
-        last = path->count - 1;
+        last = path->numPoints - 1;
         if (last >= 0) {
             path->points[last].vx = pos->vx;
             path->points[last].vy = pos->vy;
@@ -2835,7 +2830,7 @@ static inline void iAngleMatrix(VECTOR *angle, MATRIX *m) {
     m->m[2][1] = -m->m[2][1];
 }
 
-s32 LevelGetPathInfo(s32 id, s32 *start, GameCamPath **path);
+s32 LevelGetPathInfo(s32 id, s32 *start, PathData **path);
 
 /* Points a script camera's path (and its linked watch object's path) at the player's default
  * view: the path ends where the default camera would be. */
@@ -2851,7 +2846,7 @@ void GameCamScriptAimAtPlayerView(Gobj *cam) {
     VECTOR base;
     MATRIX m;
     s32 start;
-    GameCamPath *path;
+    PathData *path;
     GameCamView *view;
     Gobj *player = gameObjectsInfo[gCASJoystickGobjID].runtime;
     EGSFrame *frame;
