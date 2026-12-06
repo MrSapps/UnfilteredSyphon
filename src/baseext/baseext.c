@@ -781,7 +781,7 @@ static void Baseext2CountdownExpired(void) {
 
     if (!gDeviceDetonated) {
         for (node = gCamera->display->anims; node != NULL; node = node->next) {
-            id = ((EGSAnim *)node->data)->owner;
+            id = (u16)((EGSAnim *)node->data)->owner;
             if ((id & EGS_ANIM_OWNER_GOBJ) && (id &= EGS_ANIM_OWNER_INDEX) != GOBJ_ID_666 &&
                 gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == BASEEXT_TYPE_CHARGE) {
                 rt = gameObjectsInfo[id].runtime;

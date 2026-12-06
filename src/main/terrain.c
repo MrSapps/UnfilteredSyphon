@@ -659,18 +659,6 @@ void EGSDisplayRegisterSectorFaceCollisionArray(u8 *sectors);
 void CheckStreamRequests(s32 arg0);
 void GTEMath_VectorNormal(VECTOR *in, VECTOR *out);
 
-typedef struct TerrAnimNodeAnim {
-    /* 0x00 */ u8 unk00[0x14];
-    /* 0x14 */ s16 owner; /* 0x2000: a game object's anim, id in the low 10 bits */
-} TerrAnimNodeAnim;
-
-/* Anims in a display (EGSCamera.anims). */
-typedef struct TerrAnimNode {
-    /* 0x00 */ TerrAnimNodeAnim *anim;
-    /* 0x04 */ s32 unk04;
-    /* 0x08 */ struct TerrAnimNode *next;
-} TerrAnimNode;
-
 void EGSFrameSetRotationMatrix(EGSFrame *frame, s32 ref, MATRIX *m);
 
 #define TERR_FRAME(rt) ((EGSFrame *)(rt)->anim->frame)
@@ -878,14 +866,14 @@ nextNeighbor:
                 }
                 if (range >= dist && obj->anim != NULL && !(obj->flags23 & GOBJ_FLAG23_DISABLED)) {
                     SHReq(obj->id, 1);
-                } else if (obj->id != gPlayerOffset && obj->anim != NULL && *(s32 *)obj->anim != 0) {
+                } else if (obj->id != gPlayerOffset && obj->anim != NULL && obj->anim->node[0] != NULL) {
                     SHReq(obj->id, 0);
                 }
             }
         }
     } while (0);
     if (done) {
-        TerrAnimNode *node = display->anims;
+        EGSListNode *node = display->anims; /* data: the EGSAnim */
 
         if (node != NULL) {
             MATRIX face;
@@ -934,13 +922,13 @@ nextNeighbor:
             z.vz = x.vx;
             TerrAxesToMatrix(&x, &y, &z, &upright);
             for (; node != NULL; node = node->next) {
-                s32 owner = node->anim->owner;
+                s32 owner = ((EGSAnim *)node->data)->owner;
                 Gobj *obj;
 
-                if (!(owner & 0x2000)) {
+                if (!(owner & EGS_ANIM_OWNER_GOBJ)) {
                     continue;
                 }
-                obj = gameObjectsInfo[owner & 0x3FF].runtime;
+                obj = gameObjectsInfo[owner & EGS_ANIM_OWNER_INDEX].runtime;
                 if (obj->flags20 & GOBJ_FLAG20_UPDATE_WHILE_SHOWN) {
                     SysPostMessage(MSG_UPDATE, 2, SYS_MSG_LEVEL, obj->id, 0, 0, 0, 0);
                 }

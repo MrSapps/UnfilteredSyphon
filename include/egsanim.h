@@ -70,7 +70,7 @@ typedef struct EGSAnim {
     /* 0x0B */ u8 flags3; /* EGS_ANIM3_* */
     /* 0x0C */ EGSFrame *frame;
     /* 0x10 */ EGSMasterAnim *master;
-    /* 0x14 */ u16 owner; /* EGS_ANIM_OWNER_GOBJ | gameObjectsInfo index, 0 for none */
+    /* 0x14 */ s16 owner; /* EGS_ANIM_OWNER_GOBJ | gameObjectsInfo index, 0 for none */
     /* 0x16 */ s16 side; /* characters: 1/-1 in front of/behind the player (LOSGetSortOrder), sorted
                           * with an OT bias; other models: 1 once collided with (GobjCollideLoop);
                           * weapon.c's weapon anims: their pickup data (PickupSetDataIDs) */
@@ -90,7 +90,7 @@ typedef struct EGSSimpleAnim {
     /* 0x0B */ u8 flags3;
     /* 0x0C */ EGSFrame *frame;
     /* 0x10 */ EGSMasterAnim *master;
-    /* 0x14 */ u16 owner;
+    /* 0x14 */ s16 owner;
     /* 0x16 */ s16 side;
     /* 0x18 */ EGSAnimData data;
 } EGSSimpleAnim; /* size 0x1C */

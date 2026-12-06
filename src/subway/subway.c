@@ -74,10 +74,6 @@ static const char mEmptyString[] = "";
 #define USE_KIND_COMPUTER 1
 #define USE_KIND_SWITCH 4
 
-/* SubwayDisplayObj.idFlags */
-#define DISPLAY_OBJ_ID 0x3FF
-#define DISPLAY_OBJ_GOBJ 0x2000
-
 #define UPPER_LEVEL_Y 0x4BA    /* bombs at or above this height are the upper level's */
 #define FOG_OUTSIDE 1          /* fog object pathStart: leaving the tunnel */
 #define TUNNEL_FOG_DIST 0x384
@@ -155,18 +151,6 @@ typedef struct SubwayRuntime {
 /* flat indexing: mCarStartPos[t][n] gives a different address computation */
 #define CARPOS(t, n) (*(mCarStartPos[0] + (t) * TRAIN_MAX_CARS + (n)))
 #define RT(id) ((SubwayRuntime *)gameObjectsInfo[id].runtime)
-
-typedef struct SubwayDisplayObj {
-    /* 0x00 */ u8 unk00[0xC];
-    /* 0x0C */ EGSFrame *frame;
-    /* 0x10 */ u8 unk10[4];
-    /* 0x14 */ u16 idFlags; /* low 10 bits object id, 0x2000 game object */
-} SubwayDisplayObj;
-
-typedef struct SubwayDisplay {
-    /* 0x00 */ u8 unk00[0x8C];
-    /* 0x8C */ EGSListNode *objects;
-} SubwayDisplay;
 
 static char *mSubwayBriefingText[2] = {
     "AGENCY DIRECTIVE:\n\nOur FBI informant has pinpointed the terrorist viral attack in the DC "
@@ -546,10 +530,10 @@ static void SubwayDamagedCallback(s16 id, s16 by) {
 static void SubwayShatterNearbyGlass(SubwayRuntime *rt, s16 by) {
     VECTOR pos;
     VECTOR other;
-    SubwayDisplay *display;
+    EGSCamera *display;
     s32 dist;
     EGSListNode *node;
-    SubwayDisplayObj *obj;
+    EGSAnim *obj;
     EGSFrame *frame;
     SubwayRuntime *pane;
     s32 id;
@@ -561,11 +545,11 @@ static void SubwayShatterNearbyGlass(SubwayRuntime *rt, s16 by) {
         pos.vz = rt->anim->frame->matrix.t[2];
         pos.vy = -pos.vy;
         CameraGetDisplay(gCamera, &display);
-        for (node = display->objects; node != NULL; node = node->next) {
+        for (node = display->anims; node != NULL; node = node->next) {
             obj = node->data;
-            flags = obj->idFlags;
+            flags = obj->owner;
             frame = obj->frame;
-            if ((flags & DISPLAY_OBJ_GOBJ) && rt->id != (id = flags & DISPLAY_OBJ_ID) && id != GOBJ_ID_666 &&
+            if ((flags & EGS_ANIM_OWNER_GOBJ) && rt->id != (id = flags & EGS_ANIM_OWNER_INDEX) && id != GOBJ_ID_666 &&
                 gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == SUBWAY_TYPE_GLASS) {
                 pane = RT(id);
                 if (pane->healthInfo->health > 0) {
