@@ -47,6 +47,5 @@ typedef struct TargetProfile {
 void TargetCalcProb(s32 id);
 void TargetInit(void);
 void TargetSetThreatLevel(s32 id);
-void TargetInitGobj(Gobj *rt, TargetInfo *target, s32 kind, u8 level);
 
 #endif /* TARGET_H */

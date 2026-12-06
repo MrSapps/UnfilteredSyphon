@@ -410,6 +410,7 @@ void NPCRestore(s32 id, u8 awareness, s32 flags, u8 point);
 extern void (*gObjectInteractionCallback)();
 void AnimateGobjRequestAim(Gobj *obj, VECTOR *pos, s32 arg2, s32 arg3);
 s32 NPCPickHostageTarget(s32 id, s32 release);
+void TargetInitGobj(Gobj *obj, TargetInfo *target, s32 kind, u8 level);
 void TargetAcquire(Gobj *obj, s32 arg1);
 s32 TargetViewConeCheck(s16 id, VECTOR *from, VECTOR *dir, s32 range, s32 cone, VECTOR *eye);
 void NPCListAdd(Gobj *obj);

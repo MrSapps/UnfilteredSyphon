@@ -417,6 +417,7 @@ static s16 mMissionFailedXA[0x22] = { /* "mission failed" XA list */
 };
 
 void PlayerCreate(Gobj *gobj, struct EGSFrame **frameOut, MoveInfo *move);
+void TargetInitGobj(Gobj *gobj, TargetInfo *target, s32 kind, u8 level);
 void SniperSetupCamera(void);
 u16 TextAddMarker(u16 id, char *str, s32 ticks, void *sprites);
 void SoundProcessThreat(Gobj *player);
