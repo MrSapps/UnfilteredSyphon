@@ -33,28 +33,15 @@ typedef struct NPCXALines {
     /* 0x5 */ u8 pad[3];
 } NPCXALines;
 
-/* MoveInfo fields not in gobj.h yet */
-typedef struct NPCMove {
-    /* 0x00 */ u8 unk00[0x40];
-    /* 0x40 */ VECTOR unk40; /* position */
-    /* 0x50 */ VECTOR unk50; /* 20.12 fixed point offset */
-    /* 0x60 */ u8 unk60[0x60];
-    /* 0xC0 */ VECTOR rot; /* facing angles (vy is the yaw) */
-    /* 0xD0 */ u8 unkD0[0xD8];
-    /* 0x1A8 */ struct NPCPathCtrl *pathCtrl; /* mNPCPathCtrls[slot] */
-} NPCMove;
-
-/* Scripted path movement (mNPCPathCtrls[], 0x128 bytes each) */
-typedef struct NPCPathCtrl {
+/* MoveInfo.charMove (movement.c CharacterMovement, 0x128 bytes): the fields used here */
+struct CharacterMovement {
     /* 0x00 */ u8 unk00[0x44];
-    /* 0x44 */ u8 active;
-    /* 0x48 */ VECTOR from;
-    /* 0x58 */ VECTOR to;
+    /* 0x44 */ u8 pathActive; /* walk from pathFrom to pathTo */
+    /* 0x48 */ VECTOR pathFrom;
+    /* 0x58 */ VECTOR pathTo;
     /* 0x68 */ u8 unk68[0xC0];
-} NPCPathCtrl; /* size 0x128 */
+}; /* size 0x128 */
 
-#define NPC_MOVE(obj) ((NPCMove *)(obj)->move)
-#define MOVE_ROT(m) (((NPCMove *)(m))->rot)
 #define FIX_TO_INT(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
 
 /* Path point actions (mPointActions[], indexed by the point's action kind). */
@@ -62,25 +49,30 @@ typedef struct PointAction {
     /* 0x0 */ s16 casAction; /* CAS action to request, 0 for none */
     /* 0x2 */ s16 pad;
     /* 0x4 */ void (*func)(Gobj *obj);
-    /* 0x8 */ s32 unk8;
+    /* 0x8 */ s32 unused; /* always 0 */
 } PointAction;
 
-/* Line of sight hit, see gtegeo.c */
+/* Line of sight hit (cobj.c LOSHit) */
 typedef struct LOSHitOwner {
     /* 0x00 */ u8 unk00[0x14];
     /* 0x14 */ u16 id; /* gameObjectsInfo index in the low 10 bits */
 } LOSHitOwner;
 
 typedef struct LOSHit {
-    /* 0x00 */ u8 unk00[8];
-    /* 0x08 */ s32 type; /* 1: game object, 2: window */
-    /* 0x0C */ u8 unk0C[0x3C];
+    /* 0x00 */ s32 unk00;
+    /* 0x04 */ u32 z;
+    /* 0x08 */ s32 type; /* 0: terrain, 1: game object, 2: window */
+    /* 0x0C */ void *box;
+    /* 0x10 */ VECTOR normal;
+    /* 0x20 */ VECTOR point;
+    /* 0x30 */ u8 unk30[0x18];
     /* 0x48 */ LOSHitOwner *owner;
+    /* 0x4C */ s32 *face; /* bits 16-21: surface damage fx */
 } LOSHit;
 
 /* Generator table entry (generatorInfo[], 0x10 bytes). */
 typedef struct NPCGenerator {
-    /* 0x0 */ u16 flags; /* 0x7FF: count, 0x3800: ?, 0x4000: enabled */
+    /* 0x0 */ u16 flags; /* 0x7FF: count, 0x3800: cleared on enable (never read), 0x4000: enabled, 0x8000: perm */
     /* 0x2 */ u16 objFlags; /* GameObjectInfo flags for the NPCs, low 5 bits: kind */
     /* 0x4 */ u8 numPaths;
     /* 0x5 */ u8 numVariants; /* number of variants */
@@ -143,7 +135,7 @@ static VECTOR mSpawnPoint; /* generator spawn point */
 static VECTOR mSpawnPointScreen; /* ... on screen */
 static TargetInfo mNPCTargets[NPC_SLOTS];
 static MoveInfo mNPCMoves[NPC_SLOTS];
-static NPCPathCtrl mNPCPathCtrls[NPC_SLOTS];
+static struct CharacterMovement mNPCCharMoves[NPC_SLOTS];
 static s32 mNPCShotTick[NPC_SLOTS];
 static VECTOR mPCPos; /* player position as seen by NPCs */
 static VECTOR mNPCPos; /* current NPC's position (y up) */
@@ -182,7 +174,7 @@ typedef struct NPCGenActivation {
 /* NPCGenerator.flags as bitfields */
 typedef struct NPCGenBits {
     u16 count : 11;
-    u16 unk11 : 3;
+    u16 unused : 3; /* cleared by NPCEnableGenerator */
     u16 enabled : 1;
     u16 perm : 1;
 } NPCGenBits;
@@ -201,7 +193,7 @@ extern u8 gPlayerOnFireFlag;
 typedef struct NPCScriptStep {
     /* 0x00 */ s16 kind; /* index into mPointActions */
     /* 0x02 */ s16 duration;
-    /* 0x04 */ s16 unk04;
+    /* 0x04 */ s16 randomTime; /* mask: rand() & randomTime extra ticks */
     /* 0x06 */ u16 moveMode;
     /* 0x08 */ s16 shoot;
 } NPCScriptStep; /* size 0xA */
@@ -1923,9 +1915,9 @@ void NPCSwitch(Gobj *obj) {
     Gobj *sw = gameObjectsInfo[switchId].runtime;
 
     if (sw != NULL && !(sw->flags1 & 0x80)) {
-        EGSGeometryFIX_VectorGetAngleFromXZPlane(&(obj)->npc->dir, &MOVE_ROT(obj->move));
-        MOVE_ROT(obj->move).vy = ratan2((obj)->npc->dir.vx, (obj)->npc->dir.vz);
-        MOVE_ROT(obj->move).vz = 0;
+        EGSGeometryFIX_VectorGetAngleFromXZPlane(&(obj)->npc->dir, &obj->move->rotation.next.pos);
+        obj->move->rotation.next.pos.vy = ratan2((obj)->npc->dir.vx, (obj)->npc->dir.vz);
+        obj->move->rotation.next.pos.vz = 0;
         CASRequestAction(obj->id, 0x2F);
         SysPostMessage(MSG_TOGGLE, 3, obj->id, switchId, 0, 0, 0, 0);
         if (gSysInfo.level == LEVEL_CATACOMB && ((obj)->npc->flags & 1)) {
@@ -1939,9 +1931,9 @@ void NPCOpenDoor(Gobj *obj) {
     Gobj *door = gameObjectsInfo[gameObjectsInfo[obj->id].refId].runtime;
 
     if (door != NULL && !(door->flags0 & GOBJ_FLAG0_USED)) {
-        EGSGeometryFIX_VectorGetAngleFromXZPlane(&(obj)->npc->dir, &MOVE_ROT(obj->move));
-        MOVE_ROT(obj->move).vy = ratan2((obj)->npc->dir.vx, (obj)->npc->dir.vz);
-        MOVE_ROT(obj->move).vz = 0;
+        EGSGeometryFIX_VectorGetAngleFromXZPlane(&(obj)->npc->dir, &obj->move->rotation.next.pos);
+        obj->move->rotation.next.pos.vy = ratan2((obj)->npc->dir.vx, (obj)->npc->dir.vz);
+        obj->move->rotation.next.pos.vz = 0;
         CASRequestAction(obj->id, 0x30);
     }
 }
@@ -2040,9 +2032,9 @@ void NPCRollTowardPath(Gobj *obj) {
         cur.vx = mPath[npc->curPoint].x;
         cur.vy = mPath[npc->curPoint].y;
         cur.vz = mPath[npc->curPoint].z;
-        NPC_MOVE(obj)->pathCtrl->active = 1;
-        NPC_MOVE(obj)->pathCtrl->from = cur;
-        NPC_MOVE(obj)->pathCtrl->to = target;
+        obj->move->charMove->pathActive = 1;
+        obj->move->charMove->pathFrom = cur;
+        obj->move->charMove->pathTo = target;
         npc->actionTimer = 0x7FFF;
         npc->actionPoint = link | 0x80;
         pointActionMoveMode = 5;
@@ -2073,9 +2065,9 @@ void NPCRollAwayFromPath(Gobj *obj) {
         from.vx = mPath[npc->actionPoint].x;
         from.vy = mPath[npc->actionPoint].y;
         from.vz = mPath[npc->actionPoint].z;
-        NPC_MOVE(obj)->pathCtrl->active = 1;
-        NPC_MOVE(obj)->pathCtrl->from = from;
-        NPC_MOVE(obj)->pathCtrl->to = target;
+        obj->move->charMove->pathActive = 1;
+        obj->move->charMove->pathFrom = from;
+        obj->move->charMove->pathTo = target;
         npc->actionTimer = 0x7FFF;
         pointActionMoveMode = 5;
         npc->burstShots = 0;
@@ -2105,12 +2097,12 @@ void NPCNavigateActionPath(Gobj *obj) {
     target.vx = mPath[npc->actionPoint].x;
     target.vy = mPath[npc->actionPoint].y;
     target.vz = mPath[npc->actionPoint].z;
-    off.vx = FIX_TO_INT(NPC_MOVE(obj)->unk50.vx);
-    off.vy = FIX_TO_INT(NPC_MOVE(obj)->unk50.vy);
-    off.vz = FIX_TO_INT(NPC_MOVE(obj)->unk50.vz);
-    pos.vx = NPC_MOVE(obj)->unk40.vx + off.vx;
-    pos.vy = NPC_MOVE(obj)->unk40.vy + off.vy;
-    pos.vz = NPC_MOVE(obj)->unk40.vz + off.vz;
+    off.vx = FIX_TO_INT(obj->move->translation.next.delta.vx);
+    off.vy = FIX_TO_INT(obj->move->translation.next.delta.vy);
+    off.vz = FIX_TO_INT(obj->move->translation.next.delta.vz);
+    pos.vx = obj->move->translation.next.pos.vx + off.vx;
+    pos.vy = obj->move->translation.next.pos.vy + off.vy;
+    pos.vz = obj->move->translation.next.pos.vz + off.vz;
     d.vx = target.vx - pos.vx;
     d.vy = 0;
     d.vz = target.vz - pos.vz;
@@ -2153,9 +2145,9 @@ void NPCStrafeTowardPath(Gobj *obj) {
         cur.vx = mPath[npc->curPoint].x;
         cur.vy = mPath[npc->curPoint].y;
         cur.vz = mPath[npc->curPoint].z;
-        NPC_MOVE(obj)->pathCtrl->active = 1;
-        NPC_MOVE(obj)->pathCtrl->from = cur;
-        NPC_MOVE(obj)->pathCtrl->to = target;
+        obj->move->charMove->pathActive = 1;
+        obj->move->charMove->pathFrom = cur;
+        obj->move->charMove->pathTo = target;
         npc->actionTimer = 0x7FFF;
         npc->actionPoint = link;
         pointActionMoveMode = 5;
@@ -2181,9 +2173,9 @@ void NPCStrafeAwayFromPath(Gobj *obj) {
         from.vx = mPath[npc->actionPoint].x;
         from.vy = mPath[npc->actionPoint].y;
         from.vz = mPath[npc->actionPoint].z;
-        NPC_MOVE(obj)->pathCtrl->active = 1;
-        NPC_MOVE(obj)->pathCtrl->from = from;
-        NPC_MOVE(obj)->pathCtrl->to = target;
+        obj->move->charMove->pathActive = 1;
+        obj->move->charMove->pathFrom = from;
+        obj->move->charMove->pathTo = target;
         npc->actionTimer = 0x7FFF;
         npc->actionPoint = npc->curPoint;
         npc->flags |= 0x10000;
@@ -2509,9 +2501,9 @@ s32 NPCFaceDirection(Gobj *obj, VECTOR *dir) {
     }
     if (ABS(diff) < 0x333) {
         npc->flags &= ~0x10000;
-        EGSGeometryFIX_VectorGetAngleFromXZPlane(dir, &MOVE_ROT(obj->move));
-        MOVE_ROT(obj->move).vy = ratan2(dir->vx, dir->vz);
-        MOVE_ROT(obj->move).vz = 0;
+        EGSGeometryFIX_VectorGetAngleFromXZPlane(dir, &obj->move->rotation.next.pos);
+        obj->move->rotation.next.pos.vy = ratan2(dir->vx, dir->vz);
+        obj->move->rotation.next.pos.vz = 0;
         MovementGobjRegisterCharacterMovement(obj, 0, 5);
     } else {
         if (diff > 0) {
@@ -2522,9 +2514,9 @@ s32 NPCFaceDirection(Gobj *obj, VECTOR *dir) {
         mFaceTurnStep.vx = rcos(angle);
         mFaceTurnStep.vy = 0;
         mFaceTurnStep.vz = rsin(angle);
-        EGSGeometryFIX_VectorGetAngleFromXZPlane(&mFaceTurnStep, &MOVE_ROT(obj->move));
-        MOVE_ROT(obj->move).vy = ratan2(mFaceTurnStep.vx, mFaceTurnStep.vz);
-        MOVE_ROT(obj->move).vz = 0;
+        EGSGeometryFIX_VectorGetAngleFromXZPlane(&mFaceTurnStep, &obj->move->rotation.next.pos);
+        obj->move->rotation.next.pos.vy = ratan2(mFaceTurnStep.vx, mFaceTurnStep.vz);
+        obj->move->rotation.next.pos.vz = 0;
         MovementGobjRegisterCharacterMovement(obj, 0, 5);
         if (!(npc->flags & 0x10000)) {
             npc->dir = *dir;
@@ -2581,8 +2573,8 @@ void NPCIQEveryFrame(Gobj *obj) {
                 }
             } else {
                 npc->actionTimer = npc->script[step].duration;
-                if (npc->script[step].unk04 != 0) {
-                    npc->actionTimer += npc->script[step].unk04 & rand();
+                if (npc->script[step].randomTime != 0) {
+                    npc->actionTimer += npc->script[step].randomTime & rand();
                 }
                 if (npc->script[step].shoot != 0) {
                     npc->flags |= NPC_FLAG_SCRIPT_SHOOT;
@@ -2651,12 +2643,12 @@ void NPCIQEveryFrame(Gobj *obj) {
                 pt.vx = mPath[npc->curPoint].x;
                 pt.vy = mPath[npc->curPoint].y;
                 pt.vz = mPath[npc->curPoint].z;
-                off.vx = FIX_TO_INT(NPC_MOVE(obj)->unk50.vx);
-                off.vy = FIX_TO_INT(NPC_MOVE(obj)->unk50.vy);
-                off.vz = FIX_TO_INT(NPC_MOVE(obj)->unk50.vz);
-                pos.vx = NPC_MOVE(obj)->unk40.vx + off.vx;
-                pos.vy = NPC_MOVE(obj)->unk40.vy + off.vy;
-                pos.vz = NPC_MOVE(obj)->unk40.vz + off.vz;
+                off.vx = FIX_TO_INT(obj->move->translation.next.delta.vx);
+                off.vy = FIX_TO_INT(obj->move->translation.next.delta.vy);
+                off.vz = FIX_TO_INT(obj->move->translation.next.delta.vz);
+                pos.vx = obj->move->translation.next.pos.vx + off.vx;
+                pos.vy = obj->move->translation.next.pos.vy + off.vy;
+                pos.vz = obj->move->translation.next.pos.vz + off.vz;
                 mMoveDir.vx = pt.vx - pos.vx;
                 mMoveDir.vy = 0;
                 mMoveDir.vz = pt.vz - pos.vz;
@@ -2696,9 +2688,9 @@ void NPCIQEveryFrame(Gobj *obj) {
                         pos.vx = mPath[npc->curPoint].x;
                         pos.vy = mPath[npc->curPoint].y;
                         pos.vz = mPath[npc->curPoint].z;
-                        NPC_MOVE(obj)->pathCtrl->active = 1;
-                        NPC_MOVE(obj)->pathCtrl->from = pt;
-                        NPC_MOVE(obj)->pathCtrl->to = pos;
+                        obj->move->charMove->pathActive = 1;
+                        obj->move->charMove->pathFrom = pt;
+                        obj->move->charMove->pathTo = pos;
                         npc->dir.vx = pos.vx - mNPCPos.vx;
                         npc->dir.vy = 0;
                         npc->dir.vz = pos.vz - mNPCPos.vz;
@@ -2716,10 +2708,10 @@ void NPCIQEveryFrame(Gobj *obj) {
                                     npcRequestKneel(obj);
                                     break;
                                 case 5:
-                                    EGSGeometryFIX_VectorGetAngleFromXZPlane(&npc->dir, &MOVE_ROT(obj->move));
+                                    EGSGeometryFIX_VectorGetAngleFromXZPlane(&npc->dir, &obj->move->rotation.next.pos);
                                     mode = 7;
-                                    MOVE_ROT(obj->move).vy = ratan2(npc->dir.vx, npc->dir.vz);
-                                    MOVE_ROT(obj->move).vz = 0;
+                                    obj->move->rotation.next.pos.vy = ratan2(npc->dir.vx, npc->dir.vz);
+                                    obj->move->rotation.next.pos.vz = 0;
                                     CASRequestAction(obj->id, 0x2E);
                                     break;
                                 }
@@ -3414,9 +3406,9 @@ s32 NPCKill(s32 id, VECTOR *dir) {
             dir->vx = b.vx - a.vx;
             dir->vy = 0;
             dir->vz = b.vz - a.vz;
-            NPC_MOVE(obj)->pathCtrl->active = 1;
-            NPC_MOVE(obj)->pathCtrl->from = a;
-            NPC_MOVE(obj)->pathCtrl->to = b;
+            obj->move->charMove->pathActive = 1;
+            obj->move->charMove->pathFrom = a;
+            obj->move->charMove->pathTo = b;
             npc->groundY = b.vy;
             obj->move->height = b.vy;
             refId = gameObjectsInfo[obj->id].refId;
@@ -3445,16 +3437,16 @@ s32 NPCKill(s32 id, VECTOR *dir) {
             a.vz = mPath[found].z;
             b = obj->move->translation.cur.pos;
             b.vy = a.vy;
-            NPC_MOVE(obj)->pathCtrl->active = 1;
-            NPC_MOVE(obj)->pathCtrl->from = b;
-            NPC_MOVE(obj)->pathCtrl->to = a;
+            obj->move->charMove->pathActive = 1;
+            obj->move->charMove->pathFrom = b;
+            obj->move->charMove->pathTo = a;
             a.vy = 0;
             a.vx = b.vx - a.vx;
             a.vz = b.vz - a.vz;
-            EGSGeometryFIX_VectorGetAngleFromXZPlane(&a, &MOVE_ROT(obj->move));
+            EGSGeometryFIX_VectorGetAngleFromXZPlane(&a, &obj->move->rotation.next.pos);
             ret = 17;
-            MOVE_ROT(obj->move).vy = ratan2(a.vx, a.vz);
-            MOVE_ROT(obj->move).vz = 0;
+            obj->move->rotation.next.pos.vy = ratan2(a.vx, a.vz);
+            obj->move->rotation.next.pos.vz = 0;
             refId = gameObjectsInfo[obj->id].refId;
             if (refId >= 0 && (ref = gameObjectsInfo[refId].runtime) != NULL && (type = GOBJ_TYPE(ref->id)) == 0x37
                 && !(npc->flags & 0x20000000)) {
@@ -4032,40 +4024,25 @@ s32 NPCLosToPCProcess(s32 self, s32 pc) {
     return seen;
 }
 
-/* _LOSPoint2Point query, see gtegeo.c */
-typedef struct NPCLosP2P {
+/* Line of sight request (los.c; same as player.c's) */
+typedef struct LOSRequest {
     /* 0x00 */ VECTOR *from;
     /* 0x04 */ VECTOR *to;
-    /* 0x08 */ s32 unk08;
-    /* 0x0C */ Gobj *gobj;
-    /* 0x10 */ s32 unk10[3];
-    /* 0x1C */ u8 *hit;
-    /* 0x20 */ s32 unk20;
-    /* 0x24 */ s32 unk24;
-    /* 0x28 */ s32 unk28;
-    /* 0x2C */ s32 unk2C;
-    /* 0x30 */ s32 unk30;
-} NPCLosP2P;
-
-/* _LOSPointAlongDirection query, see gtegeo.c */
-typedef struct NPCLosRay {
-    /* 0x00 */ VECTOR *from;
-    /* 0x04 */ s32 unk04;
-    /* 0x08 */ s32 unk08;
-    /* 0x0C */ s32 unk0C;
+    /* 0x08 */ Gobj *fromObj;
+    /* 0x0C */ Gobj *toObj;
     /* 0x10 */ VECTOR *dir;
-    /* 0x14 */ s32 unk14;
-    /* 0x18 */ s32 length;
-    /* 0x1C */ u8 *hit;
-    /* 0x20 */ VECTOR *point;
-    /* 0x24 */ VECTOR *normal;
-    /* 0x28 */ s32 unk28;
-    /* 0x2C */ u8 *hitWindow;
-    /* 0x30 */ NPCLosP2P *window;
-} NPCLosRay;
+    /* 0x14 */ void *angles;
+    /* 0x18 */ s32 distance;
+    /* 0x1C */ u8 *noHit;
+    /* 0x20 */ VECTOR *hitPos;
+    /* 0x24 */ VECTOR *hitNormal;
+    /* 0x28 */ void *hitInfo;
+    /* 0x2C */ u8 *windowHit;
+    /* 0x30 */ void *windowInfo;
+} LOSRequest;
 
-void _LOSPoint2Point(NPCLosP2P *q);
-void _LOSPointAlongDirection(NPCLosRay *q);
+void _LOSPoint2Point(LOSRequest *req);
+void _LOSPointAlongDirection(LOSRequest *req);
 s16 LOSGetSortOrder(void);
 s32 HMDLOSLoop(GameObjectAnim *anim);
 void ChopperTargeting(void *threat, u8 *inSight); /* chopper.ovl */
@@ -4174,7 +4151,7 @@ void NPCLosCheck(void) {
             }
         } else if (mLosCheckPhase < 0) {
             {
-            NPCLosP2P p2p;
+            LOSRequest p2p;
 
             obj = gameObjectsInfo[id].runtime;
             b = obj->move->lowest;
@@ -4186,17 +4163,17 @@ void NPCLosCheck(void) {
             p2p.from = &a;
             p2p.to = &b;
             a.vy = -a.vy;
-            p2p.unk08 = 0;
-            p2p.gobj = obj;
-            p2p.hit = &hitP2P;
-            p2p.unk20 = 0;
-            p2p.unk24 = 0;
-            p2p.unk28 = 0;
-            p2p.unk2C = 0;
-            p2p.unk30 = 0;
+            p2p.fromObj = NULL;
+            p2p.toObj = obj;
+            p2p.noHit = &hitP2P;
+            p2p.hitPos = NULL;
+            p2p.hitNormal = NULL;
+            p2p.hitInfo = NULL;
+            p2p.windowHit = NULL;
+            p2p.windowInfo = NULL;
             _LOSPoint2Point(&p2p);
             ((s16 *)obj->anim->unk14)[1] = obj->cas->active != 8 ? LOSGetSortOrder() : -1;
-            if (hitP2P == 0 && *(u32 *)&losHitsSorted[0]->unk00[4] < 0x80) {
+            if (hitP2P == 0 && losHitsSorted[0]->z < 0x80) {
                 obj->anim->unk00[0xB] &= ~0x40;
                 if (obj->healthInfo->health == -1) {
                     obj->anim->unk00[0xB] &= ~0x20;
@@ -4212,7 +4189,7 @@ void NPCLosCheck(void) {
             }
             }
         } else if (mLosCheckPhase == 0) {
-            NPCLosP2P p2p;
+            LOSRequest p2p;
 
             last = NULL;
             hitWindow = 0;
@@ -4236,7 +4213,7 @@ void NPCLosCheck(void) {
             }
             if (forced) {
                 {
-                NPCLosRay ray;
+                LOSRequest ray;
 
                 from.vx = (*self->anim->frames)->matrix.t[0];
                 from.vy = (*self->anim->frames)->matrix.t[1];
@@ -4251,15 +4228,15 @@ void NPCLosCheck(void) {
                 dir.vz -= from.vz;
                 ray.from = &from;
                 ray.dir = &dir;
-                ray.length = 0x1900;
-                ray.unk08 = 0;
-                ray.unk0C = 0;
-                ray.hit = &hit;
-                ray.point = NULL;
-                ray.normal = NULL;
-                ray.unk28 = 0;
-                ray.hitWindow = NULL;
-                ray.window = NULL;
+                ray.distance = 0x1900;
+                ray.fromObj = NULL;
+                ray.toObj = NULL;
+                ray.noHit = &hit;
+                ray.hitPos = NULL;
+                ray.hitNormal = NULL;
+                ray.hitInfo = NULL;
+                ray.windowHit = NULL;
+                ray.windowInfo = NULL;
                 _LOSPointAlongDirection(&ray);
                 if (!hit) {
                     hit = NPCLosToPCProcess(id, gPlayerOffset);
@@ -4348,19 +4325,19 @@ void NPCLosCheck(void) {
                     obj = NULL;
                 }
                 {
-                    NPCLosRay ray;
+                    LOSRequest ray;
 
                     ray.from = &from;
                     ray.dir = &dir;
-                    ray.length = 0x1900;
-                    ray.hit = &hit;
-                    ray.point = &target->targetPos;
-                    ray.normal = (VECTOR *)((u8 *)target + 0x84);
-                    ray.hitWindow = &hitWindow;
-                    ray.unk08 = 0;
-                    ray.unk0C = 0;
-                    ray.unk28 = 0;
-                    ray.window = &p2p;
+                    ray.distance = 0x1900;
+                    ray.noHit = &hit;
+                    ray.hitPos = &target->targetPos;
+                    ray.hitNormal = &target->targetNormal;
+                    ray.windowHit = &hitWindow;
+                    ray.fromObj = NULL;
+                    ray.toObj = NULL;
+                    ray.hitInfo = NULL;
+                    ray.windowInfo = &p2p;
                     _LOSPointAlongDirection(&ray);
                 }
                 for (n = 0; n < losSortedCount; n++) {
@@ -4377,8 +4354,8 @@ void NPCLosCheck(void) {
                             if (g->kind == GOBJ_KIND_PLAYER || g->kind == GOBJ_KIND_NPC) {
                                 HMDLOSLoop(g->anim);
                             }
-                            target->targetPos = *(VECTOR *)((u8 *)last + 0x20);
-                            *(VECTOR *)((u8 *)target + 0x84) = *(VECTOR *)((u8 *)last + 0x10);
+                            target->targetPos = last->point;
+                            target->targetNormal = last->normal;
                             hit = 1;
                             last = n + 1 < losSortedCount ? losHitsSorted[n + 1] : NULL;
                             break;
@@ -4393,9 +4370,9 @@ void NPCLosCheck(void) {
                     }
                 }
                 if (last != NULL) {
-                    *(VECTOR *)((u8 *)target + 0x74) = *(VECTOR *)((u8 *)last + 0x20);
-                    *(VECTOR *)((u8 *)target + 0x94) = *(VECTOR *)((u8 *)last + 0x10);
-                    target->dmgFX = *(s32 *)*(void **)((u8 *)last + 0x4C) >> 16 & 0x3F;
+                    target->losPos = last->point;
+                    target->losNormal = last->normal;
+                    target->dmgFX = *last->face >> 16 & 0x3F;
                     if (last->type == 1) {
                         target->losVictim = last->owner->id & 0x3FF;
                     } else {
@@ -4403,17 +4380,17 @@ void NPCLosCheck(void) {
                     }
                 } else {
                     GTEMath_VectorNormal(&dir, &dir);
-                    ((VECTOR *)((u8 *)target + 0x94))->vx = dir.vx;
-                    ((VECTOR *)((u8 *)target + 0x94))->vy = dir.vy;
-                    ((VECTOR *)((u8 *)target + 0x94))->vz = dir.vz;
-                    ((VECTOR *)((u8 *)target + 0x74))->vx = from.vx + dir.vx;
-                    ((VECTOR *)((u8 *)target + 0x74))->vy = from.vy + dir.vy;
-                    ((VECTOR *)((u8 *)target + 0x74))->vz = from.vz + dir.vz;
+                    target->losNormal.vx = dir.vx;
+                    target->losNormal.vy = dir.vy;
+                    target->losNormal.vz = dir.vz;
+                    target->losPos.vx = from.vx + dir.vx;
+                    target->losPos.vy = from.vy + dir.vy;
+                    target->losPos.vz = from.vz + dir.vz;
                     target->losVictim = -1;
                     target->dmgFX = 0x19;
                 }
                 if (obj->id == gPlayerOffset && mLosOverridePos.pad && !hit) {
-                    EGSGeometry_GetFuzzyDistancePoint2Point(&from, (VECTOR *)((u8 *)target + 0x74), &d2);
+                    EGSGeometry_GetFuzzyDistancePoint2Point(&from, &target->losPos, &d2);
                     if ((self)->npc->pcDist < d2) {
                         hit = 1;
                     }
@@ -4482,7 +4459,7 @@ void NPCInitSlot(Gobj *obj, s32 slot) {
     obj->target->unusedB8 = 0;
     obj->move = &mNPCMoves[slot];
     MovementGobjInit(obj, 0, 0, 0, 0);
-    NPC_MOVE(obj)->pathCtrl = &mNPCPathCtrls[slot];
+    obj->move->charMove = &mNPCCharMoves[slot];
     MovementGobjInitCAS(obj, 0x75C0, 0x18500, 0x1000, 0x333, 0x333, 0);
     PhysicsGobjBasicInit(obj, -1, 1);
     CollisionGobjBasicInit(obj, 0x80000001, 0, 0, -1, -1);
@@ -4494,9 +4471,9 @@ void NPCInitSlot(Gobj *obj, s32 slot) {
     to.vx = mPath[(obj)->npc->curPoint].x;
     to.vy = mPath[(obj)->npc->curPoint].y;
     to.vz = mPath[(obj)->npc->curPoint].z;
-    NPC_MOVE(obj)->pathCtrl->active = 1;
-    NPC_MOVE(obj)->pathCtrl->from = from;
-    NPC_MOVE(obj)->pathCtrl->to = to;
+    obj->move->charMove->pathActive = 1;
+    obj->move->charMove->pathFrom = from;
+    obj->move->charMove->pathTo = to;
     (obj)->npc->flags &= ~NPC_FLAG_POINT_ACTION;
     (obj)->npc->pathTicks = 0;
     mInteractInRange[slot] = 0;
