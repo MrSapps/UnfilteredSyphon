@@ -11,7 +11,6 @@ static VramSlot mVramSlotPool[VRAM_SLOT_MAX]; /* .bss */
 typedef struct {
     s16 x, y;
 } ScreenPos;
-extern ScreenPos POSITION; /* screen offset */
 
 int DrawSync(int);
 void GsGetTimInfo();
@@ -147,8 +146,8 @@ s32 EGSTextureCreateSprite(EGSTexture *tex, EGSSprite *sprite, s16 x, s16 y, s16
     tpage = GetTPage(mode, 0, tex->image.px, tex->image.py);
     sprite->attribute = mode << 24;
     tpage &= 0x1F;
-    sprite->x = x - POSITION.x;
-    sprite->y = y - POSITION.y;
+    sprite->x = x - POSITION.offx;
+    sprite->y = y - POSITION.offy;
     if (w == 0) {
         sprite->w = tex->image.pw << shift;
     } else {
@@ -193,8 +192,8 @@ s32 EGSTextureGetSpriteXY(EGSSprite *sprite, s16 *xy) {
     if (sprite == NULL) {
         return 0x16;
     }
-    xy[0] = sprite->x + POSITION.x;
-    xy[1] = sprite->y + POSITION.y;
+    xy[0] = sprite->x + POSITION.offx;
+    xy[1] = sprite->y + POSITION.offy;
     return 0;
 }
 

@@ -409,7 +409,6 @@ typedef struct MapLocation {
 
 /* main.exe */
 extern s32 gAmbientLight;
-extern ScreenPos POSITION;
 extern EGSCamera gCameraArray[];
 extern MenuLine *gMenuLines;
 extern MenuQuad *gMenuPolys;
@@ -1502,8 +1501,8 @@ void MenuGammaSelect(void) {
 }
 
 void MenuCenteringSelect(void) {
-    ((ScreenPos *)&mCursor)->x = POSITION.x;
-    ((ScreenPos *)&mCursor)->y = POSITION.y;
+    ((ScreenPos *)&mCursor)->x = POSITION.offx;
+    ((ScreenPos *)&mCursor)->y = POSITION.offy;
     MenuPop();
 }
 
@@ -1856,8 +1855,8 @@ void MenuCenteringLeave(void) {
     for (i = 0; i < MAIN_ROWS; i++) {
         TextSetStringIntensity(mMainMenuTextIds[i], RGB_ITEM);
     }
-    POSITION.x = ((ScreenPos *)&mCursor)->x;
-    POSITION.y = ((ScreenPos *)&mCursor)->y;
+    POSITION.offx = ((ScreenPos *)&mCursor)->x;
+    POSITION.offy = ((ScreenPos *)&mCursor)->y;
     MenuHideGameView();
 }
 
@@ -2482,23 +2481,23 @@ void MenuInput(void) {
                     case MENU_DIR_NONE:
                         break;
                     case MENU_DIR_UP:
-                        if (POSITION.y > CENTER_Y_MIN) {
-                            POSITION.y--;
+                        if (POSITION.offy > CENTER_Y_MIN) {
+                            POSITION.offy--;
                         }
                         break;
                     case MENU_DIR_DOWN:
-                        if (POSITION.y < CENTER_Y_MAX) {
-                            POSITION.y++;
+                        if (POSITION.offy < CENTER_Y_MAX) {
+                            POSITION.offy++;
                         }
                         break;
                     case MENU_DIR_LEFT:
-                        if (POSITION.x > CENTER_X_MIN) {
-                            POSITION.x--;
+                        if (POSITION.offx > CENTER_X_MIN) {
+                            POSITION.offx--;
                         }
                         break;
                     case MENU_DIR_RIGHT:
-                        if (POSITION.x < CENTER_X_MAX) {
-                            POSITION.x++;
+                        if (POSITION.offx < CENTER_X_MAX) {
+                            POSITION.offx++;
                         }
                         break;
                 }
@@ -2600,7 +2599,7 @@ void MenuWeaponStreamDone(u32 tag) {
         icon = &mMap[tag];
         tex.tim = mWorkBuffer;
         EGSTextureCreate(&tex);
-        EGSTextureCreateSprite(&tex, icon, POSITION.x + 99, POSITION.y - 45, 0, 0);
+        EGSTextureCreateSprite(&tex, icon, POSITION.offx + 99, POSITION.offy - 45, 0, 0);
         if (weapon == WEAPON_GLOCK_SILENCED) {
             MenuSaveClut(&tex);
             mImagesMenu = MENU_WEAPONS;
@@ -2722,7 +2721,7 @@ void MenuMapBuild(void) {
             if (StreamHogBlock(name, mWorkBuffer, WORK_BUFFER_SIZE, 0, NULL) == 0) {
                 StreamSynchronous();
                 EGSTextureCreate(&tex);
-                EGSTextureCreateSprite(&tex, &mMap[i], POSITION.x + PANEL_X, POSITION.y + PANEL_Y, 0, 0);
+                EGSTextureCreateSprite(&tex, &mMap[i], POSITION.offx + PANEL_X, POSITION.offy + PANEL_Y, 0, 0);
                 if (i == 0) {
                     MenuSaveClut(&tex);
                 } else {
@@ -2971,8 +2970,8 @@ void MenuCenteringBuild(void) {
     *(s32 *)&mBackground->x2 = MAP_XY(rect->x - 5, rect->y + rect->h + 4);
     *(s32 *)&mBackground->x3 = MAP_XY(rect->x + rect->w + 5, rect->y + rect->h + 4);
     mTextIds.status = id;
-    ((ScreenPos *)&mCursor)->x = POSITION.x;
-    ((ScreenPos *)&mCursor)->y = POSITION.y;
+    ((ScreenPos *)&mCursor)->x = POSITION.offx;
+    ((ScreenPos *)&mCursor)->y = POSITION.offy;
     MenuShowGameView();
 }
 

@@ -58,6 +58,12 @@ typedef struct {
     /* 0x18 */ u32 *clut;
 } GsIMAGE; /* size 0x1C */
 
+/* libgs: the libgs drawing offset (GsSetOffset), the screen centre */
+typedef struct {
+    s16 offx, offy;
+} _GsPOSITION;
+extern _GsPOSITION POSITION;
+
 /* libcd */
 typedef struct {
     u8 minute; /* BCD */

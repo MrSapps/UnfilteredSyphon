@@ -86,7 +86,6 @@ static EmergencySprite mCrashSprite = { /* hex digit sprite */
 extern int gSystemState;
 extern u8 gSysHaltState;
 extern Callback gCallbackArray[CALLBACK_COUNT];
-extern EGSPoint POSITION;       /* screen centre */
 extern s32 GsDRAWENV;
 
 void ServiceCallbacks(void);
@@ -192,8 +191,8 @@ s32 EGSDeviceGraphicsReInit(s32 w, s32 h, u32 mode) {
     }
     GsInitGraph2((u16)w, (u16)h, 4, 1, mode == 1);
     GsDefDispBuff(0, 0, 0, (u16)h);
-    POSITION.x = w >> 1;
-    POSITION.y = h >> 1;
+    POSITION.offx = w >> 1;
+    POSITION.offy = h >> 1;
     mScreenWidth = w;
     mScreenHeight = h;
     mColorMode = mode;

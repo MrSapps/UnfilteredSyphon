@@ -3387,10 +3387,6 @@ typedef struct ParticleSprite {
     /* 0x24 */ s32 z;
 } ParticleSprite;
 
-typedef struct {
-    s16 x, y;
-} ParticleScreenPos;
-extern ParticleScreenPos POSITION; /* screen centre */
 
 void EGSDisplayAddSprite(void *display, void *prim);
 
@@ -3401,8 +3397,8 @@ void EGSDisplayAddSprite(void *display, void *prim);
  * The delete/add loops use their own block-local pointers (e, f) and the main loop q
  * (`i = q->next`, as in ParticleDisplayPolyWorld). The do-while(0) around the tag store
  * raises sprite's loop-weighted refs so it outranks q for s0. */
-static inline s16 ScreenOX(void) { return POSITION.x - 0xC0; }
-static inline s16 ScreenOY(void) { return POSITION.y - 0x78; }
+static inline s16 ScreenOX(void) { return POSITION.offx - 0xC0; }
+static inline s16 ScreenOY(void) { return POSITION.offy - 0x78; }
 #define SCREEN_OX ScreenOX()
 #define SCREEN_OY ScreenOY()
 static inline s16 ScreenY(s32 vy) { vy = -vy; return vy - ScreenOY(); }

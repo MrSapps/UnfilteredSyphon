@@ -115,11 +115,6 @@ extern GameObjectRuntime *gObjPlayer;
 extern u32 gWeaponsAvailable[];
 extern s32 gPlayerOffset;
 extern s32 gAmbientLight;
-/* libgs screen offset */
-typedef struct _GsPOSITION {
-    u16 offx, offy;
-} _GsPOSITION;
-extern _GsPOSITION POSITION;
 
 void InterfaceCountdownAbort(void);
 void EGSDisplayQueueInterrupt(void (*fn)(void), s32 arg1, s32 arg2);

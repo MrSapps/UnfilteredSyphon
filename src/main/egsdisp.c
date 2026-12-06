@@ -425,7 +425,6 @@ extern void *gDLA_npc_gun_flash[];
 extern char mEGSDisplaySourceFile[];
 extern u8 D_8014BAD8[]; /* initial packet area */
 extern const GsBOXF mVideoBorderBox; /* video-mode border box */
-extern u16 POSITION[2]; /* fade tiles, per draw buffer */
 extern u16 gCameraID;
 extern s32 gFlashEffect;
 extern s32 gFlashIntensity;
@@ -1757,12 +1756,12 @@ s32 EGSDisplayDraw(void) {
                     cleared = 1;
                 } else if (camera->flags & 8) {
                     box.attribute = 0;
-                    box.x = ((RECT *)camera->region)->x - POSITION[0];
+                    box.x = ((RECT *)camera->region)->x - POSITION.offx;
                     r2 = camera->region;
                     if (r2->y >= 0xF0) {
                         r2->y -= 0xF0;
                     }
-                    box.y = ((RECT *)camera->region)->y - POSITION[1];
+                    box.y = ((RECT *)camera->region)->y - POSITION.offy;
                     box.w = ((RECT *)camera->region)->w;
                     box.h = ((RECT *)camera->region)->h;
                     box.r = camera->bgColor[0];

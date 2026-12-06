@@ -181,7 +181,7 @@ static u8 mModeChanging;                   /* mode transition in progress */
 /* commons this TU reaches through $gp */
 s32 gInterfaceCurrentMode;
 void *gInterfaceWindow;
-s16 mTargetCursorPosition;
+SVECTOR mTargetCursorPosition; /* .pad: target cursor lines shown (0, 1, 2) */
 
 
 extern VECTOR mBombPosition; /* pad holds the bomb's object id */
@@ -232,7 +232,6 @@ u8 InterfaceModeScannerAnimate(u8 active);
 u8 InterfaceModeBriefingAnimate(u8 active);
 u8 InterfaceModeMemCardAnimate(u8 active);
 
-extern s16 D_8011031E;                  /* target cursor lines shown */
 void SpriteSetMultiXY(IfaceMulti *multi, s32 x, s32 y);
 void SpriteDestroyMulti(IfaceMulti *multi);
 void SpriteDisposeTemporary(void *sprite);
@@ -340,10 +339,6 @@ IfaceSprite *SpriteGetTemporary(s32 count);
 IfaceSprite *SpriteGet(s32 idx);
 void SpriteCreateMulti(IfaceMulti *multi, s32 count, IfaceSprite *sprites);
 
-/* Target cursor position x/y/z, then D_8011031E (an SVECTOR in the original; the
- * y/z/pad halves are addressed by their own symbols, which keeps them off $gp) */
-extern s16 D_8011031A;
-extern s16 D_8011031C;
 extern const s32 mMenuVertices[];          /* menu background vertices, (y << 16) | x */
 extern const u8 mMenuQuads[7][4];       /* menu background quads (indices into mMenuVertices) */
 s32 SquareRoot0(s32 x);
@@ -397,8 +392,6 @@ void InterfacePlaceQuad(IfacePoly4 *poly, IfacePoint pos, s32 w, s32 h) {
 
 extern Gobj *gObjPlayer;
 
-extern s16 POSITION;     /* screen centre x */
-extern s16 D_8012C7FA;   /* screen centre y */
 void TextRemoveWindowNow(u8 window);
 
 u16 TextReplaceString(u16 str, char *text);
@@ -1810,7 +1803,7 @@ s32 InterfaceTargetCursorShow(big)
         InterfaceShowLines(&mCursorLines[12], 8, 0x1EC01E, 0);
         InterfaceShowLines(&mCursorLines[20], 8, 0x148014, 0);
         InterfaceShowLines(&mCursorLines[28], 8, 0x0A400A, 0);
-        D_8011031E = 1;
+        mTargetCursorPosition.pad = 1;
     } else {
         for (i = 0, line = mCursorLines; i < 30; i++, line++) {
             if (line->link == 0) {
@@ -1821,7 +1814,7 @@ s32 InterfaceTargetCursorShow(big)
         InterfaceShowLines(&mCursorLines[12], 6, 0x1EC01E, 0);
         InterfaceShowLines(&mCursorLines[18], 6, 0x148014, 0);
         InterfaceShowLines(&mCursorLines[24], 6, 0x0A400A, 0);
-        D_8011031E = 2;
+        mTargetCursorPosition.pad = 2;
     }
     return 1;
 }
@@ -1831,13 +1824,13 @@ void iDeleteTargetCursor(void) {
     s32 i;
     IfaceLine *line;
 
-    if (D_8011031E) {
+    if (mTargetCursorPosition.pad) {
         for (i = 0, line = mCursorLines; i < 36; i++, line++) {
             if (line->link) {
                 EGSDisplayDeletePoly(cam, line);
             }
         }
-        D_8011031E = 0;
+        mTargetCursorPosition.pad = 0;
     }
     mTargetCursorSize = 0;
 }
@@ -2033,19 +2026,19 @@ void InterfaceTargetGetAimPoint(VECTOR *out) {
 
 /* The stores go through a plain s32 pointer, which keeps the cursor reloads after each one. */
 void InterfaceTargetCursorClampMove(VECTOR *pos) {
-    s32 dx = pos->vx - mTargetCursorPosition;
-    s32 dy = pos->vy - D_8011031A;
-    s32 dz = pos->vz - D_8011031C;
+    s32 dx = pos->vx - mTargetCursorPosition.vx;
+    s32 dy = pos->vy - mTargetCursorPosition.vy;
+    s32 dz = pos->vz - mTargetCursorPosition.vz;
     s32 dist = SquareRoot0(dx * dx + dy * dy + dz * dz);
     s32 *p;
 
     if (dist > 320) {
         p = &pos->vx;
-        *p = mTargetCursorPosition + dx * 320 / dist;
+        *p = mTargetCursorPosition.vx + dx * 320 / dist;
         p = &pos->vy;
-        *p = D_8011031A + dy * 320 / dist;
+        *p = mTargetCursorPosition.vy + dy * 320 / dist;
         p = &pos->vz;
-        *p = D_8011031C + dz * 320 / dist;
+        *p = mTargetCursorPosition.vz + dz * 320 / dist;
     }
 }
 
@@ -2064,18 +2057,18 @@ void InterfaceTargetCursorUpdate(void) {
     sniper = gSniperMode == 1;
     fresh = 0;
     if ((targeting || sniper) && gObjPlayer->healthInfo->health > 0) {
-        if ((targeting || sniper) && D_8011031E == 0) {
+        if ((targeting || sniper) && mTargetCursorPosition.pad == 0) {
             InterfaceTargetCursorShow(targeting);
         } else if (targeting) {
-            if (D_8011031E == 2) {
+            if (mTargetCursorPosition.pad == 2) {
                 iDeleteTargetCursor();
                 InterfaceTargetCursorShow(1);
             }
-        } else if (D_8011031E == 1) {
+        } else if (mTargetCursorPosition.pad == 1) {
             iDeleteTargetCursor();
             InterfaceTargetCursorShow(0);
         }
-        if (D_8011031E) {
+        if (mTargetCursorPosition.pad) {
             InterfaceTargetCursorResize(1);
             if (targeting) {
                 InterfaceTargetGetAimPoint(&pos);
@@ -2087,15 +2080,15 @@ void InterfaceTargetCursorUpdate(void) {
             if (targeting && mTargetCursorSize >= 4) {
                 InterfaceTargetCursorClampMove(&pos);
             }
-            if ((u32)(pos.vx - mTargetCursorPosition + 16) < 33 && (u32)(pos.vy - D_8011031A + 16) < 33 &&
-                (u32)(pos.vz - D_8011031C + 16) < 33) {
+            if ((u32)(pos.vx - mTargetCursorPosition.vx + 16) < 33 && (u32)(pos.vy - mTargetCursorPosition.vy + 16) < 33 &&
+                (u32)(pos.vz - mTargetCursorPosition.vz + 16) < 33) {
                 if (mTargetCursorSize < 4) {
                     fresh = 1;
                 }
             } else {
-                mTargetCursorPosition = pos.vx;
-                D_8011031A = pos.vy;
-                D_8011031C = pos.vz;
+                mTargetCursorPosition.vx = pos.vx;
+                mTargetCursorPosition.vy = pos.vy;
+                mTargetCursorPosition.vz = pos.vz;
                 fresh = 1;
             }
         }
@@ -2104,14 +2097,14 @@ void InterfaceTargetCursorUpdate(void) {
             return;
         }
         fresh = 1;
-        pos.vx = mTargetCursorPosition;
-        pos.vy = D_8011031A;
-        pos.vz = D_8011031C;
+        pos.vx = mTargetCursorPosition.vx;
+        pos.vy = mTargetCursorPosition.vy;
+        pos.vz = mTargetCursorPosition.vz;
     }
     EGSDisplayTransformWorldPointToScreen(&pos, gCamera->display, &pos);
     pos.vy = -pos.vy;
-    if (D_8011031E) {
-        if (D_8011031E == 1) {
+    if (mTargetCursorPosition.pad) {
+        if (mTargetCursorPosition.pad == 1) {
             InterfaceTargetCursorDrawLarge(&pos, fresh);
         } else {
             InterfaceTargetCursorDrawSmall(&pos, fresh);
@@ -2823,9 +2816,9 @@ u8 InterfaceModeScopeAnimate(u8 active) {
 
     SpriteGet(0x2D)->scalex = (lvl << 12) / 12;
     cx = mSniperViewMax * lvl / 12;
-    gSniperView.x = POSITION + cx;
+    gSniperView.x = POSITION.offx + cx;
     cy = mSniperViewTop * lvl / 12;
-    gSniperView.y = D_8012C7FA + cy;
+    gSniperView.y = POSITION.offy + cy;
     w = (s16)mSniperViewWidth * lvl / 12;
     h = mSniperViewHeight * lvl / 12;
     if (w != 0 || h != 0) {
@@ -3827,11 +3820,11 @@ u8 InterfaceModeBriefingAnimate(u8 active) {
     if (lvl == 0 && active) {
         line = mCursorLines;
         for (i = 0, y = 0, x = 0; i < 18; i++) {
-            cx = POSITION - 10;
+            cx = POSITION.offx - 10;
             EGSDisplayBuildLineF(line, 0x503028, ((x - cx) & 0xFFFF) | 0xFF6A0000, ((x - cx) & 0xFFFF) | 0x00960000);
             line->color.c[3] |= 2;
             line++;
-            cy = D_8012C7FA - 6;
+            cy = POSITION.offy - 6;
             EGSDisplayBuildLineF(line, 0x503028, ((y - cy) << 16) | 0xFF38, ((y - cy) << 16) | 0xC8);
             line->color.c[3] |= 2;
             line++;

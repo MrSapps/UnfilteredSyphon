@@ -27,7 +27,6 @@ typedef struct {
 
 #define SPRITE_TEMP_MAX 42
 
-extern ScreenPos POSITION; /* screen offset */
 
 /*
  * sprite.c's .rdata/.data/.sdata, defined in original order (docs/data_migration.md).
@@ -122,8 +121,8 @@ void SpriteCreateMulti(SpriteMulti *multi, s32 n, SpriteEntry *sprites)
     }
     while (--k != -1) {
         EGSTextureGetSpriteXY(&t++->gs, &pos.x);
-        multi->x += pos.x - POSITION.x;
-        multi->y += pos.y - POSITION.y;
+        multi->x += pos.x - POSITION.offx;
+        multi->y += pos.y - POSITION.offy;
     }
     multi->x /= n;
     multi->y /= n;
@@ -184,8 +183,8 @@ void SpriteRecenterMulti(SpriteMulti *multi)
     if (node != NULL) {
         while (node != NULL) {
             EGSTextureGetSpriteXY(node->data, &pos.x);
-            multi->x += pos.x - POSITION.x;
-            multi->y += pos.y - POSITION.y;
+            multi->x += pos.x - POSITION.offx;
+            multi->y += pos.y - POSITION.offy;
             node = node->next;
             n++;
         }

@@ -23,11 +23,12 @@
 
 /* player.c's data, defined in original order (docs/data_migration.md). */
 
-u16 mUseInfo; /* (common, $gp) message id of the pending use action, 0 for none */
-/* TODO: the object the pending use action targets (-1 for none) is the halfword after the
- * mUseInfo common, which no symbol in the map names. The original reaches it with lui/at
- * (not $gp), which a struct/array mUseInfo doesn't reproduce, so it stays a psylink equate. */
-extern s16 D_801103BE;
+/* The pending use action (common). aspsx addresses .msgId through $gp but .objId, a
+ * sym+2 operand, with lui/at. */
+struct {
+    u16 msgId; /* message to post when the use animation is done, 0 for none */
+    s16 objId; /* object it targets, -1 for none */
+} mUseInfo;
 extern s32 gPlayerOffset;
 /* Player flashlight (EGS display light); the first word is nonzero while it is on */
 typedef struct PlayerFlashlight {
@@ -545,12 +546,12 @@ void PLAYERObjDispatch(SysMsg *msg) {
     case MSG_OPEN:
     case MSG_CALL_ELEVATOR:
     case MSG_USE_DEVICE:
-        mUseInfo = msg->id;
-        D_801103BE = *(s32 *)((u8 *)msg + 4); /* not msg->from: keeps the load after the msg store */
+        mUseInfo.msgId = msg->id;
+        mUseInfo.objId = *(s32 *)((u8 *)msg + 4); /* not msg->from: keeps the load after the msg store */
         break;
     case MSG_USE_CANCEL:
-        mUseInfo = 0;
-        D_801103BE = -1;
+        mUseInfo.msgId = 0;
+        mUseInfo.objId = -1;
         break;
     case MSG_FIRE:
         iPlayerShoot(gobj, 7);
@@ -759,8 +760,8 @@ void PlayerCreate(Gobj *gobj, struct EGSFrame **frameOut, MoveInfo *move) {
         mFootFx = 0;
     }
     gPlayerNumConsecutiveHits = 0;
-    mUseInfo = 0;
-    D_801103BE = -1;
+    mUseInfo.msgId = 0;
+    mUseInfo.objId = -1;
     gPlayerOnFireFlag = 0;
 }
 
@@ -1063,8 +1064,8 @@ void PlayerClimbDownCAS(s16 id, s32 arg1) {
 }
 
 void PlayerOpenDoorCASAnimCB(s16 id, s32 action) {
-    if (action == 0x30 && mUseInfo != 0 && D_801103BE != -1) {
-        SysPostMessage(mUseInfo, 4, id, D_801103BE, 0, 0, 0, 0);
+    if (action == 0x30 && mUseInfo.msgId != 0 && mUseInfo.objId != -1) {
+        SysPostMessage(mUseInfo.msgId, 4, id, mUseInfo.objId, 0, 0, 0, 0);
     }
 }
 
@@ -1092,10 +1093,10 @@ void PlayerUseStart(Gobj *gobj, Gobj *used, struct GameCamSlot *slot, s32 camera
     if (camera != -1 && GOBJ_TYPE(camera) == 0x77) {
         PlayerCameraFixOn(camera, slot, &pos);
     }
-    if (PlayerObjectIsInactive(D_801103BE)) {
-        pos.vx = gameObjectsInfo[D_801103BE].matrix.t[0];
-        pos.vy = gameObjectsInfo[D_801103BE].matrix.t[1];
-        pos.vz = gameObjectsInfo[D_801103BE].matrix.t[2];
+    if (PlayerObjectIsInactive(mUseInfo.objId)) {
+        pos.vx = gameObjectsInfo[mUseInfo.objId].matrix.t[0];
+        pos.vy = gameObjectsInfo[mUseInfo.objId].matrix.t[1];
+        pos.vz = gameObjectsInfo[mUseInfo.objId].matrix.t[2];
     } else {
         pos.vx = used->anim->frame->matrix.t[0];
         pos.vy = used->anim->frame->matrix.t[1];
@@ -1107,7 +1108,7 @@ void PlayerUseStart(Gobj *gobj, Gobj *used, struct GameCamSlot *slot, s32 camera
     }
 }
 
-/* Use action CAS callback: pick the use animation for mUseInfo, then post the use message. */
+/* Use action CAS callback: pick the use animation for mUseInfo.msgId, then post the use message. */
 void PlayerUseCAS(s16 id, s32 action) {
     u8 started = 0;
     Gobj *gobj = gameObjectsInfo[id].runtime;
@@ -1126,7 +1127,7 @@ void PlayerUseCAS(s16 id, s32 action) {
                 CASRequestAction(id, 0x5B);
                 started = 1;
             } else {
-                switch (mUseInfo) {
+                switch (mUseInfo.msgId) {
                 case 0x14:
                     if (!(gobj->cas->flags & 0x100000)) {
                         CASRequestAction(id, 0x2F);
@@ -1140,14 +1141,14 @@ void PlayerUseCAS(s16 id, s32 action) {
                     done = 1;
                     break;
                 case 0x16:
-                    if (PickupObjectIsNotMaxed(D_801103BE)) {
+                    if (PickupObjectIsNotMaxed(mUseInfo.objId)) {
                         CASRequestAction(id, 0x24);
                         started = 1;
                         done = 1;
                     }
                     break;
                 case 0x17:
-                    if (PickupObjectIsNotMaxed(D_801103BE)) {
+                    if (PickupObjectIsNotMaxed(mUseInfo.objId)) {
                         if (gobj->cas->flags & 0x100000) {
                             CASRequestAction(id, 0x24);
                             started = 1;
@@ -1168,8 +1169,8 @@ void PlayerUseCAS(s16 id, s32 action) {
                     break;
                 case 0x23:
                     CASRequestAction(id, 0x23);
-                    if (D_801103BE != -1) {
-                        SysPostMessage((u8)mUseInfo, 4, id, D_801103BE, 0, 0, 0, 0);
+                    if (mUseInfo.objId != -1) {
+                        SysPostMessage((u8)mUseInfo.msgId, 4, id, mUseInfo.objId, 0, 0, 0, 0);
                     }
                     started = 1;
                     break;
@@ -1196,8 +1197,8 @@ void PlayerUseCAS(s16 id, s32 action) {
     case 0x32:
     case 0x3F:
         done = 1;
-        if (mUseInfo != 0 && D_801103BE != -1) {
-            SysPostMessage((u8)mUseInfo, 4, id, D_801103BE, 0, 0, 0, 0);
+        if (mUseInfo.msgId != 0 && mUseInfo.objId != -1) {
+            SysPostMessage((u8)mUseInfo.msgId, 4, id, mUseInfo.objId, 0, 0, 0, 0);
         }
         CASRequestAction(id, 0x23);
         break;
@@ -1219,8 +1220,8 @@ void PlayerUseCAS(s16 id, s32 action) {
         break;
     }
     if (done && id >= 0 && id == gCASJoystickGobjID) {
-        if (action == 0x22 && D_801103BE != -1) {
-            used = gameObjectsInfo[D_801103BE].runtime;
+        if (action == 0x22 && mUseInfo.objId != -1) {
+            used = gameObjectsInfo[mUseInfo.objId].runtime;
             camera = used->typeData;
             if (camera != -1) {
                 if (GOBJ_TYPE(camera) == 0x22) {
