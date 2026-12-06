@@ -206,12 +206,12 @@ static u8 mStrafeLeft;
 static u8 mRestored;             /* position set by MSG_RESTORE_STATE */
 static s32 mUnused;              /* never referenced, but the original .bss has it */
 /*
- * TODO: mSpotPos.vx / .vy under second names (chopper.manual.txt). Through mSpotPos itself
- * cse reuses a register holding &mSpotPos (ChopperFly) and the code changes; the original
- * shape of those two accesses is not found yet.
+ * Required: mSpotPos.vx under a second name (chopper.manual.txt) for one store in ChopperFly.
+ * The original stores it absolutely while a register holds &mSpotPos for the loads and the
+ * call around it; any C access to mSpotPos itself is cse'd onto that register (cse compares
+ * symbols by name pointer, so only a distinct symbol escapes it). No C shape found yet.
  */
 extern s32 mSpotPosX;
-extern s32 mSpotPosY;
 VECTOR chopperPos; /* common: psylink lays it out after the .bss */
 
 /* main.exe */
@@ -460,8 +460,9 @@ static void ChopperLevelStart(void) {
 static const s32 strafeTurnStep = 0xB; /* strafing pass: yaw step around the player */
 
 /* The zero-initialised VECTOR locals live in .rodata (after strafeTurnStep). The
- * mSpotPosX/mSpotPosY aliases, sched barriers and register pins reproduce the original's
- * address sharing and schedule (TODO: find the original shape). */
+ * mSpotPosX alias, sched barriers and register pins reproduce the original's address
+ * sharing and schedule (TODO: find the original shape). vp, set to each spotlight vector
+ * in turn, is why &mSpotPos is not kept in a register across the spot pick. */
 /* Per-frame flight logic: patrol, spotlight runs and strafing passes. */
 static void ChopperFly(u8 *facingOut) {
     VECTOR savedPos;
@@ -472,6 +473,7 @@ static void ChopperFly(u8 *facingOut) {
     VECTOR tmp;
     VECTOR pt;
     VECTOR v;
+    VECTOR *vp; /* the spotlight vector being filled in */
     s32 d[2]; /* distance, d[1] */
     u8 inBoxA;
     u8 inBoxB;
@@ -550,18 +552,16 @@ static void ChopperFly(u8 *facingOut) {
                 }
                 id = spot;
                 info = OBJ_INFO_AT((s16)id);
-                mSpotPos.vx = info->matrix.t[0];
-                mSpotPos.vy = info->matrix.t[1];
-                mSpotPos.vz = info->matrix.t[2];
-                mSpotDir.vx = info->matrix.m[0][2];
-                mSpotDir.vy = info->matrix.m[1][2];
-                {
-                    s32 *p = &mSpotPosY;
-                    s32 w = info->matrix.m[2][2];
-                    *p = mAltHidden;
-                    mSpotDir.vz = w;
-                    ChopperFacePoint((VECTOR *)(p - 1));
-                }
+                vp = &mSpotPos;
+                vp->vx = info->matrix.t[0];
+                vp->vy = info->matrix.t[1];
+                vp->vz = info->matrix.t[2];
+                vp = &mSpotDir;
+                vp->vx = info->matrix.m[0][2];
+                vp->vy = info->matrix.m[1][2];
+                vp->vz = info->matrix.m[2][2];
+                mSpotPos.vy = mAltHidden;
+                ChopperFacePoint(&mSpotPos);
                 mSpotTargetId = gameObjectsInfo[id].refId;
             } else if (!mStrafeStarted && mAttackMode == ATTACK_STRAFE) {
                 mChopper->flags1 &= 0x80;
