@@ -26,13 +26,13 @@
 /* Terrain sector table (gSectorMap[], 0x10 bytes each). */
 typedef struct SectorMapEntry {
     /* 0x00 */ char *name;
-    /* 0x04 */ u8 unk04[4]; /* CdlLOC of the sector's data */
+    /* 0x04 */ u8 pos[4]; /* CdlLOC of the sector's data */
     /* 0x08 */ u8 numParts; /* streamed parts (sectors on disc) */
     /* 0x09 */ u8 id;
     /* 0x0A */ u8 originalId;
-    /* 0x0B */ u8 unk0B;
+    /* 0x0B */ u8 pad0B;
     /* 0x0C */ s16 size;
-    /* 0x0E */ u8 unk0E[2];
+    /* 0x0E */ u8 pad0E[2];
 } SectorMapEntry;
 
 #define VRAM_PAGES_PER_BANK 32
@@ -63,12 +63,12 @@ typedef struct SHRequest {
 
 /* One VRAM texture page of the level's texture file (gVRAMMap[2][33]). */
 typedef struct VramMapEntry {
-    /* 0x0 */ s32 unk0;
+    /* 0x0 */ s32 unused0; /* zeroed by InitStreaming, never read */
     /* 0x4 */ u8 pos[4]; /* CdlLOC */
-    /* 0x8 */ u8 unk8;
+    /* 0x8 */ u8 unused8; /* never accessed */
     /* 0x9 */ u8 page;
     /* 0xA */ u8 page2;
-    /* 0xB */ u8 unkB[5];
+    /* 0xB */ u8 padB[5];
 } VramMapEntry;
 
 #define VRAM_MAP_PAGES 33
@@ -95,7 +95,7 @@ s32 gTerrainCacheFreeBlocks;
 s32 gTerrainCacheInactiveBlocks;
 TerrSector *gTerrSector; /* per sector */
 s32 gSectorsPerBlock;
-struct TerrHogDir *gTerrainDirectory;
+HogHeader *gTerrainDirectory;
 u8 *gCache;
 extern ActivationList *objActivationList;
 extern ActivationList *generatorActivationList;
@@ -203,7 +203,7 @@ void InitStreaming(void) {
             sector = CdPosToInt((void *)file) + 1;
             for (i = 0; i < VRAM_MAP_PAGES; i++, sector += 0x10) {
                 entry = &gVRAMMap[bank][i];
-                entry->unk0 = 0;
+                entry->unused0 = 0;
                 CdIntToPos(sector, entry->pos);
                 entry->page = i;
                 entry->page2 = i;
@@ -212,33 +212,18 @@ void InitStreaming(void) {
     }
 }
 
-/* The terrain hog's directory (egshog.c's HogHeader). */
-typedef struct TerrHogDir {
-    /* 0x00 */ s32 unk0;
-    /* 0x04 */ s32 numBlocks;
-    /* 0x08 */ s32 offsetTable;
-    /* 0x0C */ s32 names;
-    /* 0x10 */ s32 dataStart;
-} TerrHogDir;
-
-typedef struct TerrCdlFILE {
-    /* 0x00 */ u8 pos[4];
-    /* 0x04 */ u32 size;
-    /* 0x08 */ char name[16];
-} TerrCdlFILE;
-
 extern char gTerrainFileName[];
 extern s32 gActivationDistance;
 void TerrainStreamCallback(StreamReq *req);
 
 /* Build the sector map from the level's WLDEMD.HOG and set up the stream cache. */
 void SetupTerrain(s32 sectorsPerBlock, u8 preload) {
-    TerrCdlFILE file;
-    TerrHogDir *dir = NULL;
-    TerrHogDir *hdr;
+    CdlFILE file;
+    HogHeader *dir = NULL;
+    HogHeader *hdr;
     s32 base;
     s32 maxBlocks = 0;
-    TerrCdlFILE *found;
+    CdlFILE *found;
     u8 big; /* sector name starts with O */
     char *names;
     s32 *offsets;
@@ -265,10 +250,10 @@ void SetupTerrain(s32 sectorsPerBlock, u8 preload) {
     gSectorsPerBlock = sectorsPerBlock;
     gActivationDistance = 5;
     sprintf(gTerrainFileName, "\\%s\\WLDEMD.HOG;1", gLevelNames[gSysInfo.level]);
-    found = (TerrCdlFILE *)EGSFileSearchCD(&file, gTerrainFileName);
+    found = EGSFileSearchCD(&file, gTerrainFileName);
 #line 372
     ASSERT(found != NULL);
-    base = CdPosToInt(found);
+    base = CdPosToInt(&found->pos);
 #line 376
     ASSERT(EGSHogOpenDirectoryOnly(gTerrainFileName, 0, &dir) == 0);
     gTerrainDirectory = dir;
@@ -288,7 +273,7 @@ void SetupTerrain(s32 sectorsPerBlock, u8 preload) {
         } else {
             end = offsets[i + 1];
         }
-        CdIntToPos(base + ((u32)(start + hdr->dataStart) >> 11), map->unk04);
+        CdIntToPos(base + ((u32)(start + hdr->dataStart) >> 11), map->pos);
         size = start + 1;
         size = end - size;
         map->name = names;
@@ -1072,7 +1057,7 @@ void ActivateSector(s32 sector, u8 tag) {
                 init.n[3] = gSectorsPerBlock;
                 sizes = init;
             }
-            pos = CdPosToInt(map->unk04);
+            pos = CdPosToInt(map->pos);
             for (i = 0; i < count; i++) {
                 ts->parts[i] = blocks[i]->data;
             }
