@@ -136,16 +136,6 @@ typedef struct WorldBin {
     /* 0x28 */ s32 generatorActivation;
 } WorldBin;
 
-/* GameObjectModelInfo: a type and its model (+ the x-ray model) by name; the names are
- * relocated at load time, the models looked up when the objects are created. */
-typedef struct InitModelInfo {
-    /* 0x00 */ s16 type;
-    /* 0x02 */ u8 pad02[2];
-    /* 0x04 */ char *name;
-    /* 0x08 */ s32 model;
-    /* 0x0C */ char *xname;
-    /* 0x10 */ s32 xmodel;
-} InitModelInfo; 
 extern WorldBin *gWorldBin;
 extern s32 gNumSectors;
 extern s32 gLevelUniqueGameObjCount;
@@ -160,7 +150,7 @@ static void LevelLoadWorld(u8 preloaded) {
     s32 i;
     s32 j;
     s32 k;
-    InitModelInfo *mi;
+    GameObjectModelInfo *mi;
     GameObjectInfo *info;
     NPCGenerator *gen;
     ActivationList *obj;
@@ -182,7 +172,7 @@ static void LevelLoadWorld(u8 preloaded) {
     gPlayerOffset = gWorldBin->playerOffset;
     gameObjectsModelInfo = (GameObjectModelInfo *)(base + gWorldBin->modelInfo);
     for (i = 0; i < gLevelUniqueGameObjCount; i++) {
-        mi = &((InitModelInfo *)gameObjectsModelInfo)[i];
+        mi = &((GameObjectModelInfo *)gameObjectsModelInfo)[i];
         mi->name = (char *)(base + (s32)mi->name);
         mi->xname = (char *)(base + (s32)mi->xname);
     }
@@ -247,8 +237,8 @@ void LevelCreateGOBJ(s16 id, s32 hmd) {
     Gobj *rt;
     GameObjectInfo *info;
     GameObjectModelInfo *mi;
-    s32 model;
-    s32 xmodel;
+    void *model;
+    void *xmodel;
     s32 idx;
     void *frame;
     char c;
@@ -256,21 +246,21 @@ void LevelCreateGOBJ(s16 id, s32 hmd) {
     idx = gameObjectsInfo[id].modelIndex;
     mi = GOBJ_MODEL_AT(idx);
     rt = (Gobj *)gameObjectsInfo[id].runtime;
-    if (mi->model[0] == 0) {
+    if (mi->name[0] == 0) {
         rt->anim = NULL;
         return;
     }
-    model = ((InitModelInfo *)mi)->model;
-    xmodel = ((InitModelInfo *)mi)->xmodel;
+    model = mi->data;
+    xmodel = mi->xdata;
     if (model != 0) {
-        c = mi->model[strlen(mi->model) - 3];
+        c = mi->name[strlen(mi->name) - 3];
         if (c == 'H') {
             if (hmd == 0) {
                 GameObjectModelInfo *m = GOBJ_MODEL_AT(idx);
 
-                m->model[strlen(m->model) - 4] = 0;
-                strcat(gameObjectsModelInfo[idx].model, ".HAN");
-                EGSHogGetBlockByName(gPermHogFile, gameObjectsModelInfo[idx].model, &han);
+                m->name[strlen(m->name) - 4] = 0;
+                strcat(gameObjectsModelInfo[idx].name, ".HAN");
+                EGSHogGetBlockByName(gPermHogFile, gameObjectsModelInfo[idx].name, &han);
                 EGSAnimHMDCreate(model, han, 0, 0, &anim, 0);
                 anim->flags |= EGS_ANIM_UPDATE_FRAMES;
             } else {
@@ -301,7 +291,7 @@ void LevelCreateGOBJ(s16 id, s32 hmd) {
     }
     rt->anim = anim;
     if (anim != NULL && xmodel != 0) {
-        anim->master->detail.addr = xmodel;
+        anim->master->detail.any = xmodel;
         rt->anim->flags2 |= EGS_ANIM2_HAS_DETAIL;
     }
     rt->healthInfo = &gameObjectsInfo[rt->id].health;
@@ -314,11 +304,11 @@ void LevelCreateGOBJ(s16 id, s32 hmd) {
         mi->name[strlen(mi->name) - 4] = 0;                                                  \
         strcat(MODELS[i].name, ".GMD");                                                      \
         if (EGSHogGetBlockByName(gPermHogFile, MODELS[i].name, &MODELS[i].model) != 0) {     \
-            InitModelInfo *m = MODEL_AT(i);                                                  \
+            GameObjectModelInfo *m = MODEL_AT(i);                                                  \
             m->name[strlen(m->name) - 4] = 0;                                                \
             strcat(MODELS[i].name, ".HMD");                                                  \
             if (EGSHogGetBlockByName(gPermHogFile, MODELS[i].name, &MODELS[i].model) != 0) { \
-                InitModelInfo *m = MODEL_AT(i);                                              \
+                GameObjectModelInfo *m = MODEL_AT(i);                                              \
                 m->name[strlen(m->name) - 4] = 0;                                            \
                 strcat(MODELS[i].name, ".EMD");                                              \
                 EGSHogGetBlockByName(gPermHogFile, MODELS[i].name, &MODELS[i].model);        \
@@ -330,7 +320,7 @@ void LevelCreateGOBJ(s16 id, s32 hmd) {
 static void LevelFindModels(void) {
     s32 ir;
     s32 err;
-    InitModelInfo *mi;
+    GameObjectModelInfo *mi;
     s16 i;
 
     gLevelSpecificNpcID = -1;
@@ -345,12 +335,12 @@ static void LevelFindModels(void) {
     if (err == 0) {
         EGSDisplayRegisterInfraredModel(ir);
     }
-#define MODELS ((InitModelInfo *)gameObjectsModelInfo)
+#define MODELS ((GameObjectModelInfo *)gameObjectsModelInfo)
 /* offset + base in that order: the original adds the scaled index first */
-#define MODEL_AT(i) ((InitModelInfo *)((i) * sizeof(InitModelInfo) + (u32)gameObjectsModelInfo))
+#define MODEL_AT(i) ((GameObjectModelInfo *)((i) * sizeof(GameObjectModelInfo) + (u32)gameObjectsModelInfo))
     for (i = 0; i < gLevelUniqueGameObjCount; i++) {
-        FIND_MODEL(name, model);
-        FIND_MODEL(xname, xmodel);
+        FIND_MODEL(name, data);
+        FIND_MODEL(xname, xdata);
     }
 #undef MODELS
     for (i = 0; i < gLevelGameObjCount; i++) {
@@ -927,7 +917,7 @@ static void ObjectCreateKeycardModel(s16 id) {
     }
     rt->anim = anim;
     if (anim != NULL && xmodel != 0) {
-        anim->master->detail.addr = xmodel;
+        anim->master->detail.any = xmodel;
         rt->anim->flags2 |= EGS_ANIM2_HAS_DETAIL;
     }
     rt->healthInfo = &gameObjectsInfo[rt->id].health;

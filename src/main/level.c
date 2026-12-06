@@ -128,7 +128,7 @@ u8 LevelGameObjectIsInvisibleClass(s16 id) {
 }
 
 u8 LevelGameObjectHasModel(s32 id) {
-    return *gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].model != 0;
+    return *gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].name != 0;
 }
 
 void LevelSetupLights(void) {
