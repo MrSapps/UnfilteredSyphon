@@ -218,7 +218,8 @@ segments:
       - [0xF81A0, .data, egshmd]
       - [0xF8330, .data, egsdev]
       - [0xF8364, .data, egsanim]
-      - [0xF8384, data, data_F8384]
+      - [0xF8384, .data, egsframe]
+      - [0xF83A4, data, data_F83A4]   # library .data
       - [0xFFE00, .sdata, main]
       - [0xFFE08, .sdata, system]
       - [0xFFE44, .sdata, game]
