@@ -10,6 +10,7 @@ static const char mEmptyString[] = "";
 #include "joystick.h"
 #include "npc.h"
 #include "strings.h"
+#include "sound.h"
 
 /*
  * museum.ovl holds the level code for MUSEUM and MUSEUM2 (iMuseumInit, iMuseum2Init),
@@ -52,15 +53,6 @@ static const char mEmptyString[] = "";
 #define PLANE_DOWN 4
 
 /* XA tracks */
-#define XA_BENTON_DOWN 0x35
-#define XA_LOCK_HINT 0x36
-#define XA_CARDKEY_HINT 0x37
-#define XA_ARAMOV_DIED 0x41
-#define XA_PHAGAN_DIED 0x42
-#define XA_MUSEUM2_DONE 0x43
-#define XA_ARAMOV_SURRENDERS 0x45
-#define XA_SPOTTED 0x47
-#define XA_MEETING_OVER 0x49
 
 #define SND_AMBIENT 0x0C /* SysPlaySong */
 #define SND_RUMBLE 0x18
@@ -75,13 +67,6 @@ static const char mEmptyString[] = "";
 #define TEX_ANIM_COUNT 6
 #define TEX_ANIM_FRAMES 9
 #define ARAMOV_TAUNT_COUNT 10
-
-/* Mission briefing shown while the level loads (init.ovl reads it through gBriefings). */
-typedef struct Briefing {
-    /* 0x00 */ char *lines[3];
-    /* 0x0C */ s32 count;
-    /* 0x10 */ char **objectives;
-} Briefing;
 
 static char *museumBriefingText[2] = {
     "AGENCY DIRECTIVE:\n\nYour mission is to shadow industrialist Jonathan Phagan, the founder and "
@@ -314,9 +299,9 @@ static void MuseumPlayerSpotted(s16 reason) {
             NPCSetAwarenessLevel(phagan, 2, 1, 0);
         }
         if (gObjectives != NULL) {
-            gObjectives->unk14 |= 1 << OBJ_SHADOW_PHAGAN;
+            gObjectives->objectivesFailed |= 1 << OBJ_SHADOW_PHAGAN;
         }
-        LevelMissionFailed(reason, XA_SPOTTED, 0);
+        LevelMissionFailed(reason, XA_SPOTTED, FAILED_PARAM);
     }
 }
 
@@ -455,13 +440,13 @@ void iMuseumInit(void) {
     stealthMoverId = -1;
     lockHintPlayed = 0;
     SaveObjectivesNTimersReinit(&museumObjectives, NULL);
-    if (gObjectives->unk18 == 0) {
+    if (gObjectives->objectivesAdded == 0) {
         LevelObjectiveAdd(OBJ_SHADOW_PHAGAN, -1);
         if (gObjectives != NULL) {
-            count = gObjectives->count;
+            count = gObjectives->parameterCount;
             for (bit = 0; bit < count; bit++) {
                 if (gObjectives != NULL) {
-                    gObjectives->unk24 |= 1 << bit;
+                    gObjectives->parametersAdded |= 1 << bit;
                 }
             }
         }
@@ -541,16 +526,16 @@ static void Museum2DestroyedCallback(s16 id, s16 by) {
         if (id == gLevelSpecificNpcID) {
             Museum2PlayXA(XA_PHAGAN_DIED);
             if (gObjectives != NULL) {
-                gObjectives->unk14 |= 1 << OBJ_CAPTURE_BOTH;
+                gObjectives->objectivesFailed |= 1 << OBJ_CAPTURE_BOTH;
             }
-            LevelMissionFailed(PARAM_PHAGAN_ALIVE, -1, 0);
+            LevelMissionFailed(PARAM_PHAGAN_ALIVE, LEVEL_XA_NONE, FAILED_PARAM);
         }
         if (!gMissionFailed && id == gLevelSpecificNpcID2) {
             Museum2PlayXA(XA_ARAMOV_DIED);
             if (gObjectives != NULL) {
-                gObjectives->unk14 |= 1 << OBJ_CAPTURE_BOTH;
+                gObjectives->objectivesFailed |= 1 << OBJ_CAPTURE_BOTH;
             }
-            LevelMissionFailed(PARAM_ARAMOV_ALIVE, -1, 0);
+            LevelMissionFailed(PARAM_ARAMOV_ALIVE, LEVEL_XA_NONE, FAILED_PARAM);
         }
     }
 }
@@ -725,14 +710,14 @@ void iMuseum2Init(void) {
     EGSDisplayQueueInterrupt(MuseumStartTexAnim2, 50, 0);
     phaganShot = 0;
     SaveObjectivesNTimersReinit(&museum2Objectives, NULL);
-    if (gObjectives->unk18 == 0) {
+    if (gObjectives->objectivesAdded == 0) {
         LevelObjectiveAdd(OBJ_FIND_CARDKEYS, -1);
         LevelObjectiveAdd(OBJ_CAPTURE_BOTH, -1);
         if (gObjectives != NULL) {
-            count = gObjectives->count;
+            count = gObjectives->parameterCount;
             for (bit = 0; bit < count; bit++) {
                 if (gObjectives != NULL) {
-                    gObjectives->unk24 |= 1 << bit;
+                    gObjectives->parametersAdded |= 1 << bit;
                 }
             }
         }

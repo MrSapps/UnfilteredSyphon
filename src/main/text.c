@@ -17,31 +17,6 @@
  * at 0x800123C8 (no {1, 1, 1, 0} head).
  */
 
-/* One displayed character: a GsSPRITE plus two words (0x2C bytes). */
-typedef struct TextChar {
-    /* 0x00 */ u32 attribute;
-    /* 0x04 */ s16 x;
-    /* 0x06 */ s16 y;
-    /* 0x08 */ u16 w;
-    /* 0x0A */ u16 h;
-    /* 0x0C */ u16 tpage;
-    /* 0x0E */ u8 u;
-    /* 0x0F */ u8 v;
-    /* 0x10 */ s16 cx;
-    /* 0x12 */ s16 cy;
-    /* 0x14 */ u8 r;
-    /* 0x15 */ u8 g;
-    /* 0x16 */ u8 b;
-    /* 0x17 */ u8 pad17;
-    /* 0x18 */ s16 mx;
-    /* 0x1A */ s16 my;
-    /* 0x1C */ s16 scalex;
-    /* 0x1E */ s16 scaley;
-    /* 0x20 */ s32 rotate;
-    /* 0x24 */ s32 unk24;
-    /* 0x28 */ s32 node; /* gTextCamera sprite list node, 0: not displayed */
-} TextChar;
-
 /* A string shown in a text window (0x1C bytes); ids are (serial << 8) | index. */
 typedef struct TextString {
     /* 0x00 */ TextChar *chars;
@@ -109,7 +84,7 @@ typedef struct TextWindow {
 #define TEXT_TAB_WIDTH 25
 #define TEXT_FADE_TICKS 8 /* an expired string fades and scrolls away over this */
 
-void *gTextCamera;              /* common, $gp */
+EGSCamera *gTextCamera;              /* common, $gp */
 /* .sdata (the rest, which the original reaches with lui, is defined at the end) */
 static s32 mTextNextSprite = 0;      /* next free sprite */
 static u16 mTextNextString = 0;      /* next free string slot */
@@ -124,9 +99,10 @@ extern u8 mTextCameraParams[];
 
 /* A flat-shaded line primitive built by EGSDisplayBuildLineF (0x18 bytes). */
 typedef struct TextLine {
-    /* 0x00 */ s32 tag;
-    /* 0x04 */ u8 unk04[8];
-    /* 0x0C */ u32 color;
+    /* 0x00 */ s32 link; /* display list node, 0 while not displayed */
+    /* 0x04 */ s32 pri;  /* OT depth */
+    /* 0x08 */ u32 tag;
+    /* 0x0C */ u32 color; /* code << 24 | bgr */
     /* 0x10 */ s32 xy0;
     /* 0x14 */ s32 xy1;
 } TextLine;
@@ -394,12 +370,12 @@ void iTextPlaceMarker(TextString *s, s32 index) {
             line[0].color = color;
             {
                 TextLine *l1 = &line[1];
-                if (l1[-1].tag == 0) {
+                if (l1[-1].link == 0) {
                     EGSDisplayAddPoly(gTextCamera, &line[0]);
                     EGSDisplayAddPoly(gTextCamera, l1);
                 }
             }
-        } else if (line[0].tag != 0) {
+        } else if (line[0].link != 0) {
             EGSDisplayDeletePoly(gTextCamera, &line[0]);
             EGSDisplayDeletePoly(gTextCamera, &line[1]);
         }
@@ -409,7 +385,7 @@ void iTextPlaceMarker(TextString *s, s32 index) {
             s->endTick++;
         }
         at.vy = 300;
-        if (line[0].tag != 0) {
+        if (line[0].link != 0) {
             EGSDisplayDeletePoly(gTextCamera, &line[0]);
             EGSDisplayDeletePoly(gTextCamera, &line[1]);
         }
@@ -429,7 +405,7 @@ void TextInitialize(s32 createCamera) {
     s = mTextStrings;
     if (createCamera) {
         EGSCameraCreate(0, params, 1, mTextCameraParams, 4, 2, 0, &gTextCamera);
-        ((u16 *)gTextCamera)[3] |= 1;
+        gTextCamera->flags |= EGS_CAMERA_DISPLAYED;
     }
     mTextNextSprite = 0;
     mTextNextString = 0;
@@ -469,7 +445,7 @@ void TextInitialize(s32 createCamera) {
     TextSpriteInitialize(mTextSprites, TEXT_SPRITE_MAX);
     for (i = 0; i < TEXT_MARKER_LINES; i++) {
         EGSDisplayBuildLineF(&mTextMarkerLines[i], 0, 0x4000400, 0x4000400);
-        mTextMarkerLines[i].tag = 0;
+        mTextMarkerLines[i].link = 0;
     }
 }
 
@@ -490,7 +466,7 @@ void TextSpriteInitialize(TextChar *sprites, s32 count) {
         sprites->rotate = 0;
         sprites->scalex = 0x1000;
         sprites->scaley = 0x1000;
-        sprites->unk24 = 0;
+        sprites->pri = 0;
         sprites->node = 0;
         EGSTextureSetSpriteTransparency(sprites, 1);
         sprites++;
@@ -805,7 +781,7 @@ u16 iTextLayout(TextWindow *w, char *str, s32 ticks, TextChar *sprites, s16 *x, 
                     ch->r = 0;
                     ch->tpage = 0xD;
                     if (ch->node == 0) {
-                        ch->node = (s32)EGSListAdd((EGSListNode **)((u8 *)gTextCamera + 0x90), ch);
+                        ch->node = EGSListAdd(&gTextCamera->sprites, ch);
                     }
                     if (str[i] == '%') {
                         i++;
@@ -1500,7 +1476,7 @@ u16 TextReplaceString(u16 id, char *str) {
     while (s->length < n) {
         ch = &s->chars[s->length];
         if (ch->node == 0) {
-            ch->node = (s32)EGSListAdd((EGSListNode **)((u8 *)gTextCamera + 0x90), ch);
+            ch->node = EGSListAdd(&gTextCamera->sprites, ch);
         }
         ch->y = y;
         if (s->length != 0) {

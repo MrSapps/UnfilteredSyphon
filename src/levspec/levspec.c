@@ -25,7 +25,6 @@ enum {
     OBJ_FOLLOW_PHAGAN,      /* catacombs */
     OBJ_ESCORT_MEI_XING     /* catacombs */
 };
-#define OBJ_BIT(n) (1 << (n))
 
 /* Mission parameters (mChurchParamTexts / mCatacombsParamTexts) */
 #define CHURCH_PARAM_SUBJECTS 0
@@ -33,10 +32,6 @@ enum {
 #define CATACOMBS_PARAM_PHAGAN 1
 #define CATACOMBS_PARAM_MEI_XING 2
 
-/* LevelMissionFailed(): what failed, and its xa argument */
-#define FAILED_PARAM 0      /* a mission parameter was broken */
-#define FAILED_OBJECTIVE 1  /* a primary objective can no longer be done */
-#define XA_MISSION_FAILED -2 /* play the generic mission failed speech */
 
 #define LEVEL_MODE_RESTART 3      /* iXxxInit(mode): restarted, no intro movie */
 #define USE_KIND_INTERACT 3       /* SetUseStringCallback kind of the test subjects */
@@ -48,13 +43,6 @@ enum {
 
 #define GOBJ_IS_TYPE(id, t) ((id) != GOBJ_ID_666 && gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == (t))
 #define WEAPON_IS_SILENCED(w) gWeaponInfo[w].silenced
-
-/* Mission briefing shown while the level loads (init.ovl reads it through gBriefings). */
-typedef struct Briefing {
-    /* 0x00 */ char *lines[3];
-    /* 0x0C */ s32 count;
-    /* 0x10 */ char **text;
-} Briefing;
 
 /* First .rdata word of every level overlay; being 0 it doubles as "". */
 
@@ -135,21 +123,21 @@ void CatacombRescueCheatZoomPoint(void) {
     s32 ref;
 
     if (gObjectives != NULL) {
-        if (!(gObjectives->unk18 & OBJ_BIT(OBJ_FIND_PHAGAN))) {
+        if (!(gObjectives->objectivesAdded & OBJ_BIT(OBJ_FIND_PHAGAN))) {
             LevelObjectiveAdd(OBJ_FIND_PHAGAN, -1);
         }
         gObjectives->completed |= OBJ_BIT(OBJ_FIND_PHAGAN);
     }
     if (gObjectives != NULL) {
-        gObjectives->unk18 |= OBJ_BIT(OBJ_FOLLOW_PHAGAN);
-        gObjectives->unk1C |= OBJ_BIT(OBJ_FOLLOW_PHAGAN);
-        if (!(gObjectives->unk18 & OBJ_BIT(OBJ_FOLLOW_PHAGAN))) {
+        gObjectives->objectivesAdded |= OBJ_BIT(OBJ_FOLLOW_PHAGAN);
+        gObjectives->objectivesOnMap |= OBJ_BIT(OBJ_FOLLOW_PHAGAN);
+        if (!(gObjectives->objectivesAdded & OBJ_BIT(OBJ_FOLLOW_PHAGAN))) {
             LevelObjectiveAdd(OBJ_FOLLOW_PHAGAN, -1);
         }
         gObjectives->completed |= OBJ_BIT(OBJ_FOLLOW_PHAGAN);
         if (gObjectives != NULL) {
-            gObjectives->unk18 |= OBJ_BIT(OBJ_ESCORT_MEI_XING);
-            gObjectives->unk1C |= OBJ_BIT(OBJ_ESCORT_MEI_XING);
+            gObjectives->objectivesAdded |= OBJ_BIT(OBJ_ESCORT_MEI_XING);
+            gObjectives->objectivesOnMap |= OBJ_BIT(OBJ_ESCORT_MEI_XING);
         }
     }
     if (gLevelSpecificNpcID != -1) {
@@ -178,12 +166,12 @@ static void CatacombsDestroyedCallback(s16 id, s16 by) {
     if (GOBJ_IS_TYPE(id, TYPE_SCIENTIST)) {
         cell = gameObjectsInfo[id].refId;
         if (cell != -1 && !(gameObjectsInfo[cell].runtime->flags0 & GOBJ_FLAG0_USED)) {
-            LevelMissionFailed(CATACOMBS_PARAM_SCIENTIST, XA_MISSION_FAILED, FAILED_PARAM);
+            LevelMissionFailed(CATACOMBS_PARAM_SCIENTIST, LEVEL_XA_DEFAULT, FAILED_PARAM);
         }
     } else if (id == gLevelSpecificNpcID) {
-        LevelMissionFailed(CATACOMBS_PARAM_PHAGAN, XA_MISSION_FAILED, FAILED_PARAM);
+        LevelMissionFailed(CATACOMBS_PARAM_PHAGAN, LEVEL_XA_DEFAULT, FAILED_PARAM);
     } else if (id == gLevelSpecificNpcID2) {
-        LevelMissionFailed(CATACOMBS_PARAM_MEI_XING, XA_MISSION_FAILED, FAILED_PARAM);
+        LevelMissionFailed(CATACOMBS_PARAM_MEI_XING, LEVEL_XA_DEFAULT, FAILED_PARAM);
     }
 }
 
@@ -262,7 +250,7 @@ static void CatacombsMovieDoneCallback(s16 id) {
         LevelObjectiveAdd(OBJ_FOLLOW_PHAGAN, -1);
         LevelObjectiveAdd(OBJ_ESCORT_MEI_XING, -1);
         if (gObjectives != NULL) {
-            gObjectives->unk24 |= OBJ_BIT(CATACOMBS_PARAM_MEI_XING);
+            gObjectives->parametersAdded |= OBJ_BIT(CATACOMBS_PARAM_MEI_XING);
         }
         LevelObjectiveComplete(OBJ_FIND_PHAGAN);
         return;
@@ -290,10 +278,10 @@ void iCatacombsInit(s32 mode) {
     u32 completed;
 
     SaveObjectivesNTimersReinit(&mCatacombsObjectives, NULL);
-    if (gObjectives->unk18 == 0) {
+    if (gObjectives->objectivesAdded == 0) {
         LevelObjectiveAdd(OBJ_FIND_PHAGAN, -1);
         if (gObjectives != NULL) {
-            gObjectives->unk24 |= OBJ_BIT(CATACOMBS_PARAM_SCIENTIST) | OBJ_BIT(CATACOMBS_PARAM_PHAGAN);
+            gObjectives->parametersAdded |= OBJ_BIT(CATACOMBS_PARAM_SCIENTIST) | OBJ_BIT(CATACOMBS_PARAM_PHAGAN);
         }
     }
     if (mode == LEVEL_MODE_RESTART) {
@@ -367,14 +355,14 @@ static void ChurchDestroyedCallback(s16 id, s16 by) {
             return;
         }
         if (by == gPlayerOffset) {
-            if (gObjectives == NULL || !(gObjectives->unk20 & OBJ_BIT(CHURCH_PARAM_SUBJECTS))) {
-                LevelMissionFailed(CHURCH_PARAM_SUBJECTS, XA_MISSION_FAILED, FAILED_PARAM);
+            if (gObjectives == NULL || !(gObjectives->parametersFailed & OBJ_BIT(CHURCH_PARAM_SUBJECTS))) {
+                LevelMissionFailed(CHURCH_PARAM_SUBJECTS, LEVEL_XA_DEFAULT, FAILED_PARAM);
             }
             if (gObjectives != NULL) {
-                gObjectives->unk14 |= OBJ_BIT(OBJ_INOCULATE_SUBJECTS);
+                gObjectives->objectivesFailed |= OBJ_BIT(OBJ_INOCULATE_SUBJECTS);
             }
-        } else if (gObjectives == NULL || !(gObjectives->unk14 & OBJ_BIT(OBJ_INOCULATE_SUBJECTS))) {
-            LevelMissionFailed(OBJ_INOCULATE_SUBJECTS, XA_MISSION_FAILED, FAILED_OBJECTIVE);
+        } else if (gObjectives == NULL || !(gObjectives->objectivesFailed & OBJ_BIT(OBJ_INOCULATE_SUBJECTS))) {
+            LevelMissionFailed(OBJ_INOCULATE_SUBJECTS, LEVEL_XA_DEFAULT, FAILED_OBJECTIVE);
         }
     }
 }
@@ -465,19 +453,19 @@ void iChurchInit(void) {
     mScientistsKilled = 0;
     mSubjectCount = 0;
     mSubjectsInoculated = 0;
-    mChurchObjectives.primaryTexts[OBJ_KILL_SCIENTISTS] = mScientistsObjectiveText;
-    mChurchObjectives.primaryTexts[OBJ_INOCULATE_SUBJECTS] = mSubjectsObjectiveText;
+    mChurchObjectives.objectiveTexts[OBJ_KILL_SCIENTISTS] = mScientistsObjectiveText;
+    mChurchObjectives.objectiveTexts[OBJ_INOCULATE_SUBJECTS] = mSubjectsObjectiveText;
     SaveObjectivesNTimersReinit(&mChurchObjectives, NULL);
-    if (gObjectives->unk18 == 0) {
+    if (gObjectives->objectivesAdded == 0) {
         LevelObjectiveAdd(OBJ_KILL_SCIENTISTS, -1);
         LevelObjectiveAdd(OBJ_INOCULATE_SUBJECTS, -1);
         LevelObjectiveAdd(OBJ_KEYCARDS, -1);
         LevelObjectiveAdd(OBJ_FIND_CATACOMBS, -1);
         if (gObjectives != NULL) {
-            count = gObjectives->count;
+            count = gObjectives->parameterCount;
             for (bit = 0; bit < count; bit++) {
                 if (gObjectives != NULL) {
-                    gObjectives->unk24 |= 1 << bit;
+                    gObjectives->parametersAdded |= 1 << bit;
                 }
             }
         }
