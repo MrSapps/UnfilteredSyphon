@@ -6,6 +6,7 @@
 #include "joystick.h"
 #include "collision.h"
 #include "movement.h"
+#include "cobj.h"
 #include "friendly.h"
 
 /* friendly.c's data is defined in C (docs/data_migration.md) */
@@ -124,25 +125,7 @@ void FriendlyGobjNegateFaceListYs(Gobj *gobj);
 void FriendlyGobjUnNegateFaceListYs(Gobj *gobj);
 void FriendlyGobjCollectGameObjectBoxFaces(Gobj *gobj);
 
-/* One collision test handed to CobjLoop (0x8C bytes). */
-typedef struct CobjTest {
-    /* 0x00 */ void (*handler)();
-    /* 0x04 */ u8 unk04[4];
-    /* 0x08 */ VECTOR pos;
-    /* 0x18 */ Gobj *gobj;
-    /* 0x1C */ s32 radius;
-    /* 0x20 */ u8 unk20[0x6C];
-} CobjTest;
-
-typedef struct CobjRequest {
-    /* 0x00 */ s16 sector;
-    /* 0x04 */ s32 flags;
-    /* 0x08 */ u8 unk08;
-    /* 0x0C */ CobjTest tests[2];
-} CobjRequest;
-
 extern u16 gGabeSector;
-void CobjLoop(CobjRequest *req);
 void CobjHandleHotBoxXZ();
 void CobjHandleHotBox();
 
@@ -194,7 +177,7 @@ void FriendlyInit(void) {
                         break;
                 }
                 mCollisionBoxFaces[box][axis][side].face.edgeFlags = &mCollisionBoxFaceFlags[box][axis][side];
-                mCollisionBoxFaces[box][axis][side].face.normal = (SVECTOR *)mCollisionBoxFaces[box][axis][side].face.normalBuf;
+                mCollisionBoxFaces[box][axis][side].face.normal = &mCollisionBoxFaces[box][axis][side].face.normalBuf;
             }
         }
     }
@@ -215,10 +198,10 @@ void CollisionInitFakeFaces(void) {
             (*(SVECTOR *)((u8 *)mCollisionFakeFacePool.verts + (i * 32 + j * 8))).vy = 0;
             (*(SVECTOR *)((u8 *)mCollisionFakeFacePool.verts + (i * 32 + j * 8))).vz = 0;
         }
-        f->face.normal = (SVECTOR *)f->face.normalBuf;
-        f->face.normalBuf[0] = 0;
-        f->face.normalBuf[1] = 0;
-        f->face.normalBuf[2] = 0;
+        f->face.normal = &f->face.normalBuf;
+        f->face.normalBuf.vx = 0;
+        f->face.normalBuf.vy = 0;
+        f->face.normalBuf.vz = 0;
         f->face.edgeFlags = &mCollisionFakeFacePool.edgeFlags[i];
         mCollisionFakeFacePool.edgeFlags[i] = 0;
         f->prev = NULL;
@@ -245,10 +228,10 @@ void CollisionGobjAddFakeFace(Gobj *gobj, FriendlyPoly *poly, u8 flags) {
             face->verts[i]->vy = poly->v[i].vy;
             face->verts[i]->vz = poly->v[i].vz;
         }
-        face->normalBuf[0] = poly->nx;
-        face->normalBuf[1] = poly->ny;
-        face->normalBuf[2] = poly->nz;
-        face->normal = (SVECTOR *)face->normalBuf;
+        face->normalBuf.vx = poly->nx;
+        face->normalBuf.vy = poly->ny;
+        face->normalBuf.vz = poly->nz;
+        face->normal = &face->normalBuf;
         *face->edgeFlags = flags;
         f->prev = NULL;
         f->next = gobj->anim->faceList;
@@ -304,20 +287,20 @@ static void iFriendlyGobjNegateFaceListYs(Gobj *gobj, u8 unnegate) {
 
 static s32 iFriendlyGobjCollideHotBoxes(Gobj *gobj) {
     VECTOR pos;
-    CobjRequest req;
+    CobjQuery req;
 
     pos = gobj->move->translation.cur.pos;
     req.sector = gGabeSector;
-    req.flags = 4;
-    req.unk08 = 0;
-    req.tests[0].handler = CobjHandleHotBoxXZ;
-    req.tests[0].pos = pos;
-    req.tests[0].radius = 0x2580;
-    req.tests[0].gobj = gobj;
-    req.tests[1].handler = CobjHandleHotBox;
-    req.tests[1].pos = pos;
-    req.tests[1].gobj = gobj;
-    req.tests[1].radius = 0xA00;
+    req.kind = COBJ_LIST_HOT_BOXES;
+    req.stopOnHit = 0;
+    req.sectorFilter.func = (CobjFilterFunc)CobjHandleHotBoxXZ;
+    req.sectorFilter.u.box.point = pos;
+    req.sectorFilter.u.box.radius = 0x2580;
+    req.sectorFilter.u.box.self = gobj;
+    req.nodeFilter.func = (CobjFilterFunc)CobjHandleHotBox;
+    req.nodeFilter.u.box.point = pos;
+    req.nodeFilter.u.box.self = gobj;
+    req.nodeFilter.u.box.radius = 0xA00;
     CobjLoop(&req);
     return 0;
 }
@@ -395,7 +378,7 @@ static s32 iFriendlyGobjFindGroundFace(Gobj *gobj, u8 *found, CollisionFace **fa
     *dist = 0x7FFFFFFF;
     for (; f != NULL; f = f->next) {
         cf = &f->face;
-        BITS_WORD(&f->face.info, 0, words, bit);
+        BITS_WORD(&f->face.normalBuf.pad, 0, words, bit);
         if ((*words & (1 << bit)) || cf->normal->vy <= 0x800) {
             continue;
         }
@@ -495,7 +478,7 @@ static void iFriendlyGobjUpdateGround(Gobj *gobj) {
         gobj->move->charMove->drawShadow = 0;
     }
     if (found && dist <= 0x40 && gobj->move->coll->mode != COLL_MODE_GRAB &&
-        !(gobj->move->edgeFlags & MOVE_EDGE_FLOOR) && face->normalBuf[1] < 0xB50) {
+        !(gobj->move->edgeFlags & MOVE_EDGE_FLOOR) && face->normalBuf.vy < 0xB50) {
         gobj->move->edgeFlags &= ~MOVE_EDGE_AIRBORNE;
         gobj->move->edgeFlags |= MOVE_EDGE_NEAR_GROUND;
     } else if (!found || dist > 0x40) {

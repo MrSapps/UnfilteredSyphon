@@ -10,12 +10,12 @@ typedef struct CollisionFace {
     /* 0x00 */ s32 count;          /* vertices: 3 or 4 */
     /* 0x04 */ u8 *edgeFlags;      /* box/temporary faces: their edge flag byte (2 bits per edge) */
     /* 0x08 */ SVECTOR *normal;    /* box/temporary faces: &normalBuf */
-    /* 0x0C */ s16 normalBuf[3];   /* [1] is the slope: 0x1000 flat floor, 0 wall, < 0 ceiling */
-    /* 0x12 */ s16 info;           /* COLL_FACE_* */
+    /* 0x0C */ SVECTOR normalBuf;  /* vy is the slope: 0x1000 flat floor, 0 wall, < 0 ceiling;
+                                    * pad holds the COLL_FACE_* info bits */
     /* 0x14 */ SVECTOR *verts[4];
 } CollisionFace; /* size 0x24 */
 
-/* CollisionFace.info */
+/* CollisionFace.normalBuf.pad */
 #define COLL_FACE_IGNORE 0x1    /* skipped by the collision probes */
 #define COLL_FACE_NEAR 0x2      /* CollisionDetectorCollideFaces: inside the swept box */
 #define COLL_FACE_HIGH 0x4      /* ... reaches the upper probe (walls and ceilings) */

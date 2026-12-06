@@ -496,9 +496,9 @@ void CollisionDetectorCollideFaces(Gobj *obj, CollisionDetector *det, s32 slideL
     probe.radius = rad;
     for (face = obj->anim->faceList; face != NULL; face = face->next) {
         poly = &face->face;
-        info = &face->face.info;
+        info = &face->face.normalBuf.pad;
         if (!FlagWordTest(info, COLL_FACE_IGNORE) && CollBoxOverlapsPoly(&box, poly) == 1) {
-            face->face.info |= COLL_FACE_NEAR;
+            face->face.normalBuf.pad |= COLL_FACE_NEAR;
             vcount = face->face.count;
             v = face->face.verts;
             if (v[0]->vy <= top || v[1]->vy <= top || v[2]->vy <= top || (vcount == 4 && v[3]->vy <= top)) {
@@ -513,13 +513,13 @@ void CollisionDetectorCollideFaces(Gobj *obj, CollisionDetector *det, s32 slideL
     for (pass = 0; pass < 2U; pass++) {
         for (face = obj->anim->faceList; face != NULL; face = face->next) {
             poly = &face->face;
-            if (face->face.info & COLL_FACE_NEAR) {
+            if (face->face.normalBuf.pad & COLL_FACE_NEAR) {
                 vcount = face->face.count;
-                slope = face->face.normalBuf[1];
+                slope = face->face.normalBuf.vy;
                 v = face->face.verts;
                 probe.hit = 0;
                 if (pass == 1) {
-                    if ((face->face.info & COLL_FACE_LOW) && slope >= -0x7FF &&
+                    if ((face->face.normalBuf.pad & COLL_FACE_LOW) && slope >= -0x7FF &&
                         (slope >= 0xB50 || v[0]->vy >= top - 12 || v[1]->vy >= top - 12 || v[2]->vy >= top - 12 ||
                          (vcount == 4 && v[3]->vy >= top - 12))) {
                         probe.poly = poly;
@@ -528,7 +528,7 @@ void CollisionDetectorCollideFaces(Gobj *obj, CollisionDetector *det, s32 slideL
                         probe.edgeTolerance = 0x6660;
                         CollisionProbeTestPoly(&probe);
                     }
-                } else if ((face->face.info & COLL_FACE_HIGH) && slope < 0x800) {
+                } else if ((face->face.normalBuf.pad & COLL_FACE_HIGH) && slope < 0x800) {
                     probe.poly = poly;
                     probe.pos = highPos;
                     probe.move = det->move;
@@ -619,7 +619,7 @@ void CollisionDetectorCollideFaces(Gobj *obj, CollisionDetector *det, s32 slideL
         det->response.vz += sum.vz;
     }
     for (face = obj->anim->faceList; face != NULL; face = face->next) {
-        face->face.info &= ~(COLL_FACE_NEAR | COLL_FACE_HIGH | COLL_FACE_LOW);
+        face->face.normalBuf.pad &= ~(COLL_FACE_NEAR | COLL_FACE_HIGH | COLL_FACE_LOW);
     }
     if (onSteep) {
         (obj)->move->edgeFlags |= MOVE_EDGE_FLOOR;
