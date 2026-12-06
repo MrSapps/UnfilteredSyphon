@@ -4,7 +4,7 @@ Matching decompilation of the **Syphon Filter Nov 11 1998 prototype** (SCUS-9424
 the main executable `SCUS_942.40` and its overlays in `\BIN\*.OVL`.
 
 Every byte is rebuilt with the game's original toolchain, Psy-Q 4.3, under wine:
-ccpsx/cc1psx 2.7.2.SN32, aspsx 2.56 (the game TUs; egsdisp.c uses 4.3's 2.77),
+ccpsx/cc1psx 2.7.2.SN32, aspsx 2.56 (every game TU),
 psylink 2.73 and the real 4.3 libraries.
 
 ## Setup
