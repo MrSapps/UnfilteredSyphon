@@ -1,4 +1,6 @@
 #include "common.h"
+#include "egsdisp.h"
+#include "egsdisp.h"
 #include "gameobj.h"
 #include "egsframe.h"
 #include "game.h"
@@ -30,7 +32,7 @@ typedef struct LOSCollideAnim {
     /* 0x16 */ s16 collided;
 } LOSCollideAnim;
 
-/* Entry of the collision candidate list (D_8012D8CC) */
+/* Entry of the collision candidate list (gCameraArray[0].anims) */
 typedef struct LOSCollideNode {
     /* 0x00 */ LOSCollideAnim *anim;
     /* 0x04 */ s32 unk04;
@@ -142,7 +144,6 @@ extern SVECTOR mCollisionBoxVertices[][2][2][2];
 extern CollisionBoxFace mCollisionBoxFaces[][3][2];
 extern u8 mCollisionBoxFaceFlags[][3][2];
 extern LOSNode *D_80128A20[];
-extern LOSCollideNode *D_8012D8CC; /* collision candidates */
 extern MATRIX losFrame;
 extern MATRIX losRevMatrix;
 extern LOSAnimFace losAnimFace;
@@ -752,7 +753,7 @@ void GobjCollideLoop(GameObjectRuntime *gobj) {
     u8 flags;
     u8 isCharacter;
 
-    node = D_8012D8CC;
+    node = (LOSCollideNode *)gCameraArray[0].anims;
     self = (LOSCollideAnim *)gobj->anim;
     GsSetProjection(20);
     pos.vx = gobj->anim->frame->matrix.t[0];

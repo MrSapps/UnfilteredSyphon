@@ -107,7 +107,6 @@ typedef struct EGSImage {
 
 extern GsOT hmdOtbl[24];
 extern EGSImage gImages[EGS_IMAGE_MAX];
-extern void *D_8012D8DC;
 extern DamageCache gGabeCache;
 
 /* .data */
@@ -211,7 +210,7 @@ void egsDisplaySetupDamage(EGSHMD *hmd, EGSDisplayObj *obj)
     DamageEntry *entry;
     int i, j, n;
 
-    if (obj == D_8012D8DC) {
+    if (obj == gCameraArray[0].refAnim) {
         cache = &gGabeCache;
     }
     if (cache != NULL) {
@@ -341,8 +340,6 @@ typedef struct Str7 {
 
 extern HMDSortAnim *gHMDSortArray[];
 extern HMDPointSource gPointSourceArray[];
-extern EGSListNode *D_8012D8CC;
-extern u16 D_8012DB22;
 extern GsOT gOtbl[];
 extern u8 *GsOUT_PACKET_P;
 extern VECTOR gPCGouraudLight;
@@ -436,7 +433,7 @@ void SortHMDs(HMDCamera *camera, EGSListNode *anims, s32 sortBuffer)
         }
     }
     if (anims != NULL && camera->index) {
-        anims = D_8012D8CC;
+        anims = gCameraArray[0].anims;
     }
     if (mInfraredReset) {
         mInfraredReset = 0;
@@ -476,7 +473,7 @@ void SortHMDs(HMDCamera *camera, EGSListNode *anims, s32 sortBuffer)
             }
             if (a == gabe) {
                 gGabeZ = z;
-                if (index || (camera->flags & 0x10) || (D_8012DB22 & 1)) {
+                if (index || (camera->flags & 0x10) || (gCameraArray[3].flags & 1)) {
                     goto next;
                 }
             }
@@ -614,7 +611,7 @@ void SortHMDs(HMDCamera *camera, EGSListNode *anims, s32 sortBuffer)
         if (isSniffer) {
             gte_SetBackColor(0, 0, 0xC00);
             DoSortHMD(hmd, 0x100000, (s32)gOtbl[sortBuffer].org, (EGSDisplayObj *)anim);
-        } else if (index || !(D_8012DB22 & 1)) {
+        } else if (index || !(gCameraArray[3].flags & 1)) {
             if (hmd->flags0 & 1) {
                 DoSortHMD(hmd, (flags << 16) + z, (s32)hmdOtbl[ot].org + 0x200, (EGSDisplayObj *)anim);
             } else {

@@ -332,7 +332,6 @@ typedef struct DamageEntry {
     /* 0x0C */ s32 count;
 } DamageEntry;
 
-extern EGSCamera gCameraArray[];
 extern DisplayInterrupt gDisplayInterruptArray[DISPLAY_IRQ_MAX];
 extern EGSListNode *gDisplayInterruptList;
 typedef struct DisplayInitFlags {
@@ -3277,8 +3276,6 @@ extern u8 gRunFlagNoGp[] __asm__("gRunFlag+0+0");
 extern s32 gFLCountNoGp[] __asm__("gFLCount+0+0");
 extern s32 gGameTickNoGp[] __asm__("gGameTick+0+0");
 extern s32 dTicksNoGp2[] __asm__("dTicks+0+0");
-extern u16 D_8012DB22;
-extern EGSListNode *D_8012D8CC;
 void EGSDisplayTMDSetupGTE(EGSFrame *frame);
 s32 EGSDisplayTMDOnScreen(s32 dist, s32 size);
 void EGSDisplaySortGMD(void *tmd, u8 flags, u32 *ot, s8 attr);
@@ -3366,7 +3363,7 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
     }
     boost = 0;
     if (index == 0 && !(flags & 0x10)) {
-        boost = D_8012DB22 & 1;
+        boost = gCameraArray[3].flags & 1;
     }
     if ((u32)gGameTickNoGp[0] < 9) {
         return;
@@ -3521,7 +3518,7 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
             c = (s32)anim->unk18;
             r = c >> 16;
             if (c == 0) {
-                EGSDisplayCalculateHMDTerrainLighting(D_8012D8CC, anim, (SVECTOR *)&n);
+                EGSDisplayCalculateHMDTerrainLighting(gCameraArray[0].anims, anim, (SVECTOR *)&n);
                 c = ((((SVECTOR *)&n)->vx >> 4) << 16) + ((((SVECTOR *)&n)->vy >> 4) << 8) +
                     (((SVECTOR *)&n)->vz >> 4);
                 anim->unk18 = (void *)c;
@@ -3566,7 +3563,7 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
             if (!run || att->node[0] == NULL) {
                 goto next;
             }
-            if (((flags & 0x10) || (D_8012DB22 & 1)) && att == gabe) {
+            if (((flags & 0x10) || (gCameraArray[3].flags & 1)) && att == gabe) {
                 goto next;
             }
             anim->flags2 = (anim->flags2 & 0xF) | (att->flags2 & 0xF0) | 0x80;

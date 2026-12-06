@@ -47,6 +47,7 @@ typedef struct EGSCamera {
 #define EGS_CAMERA_GAME 8
 
 /* Defined in egsdisp.c */
+extern EGSCamera gCameraArray[]; /* by EGSCamera.id */
 extern s32 gColorCollisionFaces;
 extern s16 gCurrentDrawBuffer;
 extern char gErrorString[];
