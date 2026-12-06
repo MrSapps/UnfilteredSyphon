@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate build.ninja for the Syphon Filter (Nov 11 1998 prototype) decomp.
 
-    python3 configure.py          # runs splat (unless --no-split), writes build.ninja
+    python3 configure.py          # extracts the blobs (tools/extract.py), writes build.ninja
     ninja                         # ccpsx/aspsx + psylink under wine -> build/psyq/, SHA1 check
 
 The game is built with the original Psy-Q toolchain only; see docs/psyq_build.md.
@@ -18,43 +18,6 @@ ROOT = Path(__file__).parent.resolve()
 TOOLS = "tools"
 CROSS = f"{TOOLS}/bin/mipsel-linux-gnu-"
 
-# Each module: splat yaml, output path, image base/end, and whether it has a PS-X EXE header.
-MODULES = {
-    "main": dict(
-        yaml="config/scus_942.40.yaml",
-        target="scus_942.40",
-        base=0x80010000,
-        end=0x801B7000,
-        exe=True,
-    ),
-}
-
-# Overlays are raw images loaded at their link address (psylink overlay groups).
-OVERLAYS = [
-    "tcache", "menu", "movie", "levspec", "baseext", "cave", "chopper", "subway",
-    "subway2", "park", "park2", "museum", "whouse", "title", "init",
-]
-
-
-def _ovl_bounds(name):
-    text = (ROOT / f"config/ovl/{name}.yaml").read_text()
-    vram = re.search(r"vram: (0x[0-9A-F]+)", text)
-    base = int(vram.group(1), 16) if vram else 0x801377E0
-    size = (ROOT / f"orig/bin/{name}.ovl").stat().st_size
-    return base, size
-
-
-for _name in OVERLAYS:
-    _base, _size = _ovl_bounds(_name)
-    MODULES[_name] = dict(
-        yaml=f"config/ovl/{_name}.yaml",
-        target=f"bin/{_name}.ovl",
-        base=_base,
-        end=None if _base is None else _base + _size,
-        exe=False,
-        ld_name=_name,
-    )
-
 ASFLAGS = "-EL -march=r3000 -mtune=r3000 -no-pad-sections -O1 -G0 -Iinclude"
 
 # The game TUs were assembled with aspsx 2.56 (it word-aligns every .lcomm; 4.3's 2.77
@@ -63,58 +26,38 @@ ASPSX_DEFAULT = "--aspsx 2.56"
 ASPSX_VERSION = {}
 
 
+def link_order():
+    """{module: [source path]} from config/link_order.txt."""
+    out, mod = {}, None
+    for line in (ROOT / "config/link_order.txt").read_text().splitlines():
+        line = line.split("#", 1)[0].strip()
+        if line.startswith("["):
+            mod = line.strip("[]")
+            out[mod] = []
+        elif line:
+            out[mod].append(line)
+    return out
+
+
+def target(mod):
+    """Output file of a module, relative to the build dir."""
+    return "scus_942.40" if mod == "main" else f"bin/{mod}.ovl"
+
+
 def include_asm_deps(src):
     """INCLUDE_ASM'd/INCLUDE_RODATA'd files of a C file (cpp's depfile doesn't see them)."""
     incs = re.findall(r'INCLUDE_(?:ASM|RODATA)\("([^"]+)", (\w+)\)', (ROOT / src).read_text())
     return [f"{d}/{f}.s" for d, f in incs]
 
 
-def write_main_ext_syms():
-    """Main-exe symbols as absolute references for the overlay splat configs."""
-    out = []
-    for src in ("config/symbols/main.txt", "config/symbols/main.manual.txt"):
-        for line in (ROOT / src).read_text().splitlines():
-            if "=" not in line:
-                continue
-            decl, _, attrs = line.partition("//")
-            out.append(f"{decl.strip()} // {attrs.strip()} absolute:True".replace("//  ", "// "))
-    (ROOT / "config/symbols/main.ext.txt").write_text("\n".join(out) + "\n")
-
-
-def split(mod):
-    subprocess.check_call(
-        [sys.executable, "-m", "splat", "split", MODULES[mod]["yaml"]], cwd=ROOT
-    )
-    subprocess.check_call([sys.executable, "tools/split_parts.py", f"asm/{mod}"], cwd=ROOT)
-
-
-def linker_objects(ld_path):
-    """Objects referenced by a splat-generated linker script."""
-    objs = []
-    for line in Path(ld_path).read_text().splitlines():
-        line = line.strip()
-        if line.startswith("build/") and "(" in line:
-            o = line.split("(")[0]
-            if o not in objs:
-                objs.append(o)
-    return objs
-
-
-def source_for(obj):
-    """Map build/<x>.o back to its source file."""
-    src = obj[len("build/") : -len(".o")]
-    return src
+def incbin_deps(src):
+    """Files a .s file .incbin's (build/assets/..., written by tools/extract.py)."""
+    return re.findall(r'^\s*\.incbin\s+"([^"]+)"', (ROOT / src).read_text(), re.M)
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--no-split", action="store_true", help="don't rerun splat")
-    args = ap.parse_args()
-
-    if not args.no_split:
-        write_main_ext_syms()
-        for mod in MODULES:
-            split(mod)
+    argparse.ArgumentParser(description=__doc__).parse_args()
+    subprocess.check_call([sys.executable, "tools/extract.py"], cwd=ROOT)
     write_ninja()
 
 
@@ -122,8 +65,9 @@ PSYQ = "build/psyq"
 # what gen_psylink.py reads besides the objects
 PSYQ_LINK_INPUTS = [
     f"{TOOLS}/gen_psylink.py", f"{TOOLS}/elf2psyq.py", f"{TOOLS}/psyq_obj.py",
-    "config/psyq_libs.txt", "assets/tcache/tcache.bin", "orig/siphon.map",
+    "config/link_order.txt", "config/psyq_libs.txt", "orig/siphon.map",
 ]
+ASM_INCLUDES = ["include/macro.inc", "include/gte_macros.inc"]
 
 
 def write_ninja():
@@ -131,15 +75,16 @@ def write_ninja():
 
     * every C TU: tools/psyq_cc.py (ccpsx -E, cc1psx, psyq_asm.py, aspsx) under wine
       -> build/psyq/cc/<tu>.obj;
-    * hand-written asm, splat data blobs and binary assets: GNU as -> build/psyq/gnu/<path>.o;
-    * tools/gen_psylink.py --libs converts those to SN OBJs and writes the psylink
-      command file; tools/psyq_link.sh runs psylink + cpe2exe under wine;
+    * the asm/ files (hand-written game asm, overlay headers, the .s files that
+      .incbin the build/assets blobs): GNU as -> build/psyq/gnu/<path>.o;
+    * tools/gen_psylink.py converts those to SN OBJs and writes the psylink
+      command file, in config/link_order.txt's order; tools/psyq_link.sh runs psylink +
+      cpe2exe under wine;
     * build/psyq/scus_942.40 and build/psyq/bin/<ovl>.ovl are checked against
       build/psyq/SHA1SUMS (orig/SHA1SUMS with the paths moved).
-    The splat outputs (asm/, assets/, build/*.ld, config/undefined_*_auto) come from
-    running configure.py itself.
     """
     gnu = f"{PSYQ}/gnu"
+    order = link_order()
     with open(ROOT / "build.ninja", "w") as f:
         n = ninja_syntax.Writer(f, width=120)
         n.comment("generated by configure.py - do not edit")
@@ -149,11 +94,6 @@ def write_ninja():
         n.variable("asflags", ASFLAGS)
         n.newline()
         n.rule("as", "${cross}as $asflags $in -o $out", description="AS $in")
-        n.rule(
-            "bin",
-            "printf '.section .data\\n.incbin \"$in\"\\n' | ${cross}as $asflags -o $out -",
-            description="BIN $in",
-        )
         # Wine: tools/psyq_wine.sh creates the private prefix (build/wineprefix) once under
         # a lock, and psyq_cc.py keeps every compile in its own work dir, so these run in
         # parallel.  psylink/cpe2exe write fixed file names in build/psyq: one job at a time.
@@ -167,7 +107,7 @@ def write_ninja():
         )
         n.rule(
             "psylnk",
-            f"{sys.executable} {TOOLS}/gen_psylink.py --out {PSYQ} --gnu-dir {gnu} --libs $objflags > $out.log",
+            f"{sys.executable} {TOOLS}/gen_psylink.py --out {PSYQ} --gnu-dir {gnu} $objflags > $out.log",
             description="GEN $out",
         )
         n.pool("psylink", 1)
@@ -177,34 +117,24 @@ def write_ninja():
 
         tool_deps = [f"{TOOLS}/psyq_cc.py", f"{TOOLS}/psyq_asm.py", f"{TOOLS}/psyq_wine.sh"]
         link_objs, objflags = [], []
-        for mod, m in MODULES.items():
-            ld = f"build/{m.get('ld_name', m['target'])}.ld"
-            for o in linker_objects(ROOT / ld):
-                src = source_for(o)
-                gobj = f"{gnu}/{o[len('build/'):]}"
+        for mod, srcs in order.items():
+            for src in srcs:
                 if src.endswith(".c"):
                     tu = Path(src).stem
                     obj = f"{PSYQ}/cc/{tu}.obj"
                     n.build(obj, "psyqcc", src, implicit=include_asm_deps(src) + tool_deps,
-                            variables=dict(srcname=f"s/{Path(src).name}", gsize="8" if m["exe"] else "0",
+                            variables=dict(srcname=f"s/{Path(src).name}", gsize="8" if mod == "main" else "0",
                                            aspsx=ASPSX_VERSION.get(Path(src).name, ASPSX_DEFAULT)))
-                    link_objs.append(obj)
                     objflags.append(f"--obj {tu}={obj}")
-                elif src.endswith(".s"):
-                    n.build(gobj, "as", src, implicit=["include/macro.inc"])
-                    link_objs.append(gobj)
                 else:
-                    n.build(gobj, "bin", src)
-                    link_objs.append(gobj)
+                    obj = f"{gnu}/{src}.o"
+                    n.build(obj, "as", src, implicit=ASM_INCLUDES + incbin_deps(src))
+                link_objs.append(obj)
             n.newline()
 
-        lds = [f"build/{m.get('ld_name', m['target'])}.ld" for m in MODULES.values()]
-        cfg = sorted(str(p.relative_to(ROOT)) for pat in (
-            "config/undefined_*_auto.*.txt", "config/*.syms.ld", "config/syms.d/*/*.ld",
-            "config/symbols/*.txt") for p in ROOT.glob(pat))
-        n.build(f"{PSYQ}/siphon.lnk", "psylnk", link_objs, implicit=lds + cfg + PSYQ_LINK_INPUTS,
+        n.build(f"{PSYQ}/siphon.lnk", "psylnk", link_objs, implicit=PSYQ_LINK_INPUTS,
                 variables=dict(objflags=" ".join(objflags)))
-        outs = [f"{PSYQ}/{m['target']}" for m in MODULES.values()]
+        outs = [f"{PSYQ}/{target(mod)}" for mod in order]
         n.build(outs, "psylink", f"{PSYQ}/siphon.lnk", implicit=[f"{TOOLS}/psyq_link.sh", f"{TOOLS}/psyq_wine.sh"],
                 implicit_outputs=[f"{PSYQ}/siphon.map", f"{PSYQ}/siphon.cpe"])
         n.build(f"{PSYQ}/.sha1ok", "sha1", outs, implicit=[f"{PSYQ}/SHA1SUMS"])
@@ -214,10 +144,9 @@ def write_ninja():
     sums = []
     for line in (ROOT / "orig/SHA1SUMS").read_text().splitlines():
         h, p = line.split()
-        name = Path(p).name
-        for m in MODULES.values():
-            if Path(m["target"]).name == name:
-                sums.append(f"{h}  {PSYQ}/{m['target']}")
+        for mod in order:
+            if Path(target(mod)).name == Path(p).name:
+                sums.append(f"{h}  {PSYQ}/{target(mod)}")
     (ROOT / PSYQ).mkdir(parents=True, exist_ok=True)
     (ROOT / PSYQ / "SHA1SUMS").write_text("\n".join(sums) + "\n")
     print(f"wrote build.ninja ({len(objflags)} ccpsx TUs); run: ninja")

@@ -1,0 +1,32 @@
+# split_parts
+.if INC_PART == 1
+.section .rodata
+
+.align 3
+nonmatching jtbl_GameCameraApplyMode
+
+dlabel jtbl_GameCameraApplyMode
+    /* A74 80010274 00B80180 */ .word .L8001B800
+    /* A78 80010278 CCB80180 */ .word .L8001B8CC
+    /* A7C 8001027C CCB80180 */ .word .L8001B8CC
+    /* A80 80010280 C0B90180 */ .word .L8001B9C0
+    /* A84 80010284 CCB80180 */ .word .L8001B8CC
+    /* A88 80010288 CCB80180 */ .word .L8001B8CC
+    /* A8C 8001028C CCB80180 */ .word .L8001B8CC
+    /* A90 80010290 CCB80180 */ .word .L8001B8CC
+    /* A94 80010294 F8B20180 */ .word .L8001B2F8
+    /* A98 80010298 CCB80180 */ .word .L8001B8CC
+    /* A9C 8001029C CCB80180 */ .word .L8001B8CC
+    /* AA0 800102A0 CCB80180 */ .word .L8001B8CC
+    /* AA4 800102A4 98B20180 */ .word .L8001B298
+    /* AA8 800102A8 6CB30180 */ .word .L8001B36C
+    /* AAC 800102AC 6CB30180 */ .word .L8001B36C
+    /* AB0 800102B0 6CB30180 */ .word .L8001B36C
+    /* AB4 800102B4 6CB30180 */ .word .L8001B36C
+    /* AB8 800102B8 98B20180 */ .word .L8001B298
+    /* ABC 800102BC F8B20180 */ .word .L8001B2F8
+    /* AC0 800102C0 10B50180 */ .word .L8001B510
+enddlabel jtbl_GameCameraApplyMode
+.endif
+.if INC_PART == 2
+.endif
