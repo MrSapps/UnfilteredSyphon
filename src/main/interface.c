@@ -1635,7 +1635,7 @@ void InterfaceMetersUpdate(void) {
         register TargetInfo *target __asm__("$5") = gObjPlayer->target;
 
         if (target->targetId >= 0 && gTargetModeFlag) {
-            level = target->unk58;
+            level = target->hitChance;
             if (level > 100) {
                 level = 100;
             }

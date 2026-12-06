@@ -147,15 +147,6 @@ typedef struct HansNPC {
 } HansNPC; /* size 0x54 */
 #define HANS_NPC(rt) ((HansNPC *)(rt)->npc)
 
-/* TargetInfo fields past the shared definition */
-typedef struct TargetAim {
-    /* 0x00 */ u8 unk00[0x64];
-    /* 0x64 */ s32 aim[3];    /* where to aim when the target is not in sight */
-    /* 0x70 */ u8 unk70[0x14];
-    /* 0x84 */ s32 normal[3]; /* surface normal at the aim point */
-} TargetAim;
-#define TARGET_AIM(t) ((TargetAim *)(t))
-
 /* EGS point light source */
 typedef struct PointSource {
     /* 0x00 */ s32 on;
@@ -951,15 +942,15 @@ static s32 FlamethrowerFire(VECTOR *target) {
             VECTOR *base = mFlamethrowerEnd;
             VECTOR *end = &base[mNextJet];
 
-            end->vx = TARGET_AIM(mHans->target)->aim[0];
-            end->vy = TARGET_AIM(mHans->target)->aim[1];
-            end->vz = TARGET_AIM(mHans->target)->aim[2];
+            end->vx = mHans->target->targetPos.vx;
+            end->vy = mHans->target->targetPos.vy;
+            end->vz = mHans->target->targetPos.vz;
         }
         mFlamethrowerEnd[mNextJet].vy = MOVE(gObjPlayer)->unk12C;
         nrm = &mFlamethrowerEndNormal[mNextJet];
-        nrm->vx = TARGET_AIM(mHans->target)->normal[0];
-        nrm->vy = TARGET_AIM(mHans->target)->normal[1];
-        nrm->vz = TARGET_AIM(mHans->target)->normal[2];
+        nrm->vx = mHans->target->targetNormal.vx;
+        nrm->vy = mHans->target->targetNormal.vy;
+        nrm->vz = mHans->target->targetNormal.vz;
         steps = dist / 48;
         vy = dir.vy / (steps + 1) + steps;
         {

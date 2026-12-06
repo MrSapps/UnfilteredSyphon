@@ -70,37 +70,41 @@ typedef struct GameObjectRuntime {
 
 #define GOBJ_MODEL_FLAG_400000 0x400000
 
-/* Who/what an object is targeting (GameObjectRuntime.target), 0xD8 bytes. */
+/* Who/what an object is targeting (GameObjectRuntime.target, target.c), 0xD8 bytes. */
 typedef struct TargetInfo {
     /* 0x00 */ s16 targetId; /* gameObjectsInfo index, -1 for none */
-    /* 0x02 */ s16 unk02;
-    /* 0x04 */ u32 flags;
-    /* 0x08 */ void (*actions[5])(); /* per-kind targeting steps, NULL for none */
-    /* 0x1C */ void *unk1C;
-    /* 0x20 */ u8 unk20[0x10];
-    /* 0x30 */ void *profile; /* entry in the per-kind profile table (0x36 bytes each) */
-    /* 0x34 */ s16 unk34[15];
+    /* 0x02 */ s16 kind; /* TargetInitGobj resets it to 0; 1: NPC/chopper, 2: player */
+    /* 0x04 */ u32 flags; /* TARGET_FLAG_* (target.h) */
+    /* 0x08 */ void (*actions[10])(struct GameObjectRuntime *rt); /* scoring steps, NULL-terminated */
+    /* 0x30 */ struct TargetProfile *profile;
+    /* 0x34 */ s16 scores[15]; /* TARGET_SCORE_* (target.h) */
     /* 0x52 */ s16 unk52;
     /* 0x54 */ s16 unk54;
     /* 0x56 */ s16 unk56;
-    /* 0x58 */ s16 unk58;
-    /* 0x5A */ s16 unk5A;
-    /* 0x5C */ u8 unk5C[2];
-    /* 0x5E */ s16 unk5E;
-    /* 0x60 */ s16 unk60;
-    /* 0x62 */ u8 unk62[0x42];
-    /* 0xA4 */ s32 unkA4;
+    /* 0x58 */ s16 hitChance; /* percent */
+    /* 0x5A */ s16 hitId; /* gobj the aim ray hit, -1 for none (then aim at losPos) */
+    /* 0x5C */ s16 losVictim; /* gobj the line of fire hits, -1 for none */
+    /* 0x5E */ s16 shotGobj; /* window/gobj in the line of fire every shot also damages, -1 for none */
+    /* 0x60 */ s16 dmgFX; /* surface damage fx of the last shot, 0: level default */
+    /* 0x62 */ u8 unk62[2];
+    /* 0x64 */ VECTOR targetPos;    /* aim point on the target */
+    /* 0x74 */ VECTOR losPos;       /* where the line of fire ends */
+    /* 0x84 */ VECTOR targetNormal;
+    /* 0x94 */ VECTOR losNormal;
+    /* 0xA4 */ s32 engageTick; /* when the NPC started attacking, 0 when not */
     /* 0xA8 */ s32 unkA8;
-    /* 0xAC */ s32 unkAC;
+    /* 0xAC */ s32 unkAC; /* TargetInitGobj arg3; unkB0 is reset to it */
     /* 0xB0 */ s32 unkB0;
-    /* 0xB4 */ u8 unkB4[4];
+    /* 0xB4 */ s32 unkB4;
     /* 0xB8 */ s32 unkB8;
-    /* 0xBC */ s16 unkBC;
+    /* 0xBC */ s16 shotTargetId; /* target of the last shots, -1 for none */
     /* 0xBE */ u8 unkBE[2];
-    /* 0xC0 */ s32 unkC0;
-    /* 0xC4 */ u8 unkC4[8];
-    /* 0xCC */ s32 startTick;
-    /* 0xD0 */ s32 lastTick;
+    /* 0xC0 */ u32 shotTick;
+    /* 0xC4 */ u32 prevShotTick;
+    /* 0xC8 */ s8 shotCount; /* consecutive shots at shotTargetId, max 100 */
+    /* 0xC9 */ u8 unkC9[3];
+    /* 0xCC */ s32 startTick; /* when the current aim started */
+    /* 0xD0 */ s32 lastTick;  /* last shot */
     /* 0xD4 */ s32 threat; /* 0..0x1000 */
 } TargetInfo; /* size 0xD8 */
 

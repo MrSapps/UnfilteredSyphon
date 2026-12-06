@@ -500,15 +500,6 @@ typedef struct PlayerHealth {
     /* 0x0C */ s16 damage; /* damage taken by the last hit */
 } PlayerHealth;
 
-/* TargetInfo fields used here */
-typedef struct PlayerTargetInfo {
-    /* 0x00 */ s16 targetId;
-    /* 0x02 */ s16 kind;
-    /* 0x04 */ u8 unk04[0xB0];
-    /* 0xB4 */ s32 unkB4;
-    /* 0xB8 */ s32 unkB8;
-} PlayerTargetInfo;
-
 void PLAYERObjDispatch(SysMsg *msg) {
     Gobj *gobj = gameObjectsInfo[msg->to].runtime;
     struct EGSFrame *frame = NULL;
@@ -529,9 +520,9 @@ void PLAYERObjDispatch(SysMsg *msg) {
         } else {
             TargetInitGobj(gobj, NULL, 1, 1);
         }
-        ((PlayerTargetInfo *)gobj->target)->kind = 2;
-        ((PlayerTargetInfo *)gobj->target)->unkB4 = 4;
-        ((PlayerTargetInfo *)gobj->target)->unkB8 = 0;
+        gobj->target->kind = 2;
+        gobj->target->unkB4 = 4;
+        gobj->target->unkB8 = 0;
         gTargetModeFlag = 0;
         PlayerCASInit(gobj, gWeaponInfo[gobj->id != gPlayerOffset ? GOBJINFO_NPC_WEAPON(&gameObjectsInfo[gobj->id])
                                                                   : gCurrentWeapon]
@@ -1559,8 +1550,8 @@ void PlayerGrenadeCASAnimCB(s16 id) {
         targetId = gobj->target->targetId;
         if (targetId >= 0) {
             dist = 100;
-            if (gobj->target->unk58 <= 100) {
-                dist = gobj->target->unk58;
+            if (gobj->target->hitChance <= 100) {
+                dist = gobj->target->hitChance;
             }
             target = gameObjectsInfo[targetId].runtime;
             power = ((100 - dist) / 10) << 5;

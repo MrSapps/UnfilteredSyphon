@@ -196,8 +196,6 @@ extern void (*gHitNPCCallback)(s16 id, s32 bones);
 #define DAMAGE_ACTION_KILL 0x58
 #define NEAR_DISTANCE 0x3C0
 
-/* The shooter's TargetInfo fields written here (see target.h) */
-#define SHOOTER(rt) ((TargetData *)(rt)->target)
 
 void DamageGOBJ(s16 from, s16 by, s16 target, s16 damage, s16 action);
 void DamageExplosion(s32 from, VECTOR *pos, s32 arg2);
@@ -589,8 +587,8 @@ void SniperShoot(void) {
 
     from = gObjPlayer->move->pos;
     weapon = gCurrentWeapon;
-    SHOOTER(gObjPlayer)->targetPos = mTargetPos;
-    SHOOTER(gObjPlayer)->targetNormal = mTargetNormal;
+    gObjPlayer->target->targetPos = mTargetPos;
+    gObjPlayer->target->targetNormal = mTargetNormal;
     if (sWindowCount != 0) {
         for (i = 0; i < sWindowCount; i++) {
             DamageGOBJ(gPlayerOffset, gPlayerOffset, ((GameObjectRuntime *)sWindowArray[i])->id,
@@ -612,7 +610,7 @@ void SniperShoot(void) {
                 if (rt->npcState == 2) {
                     if (gSniperBonesHit) {
                         if (rt->healthInfo->health != 0x7FFF) {
-                            SHOOTER(gObjPlayer)->targetPos = *SniperGetTarget(NULL);
+                            gObjPlayer->target->targetPos = *SniperGetTarget(NULL);
                             if (gHitNPCCallback != NULL) {
                                 gHitNPCCallback(rt->id, gSniperBonesHit);
                             }
@@ -676,7 +674,7 @@ void SniperShoot(void) {
             if (mHitDmgFX == 0) {
                 mHitDmgFX = gDefaultLevelDmgFX;
             }
-            SHOOTER(gObjPlayer)->dmgFX = mHitDmgFX;
+            gObjPlayer->target->dmgFX = mHitDmgFX;
             if (w == WEAPON_SHOTGUN_BENELLI || w == WEAPON_SHOTGUN_ITHACA) {
                 s32 dist2;
                 s32 radius;
@@ -702,7 +700,7 @@ void SniperShoot(void) {
     } else if (weapon == WEAPON_M79) {
         ParticleGrenadeLauncher(gObjPlayer->id, &mTargetPos);
     } else {
-        SHOOTER(gObjPlayer)->dmgFX = 0x19;
+        gObjPlayer->target->dmgFX = 0x19;
         ParticleTracer(gObjPlayer, &mTargetPos, 0);
     }
     gPlayerNumConsecutiveHits = gPlayerNumConsecutiveHits > 0 ? -1 : gPlayerNumConsecutiveHits - 1;

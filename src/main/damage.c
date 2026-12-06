@@ -76,17 +76,6 @@ typedef struct GobjHealth {
     /* 0x0E */ s16 damageType;
 } GobjHealth;
 
-/* TargetInfo aim points */
-typedef struct DamageTarget {
-    /* 0x00 */ s16 targetId;
-    /* 0x02 */ u8 unk02[0x5A];
-    /* 0x5C */ s16 targetId2;
-    /* 0x5E */ u8 unk5E[6];
-    /* 0x64 */ VECTOR targetPos; /* aim point on the target */
-    /* 0x74 */ VECTOR aimPos;    /* aim point otherwise */
-    /* 0x84 */ VECTOR targetDir;
-    /* 0x94 */ VECTOR aimDir;
-} DamageTarget;
 #define GOBJ_HEALTH(g) ((GobjHealth *)(g)->healthInfo)
 
 /* A thrown grenade (passed to its fuse timer callback). */
@@ -845,7 +834,7 @@ void DamageGobjCAS(s16 id, s32 action) {
     s32 from = health->lastAttacker;
     s32 by = health->lastAttackerBy;
     Gobj *attacker;
-    DamageTarget *target;
+    TargetInfo *target;
     s32 delay;
 
     if (((s32 *)gobj->anim)[gCamera->display->id] != 0 || gobj->id == gPlayerOffset) {
@@ -854,20 +843,20 @@ void DamageGobjCAS(s16 id, s32 action) {
             mDamageHitPos.vy = gobj->anim->frame->matrix.t[1];
             mDamageHitPos.vz = gobj->anim->frame->matrix.t[2];
             mDamageHitPos.vy = -mDamageHitPos.vy;
-            dir = ((DamageTarget *)gobj->target)->targetDir;
+            dir = gobj->target->targetNormal;
         } else if (from != -1) {
             attacker = gameObjectsInfo[from].runtime;
-            target = (DamageTarget *)attacker->target;
+            target = attacker->target;
             aimed = 1;
             if (from == gPlayerOffset && (GameCameraCheckMode(0xF) || GameCameraCheckMode(0x10))) {
                 mDamageHitPos = target->targetPos;
-                dir = target->targetDir;
+                dir = target->targetNormal;
             } else if (id == target->targetId) {
                 mDamageHitPos = target->targetPos;
-                dir = target->targetDir;
-            } else if (id == target->targetId2) {
-                mDamageHitPos = target->aimPos;
-                dir = target->aimDir;
+                dir = target->targetNormal;
+            } else if (id == target->losVictim) {
+                mDamageHitPos = target->losPos;
+                dir = target->losNormal;
             } else {
                 mDamageHitPos.vx = gobj->anim->frame->matrix.t[0];
                 mDamageHitPos.vy = gobj->anim->frame->matrix.t[1];
@@ -1025,10 +1014,10 @@ void DamageGOBJ(s16 from, s16 by, s16 to, s16 amount, s16 type) {
     }
     if ((u32)(weapon - 6) < 2) {
         before = GOBJ_HEALTH(target)->health;
-        if (to == ((DamageTarget *)attacker->target)->targetId) {
-            pos = &((DamageTarget *)attacker->target)->targetPos;
+        if (to == attacker->target->targetId) {
+            pos = &attacker->target->targetPos;
         } else {
-            pos = &((DamageTarget *)attacker->target)->aimPos;
+            pos = &attacker->target->losPos;
         }
         if ((u32)(target->npcState - 1) >= 2) {
             DamageRadius(from, pos, amount, 0x60, 0x20, 0x11, 0);
@@ -1037,10 +1026,10 @@ void DamageGOBJ(s16 from, s16 by, s16 to, s16 amount, s16 type) {
             return;
         }
     } else if (weapon == 0x10 && type != 0x892) {
-        if (to == ((DamageTarget *)attacker->target)->targetId) {
-            pos = &((DamageTarget *)attacker->target)->targetPos;
+        if (to == attacker->target->targetId) {
+            pos = &attacker->target->targetPos;
         } else {
-            pos = &((DamageTarget *)attacker->target)->aimPos;
+            pos = &attacker->target->losPos;
         }
         ParticleGrenadeLauncher(from, pos);
         return;

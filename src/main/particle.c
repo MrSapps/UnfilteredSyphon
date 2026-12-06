@@ -245,12 +245,6 @@ typedef struct AnimFramesView {
     /* 0x18 */ EGSFrame **frames;
 } AnimFramesView;
 
-/* View of TargetInfo's aim position. */
-typedef struct TargetPosView {
-    /* 0x00 */ u8 unk00[0x74];
-    /* 0x74 */ VECTOR pos;
-} TargetPosView;
-
 extern GameObjectRuntime *gObjPlayer;
 
 int rand(void);
@@ -846,7 +840,7 @@ void ParticleTaserGetDestination(GameObjectRuntime *target, VECTOR *out) {
         out->vz = ((AnimFramesView *)target->anim)->frames[mTaserTargetBone]->matrix.t[2];
         out->vy = -out->vy;
     } else {
-        *out = ((TargetPosView *)mTaserShooter->target)->pos;
+        *out = mTaserShooter->target->losPos;
     }
 }
 
@@ -916,7 +910,7 @@ void ParticleTaser(VECTOR *pos) {
             EGSDisplayPointSourceOn(&mPointLights[0]);
         }
     }
-    mTaserTargetInfo60 = ((TargetInfo *)gObjPlayer->target)->unk60;
+    mTaserTargetInfo60 = gObjPlayer->target->dmgFX;
 }
 
 

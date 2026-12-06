@@ -830,20 +830,6 @@ WeaponCallback WeaponSetTaserHitNpcCallback(WeaponCallback cb) {
     return old;
 }
 
-/* TargetInfo fields used here */
-typedef struct WeaponTargetInfo {
-    /* 0x00 */ s16 targetId;
-    /* 0x02 */ s16 unk02;
-    /* 0x04 */ u32 flags;
-    /* 0x08 */ u8 unk08[0x52];
-    /* 0x5A */ s16 aimBone; /* negative: aim at the body point */
-    /* 0x5C */ u8 unk5C[2];
-    /* 0x5E */ s16 windowId; /* window in the line of fire, -1 for none */
-    /* 0x60 */ u8 unk60[4];
-    /* 0x64 */ VECTOR bonePoint;
-    /* 0x74 */ VECTOR bodyPoint;
-} WeaponTargetInfo;
-
 VECTOR *SniperGetTarget(s32 *outId);
 void ParticleTaserSetTarget(Gobj *target, s32 bone);
 void DamageShowFlakJacketMsg(s32 id);
@@ -940,12 +926,12 @@ void WeaponTaser(Gobj *gobj, u8 fire) {
                     ParticleTaserSetTarget(target, -1);
                     gTaserGobjID = target->id;
                     DamageGOBJ(gobj->id, gobj->id, gTaserGobjID, 0, 0);
-                } else if (((WeaponTargetInfo *)gobj->target)->aimBone >= 0) {
-                    ParticleTaser(&((WeaponTargetInfo *)gobj->target)->bonePoint);
+                } else if (gobj->target->hitId >= 0) {
+                    ParticleTaser(&gobj->target->targetPos);
                 } else {
-                    ParticleTaser(&((WeaponTargetInfo *)gobj->target)->bodyPoint);
+                    ParticleTaser(&gobj->target->losPos);
                 }
-                id = ((WeaponTargetInfo *)gobj->target)->windowId;
+                id = gobj->target->shotGobj;
                 if (id >= 0 && GOBJ_TYPE(id) != GOBJ_TYPE_WINDOW) {
                     DamageGOBJ(gPlayerOffset, gPlayerOffset, id, gWeaponInfo[0xD].damageNear, 0xF);
                 }

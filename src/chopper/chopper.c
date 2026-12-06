@@ -112,22 +112,6 @@ typedef struct ChopperAnim {
     /* 0x18 */ ChopperFrames *frames;
 } ChopperAnim;
 
-/* TargetInfo as used here */
-typedef struct ChopperTarget {
-    /* 0x00 */ s16 id;
-    /* 0x02 */ s16 unk02;
-    /* 0x04 */ u32 flags; /* bit 1: line of sight clear */
-    /* 0x08 */ u8 unk08[0x50];
-    /* 0x58 */ s16 unk58;
-    /* 0x5A */ s16 hitId;
-    /* 0x5C */ u8 unk5C[4];
-    /* 0x60 */ s16 material;
-    /* 0x62 */ s16 unk62;
-    /* 0x64 */ VECTOR hitPos;
-    /* 0x74 */ u8 unk74[0x10];
-    /* 0x84 */ VECTOR normal;
-} ChopperTarget;
-
 /* NPC block (NPC in npc.c, 0x54 bytes); the chopper has its own static one */
 typedef struct ChopperNPC {
     /* 0x00 */ VECTOR dir;
@@ -162,7 +146,7 @@ typedef struct ChopperGobj {
     /* 0x08 */ ChopperAnim *anim;
     /* 0x0C */ ChopperMove *move;
     /* 0x10 */ s32 cas;
-    /* 0x14 */ ChopperTarget *target;
+    /* 0x14 */ TargetInfo *target;
     /* 0x18 */ GameObjectHealth *healthInfo;
     /* 0x1C */ ChopperNPC *npc;
     /* 0x20 */ u8 unk20;
@@ -365,7 +349,7 @@ void SysExeTickQueueTimer(void (*callback)(s32), s32 ticks, s32 arg);
 void NPCEnableGenerator(s32 id);
 void LevelCreateGOBJ(s32 id, s32 hmd); /* init.ovl */
 void LevelGetPathInfo(s32 id, void *info, s32 *arg2);
-void TargetInitGobj(ChopperGobj *gobj, ChopperTarget *target, s32 arg2, s32 arg3);
+void TargetInitGobj(ChopperGobj *gobj, TargetInfo *target, s32 arg2, s32 arg3);
 void MovementGobjInit(ChopperGobj *gobj, s32 arg1, VECTOR *pos, VECTOR *dir, s32 arg4);
 void MovementAddGobj(ChopperGobj *gobj);
 void EGSAnimSetBox(ChopperAnim *anim, s32 arg1, VECTOR *box);
@@ -523,7 +507,7 @@ static void ChopperObjInit(s32 id) {
     LevelGetPathInfo(mChopper->id, &mMaxSpeed, &pathInfo);
     mRadarSlot = NPCAddGobjToRadar(mChopper->id);
     TargetInitGobj(mChopper, mChopper->target, 3, 2);
-    mChopper->target->unk02 = 1;
+    mChopper->target->kind = 1;
     MovementGobjInit(mChopper, 0, &chopperPos, &mHeading, 0);
     MovementAddGobj(mChopper);
     mBodyFrame = mChopper->anim->frames->body;
@@ -1251,7 +1235,7 @@ void ChopperTargeting(s32 *mode, u8 *active) {
     s32 distTarget;
     s32 hitId;
     s32 dmg;
-    ChopperTarget *tgt;
+    TargetInfo *tgt;
     u8 fire;
     ChopperGobj *hit;
     s32 action;
@@ -1259,13 +1243,13 @@ void ChopperTargeting(s32 *mode, u8 *active) {
 
     *active = mAirborne;
     *mode = mThreat;
-    mChopper->target->id = gPlayerOffset;
+    mChopper->target->targetId = gPlayerOffset;
     if (mGunFiring) {
         hitId = -1;
         dmg = 0;
         tgt = mChopper->target;
         fire = 1;
-        tgt->unk58 = 100;
+        tgt->hitChance = 100;
         mNpc.lastShotTick = gSystemTick;
         if (!mDiving) {
             mAttitude.vx += 0x38;
@@ -1292,7 +1276,7 @@ void ChopperTargeting(s32 *mode, u8 *active) {
         los.toObj = 0;
         los.noHit = &clear;
         los.hitPos = &hitPos;
-        los.hitNormal = &tgt->normal;
+        los.hitNormal = &tgt->targetNormal;
         los.hitInfo = 0;
         los.windowHit = 0;
         los.windowInfo = 0;
@@ -1301,7 +1285,7 @@ void ChopperTargeting(s32 *mode, u8 *active) {
             LOSBlocker *blk = losBlocker;
 
             tgt->flags = (tgt->flags & ~2) | ((clear & 1) << 1);
-            tgt->hitPos = hitPos;
+            tgt->targetPos = hitPos;
             if (blk != NULL) {
                 if (blk->type == 1) {
                     hitId = blk->owner->id & 0x3FF;
@@ -1310,7 +1294,7 @@ void ChopperTargeting(s32 *mode, u8 *active) {
                 }
                 {
                     s32 m = losBlocker->face->material;
-                    tgt->material = m & 0x3F;
+                    tgt->dmgFX = m & 0x3F;
                 }
             }
         }
@@ -1353,7 +1337,7 @@ void ChopperTargeting(s32 *mode, u8 *active) {
 
                 id = mChopper->id;
                 tex = BulletTextureGet(9);
-                normal = &tgt->normal;
+                normal = &tgt->targetNormal;
                 weapon = 9;
                 if (tex) {
                     EGSDisplayRegisterDamage(&hitPos, normal, &mHeading, tex, 0);
@@ -1364,7 +1348,7 @@ void ChopperTargeting(s32 *mode, u8 *active) {
             WeaponSubRound(mChopper);
         }
     } else {
-        mChopper->target->unk58 = 0;
+        mChopper->target->hitChance = 0;
     }
 }
 

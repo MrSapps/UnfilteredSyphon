@@ -199,11 +199,11 @@ int TargetFindNearest();
 u8 TargetCanSee(GameObjectRuntime *rt, s32 targetId, u8 wide);
 s32 TargetViewConeCheck(s32 id, VECTOR *from, VECTOR *dir, s32 range, s32 fov, VECTOR *to);
 int TargetFindNext(GameObjectRuntime *rt);
-void TargetResetScores(TargetData *target);
+void TargetResetScores(TargetInfo *target);
 static u8 TargetRandomPointOnGobj(GameObjectRuntime *rt, VECTOR *eye, VECTOR *point, VECTOR *normal);
 
 /*
- * Target scoring actions (TargetData.actions[], set by TargetInitGobj) and the reset.
+ * Target scoring actions (TargetInfo.actions[], set by TargetInitGobj) and the reset.
  * They follow sniper.c's code, but target.c's .sbss starts with mPlayerHoldState,
  * which TargetScoreHoldStance uses, and psylink starts every .sbss contribution 8-aligned.
  */
@@ -212,7 +212,7 @@ void NPCPickAimer(s16 id, s32 angle);
 void EGSGeometry_GetFuzzyXZDistancePoint2Point(void *a, void *b, s32 *dist);
 
 void TargetScoreRange(GameObjectRuntime *rt) {
-    TargetData *target = TARGET_DATA(rt);
+    TargetInfo *target = rt->target;
     GameObjectRuntime *other = gameObjectsInfo[target->targetId].runtime;
     s32 dist;
 
@@ -227,7 +227,7 @@ void TargetScoreRange(GameObjectRuntime *rt) {
 }
 
 void TargetScorePose(GameObjectRuntime *rt) {
-    TargetData *target = TARGET_DATA(rt);
+    TargetInfo *target = rt->target;
     GameObjectRuntime *other = gameObjectsInfo[target->targetId].runtime;
     if (rt->id == gPlayerOffset) {
         if ((rt->cas->flags & 0x100002) == 0x100002) {
@@ -238,12 +238,12 @@ void TargetScorePose(GameObjectRuntime *rt) {
     }
 }
 
-static inline u32 TargetEngaged(TargetData *target) {
+static inline u32 TargetEngaged(TargetInfo *target) {
     return target->flags & TARGET_FLAG_ENGAGED;
 }
 
 void TargetScoreEngage(GameObjectRuntime *rt) {
-    TargetData *target = TARGET_DATA(rt);
+    TargetInfo *target = rt->target;
     s32 engaged = 0;
     u32 time;
 
@@ -277,7 +277,7 @@ void TargetScoreEngage(GameObjectRuntime *rt) {
 }
 
 void TargetScoreHoldStance(GameObjectRuntime *rt) {
-    TargetData *target = TARGET_DATA(rt);
+    TargetInfo *target = rt->target;
     GameObjectRuntime *other = gameObjectsInfo[target->targetId].runtime;
     u32 flags;
     u32 bit;
@@ -310,7 +310,7 @@ void TargetScoreHoldStance(GameObjectRuntime *rt) {
 }
 
 void TargetScoreAngle(GameObjectRuntime *rt) {
-    TargetData *target = TARGET_DATA(rt);
+    TargetInfo *target = rt->target;
     GameObjectRuntime *other = gameObjectsInfo[target->targetId].runtime;
     VECTOR otherPos;
     VECTOR myPos;
@@ -384,7 +384,7 @@ void TargetScoreAngle(GameObjectRuntime *rt) {
 }
 
 void TargetScoreAim(GameObjectRuntime *rt) {
-    TargetData *target = TARGET_DATA(rt);
+    TargetInfo *target = rt->target;
     TargetProfile *profile = target->profile;
     s32 time = profile->aimTime;
 
@@ -403,7 +403,7 @@ void TargetScoreAim(GameObjectRuntime *rt) {
     target->scores[TARGET_SCORE_AIM] = 0;
 }
 
-void TargetResetScores(TargetData *target) {
+void TargetResetScores(TargetInfo *target) {
     target->startTick = gExeTick;
     target->shotTargetId = -1;
     target->shotCount = 0;
@@ -415,13 +415,13 @@ void TargetResetScores(TargetData *target) {
 /* Recompute the chance (target->hitChance) that a gobj hits its target. */
 void TargetCalcProb(s32 id) {
     GameObjectRuntime *rt;
-    TargetData *target;
+    TargetInfo *target;
     TargetLight *light;
     s32 penalty;
     s16 i;
 
     rt = gameObjectsInfo[id].runtime;
-    target = TARGET_DATA(rt);
+    target = rt->target;
     penalty = 0;
     if (rt->healthInfo->health <= 0 || gTaserGobjID == id) {
         TargetResetScores(target);
@@ -467,11 +467,11 @@ void TargetCalcProb(s32 id) {
 /* Threat (0..0x1000) a gobj poses to its target; zero when it has none or is unarmed. */
 void TargetSetThreatLevel(s32 id) {
     GameObjectRuntime *rt;
-    TargetData *target;
+    TargetInfo *target;
     s32 kind;
 
     rt = gameObjectsInfo[id].runtime;
-    target = TARGET_DATA(rt);
+    target = rt->target;
     if (target->targetId < 0
         || (rt->id != gPlayerOffset
                 ? GOBJ_INFO_WEAPON(rt->id) == 0
@@ -703,11 +703,11 @@ void TargetInit(void) {
 }
 
 
-void TargetInitGobj(GameObjectRuntime *rt, TargetData *target, s32 kind, u8 arg3) {
+void TargetInitGobj(GameObjectRuntime *rt, TargetInfo *target, s32 kind, u8 arg3) {
     int i;
 
     if (target == NULL) {
-        target = EGSMemMalloc(sizeof(TargetData));
+        target = EGSMemMalloc(sizeof(TargetInfo));
 #line 1263
         ASSERT(target != NULL);
     }
@@ -748,14 +748,14 @@ void TargetInitGobj(GameObjectRuntime *rt, TargetData *target, s32 kind, u8 arg3
     target->unk56 = 0;
     target->engageTick = 0;
     target->dmgFX = 0;
-    target->unk02 = 0;
+    target->kind = 0;
     target->threat = 0;
     target->shotTick = 0;
     target->flags &= ~TARGET_FLAG_IN_SIGHT;
     target->flags &= ~TARGET_FLAG_ENGAGED;
     target->targetId = -1;
     target->shotTargetId = -1;
-    target->unk5A = -1;
+    target->hitId = -1;
     target->shotGobj = -1;
     target->startTick = gExeTick;
     target->lastTick = gExeTick;
@@ -977,12 +977,12 @@ void TargetSetCAS(s16 id, s32 action) {
 
 /* mode 0: keep/auto-pick, 1: pick next, 2: drop target */
 void TargetAcquire(GameObjectRuntime *rt, s32 mode) {
-    TargetData *target;
+    TargetInfo *target;
     int prev;
     s32 id;
     u8 targeting;
 
-    target = TARGET_DATA(rt);
+    target = rt->target;
     prev = target->targetId;
     if (rt->npcState == 2) {
         id = -1;
@@ -1031,9 +1031,9 @@ void TargetAcquire(GameObjectRuntime *rt, s32 mode) {
 }
 
 void TargetClear(GameObjectRuntime *rt) {
-    TargetData *target;
+    TargetInfo *target;
 
-    target = TARGET_DATA(rt);
+    target = rt->target;
     target->targetId = -1;
     target->shotTargetId = -1;
     target->shotGobj = -1;
@@ -1052,7 +1052,7 @@ s32 TargetShoot(GameObjectRuntime *rt, u8 canHit) {
     VECTOR dir;
     VECTOR tdir;
     s32 dist;
-    TargetData *target;
+    TargetInfo *target;
     GameObjectRuntime *t;
     GameObjectRuntime *r;
     s32 value;
@@ -1064,7 +1064,7 @@ s32 TargetShoot(GameObjectRuntime *rt, u8 canHit) {
 
     t = NULL;
     visible = 1;
-    target = TARGET_DATA(rt);
+    target = rt->target;
     value = target->hitChance;
     if (rt->id == gPlayerOffset) {
         AnimateGobjRequestShotRecoil(rt, 0);
@@ -1176,8 +1176,8 @@ s32 TargetShoot(GameObjectRuntime *rt, u8 canHit) {
             GameObjectRuntime *vic;
 
             vic = NULL;
-            if (TARGET_DATA(rt)->losVictim >= 0) {
-                vic = gameObjectsInfo[TARGET_DATA(rt)->losVictim].runtime;
+            if (rt->target->losVictim >= 0) {
+                vic = gameObjectsInfo[rt->target->losVictim].runtime;
             }
             if (vic != NULL && !(vic->npcState == 1 || vic->npcState == 2) && vic->healthInfo->health > 0) {
                 s32 saved = target->targetId;

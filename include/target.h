@@ -43,49 +43,6 @@ typedef struct TargetProfile {
 #define TARGET_SCORE_POSE 10
 #define TARGET_SCORE_MAX 15
 
-/*
- * Full layout of gameobj.h's TargetInfo (GameObjectRuntime.target, 0xD8 bytes), as
- * target.c and sniper.c use it; proposed to replace that definition.
- */
-typedef struct TargetData {
-    /* 0x00 */ s16 targetId; /* gameObjectsInfo index, -1 for none */
-    /* 0x02 */ s16 unk02;
-    /* 0x04 */ u32 flags; /* TARGET_FLAG_* */
-    /* 0x08 */ void (*actions[10])(GameObjectRuntime *rt); /* scoring steps, NULL-terminated */
-    /* 0x30 */ TargetProfile *profile;
-    /* 0x34 */ s16 scores[TARGET_SCORE_MAX];
-    /* 0x52 */ s16 unk52;
-    /* 0x54 */ s16 unk54;
-    /* 0x56 */ s16 unk56;
-    /* 0x58 */ s16 hitChance; /* percent */
-    /* 0x5A */ s16 unk5A;
-    /* 0x5C */ s16 losVictim; /* gobj the line of fire hits, -1 for none */
-    /* 0x5E */ s16 shotGobj; /* gobj every shot also damages (cf. DamageGOBJ), -1 for none */
-    /* 0x60 */ s16 dmgFX; /* surface damage fx of the last shot, 0: level default */
-    /* 0x62 */ u8 unk62[2];
-    /* 0x64 */ VECTOR targetPos;    /* aim point on the target */
-    /* 0x74 */ VECTOR losPos;       /* where the line of fire ends */
-    /* 0x84 */ VECTOR targetNormal;
-    /* 0x94 */ VECTOR losNormal;
-    /* 0xA4 */ s32 engageTick; /* when the NPC started attacking, 0 when not */
-    /* 0xA8 */ s32 unkA8;
-    /* 0xAC */ s32 unkAC; /* TargetInitGobj arg3; unkB0 is reset to it */
-    /* 0xB0 */ s32 unkB0;
-    /* 0xB4 */ u8 unkB4[4];
-    /* 0xB8 */ s32 unkB8;
-    /* 0xBC */ s16 shotTargetId; /* target of the last shots, -1 for none */
-    /* 0xBE */ u8 unkBE[2];
-    /* 0xC0 */ u32 shotTick;
-    /* 0xC4 */ u32 prevShotTick;
-    /* 0xC8 */ s8 shotCount; /* consecutive shots at shotTargetId, max 100 */
-    /* 0xC9 */ u8 unkC9[3];
-    /* 0xCC */ s32 startTick; /* when the current aim started */
-    /* 0xD0 */ s32 lastTick;  /* last shot */
-    /* 0xD4 */ s32 threat; /* 0..0x1000 */
-} TargetData; /* size 0xD8 */
-
-#define TARGET_DATA(rt) ((TargetData *)(rt)->target)
-
 /* GameObjectInfo +0x24 read as a word (gameobj.h has it as u16 flags24): the low byte is
  * the weapon the object carries, bits 0x3000 its default weapon kind, 0x4000 friendly */
 #define GOBJ_INFO_WORD(id) (*(u32 *)&gameObjectsInfo[id].flags24)
