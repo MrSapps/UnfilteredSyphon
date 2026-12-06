@@ -2710,7 +2710,6 @@ u8 InterfaceModeNormalAnimate(u8 active) {
     return 1;
 }
 
-extern char *D_80107818, *D_8010781C, *D_80107820;
 
 /* Sniper view frame: POLY_F4s (mScopePolys) and POLY_F3s (mScopeArrows). */
 #define mSniperPolys mScopePolys
@@ -2795,10 +2794,10 @@ u8 InterfaceModeScopeAnimate(u8 active) {
             gSpareTextWindow = TextAddWindow((s16)(mSniperViewMax + mSniperViewWidth + 11), -2, 100, 100);
             TextSetWindowMini(gSpareTextWindow, 1);
             TextSetWindowColor(gSpareTextWindow, 0x10, 0x60, 0x10);
-            TextAddString(gSpareTextWindow, gStringSniperSpareText, 30, 0);
-            TextAddString(gSpareTextWindow, D_80107818, 20, 0);
-            TextAddString(gSpareTextWindow, D_8010781C, 20, 0);
-            TextAddString(gSpareTextWindow, D_80107820, 25, 0);
+            TextAddString(gSpareTextWindow, gStringSniperSpareText[0], 30, 0);
+            TextAddString(gSpareTextWindow, gStringSniperSpareText[1], 20, 0);
+            TextAddString(gSpareTextWindow, gStringSniperSpareText[2], 20, 0);
+            TextAddString(gSpareTextWindow, gStringSniperSpareText[3], 25, 0);
         }
         if (lvl == 0) {
             spr = SpriteGet(0x2D);
@@ -3674,8 +3673,6 @@ u8 InterfaceModeMenuAnimate(u8 active) {
     return 1;
 }
 
-extern char *D_80107828;
-extern char *D_8010782C;
 
 static inline s32 iMax(s32 a, s32 b) {
     return a < b ? b : a;
@@ -3710,9 +3707,9 @@ u8 InterfaceModeScannerAnimate(u8 active) {
         TextSetWindowMini(gSpareTextWindow, 1);
         TextSetWindowColor(gSpareTextWindow, 0x7F, 0x52, 0x27);
         TextSetWindowJustification(gSpareTextWindow, 1);
-        TextAddString(gSpareTextWindow, gStringSnifferSpareText, 45, 0);
-        TextAddString(gSpareTextWindow, D_80107828, 45, 0);
-        TextAddString(gSpareTextWindow, D_8010782C, 30, 0);
+        TextAddString(gSpareTextWindow, gStringSnifferSpareText[0], 45, 0);
+        TextAddString(gSpareTextWindow, gStringSnifferSpareText[1], 45, 0);
+        TextAddString(gSpareTextWindow, gStringSnifferSpareText[2], 30, 0);
     }
     if (lvl == 0) {
         if (active) {

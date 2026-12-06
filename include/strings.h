@@ -57,13 +57,11 @@ extern char *gTargetLockMsg;
 extern char *gUseMsgs[];
 extern char *gZoomFmt;
 #ifndef STRINGS_C
-/* TODO: char *[4] / char *[3]; interface.c still reads elements 0-2 through scalar
- * declarations (gStringSnifferSpareText, D_80107828, D_8010782C). */
 /* TODO: char *; damage.c pairs it in a ?: with its void *D_801077F4 (= gUseMsgs[USE_FLAK_JACKET]) */
 extern void *gBodyArmorHitMsg;
-extern char *gStringSniperSpareText;
-extern char *gStringSnifferSpareText;
 #endif
+extern char *gStringSniperSpareText[4]; /* scope readout lines */
+extern char *gStringSnifferSpareText[3]; /* viral detector readout lines */
 void StringInitMessages(void);
 void StringMaxedAmmoMsg(char *buf, s16 weapon, u8 named, u8 notShell);
 void StringMissionCompletedMsg(char *buf);
