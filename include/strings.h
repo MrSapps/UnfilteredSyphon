@@ -53,13 +53,10 @@ extern char *gRhoemerMsg;
 extern char *gStringFillerText[];
 extern char *gStringSnifferLock[];
 extern char *gTargetFmt;
+extern char *gBodyArmorHitMsg; /* flak jacket hit marker on LEVEL_PARK2 */
 extern char *gTargetLockMsg;
 extern char *gUseMsgs[];
 extern char *gZoomFmt;
-#ifndef STRINGS_C
-/* TODO: char *; damage.c pairs it in a ?: with its void *D_801077F4 (= gUseMsgs[USE_FLAK_JACKET]) */
-extern void *gBodyArmorHitMsg;
-#endif
 extern char *gStringSniperSpareText[4]; /* scope readout lines */
 extern char *gStringSnifferSpareText[3]; /* viral detector readout lines */
 void StringInitMessages(void);

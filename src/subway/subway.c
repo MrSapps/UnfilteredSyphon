@@ -614,7 +614,7 @@ static s16 SubwayBombObjective(s32 id) {
 
 static void SubwayDamagedCallback(s16 id, s16 by) {
     if (by == gPlayerOffset) {
-        if (!mSubwayFlags.agentMarked && gSysInfo.level == 0 && GOBJ_TYPE(id) == GOBJ_TYPE_COP) {
+        if (!mSubwayFlags.agentMarked && gSysInfo.level == LEVEL_SUBWAY && GOBJ_TYPE(id) == GOBJ_TYPE_COP) {
             mSubwayFlags.agentMarked = 1;
             TextAddMarker(id, gCBCDAgentMsg, 0x28, 0);
         }

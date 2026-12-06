@@ -647,7 +647,7 @@ void DamageInit(void) {
 void DamageShowFlakJacketMsg(id)
     u16 id;
 {
-    TextAddMarker(id, gSysInfo.level != 4 ? gUseMsgs[USE_MSG_FLAK_JACKET] : gBodyArmorHitMsg, 0x28, 0);
+    TextAddMarker(id, gSysInfo.level != LEVEL_PARK2 ? gUseMsgs[USE_MSG_FLAK_JACKET] : gBodyArmorHitMsg, 0x28, 0);
 }
 
 /* The object has a flak jacket (the player always does). */
@@ -1129,7 +1129,7 @@ s32 DamageRadius(s16 id, VECTOR *pos, s32 damage, s32 inner, s32 outer, s32 kind
                 playerSeen = 1;
             }
             if ((self || id != idx) && other->healthInfo->health > 0 && other->target != NULL &&
-                GOBJ_TYPE(idx) != 2 && (gSysInfo.level != 0x12 || idx == gPlayerOffset) && GOBJ_TYPE(idx) != 2 &&
+                GOBJ_TYPE(idx) != 2 && (gSysInfo.level != LEVEL_SILO || idx == gPlayerOffset) && GOBJ_TYPE(idx) != 2 &&
                 (kind != 0x12 || isNpc)) {
                 at.vx = anim->frame->matrix.t[0];
                 at.vy = anim->frame->matrix.t[1];

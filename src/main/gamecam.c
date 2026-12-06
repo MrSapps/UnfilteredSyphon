@@ -2814,7 +2814,7 @@ void CAMERAObjDispatch(SysMsg *msg) {
             }
             if (xa != -1) {
                 SysSoundQueueXA(gSysInfo.level, xa);
-                if (gSysInfo.level == 0 || gSysInfo.level == 7) {
+                if (gSysInfo.level == LEVEL_SUBWAY || gSysInfo.level == LEVEL_BASEEXT) {
                     CASRequestAction(gPlayerOffset, 0x5B);
                 } else {
                     CASRequestAction(gPlayerOffset, 0x61);

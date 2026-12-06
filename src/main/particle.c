@@ -288,7 +288,7 @@ void ParticleInit(void) {
     s32 i;
 
     mNumGroups = 40;
-    if (gSysInfo.level == 15 || gSysInfo.level == 1) {
+    if (gSysInfo.level == LEVEL_INWHOUSE || gSysInfo.level == LEVEL_SUBWAY2) {
         mNumGroups = 80;
     }
     group = EGSMemMalloc(mNumGroups * sizeof(ParticleGroup));
@@ -1853,9 +1853,9 @@ void ParticleFireShow(s16 id, VECTOR *pos, s32 size, s32 type) {
         v.vz = path->points[0].z;
         kind = 0;
         mStartFlags = 0x41010;
-        if (gSysInfo.level != 18 || type != 0) {
+        if (gSysInfo.level != LEVEL_SILO || type != 0) {
             div = 9;
-            if (gSysInfo.level == 18) {
+            if (gSysInfo.level == LEVEL_SILO) {
                 size >>= 1;
                 kind = -16;
             }
@@ -2234,7 +2234,7 @@ s32 ParticleFindFloor(s32 y) {
     s32 count;
     s16 *floors;
 
-    if ((u16)gSysInfo.level < 16) {
+    if ((u16)gSysInfo.level < LEVEL_CAVE) {
         count = mLevelFloorCount[gSysInfo.level];
         floor = y;
         i = 0;
@@ -2684,7 +2684,7 @@ ParticleGroup *ParticleGlassPaneWall(s32 shooter, s32 id, VECTOR *min, VECTOR *m
     s32 s2;
     GameObjectRuntime *gobj;
 
-    if (gSysInfo.level == 0) {
+    if (gSysInfo.level == LEVEL_SUBWAY) {
         if ((id >= 9 && id <= 18) || (id >= 0x9D && id <= 0xA0)) {
             mGlassTexX = 0x240;
             mGlassTexY = 0xC0;

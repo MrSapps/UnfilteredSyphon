@@ -71,7 +71,6 @@ static const char mEmptyString[] = "";
 #define PARAM_MISSILES_INTACT 1
 #define PARAM_BEAT_TIMER 2
 
-#define LEVEL_BASEEXT2 10 /* gSysInfo.level */
 #define AMBIENT_SNOW 2    /* ambient zone setting (GameObjectInfo.pathStart) */
 #define XA_SENSORS_TRIPPED 0x25
 

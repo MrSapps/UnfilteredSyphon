@@ -85,7 +85,6 @@ typedef struct InitRuntime {
 #define HEALTH_INVULNERABLE 0x7FFF
 
 /* level ids (gSysInfo.level) used here */
-#define LEVEL_PARK 3
 
 /* ENTEROverlay modes (SysInit's mode, also passed to the level init hooks) */
 #define ENTER_FRONT_END 1 /* boot: common data only, then the title screen */

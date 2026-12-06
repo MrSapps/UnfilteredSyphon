@@ -17,7 +17,6 @@
 
 /* sniper.c's data, defined in original order (docs/data_migration.md). */
 
-#define LEVEL_PARK2 4 /* gSysInfo.level; proposed for system.h */
 
 /* GameCameraCheckMode mode of the sniper/scope view */
 #define GAMECAM_MODE_SNIPER 16

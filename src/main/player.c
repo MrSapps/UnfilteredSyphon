@@ -480,7 +480,7 @@ void PLAYERObjDispatch(SysMsg *msg) {
     switch (msg->id) {
     case MSG_INIT:
         PlayerCreate(gobj, &frame, move);
-        if (gSysInfo.level == 9) {
+        if (gSysInfo.level == LEVEL_CHOPPER) {
             TargetInitGobj(gobj, NULL, 3, 1);
         } else {
             TargetInitGobj(gobj, NULL, 1, 1);
@@ -752,9 +752,9 @@ void PlayerCreate(Gobj *gobj, struct EGSFrame **frameOut, MoveInfo *move) {
     mShootInfo.burst = 0;
     mShootReqFlag = 0;
     gSniperMode = 0;
-    if (gSysInfo.level == 3) {
+    if (gSysInfo.level == LEVEL_PARK) {
         mFootFx = 1;
-    } else if (gSysInfo.level == 7 || gSysInfo.level == 9) {
+    } else if (gSysInfo.level == LEVEL_BASEEXT || gSysInfo.level == LEVEL_CHOPPER) {
         mFootFx = 2;
     } else {
         mFootFx = 0;

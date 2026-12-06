@@ -1178,7 +1178,7 @@ void GLASSObjDispatch(SysMsg *msg) {
             CobjAddBulletCollisionBoxGobj(gobj, 1, 0, 0);
         }
         if (!(gobj->flags0 & 1)) {
-            CobjAddCollisionBoxGobj(gobj, 1, 0, type != 0x56 || gSysInfo.level != 6, 1);
+            CobjAddCollisionBoxGobj(gobj, 1, 0, type != 0x56 || gSysInfo.level != LEVEL_MUSEUM2, 1);
         }
         break;
     case MSG_DEACTIVATE:
