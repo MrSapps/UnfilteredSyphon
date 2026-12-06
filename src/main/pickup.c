@@ -677,7 +677,7 @@ void KeyDroppedByNPC(Gobj *npc) {
             info->matrix.m[1][1] = 0;
             info->matrix.m[1][2] = 0;
             MatrixNormal_0(&info->matrix, &info->matrix);
-            info->matrix.t[1] = -(npc->move->unk12C + 0x28);
+            info->matrix.t[1] = -(npc->move->height + 0x28);
             key->anim->frame = (EGSFrame *)&info->matrix;
             pos.vx = info->matrix.t[0];
             pos.vy = -info->matrix.t[1];
@@ -810,7 +810,7 @@ void iDoorUpdateOpenerSide(Gobj *obj, s32 openerId) {
     if (who->kind != GOBJ_KIND_PLAYER && who->kind != GOBJ_KIND_NPC) {
         who = gObjPlayer;
     }
-    opener = who->move->pos;
+    opener = who->move->translation.cur.pos;
     if ((opener.vx - pos.vx) * dir.vx + (opener.vz - pos.vz) * dir.vz > 0) {
         obj->flags0 &= ~GOBJ_FLAG0_ON;
     } else {
@@ -963,7 +963,7 @@ void AUTOPICKUPObjDispatch(SysMsg *msg) {
         s32 dist;
 
         if ((*(u32 *)key & 0x62) == 0x42) {
-            playerPos = gObjPlayer->move->pos;
+            playerPos = gObjPlayer->move->translation.cur.pos;
             keyPos.vx = key->anim->frame->matrix.t[0];
             keyPos.vy = key->anim->frame->matrix.t[1];
             keyPos.vz = key->anim->frame->matrix.t[2];
@@ -1337,7 +1337,7 @@ void iDoorUpdate(Gobj *door, s32 type) {
         }
         return;
     case 0x3E: {
-        VECTOR rot = door->move->rot;
+        VECTOR rot = door->move->rotation.cur.pos;
         VECTOR vel;
         u8 done = 0;
 
@@ -1351,27 +1351,27 @@ void iDoorUpdate(Gobj *door, s32 type) {
                 rot.vz = 0;
                 rot.vx = -0x44444;
                 door->move->unk13C = 0xA66;
-                door->move->unkE0 = mDoorPanelZeroVelocity;
+                door->move->rotation.next.vel = mDoorPanelZeroVelocity;
                 door->flags1 = (door->flags1 & ~7) | 3;
             }
-            door->move->unkF0.vx += rot.vx;
-            door->move->unkF0.vy += rot.vy;
-            door->move->unkF0.vz += rot.vz;
+            door->move->rotation.next.accel.vx += rot.vx;
+            door->move->rotation.next.accel.vy += rot.vy;
+            door->move->rotation.next.accel.vz += rot.vz;
         } else if ((door->flags1 & 7) == 3) {
             if (rot.vx >= 0xE4) {
-                vel = door->move->unkA0;
+                vel = door->move->rotation.cur.vel;
                 vel.vx = -vel.vx;
-                door->move->unkE0 = vel;
+                door->move->rotation.next.vel = vel;
                 door->flags1 = (door->flags1 & ~7) | 4;
             }
         } else {
             if (rot.vx <= 0) {
-                vel = door->move->unkA0;
+                vel = door->move->rotation.cur.vel;
                 vel.vx = -vel.vx;
-                door->move->unkE0 = vel;
+                door->move->rotation.next.vel = vel;
                 door->move->unk13C = 0x1000;
             }
-            vel = door->move->unkA0;
+            vel = door->move->rotation.cur.vel;
             if (vel.vx > 0 && rot.vx > 0) {
                 door->flags0 ^= 1;
                 MovementRemoveGobj(door);
@@ -1508,9 +1508,9 @@ void DOORObjDispatch(SysMsg *msg) {
             rot.vy = 0;
             rot.vz = 0;
             rot.vx = 0x44444;
-            door->move->unkF0.vx += rot.vx;
-            door->move->unkF0.vy += rot.vy;
-            door->move->unkF0.vz += rot.vz;
+            door->move->rotation.next.accel.vx += rot.vx;
+            door->move->rotation.next.accel.vy += rot.vy;
+            door->move->rotation.next.accel.vz += rot.vz;
             break;
         case 0x3B:
         case 0x54:
@@ -1567,7 +1567,7 @@ void DOORObjDispatch(SysMsg *msg) {
             }
         } else if (door->flags0 & 1) {
             door->flags1 = (door->flags1 & ~7) | 4;
-            rot = door->move->rot;
+            rot = door->move->rotation.cur.pos;
             rot.vx += 0x3F4;
             if (rot.vx > 0x800) {
                 rot.vx -= 0x1000;
@@ -1837,7 +1837,7 @@ void INTERACTObjDispatch(SysMsg *msg) {
                 pos.vy = obj->anim->frame->matrix.t[1];
                 pos.vz = obj->anim->frame->matrix.t[2];
                 pos.vy = -pos.vy;
-                other = gObjPlayer->move->unk10C;
+                other = gObjPlayer->move->lowest;
                 SysPostMessage((pos.vy < other.vy + 0x69 && type != 0x6C) ? 0x24 : 0x14, 4, obj->id, gPlayerOffset,
                                0, 0, 0, 0);
             } else if (mLockedStringCallback != NULL && type == 0x58) {
@@ -1970,7 +1970,7 @@ void PICKUPObjDispatch(SysMsg *msg) {
                 pos.vy = info->matrix.t[1];
                 pos.vz = info->matrix.t[2];
             }
-            playerPos = gObjPlayer->move->unk10C;
+            playerPos = gObjPlayer->move->lowest;
             SysPostMessage(pos.vy < playerPos.vy + 0x69 ? 0x16 : 0x17, 4, obj->id, gPlayerOffset, 0, 0, 0, 0);
             PickupObjectAddUseMsgs(obj, obj->flags1);
         }

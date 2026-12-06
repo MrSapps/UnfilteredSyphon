@@ -337,7 +337,7 @@ void ObjectTeleportPlayer(s16 id, s32 sector) {
     pos.vy = gameObjectsInfo[id].matrix.t[1];
     pos.vz = gameObjectsInfo[id].matrix.t[2];
     if (sector < 0) {
-        player = gObjPlayer->move->pos;
+        player = gObjPlayer->move->translation.cur.pos;
         pos.vy = player.vy;
         if (sector < -1) {
             orient = 0;
@@ -1316,7 +1316,7 @@ s32 EGSDisplayGetAnimSector(GameObjectAnim *anim);
 void LIGHTObjInit(Gobj *gobj, s16 type);
 
 static inline u8 LightHasLanded(MoveInfo *move) {
-    if (!((move->unk100[8] != 0 && (move->collFlags & 0x100000)) || move->unk100[1] == 0)) {
+    if (!((move->moved != 0 && (move->edgeFlags & 0x100000)) || move->gravity == 0)) {
         return 0;
     }
     if (((LightMoveView *)move)->vel.vx < -0x2000 || ((LightMoveView *)move)->vel.vx > 0x2000) {
@@ -1363,7 +1363,7 @@ void LIGHTObjDispatch(SysMsg *msg) {
             }
         } else if (type == 0x6D) {
             done = 0;
-            pos = gobj->move->pos;
+            pos = gobj->move->translation.cur.pos;
             list = &objActivationList[gobj->typeData];
             for (i = 0; i < list->count; i++) {
                 obj = list->infos[i]->runtime;
@@ -1502,7 +1502,7 @@ void LIGHTObjDispatch(SysMsg *msg) {
                         gobj->flags0 |= GOBJ_FLAG0_MOVING;
                         MovementAddGobj(gobj);
                         PathGetPoint(gobj, PathGetNumPoints(gobj) - 1, &at);
-                        gobj->move->unk12C = at.vy;
+                        gobj->move->height = at.vy;
                         gobj->typeData = EGSDisplayGetAnimSector(gobj->anim);
                         SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
                     }
@@ -1674,7 +1674,7 @@ void EGSGeometry_GetFuzzyXZDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
 extern Gobj *gObjPlayer;
 
 static inline u8 TGTHasSettled(MoveInfo *move) {
-    if (!((move->unk100[8] != 0 && (move->collFlags & 0x100000)) || move->unk100[1] == 0)) {
+    if (!((move->moved != 0 && (move->edgeFlags & 0x100000)) || move->gravity == 0)) {
         return 0;
     }
     if (((LightMoveView *)move)->vel.vx < -0x2000 || ((LightMoveView *)move)->vel.vx > 0x2000) {
@@ -1686,13 +1686,13 @@ static inline u8 TGTHasSettled(MoveInfo *move) {
     if (((LightMoveView *)move)->vel.vz < -0x2000 || ((LightMoveView *)move)->vel.vz > 0x2000) {
         return 0;
     }
-    if (move->unkA0.vx < -0x2000 || move->unkA0.vx > 0x2000) {
+    if (move->rotation.cur.vel.vx < -0x2000 || move->rotation.cur.vel.vx > 0x2000) {
         return 0;
     }
-    if (move->unkA0.vy < -0x2000 || move->unkA0.vy > 0x2000) {
+    if (move->rotation.cur.vel.vy < -0x2000 || move->rotation.cur.vel.vy > 0x2000) {
         return 0;
     }
-    if (move->unkA0.vz < -0x2000 || move->unkA0.vz > 0x2000) {
+    if (move->rotation.cur.vel.vz < -0x2000 || move->rotation.cur.vel.vz > 0x2000) {
         return 0;
     }
     return 1;
@@ -1750,7 +1750,7 @@ void TGTObjDispatch(SysMsg *msg) {
                 if ((gExeTick & 3) == (gobj->id & 3)) {
                     ParticleExplosion(-1, &pos, &gExploDir, 0x1000, 0);
                 }
-                at = gObjPlayer->move->pos;
+                at = gObjPlayer->move->translation.cur.pos;
                 EGSGeometry_GetFuzzyXZDistancePoint2Point(&pos, &at, &dist);
                 if ((u32)dist < 0x100 && gObjPlayer->healthInfo->health > 0 && !gPlayerOnFireFlag) {
                     SysPostMessage(MSG_DAMAGED, 4, GOBJ_ID_666, gPlayerOffset, 0, 0, 0, 0);

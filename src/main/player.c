@@ -515,8 +515,8 @@ void PLAYERObjDispatch(SysMsg *msg) {
         } else {
             gobj->anim->unk00[0xB] &= ~1;
         }
-        if (mInHazard == 0 && (gobj->move->collFlags & 0x40000)) {
-            gobj->move->collFlags &= ~0x40000;
+        if (mInHazard == 0 && (gobj->move->edgeFlags & 0x40000)) {
+            gobj->move->edgeFlags &= ~0x40000;
         }
         mInHazard = 0;
         SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
@@ -600,7 +600,7 @@ void PLAYERObjDispatch(SysMsg *msg) {
     case MSG_TOUCH:
         if (GOBJ_TYPE(msg->from) == 0x20 || gameObjectsInfo[msg->from].runtime->kind == GOBJ_KIND_DOOR) {
             mInHazard = 1;
-            gobj->move->collFlags |= 0x40000;
+            gobj->move->edgeFlags |= 0x40000;
         }
         break;
     case MSG_RIDE_START:
@@ -1183,7 +1183,7 @@ void PlayerUseCAS(s16 id, s32 action) {
         }
         if (!started && (u32)(gSniperMode - 2) >= 2) {
             CASRequestAction(id, 0x23);
-            if ((gobj->move->collFlags & 0xE0) && gobj->cas->active != 8) {
+            if ((gobj->move->edgeFlags & 0xE0) && gobj->cas->active != 8) {
                 CASRequestAction(id, 0x17);
             } else {
                 CASRequestAction(id, 0x4E);
@@ -1439,7 +1439,7 @@ void iPlayerShoot(Gobj *gobj, s32 action) {
                             pos.vy = target->anim->frame->matrix.t[1];
                             pos.vz = target->anim->frame->matrix.t[2];
                             pos.vy = -pos.vy;
-                            EGSGeometry_GetFuzzyDistancePoint2Point(&gobj->move->pos, &pos, &dist);
+                            EGSGeometry_GetFuzzyDistancePoint2Point(&gobj->move->translation.cur.pos, &pos, &dist);
                         }
                         DamageGOBJ(gobj->id, gobj->id, target->id,
                                    dist <= 0x3C0 ? gWeaponInfo[weapon].damageNear : gWeaponInfo[weapon].damageFar,
@@ -1594,11 +1594,11 @@ void iWeaponGrenadeCB(Gobj *grenade) {
     Gobj *gobj = grenade;
     void *display = gCamera->display;
 
-    pos = grenade->move->pos;
+    pos = grenade->move->translation.cur.pos;
     kind = grenade->typeData;
     if (grenade->flags1++ > 60) {
         EGSDisplayDeleteAnim(display, grenade->anim);
-        pos = grenade->move->pos;
+        pos = grenade->move->translation.cur.pos;
         thrower = grenade == mGrenadeGobj[0] ? gPlayerOffset : npcGrenadeThrowerID;
         if (kind == 0x14) {
             DamageGasCloud(thrower, &pos, 1);
@@ -1772,7 +1772,7 @@ void WeaponThrowGrenade(Gobj *gobj, Gobj *target, s32 power, VECTOR *aim) {
             dest.vy = aim->vy;
             dest.vz = aim->vz;
         } else {
-            dest = target->move->pos;
+            dest = target->move->translation.cur.pos;
             if (power != 0) {
                 spread = power >> 1;
                 dest.vx += rand() % power - spread;

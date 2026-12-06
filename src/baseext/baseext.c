@@ -1106,7 +1106,7 @@ static void AlertLightStart(LightRuntime *rt) {
     spin.vz = 0;
     spin.vx = 0;
     spin.vy = 0xE38E3;
-    rt->move->unkE0 = spin;
+    rt->move->rotation.next.vel = spin;
     EGSDisplayFlashlightOn(gameObjectsInfo[rt->id].refId);
 }
 
@@ -1171,7 +1171,7 @@ void ALERTLIGHTObjDispatch(SysMsg *msg) {
         rt->flags0 &= ~(GOBJ_FLAG0_ACTIVE | GOBJ_FLAG0_DEAD);
         MovementGobjInit(rt, 0, 0, 0, 0);
         PhysicsGobjBasicInit(rt, 0x2000, 1);
-        CollisionGobjBasicInit(rt, rt->move->pos.vy, 0x666, 0x1000, 0x800, 0);
+        CollisionGobjBasicInit(rt, rt->move->translation.cur.pos.vy, 0x666, 0x1000, 0x800, 0);
         light = EGSMemMalloc(0x40);
         gameObjectsInfo[rt->id].refId = (s32)light;
         AlertLightInitFlashlight(rt, light);
@@ -1200,9 +1200,9 @@ void SPOTLIGHTObjDispatch(SysMsg *msg) {
             saved.vx = frame->matrix.t[0];
             saved.vy = frame->matrix.t[1];
             saved.vz = frame->matrix.t[2];
-            frame->matrix.t[0] = move->pos.vx;
-            frame->matrix.t[1] = move->pos.vy;
-            frame->matrix.t[2] = move->pos.vz;
+            frame->matrix.t[0] = move->translation.cur.pos.vx;
+            frame->matrix.t[1] = move->translation.cur.pos.vy;
+            frame->matrix.t[2] = move->translation.cur.pos.vz;
             PathHandleEx(rt, gObjPathScaleVector, 1, 0, -1, -1, &done);
             frame->matrix.t[0] += rt->move->pendingMove.vx;
             frame->matrix.t[1] += rt->move->pendingMove.vy;
@@ -1210,13 +1210,13 @@ void SPOTLIGHTObjDispatch(SysMsg *msg) {
             rt->move->pendingMove.vx = 0;
             rt->move->pendingMove.vy = 0;
             rt->move->pendingMove.vz = 0;
-            rt->move->pos.vx = frame->matrix.t[0];
-            rt->move->pos.vy = frame->matrix.t[1];
-            rt->move->pos.vz = frame->matrix.t[2];
+            rt->move->translation.cur.pos.vx = frame->matrix.t[0];
+            rt->move->translation.cur.pos.vy = frame->matrix.t[1];
+            rt->move->translation.cur.pos.vz = frame->matrix.t[2];
             frame->matrix.t[0] = saved.vx;
             frame->matrix.t[1] = saved.vy;
             frame->matrix.t[2] = saved.vz;
-            EGSFrameLookAtPoint(frame, 0, &move->pos, 0);
+            EGSFrameLookAtPoint(frame, 0, &move->translation.cur.pos, 0);
             if (rt->flags0 & GOBJ_FLAG0_ACTIVE) {
                 SysPostMessage(MSG_UPDATE, 4, rt->id, rt->id, 0, 0, 0, 0);
             }
@@ -1282,8 +1282,8 @@ void SPOTLIGHTObjDispatch(SysMsg *msg) {
         }
         PathSetupEX(rt, 1);
         if (rt->move != NULL) {
-            PathGetPoint(rt, 0, &rt->move->pos);
-            rt->move->pos.vy = -rt->move->pos.vy;
+            PathGetPoint(rt, 0, &rt->move->translation.cur.pos);
+            rt->move->translation.cur.pos.vy = -rt->move->translation.cur.pos.vy;
         }
         light = EGSMemMalloc(0x40);
         gameObjectsInfo[rt->id].refId = (s32)light;

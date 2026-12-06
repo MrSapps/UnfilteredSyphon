@@ -121,8 +121,8 @@ int NPCPickNPCTarget(s16 id);
 
 #define NPC_FLAG_GUARDS_REF 0x20000000 /* shoots at what its gameObjectsInfo refId attacks */
 
-/* MoveInfo +0x20: head position */
-#define MOVE_HEAD(m) (*(VECTOR *)&(m)->unk010[0x10])
+/* MoveInfo +0x20 (translation.cur.vel) read as the head position */
+#define MOVE_HEAD(m) ((m)->translation.cur.vel)
 
 typedef struct TargetPoly {
     /* 0x00 */ s32 numVerts;
@@ -285,8 +285,8 @@ void TargetScoreAngle(GameObjectRuntime *rt) {
     s32 score = 0;
 
     frame = rt->anim->frame;
-    myPos = rt->move->pos;
-    otherPos = other->move->pos;
+    myPos = rt->move->translation.cur.pos;
+    otherPos = other->move->translation.cur.pos;
     fwd.vx = frame->matrix.m[0][2];
     fwd.vy = frame->matrix.m[1][2];
     fwd.vz = frame->matrix.m[2][2];
@@ -492,8 +492,8 @@ u8 TargetCanSee(GameObjectRuntime *rt, s32 targetId, u8 wide) {
     if (t->flags23 & GOBJ_FLAG23_DISABLED) {
         goto invisible;
     }
-    me = rt->move->pos;
-    tpos = t->move->pos;
+    me = rt->move->translation.cur.pos;
+    tpos = t->move->translation.cur.pos;
     if (((void **)t->anim)[CAMERA_DISPLAY->id] == NULL) {
         goto invisible;
     }
@@ -740,8 +740,8 @@ int TargetFindNext(GameObjectRuntime *rt) {
     best = -1;
     bestAngle = 0x1000;
     cur = gameObjectsInfo[rt->target->targetId].runtime;
-    me = rt->move->pos;
-    tpos = cur->move->pos;
+    me = rt->move->translation.cur.pos;
+    tpos = cur->move->translation.cur.pos;
     d.vx = tpos.vx - me.vx;
     d.vy = tpos.vy - me.vy;
     d.vz = tpos.vz - me.vz;
@@ -764,7 +764,7 @@ int TargetFindNext(GameObjectRuntime *rt) {
                 VECTOR opos;
                 s32 angle;
 
-                opos = other->move->pos;
+                opos = other->move->translation.cur.pos;
                 d.vx = opos.vx - me.vx;
                 d.vy = opos.vy - me.vy;
                 d.vz = opos.vz - me.vz;
@@ -899,9 +899,9 @@ void TargetAimCAS(s16 id) {
         aim.vx = EGSMathFIXMul(dir.vx, 0xA0000);
         aim.vy = EGSMathFIXMul(dir.vy, 0xA0000);
         aim.vz = EGSMathFIXMul(dir.vz, 0xA0000);
-        aim.vx = rt->move->pos.vx + aim.vx;
-        aim.vy = rt->move->pos.vy + aim.vy;
-        aim.vz = rt->move->pos.vz + aim.vz;
+        aim.vx = rt->move->translation.cur.pos.vx + aim.vx;
+        aim.vy = rt->move->translation.cur.pos.vy + aim.vy;
+        aim.vz = rt->move->translation.cur.pos.vz + aim.vz;
         AnimateGobjRequestAim(rt, &aim, 1, 0);
     }
 }
@@ -1041,14 +1041,14 @@ s32 TargetShoot(GameObjectRuntime *rt, u8 canHit) {
     dir.vy = rt->anim->frame->matrix.m[1][2];
     dir.vz = rt->anim->frame->matrix.m[2][2];
     dir.vy = -dir.vy;
-    me = rt->move->pos;
+    me = rt->move->translation.cur.pos;
     if (rt->target->targetId >= 0) {
         t = gameObjectsInfo[rt->target->targetId].runtime;
         tdir.vx = t->anim->frame->matrix.m[0][2];
         tdir.vy = t->anim->frame->matrix.m[1][2];
         tdir.vz = t->anim->frame->matrix.m[2][2];
         tdir.vy = -tdir.vy;
-        tpos = t->move->pos;
+        tpos = t->move->translation.cur.pos;
         if (gWeaponInfo[weapon].holdType == WEAPON_HOLD_LONG) {
             visible = TargetViewConeCheck(rt->id, &me, &dir, TARGET_VIEW_RANGE, 0x800, &tpos);
         }

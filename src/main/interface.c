@@ -1348,9 +1348,9 @@ void InterfaceRadarUpdate(void) {
                 level = 0;
             }
         }
-        pos.vx = obj->move->pos.vx - gObjPlayer->move->pos.vx;
-        pos.vy = obj->move->pos.vy - gObjPlayer->move->pos.vy;
-        pos.vz = obj->move->pos.vz - gObjPlayer->move->pos.vz;
+        pos.vx = obj->move->translation.cur.pos.vx - gObjPlayer->move->translation.cur.pos.vx;
+        pos.vy = obj->move->translation.cur.pos.vy - gObjPlayer->move->translation.cur.pos.vy;
+        pos.vz = obj->move->translation.cur.pos.vz - gObjPlayer->move->translation.cur.pos.vz;
         ApplyMatrixLV(&m, &pos, &pos);
         InterfaceRadarPlaceNPC(i, &pos);
         if (type == 0x35) {
@@ -1378,9 +1378,9 @@ void InterfaceRadarUpdate(void) {
     }
     if (mBombPointerOn != 0) {
         if (mBombPosition.vx != 0 || mBombPosition.vy != 0 || mBombPosition.vz != 0) {
-            pos.vx = mBombPosition.vx - gObjPlayer->move->pos.vx;
-            pos.vy = mBombPosition.vy - gObjPlayer->move->pos.vy;
-            pos.vz = mBombPosition.vz - gObjPlayer->move->pos.vz;
+            pos.vx = mBombPosition.vx - gObjPlayer->move->translation.cur.pos.vx;
+            pos.vy = mBombPosition.vy - gObjPlayer->move->translation.cur.pos.vy;
+            pos.vz = mBombPosition.vz - gObjPlayer->move->translation.cur.pos.vz;
             ApplyMatrixLV(&m, &pos, &pos);
             InterfaceRadarUpdateBombPointer(&pos);
         } else {
@@ -2019,7 +2019,7 @@ void InterfaceTargetGetAimPoint(VECTOR *out) {
         out->vy = (a.vy * 3 + b.vy) >> 2;
         out->vz = (a.vz * 3 + b.vz) >> 2;
     } else {
-        *out = obj->move->pos;
+        *out = obj->move->translation.cur.pos;
     }
 }
 

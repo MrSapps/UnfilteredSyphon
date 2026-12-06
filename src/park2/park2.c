@@ -121,13 +121,7 @@ typedef struct CASAction {
     /* 0x1C */ void *events;
 } CASAction; /* size 0x20 */
 
-/* GameObjectRuntime.move: the fields used here of movement.c's MovementInfo */
-typedef struct MovementInfo {
-    /* 0x000 */ VECTOR pos;
-    /* 0x010 */ u8 unk010[0x11C];
-    /* 0x12C */ s32 unk12C; /* height of the ground below */
-} MovementInfo;
-#define MOVE(gobj) ((MovementInfo *)(gobj)->move)
+#define MOVE(gobj) ((MoveInfo *)(gobj)->move)
 
 /* NPCInfo fields past the shared definition (npc.c's NPC) */
 typedef struct HansNPC {
@@ -742,7 +736,7 @@ static void FlamethrowerUpdate(void) {
     onFire = gPlayerOnFireFlag;
     CameraGetDisplay(gCamera, display);
     EGSDisplaySetupTransformWorldToScreen(display[0]);
-    playerPos = MOVE(gObjPlayer)->pos;
+    playerPos = MOVE(gObjPlayer)->translation.cur.pos;
     for (i = 0; i < FLAME_JET_COUNT; i++) {
         poly = &mFlamethrowerJet[i];
         if (i != FLAME_JET_COUNT - 1) {
@@ -941,7 +935,7 @@ static s32 FlamethrowerFire(VECTOR *target) {
             end->vy = mHans->target->targetPos.vy;
             end->vz = mHans->target->targetPos.vz;
         }
-        mFlamethrowerEnd[mNextJet].vy = MOVE(gObjPlayer)->unk12C;
+        mFlamethrowerEnd[mNextJet].vy = MOVE(gObjPlayer)->height;
         nrm = &mFlamethrowerEndNormal[mNextJet];
         nrm->vx = mHans->target->targetNormal.vx;
         nrm->vy = mHans->target->targetNormal.vy;

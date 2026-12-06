@@ -594,7 +594,7 @@ void NPCInitHostageTaker(s32 id) {
     } else {
         npc->flags = flags & ~0x10;
         (cur)->npc->flags &= ~0x1000000;
-        NPCSound(5, &cur->move->pos, 32000, cur->id);
+        NPCSound(5, &cur->move->translation.cur.pos, 32000, cur->id);
     }
     (taker)->npc->nameMsgId = 99;
     taker->target->targetId = gameObjectsInfo[cur->id].refId;
@@ -741,7 +741,7 @@ s32 NPCPickNPCTarget(s32 self) {
                     npc->flags &= ~0x2000000;
                 }
             } else {
-                pos = obj->move->pos;
+                pos = obj->move->translation.cur.pos;
                 getNPCIndex = 0;
                 j = 0;
                 NPC_SCAN_IDS(id, j)
@@ -761,7 +761,7 @@ s32 NPCPickNPCTarget(s32 self) {
                             mFaction1AliveCount++;
                         }
                         if ((u8)!((obj)->npc->nameMsgId & 1) != (u8)!((o)->npc->nameMsgId & 1)) {
-                            EGSGeometry_GetFuzzyDistancePoint2Point(&pos, &o->move->pos, &dist);
+                            EGSGeometry_GetFuzzyDistancePoint2Point(&pos, &o->move->translation.cur.pos, &dist);
                             if (dist < best) {
                                 target = id;
                                 best = dist;
@@ -782,14 +782,14 @@ s32 NPCPickNPCTarget(s32 self) {
             VECTOR other;
 
             mActiveNPCId = obj->id;
-            pos = obj->move->pos;
+            pos = obj->move->translation.cur.pos;
             getNPCIndex = 0;
             j = 0;
             NPC_SCAN_IDS(id, j)
             while (id >= 0) {
                 if (id != obj->id) {
                     o = gameObjectsInfo[id].runtime;
-                    other = o->move->pos;
+                    other = o->move->translation.cur.pos;
                     EGSGeometry_GetFuzzyDistancePoint2Point(&pos, &other, &dist2);
                     if (o->healthInfo->health != -1) {
                         VecDiffFlatNorm(&mRetreatDir, &pos, &other);
@@ -819,7 +819,7 @@ s32 NPCPickNPCTarget(s32 self) {
         player:
             target = gPlayerOffset;
         } else {
-            other = obj->move->pos;
+            other = obj->move->translation.cur.pos;
             getNPCIndex = 0;
             j = 0;
             NPC_SCAN_IDS(id, j)
@@ -827,7 +827,7 @@ s32 NPCPickNPCTarget(s32 self) {
             if ((obj)->npc->nameMsgId & 1) {
                 if (gSysInfo.level != LEVEL_PARK || (obj->id & 1)) {
                     target = gPlayerOffset;
-                    EGSGeometry_GetFuzzyDistancePoint2Point(&other, &gObjPlayer->move->pos, &best);
+                    EGSGeometry_GetFuzzyDistancePoint2Point(&other, &gObjPlayer->move->translation.cur.pos, &best);
                 } else {
                     target = -1;
                 }
@@ -844,7 +844,7 @@ s32 NPCPickNPCTarget(s32 self) {
                             copBest = (o)->npc->pcDist;
                         }
                         if ((obj)->npc->nameMsgId & 1) {
-                            EGSGeometry_GetFuzzyDistancePoint2Point(&other, &o->move->pos, &d3);
+                            EGSGeometry_GetFuzzyDistancePoint2Point(&other, &o->move->translation.cur.pos, &d3);
                             if (d3 < best) {
                                 target = id;
                                 best = d3;
@@ -856,7 +856,7 @@ s32 NPCPickNPCTarget(s32 self) {
                             cop2Best = (o)->npc->pcDist;
                         }
                         if (!((obj)->npc->nameMsgId & 1)) {
-                            EGSGeometry_GetFuzzyDistancePoint2Point(&other, &o->move->pos, &d4);
+                            EGSGeometry_GetFuzzyDistancePoint2Point(&other, &o->move->translation.cur.pos, &d4);
                             if (d4 < best) {
                                 target = id;
                                 best = d4;
@@ -917,7 +917,7 @@ void NPCSound(s32 kind, VECTOR *pos, s32 radius, s32 srcId) {
                 obj = gameObjectsInfo[id].runtime;
                 npc = (obj)->npc;
                 if (npc->soundRadius == 0 && npc != NULL) {
-                    EGSGeometry_GetFuzzyDistancePoint2Point(pos, &obj->move->pos, &dist);
+                    EGSGeometry_GetFuzzyDistancePoint2Point(pos, &obj->move->translation.cur.pos, &dist);
                     if (dist < radius) {
                         npc->soundRadius = radius;
                         npc->soundKind = kind;
@@ -965,7 +965,7 @@ void NPCSoundGobj(s32 kind, s32 id, VECTOR *pos, s32 radius) {
         }
         if (id == gPlayerOffset || (obj->npc != NULL && (!((obj)->npc->flags & 1) || obj->target->targetId == gPlayerOffset))) {
             if (pos == NULL) {
-                pos = &obj->move->pos;
+                pos = &obj->move->translation.cur.pos;
             }
             NPCSound(kind, pos, radius, id);
         }
@@ -1186,7 +1186,7 @@ void NPCDeadContactTheLiving(Gobj *dead) {
     Gobj *obj;
     NPC *npc;
     s32 dist;
-    VECTOR *pos = &dead->move->pos;
+    VECTOR *pos = &dead->move->translation.cur.pos;
 
     id = NPCGetFirstID();
     while (id >= 0) {
@@ -1194,7 +1194,7 @@ void NPCDeadContactTheLiving(Gobj *dead) {
         if (obj->healthInfo->health > 0) {
             npc = (obj)->npc;
             if (npc != NULL) {
-                EGSGeometry_GetFuzzyDistancePoint2Point(&obj->move->pos, pos, &dist);
+                EGSGeometry_GetFuzzyDistancePoint2Point(&obj->move->translation.cur.pos, pos, &dist);
                 if (dist < 0x1E0 && npc->awareness != NPC_AWARE_ALERT) {
                     NPCSetAwarenessLevel(obj, NPC_AWARE_SUSPICIOUS, 0, 1);
                 }
@@ -1242,12 +1242,12 @@ void npcGrenadeLanded(s32 which) {
     if (!(npcGrenadeLandedCheck & (which + 1))) {
         safe = 1;
         obj = NULL;
-        grenade = &mGrenadeGobj[which]->move->pos;
+        grenade = &mGrenadeGobj[which]->move->translation.cur.pos;
         id = NPCGetFirstID();
         while (id >= 0) {
             obj = gameObjectsInfo[id].runtime;
             if (obj->healthInfo->health > 0 && (obj)->npc->awareness != NPC_AWARE_NONE) {
-                EGSGeometry_GetFuzzyDistancePoint2Point(&obj->move->pos, grenade, &dist);
+                EGSGeometry_GetFuzzyDistancePoint2Point(&obj->move->translation.cur.pos, grenade, &dist);
                 if (dist < 0xA00) {
                     npc = (obj)->npc;
                     npc->pathTicks = 0;
@@ -1299,17 +1299,17 @@ PathPoint *path;
 
     if (npcGrenadeLandedCheck) {
         if (npcGrenadeLandedCheck & 1) {
-            EGSGeometry_GetFuzzyDistancePoint2Point(&mGrenadeGobj[0]->move->pos, &mNPCPos, &dist);
+            EGSGeometry_GetFuzzyDistancePoint2Point(&mGrenadeGobj[0]->move->translation.cur.pos, &mNPCPos, &dist);
             if (dist < 0xA00) {
-                goal = &mGrenadeGobj[0]->move->pos;
+                goal = &mGrenadeGobj[0]->move->translation.cur.pos;
                 do {
                     range = 0x780;
                 } while (0);
             }
         } else if (npcGrenadeLandedCheck & 2) {
-            EGSGeometry_GetFuzzyDistancePoint2Point(&mGrenadeGobj[1]->move->pos, &mNPCPos, &dist);
+            EGSGeometry_GetFuzzyDistancePoint2Point(&mGrenadeGobj[1]->move->translation.cur.pos, &mNPCPos, &dist);
             if (dist < 0x500) {
-                goal = &mGrenadeGobj[1]->move->pos;
+                goal = &mGrenadeGobj[1]->move->translation.cur.pos;
                 range = 0x3C0;
             }
         }
@@ -1331,7 +1331,7 @@ PathPoint *path;
                 return path[npc->curPoint].links[0];
             }
             if (obj->target->targetId >= 0) {
-                goal = &gameObjectsInfo[obj->target->targetId].runtime->move->pos;
+                goal = &gameObjectsInfo[obj->target->targetId].runtime->move->translation.cur.pos;
                 range = 32;
             } else {
                 range = 32000;
@@ -1585,10 +1585,10 @@ s32 NPCViewConeCheck(Gobj *obj) {
                 dir.vy = npc->lastSeenPos.vy - mNPCPos.vy;
                 dir.vz = npc->lastSeenPos.vz - mNPCPos.vz;
             } else if (tid >= 0) {
-                dir.vx = gameObjectsInfo[tid].runtime->move->pos.vx - mNPCPos.vx;
-                dir.vy = gameObjectsInfo[tid].runtime->move->pos.vy - mNPCPos.vy;
-                dir.vz = gameObjectsInfo[tid].runtime->move->pos.vz - mNPCPos.vz;
-                tpos = gameObjectsInfo[tid].runtime->move->pos;
+                dir.vx = gameObjectsInfo[tid].runtime->move->translation.cur.pos.vx - mNPCPos.vx;
+                dir.vy = gameObjectsInfo[tid].runtime->move->translation.cur.pos.vy - mNPCPos.vy;
+                dir.vz = gameObjectsInfo[tid].runtime->move->translation.cur.pos.vz - mNPCPos.vz;
+                tpos = gameObjectsInfo[tid].runtime->move->translation.cur.pos;
                 eye = &tpos;
             } else {
                 dir.vx = (*obj->anim->frames)->matrix.m[0][2];
@@ -1648,7 +1648,7 @@ u8 NPCGetMoveMode(Gobj *obj) {
         }
         dist = 0xC80;
         if (obj->target->targetId >= 0) {
-            EGSGeometry_GetFuzzyDistancePoint2Point(&mNPCPos, &gameObjectsInfo[obj->target->targetId].runtime->move->pos,
+            EGSGeometry_GetFuzzyDistancePoint2Point(&mNPCPos, &gameObjectsInfo[obj->target->targetId].runtime->move->translation.cur.pos,
                                                     &dist);
         }
         if (*(u8 *)&gameObjectsInfo[obj->id].flags24 == 0
@@ -1897,9 +1897,9 @@ void NPCPathDeltaToAction(PathPoint *path, Gobj *obj, VECTOR *target, VECTOR *ou
     VECTOR d;
     MoveInfo *move = obj->move;
 
-    d.vx = target->vx - move->pos.vx;
+    d.vx = target->vx - move->translation.cur.pos.vx;
     d.vy = 0;
-    d.vz = target->vz - move->pos.vz;
+    d.vz = target->vz - move->translation.cur.pos.vz;
     GTEMath_VectorNormal(&d, out);
 }
 
@@ -2556,7 +2556,7 @@ void NPCIQEveryFrame(Gobj *obj) {
     Gobj *t;
 
     if (npc->awareness != NPC_AWARE_NONE && !((gExeTick + obj->id) & 0x1F)) {
-        NPCSound(5, &obj->move->pos, 0x3C0, obj->id);
+        NPCSound(5, &obj->move->translation.cur.pos, 0x3C0, obj->id);
     }
     if (npc->flags & NPC_FLAG_POINT_ACTION) {
         step = npc->scriptStep;
@@ -2704,7 +2704,7 @@ void NPCIQEveryFrame(Gobj *obj) {
                         npc->dir.vy = 0;
                         npc->dir.vz = pos.vz - mNPCPos.vz;
                         npc->groundY = pt.vy;
-                        obj->move->unk12C = pt.vy;
+                        obj->move->height = pt.vy;
                         GTEMath_VectorNormal(&npc->dir, &npc->dir);
                         mMoveDir = npc->dir;
                         npc->flags &= ~NPC_FLAG_NEXT_POINT;
@@ -2758,9 +2758,9 @@ void NPCIQEveryFrame(Gobj *obj) {
 
                 t = gameObjectsInfo[obj->target->targetId].runtime;
                 v = &mMoveDir;
-                v->vx = t->move->pos.vx - mNPCPos.vx;
-                mMoveDir.vy = t->move->pos.vy - mNPCPos.vy;
-                mMoveDir.vz = t->move->pos.vz - mNPCPos.vz;
+                v->vx = t->move->translation.cur.pos.vx - mNPCPos.vx;
+                mMoveDir.vy = t->move->translation.cur.pos.vy - mNPCPos.vy;
+                mMoveDir.vz = t->move->translation.cur.pos.vz - mNPCPos.vz;
                 mMoveDir.vy = 0;
                 GTEMath_VectorNormal(v, v);
             } else {
@@ -3419,7 +3419,7 @@ s32 NPCKill(s32 id, VECTOR *dir) {
             NPC_MOVE(obj)->pathCtrl->from = a;
             NPC_MOVE(obj)->pathCtrl->to = b;
             npc->groundY = b.vy;
-            obj->move->unk12C = b.vy;
+            obj->move->height = b.vy;
             refId = gameObjectsInfo[obj->id].refId;
             ret = 15;
             if (refId >= 0 && (ref = gameObjectsInfo[refId].runtime) != NULL && (type = GOBJ_TYPE(ref->id)) == 0x37
@@ -3444,7 +3444,7 @@ s32 NPCKill(s32 id, VECTOR *dir) {
             a.vx = mPath[found].x;
             a.vy = mPath[found].y;
             a.vz = mPath[found].z;
-            b = obj->move->pos;
+            b = obj->move->translation.cur.pos;
             b.vy = a.vy;
             NPC_MOVE(obj)->pathCtrl->active = 1;
             NPC_MOVE(obj)->pathCtrl->from = b;
@@ -3814,7 +3814,7 @@ void NPCLosUpdateOtherStuff(s32 id) {
     TargetInfo *target;
     s16 bonus;
 
-    mPCPos = gameObjectsInfo[gPlayerOffset].runtime->move->pos;
+    mPCPos = gameObjectsInfo[gPlayerOffset].runtime->move->translation.cur.pos;
     if (id == gPlayerOffset) {
         npcVisibilityDistance = gActivationDistance = EGSDisplayGetFuzzyFoggedOutDistance();
         if (gSysInfo.level == LEVEL_PARK) {
@@ -3833,7 +3833,7 @@ void NPCLosUpdateOtherStuff(s32 id) {
     } else {
         obj = gameObjectsInfo[id].runtime;
         npc = (obj)->npc;
-        mNPCPos = obj->move->pos;
+        mNPCPos = obj->move->translation.cur.pos;
         LevelGetPathInfo(obj->id, &start, &path);
         point.vx = path[npc->curPoint].x;
         point.vy = path[npc->curPoint].y;
@@ -3864,7 +3864,7 @@ void NPCLosUpdateOtherStuff(s32 id) {
                 VECTOR pc;
                 s32 d;
 
-                pc = gameObjectsInfo[gPlayerOffset].runtime->move->unk10C;
+                pc = gameObjectsInfo[gPlayerOffset].runtime->move->lowest;
                 pos.vx = obj->anim->frame->matrix.t[0];
                 pos.vy = obj->anim->frame->matrix.t[1];
                 pos.vz = obj->anim->frame->matrix.t[2];
@@ -3874,7 +3874,7 @@ void NPCLosUpdateOtherStuff(s32 id) {
                 if (d < 0xA0) {
                     NPCDropPickupStuff(obj->id);
                 }
-            } else if (obj->move->collFlags & 0x100000) {
+            } else if (obj->move->edgeFlags & 0x100000) {
                 NPCDropPickupStuff(obj->id);
             }
         }
@@ -3936,7 +3936,7 @@ void NPCTakeShot(Gobj *obj, s32 dist) {
             || (obj->target->targetId != gPlayerOffset && gameObjectsInfo[obj->id].refId <= 0 && gSysInfo.level != LEVEL_CATACOMB)) {
             if (obj->target->targetId >= 0) {
                 EGSGeometry_GetFuzzyDistancePoint2Point(&mNPCPos,
-                                                        &gameObjectsInfo[obj->target->targetId].runtime->move->pos, &d);
+                                                        &gameObjectsInfo[obj->target->targetId].runtime->move->translation.cur.pos, &d);
                 if (d > 0x140) {
                     restore = obj->target->targetId;
                     target->targetId = -1;
@@ -3946,7 +3946,7 @@ void NPCTakeShot(Gobj *obj, s32 dist) {
         hit = TargetShoot(obj, 0, 0);
         CASRequestAction(obj->id, 0x15);
         {
-            VECTOR pos = obj->move->pos; /* unused */
+            VECTOR pos = obj->move->translation.cur.pos; /* unused */
         }
         EGSAnimGunFlash2(obj->anim, 2, gWeaponInfo[NPC_WEAPON(obj->id, f)].flashColor);
         SysSoundSetShootingExciteLevel();
@@ -3993,7 +3993,7 @@ void NPCDoShootingSchedule(void) {
                 npc = (obj)->npc;
                 flags = npc->flags;
                 if (npc->burstShots && (flags & 0x20000) && (!(flags & 0x10000) || obj->id == mActiveNPCId)
-                    && (obj->move->collFlags & 0x100000) && npc->casAction == 0) {
+                    && (obj->move->edgeFlags & 0x100000) && npc->casAction == 0) {
                     NPCTakeShot(obj, npc->pcDist);
                 }
                 return;
@@ -4165,7 +4165,7 @@ void NPCLosCheck(void) {
 
         if (obj->healthInfo->health <= 0 && mLosCheckPhase > 0) {
             if (id != gPlayerOffset) {
-                b = gameObjectsInfo[gPlayerOffset].runtime->move->unk10C;
+                b = gameObjectsInfo[gPlayerOffset].runtime->move->lowest;
                 a.vx = obj->anim->frame->matrix.t[0];
                 a.vy = obj->anim->frame->matrix.t[1];
                 a.vz = obj->anim->frame->matrix.t[2];
@@ -4178,7 +4178,7 @@ void NPCLosCheck(void) {
             NPCLosP2P p2p;
 
             obj = gameObjectsInfo[id].runtime;
-            b = obj->move->unk10C;
+            b = obj->move->lowest;
             b.vy += 0x20;
             a.vx = gCamera->display->frame->matrix.t[0];
             a.vy = gCamera->display->frame->matrix.t[1];
@@ -4746,8 +4746,8 @@ void NPCHazmatProximityCheck(Gobj *arg) {
     u32 dist;
 
     if (obj->healthInfo->health > 0) {
-        pc = gObjPlayer->move->pos;
-        me = obj->move->pos;
+        pc = gObjPlayer->move->translation.cur.pos;
+        me = obj->move->translation.cur.pos;
         EGSGeometry_GetFuzzyXZDistancePoint2Point(&me, &pc, &dist);
         if (dist < 0xF00) {
             SysExeTickQueueTimer(NPCHazmatProximityCheck, 2, arg);
@@ -4888,7 +4888,7 @@ void NPCInteractRangeCheck(Gobj *obj) {
     u8 was;
 
     if (!(obj->flags0 & GOBJ_FLAG0_USED)) {
-        pc = gObjPlayer->move->unk10C;
+        pc = gObjPlayer->move->lowest;
         pos.vx = obj->anim->frame->matrix.t[0];
         pos.vy = obj->anim->frame->matrix.t[1];
         pos.vz = obj->anim->frame->matrix.t[2];

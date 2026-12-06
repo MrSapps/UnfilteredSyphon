@@ -294,7 +294,7 @@ void SaveStoreContinue(void) {
     mContinueData.orient[1] = gObjPlayer->anim->frame->matrix.m[1][2];
     mContinueData.orient[2] = gObjPlayer->anim->frame->matrix.m[2][2];
     mContinueData.orient[1] = -mContinueData.orient[1];
-    *(VECTOR *)mContinueData.position = gObjPlayer->move->pos;
+    *(VECTOR *)mContinueData.position = gObjPlayer->move->translation.cur.pos;
     mContinueData.position[1] = FriendlyGobjGetReferenceY(gObjPlayer, 1) + 0x69;
 #line 325
     ASSERT(gObjectives != NULL);

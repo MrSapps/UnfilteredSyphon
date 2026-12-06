@@ -558,7 +558,7 @@ void SniperShoot(void) {
     GameObjectRuntime *rt;
     s32 bones;
 
-    from = gObjPlayer->move->pos;
+    from = gObjPlayer->move->translation.cur.pos;
     weapon = gCurrentWeapon;
     gObjPlayer->target->targetPos = mTargetPos;
     gObjPlayer->target->targetNormal = mTargetNormal;

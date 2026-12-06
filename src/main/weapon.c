@@ -274,7 +274,7 @@ void WeaponUpdate(void) {
                     anim->frame = &mWeaponFrames[i];
                     EGSDisplayAddAnim(gCamera->display, anim);
                 }
-                pos = gObjPlayer->move->pos;
+                pos = gObjPlayer->move->translation.cur.pos;
                 pos.vy = -pos.vy;
                 EGSGeometry_GetFuzzyDistancePoint2Point(&pos, &anim->frame->x, &dist);
                 if (dist < 0xC0) {
@@ -620,7 +620,7 @@ void WeaponDrop(Gobj *gobj, u8 keep) {
                     frame->m[1][1] = 0;
                     frame->m[1][2] = 0;
                     MatrixNormal_0(frame, frame);
-                    frame->y = -(((MoveInfo *)gobj->move)->unk12C + 0x28);
+                    frame->y = -(((MoveInfo *)gobj->move)->height + 0x28);
                     anim->pickupData = GOBJ_INFO_NPC_WEAPON(&gameObjectsInfo[gobj->id]);
                     if ((gobj->id == gPlayerOffset || (GOBJ_INFO_WORD(&gameObjectsInfo[gobj->id]) & GOBJ_INFO_FLAK_JACKET)) &&
                         gobj->healthInfo->armor != 0) {
@@ -919,8 +919,8 @@ void WeaponTaser(Gobj *gobj, u8 fire) {
                         VECTOR rot = { 0, 0x200, 0, 0 };
                         s32 dist;
 
-                        from = gobj->move->pos;
-                        to = gameObjectsInfo[gTaserGobjID].runtime->move->pos;
+                        from = gobj->move->translation.cur.pos;
+                        to = gameObjectsInfo[gTaserGobjID].runtime->move->translation.cur.pos;
                         dir.vx = from.vx - to.vx;
                         dir.vy = from.vy - to.vy;
                         dir.vz = from.vz - to.vz;

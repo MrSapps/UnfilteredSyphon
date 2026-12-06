@@ -1232,7 +1232,7 @@ void DOORObjInit(InitRuntime *rt, s32 type) {
             rt->flags1 = f;
             MovementGobjInit(rt, 0, 0, 0, 0);
             PhysicsGobjBasicInit(rt, 0x2000, 1);
-            CollisionGobjBasicInit(rt, rt->move->pos.vy, 0x666, 0x800, 1, 0xC00);
+            CollisionGobjBasicInit(rt, rt->move->translation.cur.pos.vy, 0x666, 0x800, 1, 0xC00);
         }
     }
     if (type == 0x71 || type == 0x76) {
@@ -1509,7 +1509,7 @@ void LIGHTObjInit(InitRuntime *rt, s32 type) {
     } else if (type == 0x6D) {
         MovementGobjInit(rt, 0, 0, 0, 0);
         PhysicsGobjBasicInit(rt, 0x10000, 1);
-        CollisionGobjBasicInit(rt, rt->move->pos.vy, 0, 0x1000, 0, 0x1000);
+        CollisionGobjBasicInit(rt, rt->move->translation.cur.pos.vy, 0, 0x1000, 0, 0x1000);
     } else if (type == 0x34) {
         rt->typeData = 0;
         rt->activationRange = 0xA0;
@@ -1550,7 +1550,7 @@ void ROTATINGObjInit(InitRuntime *rt) {
     rt->anim->unk09 = 0x40;
     MovementGobjInit(rt, 0, 0, 0, 0);
     PhysicsGobjBasicInit(rt, 0x2000, 1);
-    CollisionGobjBasicInit(rt, rt->move->pos.vy, 0x666, 0x1000, 0x800, 0);
+    CollisionGobjBasicInit(rt, rt->move->translation.cur.pos.vy, 0x666, 0x1000, 0x800, 0);
 }
 
 void SWITCHObjInit(InitRuntime *rt, s32 type) {
@@ -1666,7 +1666,7 @@ void TGTObjInit(InitRuntime *rt, s32 type) {
     case 0x66:
         MovementGobjInit(rt, 0, 0, 0, 0);
         PhysicsGobjBasicInit(rt, 0x3000, 1);
-        CollisionGobjBasicInit(rt, rt->move->pos.vy, 0x666, 0x1000, 0x800, 0);
+        CollisionGobjBasicInit(rt, rt->move->translation.cur.pos.vy, 0x666, 0x1000, 0x800, 0);
         rt->anim->unk09 = 0x40;
         rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         break;
@@ -1681,7 +1681,7 @@ void TGTObjInit(InitRuntime *rt, s32 type) {
         rt->anim->model->flags |= 0x8000;
         MovementGobjInit(rt, 0, 0, 0, 0);
         PhysicsGobjBasicInit(rt, 0x10000, 1);
-        CollisionGobjBasicInit(rt, rt->move->pos.vy, 0x666, 0x800, -1, 0xC00);
+        CollisionGobjBasicInit(rt, rt->move->translation.cur.pos.vy, 0x666, 0x800, -1, 0xC00);
         rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         break;
     case 0x38:

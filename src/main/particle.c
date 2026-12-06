@@ -4598,7 +4598,7 @@ void ParticleUpdate(void) {
             }
             EGSFrameSetPosition(mPointLights[0].frame, 0, &mWireEnd);
         }
-        floor = ((MoveInfo *)gameObjectsInfo[gPlayerOffset].runtime->move)->unk12C;
+        floor = ((MoveInfo *)gameObjectsInfo[gPlayerOffset].runtime->move)->height;
         if (floor > -0x7D00) {
             mDefaultFloorY = floor;
         }

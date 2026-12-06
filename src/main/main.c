@@ -71,7 +71,7 @@ void MainLoop(void) {
             case SYS_STATE_GAME:
             case SYS_STATE_EOL:
                 SysExecute();
-                gObjPlayer->move->unk100[0] = 0;
+                gObjPlayer->move->frozen = 0;
                 break;
             case SYS_STATE_TITLE:
                 TitleExecute();
@@ -111,7 +111,7 @@ void MainLoop(void) {
                 }
                 break;
             case SYS_STATE_STALL:
-                gObjPlayer->move->unk100[0] = 1;
+                gObjPlayer->move->frozen = 1;
                 CheckStreamRequests(0);
                 SysStallCheck();
                 break;

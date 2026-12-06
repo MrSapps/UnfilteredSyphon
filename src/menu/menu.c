@@ -1995,7 +1995,7 @@ void MenuSfxTest(void) {
 
     SysPauseSound(0);
     if (mSfxSampleCanBePlayedAgain) {
-        pos = gObjPlayer->move->pos;
+        pos = gObjPlayer->move->translation.cur.pos;
         SysPlaySong(SOUND_BLOCK_SFX, 0, 0, (s32)&pos);
         mSfxSampleCanBePlayedAgain = 0;
         EGSDisplayQueueInterrupt(MenuSoundTestDone, TEST_SOUND_TICKS, 0xE0C00000);
@@ -2734,7 +2734,7 @@ void MenuMapBuild(void) {
         mImagesMenu = MENU_MAP;
         if (maps > 0 && mMapLocators[gSysInfo.level] != NULL) {
             for (i = 0; i < maps; i++) {
-                pos = gObjPlayer->move->pos;
+                pos = gObjPlayer->move->translation.cur.pos;
                 quad = mMapArrow;
                 if (mMapLocators[gSysInfo.level](i, &pos, (u32 *)&pt[0])) {
                     mPlayerMapLocation.map = i;

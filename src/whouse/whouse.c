@@ -389,34 +389,9 @@ void iWhouseInit(void) {
 
 /*
  * Movement state of an object (GameObjectRuntime.move, 0x1B8 bytes): the fields used here of
- * movement.c's MovementInfo.
+ * movement.c's MoveInfo.
  */
-typedef struct MovementState {
-    /* 0x00 */ VECTOR pos;
-    /* 0x10 */ VECTOR delta;
-    /* 0x20 */ VECTOR vel;
-    /* 0x30 */ VECTOR accel;
-} MovementState;
-
-typedef struct MovementBasicInfo {
-    /* 0x00 */ MovementState cur;
-    /* 0x40 */ MovementState next;
-} MovementBasicInfo;
-
-typedef struct MovementInfo {
-    /* 0x000 */ MovementBasicInfo translation;
-    /* 0x080 */ MovementBasicInfo rotation;
-    /* 0x100 */ u8 frozen;
-    /* 0x101 */ u8 gravity;
-    /* 0x102 */ u8 unk102[6];
-    /* 0x108 */ u8 moved;
-    /* 0x109 */ u8 unk109[0x23];
-    /* 0x12C */ s32 unk12C; /* height */
-    /* 0x130 */ u8 unk130[0x74];
-    /* 0x1A4 */ u32 edgeFlags;
-} MovementInfo;
-
-#define MOVE(gobj) ((MovementInfo *)(gobj)->move)
+#define MOVE(gobj) ((MoveInfo *)(gobj)->move)
 
 s32 PathGetVelocity(GameObjectRuntime *gobj);
 void PathGetPoint(GameObjectRuntime *gobj, s32 index, VECTOR *out);
@@ -446,7 +421,7 @@ enum {
 /* Nearly zero, for the "has it stopped" check. */
 #define IN_RANGE(x) ((u32)((x) + 0x2000) <= 0x4000)
 
-static inline u8 PlatformIsStopped(MovementInfo *move) {
+static inline u8 PlatformIsStopped(MoveInfo *move) {
     if (((move->moved && (move->edgeFlags & 0x100000)) || !move->gravity) && IN_RANGE(move->translation.cur.vel.vx) &&
         IN_RANGE(move->translation.cur.vel.vy) && IN_RANGE(move->translation.cur.vel.vz)) {
         return 1;
@@ -457,7 +432,7 @@ static inline u8 PlatformIsStopped(MovementInfo *move) {
 /* Collapsing platform: shakes when stepped on, then tips over and falls. */
 void PLATFORMObjDispatch(SysMsg *msg) {
     GameObjectRuntime *m;
-    MovementInfo *move;
+    MoveInfo *move;
     VECTOR v;
     VECTOR w;
     VECTOR d;
@@ -489,7 +464,7 @@ void PLATFORMObjDispatch(SysMsg *msg) {
                 MOVE(m)->rotation.next.accel.vy += v.vy;
                 MOVE(m)->rotation.next.accel.vz += v.vz;
                 PathGetPoint(m, 1, &v);
-                MOVE(m)->unk12C = m->typeData = v.vy;
+                MOVE(m)->height = m->typeData = v.vy;
             } else if (m->flags0 & 1) {
                 z = 0x4FA4F;
                 if (m->flags0 & GOBJ_FLAG0_ON) {
@@ -501,7 +476,7 @@ void PLATFORMObjDispatch(SysMsg *msg) {
                 MOVE(m)->rotation.next.accel.vy += w.vy;
                 MOVE(m)->rotation.next.accel.vz += w.vz;
             }
-        } else if (PLATFORM_STATE(m) == PLATFORM_TIPPING && move->translation.cur.pos.vy < move->unk12C + 75) {
+        } else if (PLATFORM_STATE(m) == PLATFORM_TIPPING && move->translation.cur.pos.vy < move->height + 75) {
             v = move->translation.cur.accel;
             w = MOVE(m)->rotation.cur.accel;
             if ((u32)v.vy <= 10000 && w.vz == 0) {

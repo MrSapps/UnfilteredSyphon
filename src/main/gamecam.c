@@ -1062,9 +1062,9 @@ void GameCameraUpdateLeadAndWatchOffsets(void) {
         if (!GameCameraCheckMode(GAMECAM_MODE_LOOK) && !GameCameraCheckMode(GAMECAM_MODE_AIM) && !GameCameraCheckMode(GAMECAM_MODE_SNIPER) &&
             !GameCameraCheckMode(GAMECAM_MODE_FIRST_PERSON) &&
             !(gobj != NULL && gobj->move != NULL && gobj->move->coll != NULL && *(s32 *)gobj->move->coll == 1) &&
-            gobj->move->unk100[8]) {
+            gobj->move->moved) {
             if (gobj == NULL || gobj->move == NULL || gobj->move->coll == NULL) {
-                height = iFrameHeight(frame, gobj->move->unk12C, &pos);
+                height = iFrameHeight(frame, gobj->move->height, &pos);
                 if (height < 0xEA) {
                     offset.vy = offset.vy - (height - 0x69);
                 }
@@ -2641,7 +2641,7 @@ void GameCamScriptAimAtPlayerView(Gobj *cam) {
         pos.vz = frame->matrix.t[2];
         pos.vy = -pos.vy;
         EGSFrameTransformVector(&view->lead, frame, NULL, &lead);
-        rot = player->move->rot;
+        rot = player->move->rotation.cur.pos;
         angle = view->angle;
         angle.vy += rot.vy;
         iAngleMatrix(&angle, &m);
@@ -2920,7 +2920,7 @@ void GameCamDeathViewCASAnimCB(s16 id, u32 anim) {
         return;
     }
     GameSysSetLetterBoxMode(1);
-    pos = gobj->move->pos;
+    pos = gobj->move->translation.cur.pos;
     iGobjFacing(gobj, &dir);
     if (anim == 0x11 && (rand() & 1)) {
         dir.vx = -dir.vx;

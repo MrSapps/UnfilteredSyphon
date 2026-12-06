@@ -1731,8 +1731,8 @@ void JoystickGobjTurn(VECTOR *out) {
     cm->turnSpeedMoving = 0xC00;
     cm->turnSpeedStill = 0xC00;
     cm->turnSpeedMoving = 0xC00;
-    vel = gobj->move->unkA0;
-    angle = gobj->move->rot;
+    vel = gobj->move->rotation.cur.vel;
+    angle = gobj->move->rotation.cur.pos;
     angle.vx += JOY_FIX_TO_INT(vel.vx);
     angle.vy += JOY_FIX_TO_INT(vel.vy);
     angle.vz += JOY_FIX_TO_INT(vel.vz);
@@ -1768,9 +1768,9 @@ void JoystickGobjTurn(VECTOR *out) {
             } else {
                 push.vy = (vel.vy * 8 + step * 4) / 32;
             }
-            gobj->move->unkF0.vx += push.vx;
-            gobj->move->unkF0.vy += push.vy;
-            gobj->move->unkF0.vz += push.vz;
+            gobj->move->rotation.next.accel.vx += push.vx;
+            gobj->move->rotation.next.accel.vy += push.vy;
+            gobj->move->rotation.next.accel.vz += push.vz;
         }
     }
     if (cm->dir.vx != 0 || cm->dir.vy != 0 || cm->dir.vz != 0) {
