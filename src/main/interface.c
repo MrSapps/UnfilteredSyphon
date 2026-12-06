@@ -24,11 +24,6 @@
 #include "level.h"
 #include "title.h"
 
-typedef union IfacePointW {
-    s32 w; /* (y << 16) | x */
-    DVECTOR p;
-} IfacePointW;
-
 /* Sprite group handle used with SpriteShowMulti/SpriteHideMulti (8 bytes). */
 typedef struct IfaceMulti {
     /* 0x0 */ s16 x; /* group position, see SpriteSetMultiXY */
@@ -197,7 +192,11 @@ void InterfaceForceOff(void) {
     }
 }
 
-void InterfacePlaceQuad(EGSPolyF4 *poly, DVECTOR pos, s32 w, s32 h) {
+void InterfacePlaceQuad(poly, pos, w, h)
+    EGSPolyF4 *poly;
+    DVECTOR pos;
+    s32 w, h;
+{
     s32 left, right;
 
     if (poly->node == 0) {
@@ -305,37 +304,37 @@ static const u8 mMenuQuads[7][4] = {
     { 40, 42, 50, 48 },
 };
 
-static inline void iPointAdd(IfacePointW *pt, IfacePointW *d) {
-    pt->p.vx += d->p.vx;
-    pt->p.vy += d->p.vy;
+static inline void iPointAdd(EGSPrimXY *pt, EGSPrimXY *d) {
+    pt->pt.vx += d->pt.vx;
+    pt->pt.vy += d->pt.vy;
 }
 
 /* Offsets a packed screen point to the radar centre. */
 static inline s32 iRadarXY(s32 xy) {
-    IfacePointW pt;
+    EGSPrimXY pt;
     s32 center;
 
-    pt.w = xy;
+    pt.packed = xy;
     center = 0x50FF67;
-    iPointAdd(&pt, (IfacePointW *)&center);
+    iPointAdd(&pt, (EGSPrimXY *)&center);
     {
         u8 unused[8]; /* leftover: inlined, it still takes 8 bytes of the caller's frame */
     }
-    return pt.w;
+    return pt.packed;
 }
 
 /* iRadarXY(0) as InterfaceSetup has it: same code, but its leftover block is 16 bytes. */
 static inline s32 iRadarOrigin(void) {
-    IfacePointW pt;
+    EGSPrimXY pt;
     s32 center;
 
-    pt.w = 0;
+    pt.packed = 0;
     center = 0x50FF67;
-    iPointAdd(&pt, (IfacePointW *)&center);
+    iPointAdd(&pt, (EGSPrimXY *)&center);
     {
         u8 unused[16];
     }
-    return pt.w;
+    return pt.packed;
 }
 
 /* Matching notes: (&D[i])->pri = k in the prim loops makes the pri address a giv of the
@@ -953,27 +952,25 @@ void InterfaceDeleteBomb(void) {
 }
 
 void InterfaceRadarUpdateBombPointer(VECTOR *pos) {
-    IfacePointW pt;
-    IfacePointW center;
+    EGSPrimXY pt;
+    EGSPrimXY center;
     u32 f;
     s32 c;
     s32 col;
 
     if (pos != NULL) {
         if ((pos->vx < 0 ? -pos->vx : pos->vx) < 24 && (pos->vy < 0 ? -pos->vy : pos->vy) < 20) {
-            center.w = 0x50FF67;
+            center.packed = 0x50FF67;
             f = ~gSystemTick & 7;
             c = f << 5;
             col = ((c | 0x1F) << 16) | ((c & 0xFF) << 8) | (c & 0xFF);
             mBombPoly.color = col | 0x28000000;
-            pt.w = (u16)pos->vx | ((u16)pos->vy << 16);
+            pt.packed = (u16)pos->vx | ((u16)pos->vy << 16);
             iPointAdd(&pt, &center);
             {
                 u8 unused[8]; /* frame is 0x28: 8 bytes beyond pt/center (cf. iRadarXY) */
             }
-            /* passed as the word-aligned union (one lw from the stack); with the DVECTOR
-             * prototype the struct goes in as two halves. menu.c declares the parameter s32. */
-            ((void (*)(EGSPolyF4 *, IfacePointW, s32, s32))InterfacePlaceQuad)(&mBombPoly, pt, f >> 1, f >> 1);
+            InterfacePlaceQuad(&mBombPoly, pt, f >> 1, f >> 1);
             setSemiTrans(&mBombPoly.tag, 1);
             return;
         }
@@ -1034,13 +1031,13 @@ static inline void iRadarScale(MATRIX *out) {
 }
 
 static inline s32 iXYAdd(s32 xy, s32 d) {
-    IfacePointW pt;
+    EGSPrimXY pt;
     s32 delta;
 
     delta = d;
-    pt.w = xy;
-    iPointAdd(&pt, (IfacePointW *)&delta);
-    return pt.w;
+    pt.packed = xy;
+    iPointAdd(&pt, (EGSPrimXY *)&delta);
+    return pt.packed;
 }
 
 static inline void iFadeBox(EGSPolyF4 *box) {
@@ -2968,9 +2965,6 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
 #else
 INCLUDE_ASM("asm/main/nonmatchings/interface", InterfaceModeNightvisionAnimate);
 #endif
-
-extern EGSPolyF4 *gMenuPolys; /* menu background quads, [30] is the backdrop */
-extern EGSLineF *gMenuLines;  /* menu outline lines */
 
 /* Delete a line from the display if it is linked. Inlined, its parameter copy keeps cse2
  * from folding line+0x18/line+0x30 into absolute addresses. */

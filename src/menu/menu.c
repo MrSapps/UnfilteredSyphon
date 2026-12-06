@@ -331,10 +331,6 @@ typedef struct MapLocation {
 
 /* main.exe */
 extern s32 gAmbientLight;
-extern EGSLineF *gMenuLines;
-extern EGSPolyF4 *gMenuPolys;
-/* interface.c defines it with a DVECTOR pos; menu passes the packed word (one register) */
-void InterfacePlaceQuad(EGSPolyF4 *quad, s32 xy, s32 w, s32 h);
 
 /* The game view (display camera 0) behind the menu.  Through a pointer, the flags
  * access keeps its constant address (gCameraArray[0].flags gets it cse'd into a register). */

@@ -21,6 +21,11 @@ extern s32 gInterfaceCurrentMode;
 extern u8 gInterfaceOn;
 extern void *gInterfaceWindow;
 extern u8 gSpareTextWindow;
+extern EGSPolyF4 *gMenuPolys; /* menu background quads, [30] is the backdrop */
+extern EGSLineF *gMenuLines;  /* menu outline lines */
+/* (EGSPolyF4 *poly, DVECTOR pos, s32 w, s32 h): an old-style definition; callers pass pos as the
+ * packed y << 16 | x word */
+void InterfacePlaceQuad();
 void InterfaceAddNPC(s32 id);
 s16 InterfaceCountdownGet(void);
 void InterfaceCountdownReset(s32 ticks);
