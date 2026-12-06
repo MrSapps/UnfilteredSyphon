@@ -514,20 +514,20 @@ static inline void CobjHotBoxIsUnrotated(CobjInfo *node, u8 type, u8 *out) {
 
 /* Inverse of the box frame (the y axis flipped for game objects and models) */
 #define HB_GET_INV_MATRIX(node, type, mtx, out)              \
-    switch (type) {                                         \
-    case 1:                                                 \
-        *(out) = &HB_ROT(node)->mtx;                        \
-        break;                                              \
-    case 2:                                                 \
-        HB_FLIP_MATRIX(mtx, &HB_GOBJ(node)->frame->matrix);          \
-        EGSMath_MatrixInvert(&(mtx), &(mtx));               \
-        *(out) = &(mtx);                                    \
-        break;                                              \
-    case 3:                                                 \
-        HB_FLIP_MATRIX(mtx, &HB_MODEL(node)->frame->matrix);         \
-        EGSMath_MatrixInvert(&(mtx), &(mtx));               \
-        *(out) = &(mtx);                                    \
-        break;                                              \
+    switch (type) {                                          \
+    case 1:                                                  \
+        *(out) = &HB_ROT(node)->mtx;                         \
+        break;                                               \
+    case 2:                                                  \
+        HB_FLIP_MATRIX(mtx, &HB_GOBJ(node)->frame->matrix);  \
+        EGSMath_MatrixInvert(&(mtx), &(mtx));                \
+        *(out) = &(mtx);                                     \
+        break;                                               \
+    case 3:                                                  \
+        HB_FLIP_MATRIX(mtx, &HB_MODEL(node)->frame->matrix); \
+        EGSMath_MatrixInvert(&(mtx), &(mtx));                \
+        *(out) = &(mtx);                                     \
+        break;                                               \
     }
 
 static inline void CobjHotBoxGetOrigin(CobjInfo *node, u8 type, VECTOR *out) {
