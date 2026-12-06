@@ -1,4 +1,5 @@
 #include "common.h"
+#include "system.h"
 #include "onevector.h"
 #include "game.h"
 #include "gameobj.h"
@@ -853,7 +854,6 @@ s32 CobjHandleHotBoxXZ(CobjHotBoxModel **box, s32 arg1, u8 *out) {
     return 1;
 }
 
-void SysPostMessage(u8 id, u8 priority, s32 from, s32 to, s32 d0, s32 d1, s32 d2, s32 d3);
 
 /* Point query handed to CobjHandleHotBox */
 typedef struct CobjHotBoxQuery {
@@ -956,7 +956,7 @@ s32 CobjHandleHotBox(CobjNode *node, CobjHotBoxQuery *q, u8 *hit) {
             point.vz >= box.min.vz && point.vz <= box.max.vz) {
             *hit = 1;
             if (type == 2 && (node->flags & 2)) {
-                SysPostMessage(0x1A, 1, q->self->id, node->gobj->id, 0, 0, 0, 0);
+                SysPostMessage(MSG_TOUCH, 1, q->self->id, node->gobj->id, 0, 0, 0, 0);
             }
         }
     }

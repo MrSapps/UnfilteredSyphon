@@ -2779,10 +2779,6 @@ void GameCamCheckScriptCamDoneCallback(void (*done)()) {
 #define GAMECAM_NEAR(a, b) ((a) - (b) >= -3 && (a) - (b) <= 3)
 
 /* Object messages CAMERAObjDispatch handles */
-#define GAMECAM_MSG_INIT 2     /* object set-up */
-#define GAMECAM_MSG_TICK 10    /* re-posted to itself every frame while the shot runs */
-#define GAMECAM_MSG_TRIGGER 18 /* start the shot */
-#define GAMECAM_MSG_STOP 19
 
 /* Script camera object: TRIGGER starts a scripted shot, TICK steps it along its path, STOP
  * ends it, INIT sets the object up. ref holds TRIGGER's first refId and is reused by TICK (one
@@ -2801,7 +2797,7 @@ void CAMERAObjDispatch(SysMsg *msg) {
         return;
     }
     switch (msg->id) {
-    case GAMECAM_MSG_TRIGGER:
+    case MSG_TRIGGER:
         if (GOBJ_TYPE(gobj->id) != GOBJ_TYPE_CAMERA || gobj->healthInfo->health <= 0) {
             break;
         }
@@ -2832,7 +2828,7 @@ void CAMERAObjDispatch(SysMsg *msg) {
             }
         }
         GameCameraSetModeScripted(1, gobj, target, 1);
-    case GAMECAM_MSG_TICK: {
+    case MSG_UPDATE: {
         VECTOR eye;
         VECTOR eyeTarget;
         VECTOR watch;
@@ -2869,7 +2865,7 @@ void CAMERAObjDispatch(SysMsg *msg) {
             gobj->healthInfo->health = 0;
         }
         if (gobj->healthInfo->health > 0) {
-            SysPostMessage(GAMECAM_MSG_TICK, 4, gobj->id, gobj->id, 0, 0, 0, 0);
+            SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
         } else {
             player = gameObjectsInfo[gCASJoystickGobjID].runtime;
             GameCameraSetModeScripted(0, player, player, behind);
@@ -2882,10 +2878,10 @@ void CAMERAObjDispatch(SysMsg *msg) {
         }
         break;
     }
-    case GAMECAM_MSG_STOP:
+    case MSG_UNTRIGGER:
         gobj->healthInfo->health = 0;
         break;
-    case GAMECAM_MSG_INIT:
+    case MSG_INIT:
         if (GOBJ_TYPE(gobj->id) == GOBJ_TYPE_CAMERA || GOBJ_TYPE(gobj->id) == GOBJ_TYPE_CAMERA_TARGET) {
             gobj->npcState = 0;
             gobj->healthInfo->health = 10;

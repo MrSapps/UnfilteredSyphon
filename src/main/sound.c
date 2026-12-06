@@ -119,7 +119,6 @@ void SoundSetupFootsteps(void);
 typedef struct SoundFileName {
     char s[20];
 } SoundFileName;
-void SysPostMessage(u8 id, u8 priority, s32 from, s32 to, s32 d0, s32 d1, s32 d2, s32 d3);
 void SysPlayXA(s32 track, GameObjectRuntime *src, s32 arg2);
 void SysSoundPlayRandXA(XARandTable *table);
 u8 StreamLock(void);

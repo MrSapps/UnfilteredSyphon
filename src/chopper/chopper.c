@@ -23,11 +23,6 @@ static const char mEmptyString[] = "";
 #define CHOPPER_TYPE_LIGHT_TARGET 0x5F /* SPECIAL: what a spotlight shines on */
 
 /* Object messages (SysMsg.id) */
-#define MSG_INIT 2
-#define MSG_UPDATE 10 /* per-frame tick, the object re-posts it to itself */
-#define MSG_DAMAGED 13
-#define MSG_SAVE 41
-#define MSG_RESTORE 42
 
 /* GameObjectRuntime.flags0 */
 #define GOBJ_FLAG_USED 0x20
@@ -339,7 +334,7 @@ static s32 mHoverTicks;
 static s32 mSong;                /* current song, -1 if none */
 static s32 mAttackMode;
 static u8 mStrafeLeft;
-static u8 mRestored;             /* position set by MSG_RESTORE */
+static u8 mRestored;             /* position set by MSG_RESTORE_STATE */
 static s32 mUnused;              /* never referenced, but the original .bss has it */
 /*
  * TODO: mSpotPos.vx / .vy under second names (chopper.manual.txt). Through mSpotPos itself
@@ -1621,7 +1616,7 @@ void CHOPPERObjDispatch(SysMsg *msg) {
         }
         break;
     }
-    case MSG_SAVE: {
+    case MSG_SAVE_STATE: {
         SVec3 sv;
 
         sv.vx = chopperPos.vx;
@@ -1632,7 +1627,7 @@ void CHOPPERObjDispatch(SysMsg *msg) {
         *(s16 *)msg->data[1] = sv.vz;
         break;
     }
-    case MSG_RESTORE: {
+    case MSG_RESTORE_STATE: {
         VECTOR p;
         SVec3 sv;
 

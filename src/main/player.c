@@ -522,7 +522,7 @@ void PLAYERObjDispatch(SysMsg *msg) {
     frame = gobj->anim->frame;
     move = gobj->move;
     switch (msg->id) {
-    case 2:
+    case MSG_INIT:
         PlayerCreate(gobj, &frame, move);
         if (gSysInfo.level == 9) {
             TargetInitGobj(gobj, NULL, 3, 1);
@@ -539,7 +539,7 @@ void PLAYERObjDispatch(SysMsg *msg) {
         gCASJoystickGobjID = gobj->id;
         SniperSetupCamera();
         CASRequestAction(gobj->id, 1);
-        SysPostMessage(10, 4, gobj->id, gobj->id, 0, 0, 0, 0);
+        SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
         if (HANGpc != 0) {
             char buf[24];
 
@@ -548,7 +548,7 @@ void PLAYERObjDispatch(SysMsg *msg) {
             EGSDeviceUnhang();
         }
         break;
-    case 10:
+    case MSG_UPDATE:
         SoundProcessThreat(gobj);
         CASRequestAction(gobj->id, 2);
         if (gSniperMode != 0) {
@@ -564,9 +564,9 @@ void PLAYERObjDispatch(SysMsg *msg) {
             gobj->move->collFlags &= ~0x40000;
         }
         mInHazard = 0;
-        SysPostMessage(10, 4, gobj->id, gobj->id, 0, 0, 0, 0);
+        SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
         break;
-    case 11:
+    case MSG_TARGET_TOGGLE:
         if (gobj->cas->flags & 0x10) {
             gTargetModeFlag = 0;
             CASRequestAction(gobj->id, 0xC);
@@ -578,35 +578,35 @@ void PLAYERObjDispatch(SysMsg *msg) {
             CASRequestAction(gobj->id, 0x2D);
         }
         break;
-    case 30:
+    case MSG_RETARGET:
         if (gobj->cas->flags & 0x2000000) {
             CASRequestAction(gobj->id, 0x2B);
         }
         break;
-    case 20:
-    case 21:
-    case 22:
-    case 23:
-    case 24:
-    case 35:
-    case 36:
+    case MSG_TOGGLE:
+    case MSG_USE_COMPUTER:
+    case MSG_PICKUP_LOW:
+    case MSG_PICKUP_HIGH:
+    case MSG_OPEN:
+    case MSG_CALL_ELEVATOR:
+    case MSG_USE_DEVICE:
         mUseInfo = msg->id;
         D_801103BE = *(s32 *)((u8 *)msg + 4); /* not msg->from: keeps the load after the msg store */
         break;
-    case 25:
+    case MSG_USE_CANCEL:
         mUseInfo = 0;
         D_801103BE = -1;
         break;
-    case 7:
+    case MSG_FIRE:
         iPlayerShoot(gobj, 7);
         break;
-    case 8:
+    case MSG_FIRE_RELEASE:
         iPlayerShoot(gobj, 8);
         break;
-    case 32:
+    case MSG_DAMAGED_QUIET:
         LevelGameOver(-1);
         break;
-    case 13:
+    case MSG_DAMAGED:
         rumble = 0xE1;
         r = rand();
         ticks = r - r / 5 * 5; /* rand() % 5, spelled out: the % form reuses ticks for the quotient */
@@ -616,17 +616,17 @@ void PLAYERObjDispatch(SysMsg *msg) {
         }
         EGSDeviceControllerVibrate(0, 1, (u8)shortTicks);
         EGSDeviceControllerVibrate(1, rumble, (u8)(ticks + 10));
-        if (msg->from != 0xFFFE && msg->from == GOBJ_ID_666) {
+        if (msg->from != SYS_MSG_LEVEL && msg->from == GOBJ_ID_666) {
             if (gPlayerOnFireFlag == 2) {
                 NPCPutFireOnNPCMove(gPlayerOffset);
                 if (gobj->cas->flags & 0x400) {
-                    SysPostMessage(13, 4, msg->from, gobj->id, 0, 0, 0, 0);
+                    SysPostMessage(MSG_DAMAGED, 4, msg->from, gobj->id, 0, 0, 0, 0);
                     DamageGOBJ(-1, -1, gobj->id, 15, 0x4C);
                 } else {
                     gPlayerOnFireFlag = 0;
                 }
             } else {
-                SysPostMessage(13, 4, msg->from, gobj->id, 0, 0, 0, 0);
+                SysPostMessage(MSG_DAMAGED, 4, msg->from, gobj->id, 0, 0, 0, 0);
                 if (gPlayerOnFireFlag == 0) {
                     NPCPutFireOnNPCShow(gPlayerOffset);
                     gPlayerOnFireFlag = 1;
@@ -642,13 +642,13 @@ void PLAYERObjDispatch(SysMsg *msg) {
             }
         }
         break;
-    case 26:
+    case MSG_TOUCH:
         if (GOBJ_TYPE(msg->from) == 0x20 || gameObjectsInfo[msg->from].runtime->npcState == 9) {
             mInHazard = 1;
             gobj->move->collFlags |= 0x40000;
         }
         break;
-    case 37:
+    case MSG_RIDE_START:
         ((PlayerAnimView *)gameObjectsInfo[msg->from].runtime->anim)->riding = 1;
         if (gSniperMode != 0) {
             CASRequestAction(gobj->id, 0xD);
@@ -657,12 +657,12 @@ void PLAYERObjDispatch(SysMsg *msg) {
         JoystickDeactivate();
         GameCameraSetModeElevator(1, 0, 0);
         break;
-    case 38:
+    case MSG_RIDE_STOP:
         ((PlayerAnimView *)gameObjectsInfo[msg->from].runtime->anim)->riding = 0;
         GameCameraSetModeElevator(0, 0, 0);
         JoystickActivate();
         break;
-    case 40:
+    case MSG_RELOAD:
         if (gSniperMode == 0) {
             if (particleTaserState != 0) {
                 WeaponTaser(gobj, 0);
@@ -670,7 +670,7 @@ void PLAYERObjDispatch(SysMsg *msg) {
             CASRequestAction(gobj->id, 0x2E);
         }
         break;
-    case 43:
+    case MSG_RADIO_START:
         if (gPlayerOnFireFlag == 0) {
             if (GameCameraGetMode() != 0x13) {
                 if (gSniperMode != 0) {
@@ -684,10 +684,10 @@ void PLAYERObjDispatch(SysMsg *msg) {
             gPlayerRadioFlag = 1;
         }
         break;
-    case 44:
+    case MSG_RADIO_DONE:
         if (GameCameraGetMode() == 0x13) {
             primary = GameCameraGetPrimaryGobj();
-            SysPostMessage(0x13, 4, primary->id, primary->id, 0, 0, 0, 0);
+            SysPostMessage(MSG_UNTRIGGER, 4, primary->id, primary->id, 0, 0, 0, 0);
         } else {
             GameCameraSetModeDeath(0, 9, gobj, 0, NULL, NULL, NULL, 1);
             GameCameraRequestGetBehind();
@@ -1509,7 +1509,7 @@ void iPlayerShoot(Gobj *gobj, s32 action) {
             }
         }
         if (mShootInfo.burst == 101 || mShootInfo.burst == 102) {
-            SysPostMessage(7, 4, gobj->id, gobj->id, 0, 0, 0, 0);
+            SysPostMessage(MSG_FIRE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
         } else if (mShootInfo.burst > 102) {
             mShootInfo.burst = 0;
         }
@@ -1537,7 +1537,7 @@ void iPlayerShoot(Gobj *gobj, s32 action) {
         }
         if (gWeaponInfo[weapon].fireMode == 1 && rounds != 0 && mShootInfo.burst < 3) {
             mShootInfo.burst += 100;
-            SysPostMessage(7, 4, gobj->id, gobj->id, 0, 0, 0, 0);
+            SysPostMessage(MSG_FIRE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
         } else {
             mShootInfo.burst = 0;
         }
@@ -1909,7 +1909,7 @@ void PlayerConfirmOrders(void) {
     SysStopXA();
     SysSoundPlayRandXA(mOrdersConfirmedXA);
     if (gPlayerRadioFlag) {
-        SysPostMessage(0x2C, 4, gPlayerOffset, gPlayerOffset, 0, 0, 0, 0);
+        SysPostMessage(MSG_RADIO_DONE, 4, gPlayerOffset, gPlayerOffset, 0, 0, 0, 0);
     }
 }
 

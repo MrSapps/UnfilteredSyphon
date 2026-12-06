@@ -851,7 +851,7 @@ void GobjCollideLoop(GameObjectRuntime *gobj) {
                                     move->pendingMove.vy += push.vy;
                                     move->pendingMove.vz += push.vz;
                                 }
-                                SysPostMessage(0x1A, 1, gobj->id, other->id, 0, 0, 0, 0);
+                                SysPostMessage(MSG_TOUCH, 1, gobj->id, other->id, 0, 0, 0, 0);
                             }
                         }
                     }

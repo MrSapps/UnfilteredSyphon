@@ -474,7 +474,7 @@ void GameSysJoystick(void) {
         mJoyDebounceTicks++ > 0x14) {
         if (mJoyPrevButtons < buttons && buttons != 0) {
             primary = GameCameraGetPrimaryGobj();
-            SysPostMessage(0x13, 4, primary->id, primary->id, 0, 0, 0, 0);
+            SysPostMessage(MSG_UNTRIGGER, 4, primary->id, primary->id, 0, 0, 0, 0);
             mJoyDebounceTicks = 0;
         } else if (buttons != mJoyPrevButtons && buttons < mJoyPrevButtons) {
             mJoyPrevButtons = buttons;

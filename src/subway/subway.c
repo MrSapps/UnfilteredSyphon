@@ -39,14 +39,6 @@ static const char mEmptyString[] = "";
 #define SUBWAY_TYPE_POWER_SWITCH2 0x7C /* SWITCH: terminal power, second model */
 
 /* Object messages (SysMsg.id) */
-#define MSG_INIT 2
-#define MSG_DEACTIVATE 5 /* left the active range */
-#define MSG_ACTIVATE 6   /* entered the active range */
-#define MSG_UPDATE 10    /* per-frame tick, the object re-posts it to itself */
-#define MSG_TRIGGER 18
-#define MSG_TOUCH 26     /* the player touched the object */
-#define MSG_SAVE 41
-#define MSG_RESTORE 42
 
 /* GameObjectRuntime.flags0 */
 #define GOBJ_FLAG_RUNNING 0x08 /* trains: running on their path */
@@ -1607,10 +1599,10 @@ void TRAINObjDispatch(SysMsg *msg) {
             TrainsEnable();
         }
         break;
-    case MSG_SAVE:
+    case MSG_SAVE_STATE:
         *(u16 *)msg->data[1] = rt->flags0;
         break;
-    case MSG_RESTORE:
+    case MSG_RESTORE_STATE:
         rt->flags0 = *(u16 *)msg->data[1];
         break;
     case MSG_INIT:

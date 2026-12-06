@@ -27,15 +27,6 @@ static const char mEmptyString[] = "";
 #define XA_BOMB_DESTROYED 0x82
 
 /* Message ids (BOSSObjDispatch) */
-#define MSG_INIT 2
-#define MSG_OFFSCREEN 5
-#define MSG_ONSCREEN 6
-#define MSG_UPDATE 10
-#define MSG_DAMAGED 13
-#define MSG_DAMAGED_QUIET 32 /* as MSG_DAMAGED, without the pain speech */
-#define MSG_SAVE_STATE 41
-#define MSG_LOAD_STATE 42
-#define MSG_SET_ON_FIRE 13 /* to the player, from object 666 */
 
 #define WEAPON_GRENADE_LAUNCHER 0x10
 #define WEAPON_GRENADE 0x13
@@ -635,7 +626,7 @@ void BOSSObjDispatch(SysMsg *msg) {
             SysSoundPlayRandXA(&mHansHurtXA);
         }
         break;
-    case MSG_ONSCREEN:
+    case MSG_ACTIVATE:
         SCRATCH_CALL1(NPCActivate, (u16)mHans->id);
         if (mWeaponAttached == 0) {
             /* attach the flamethrower (the object linked to Hans) to his hand */
@@ -653,11 +644,11 @@ void BOSSObjDispatch(SysMsg *msg) {
             mWeaponAttached = 1;
         }
         break;
-    case MSG_OFFSCREEN:
+    case MSG_DEACTIVATE:
         SCRATCH_CALL1(NPCDeactivate, (u16)mHans->id);
         break;
     case MSG_SAVE_STATE:
-    case MSG_LOAD_STATE:
+    case MSG_RESTORE_STATE:
         return;
     }
     if (gPlayerNumConsecutiveHits != mLastConsecutiveHits) {
@@ -862,7 +853,7 @@ static void FlamethrowerUpdate(void) {
         if (!onFire) {
             EGSGeometry_GetFuzzyXZDistancePoint2Point(&cur, &playerPos, &dist);
             if (dist < FLAME_TOUCH_DIST) {
-                SysPostMessage(MSG_SET_ON_FIRE, SYS_MSG_IMMEDIATE, GOBJ_ID_666, gPlayerOffset, 0, 0, 0, 0);
+                SysPostMessage(MSG_DAMAGED, SYS_MSG_IMMEDIATE, GOBJ_ID_666, gPlayerOffset, 0, 0, 0, 0);
                 onFire = 1;
             }
         }
@@ -902,7 +893,7 @@ static void FlamethrowerUpdate(void) {
             if (mFlameHandle[i] != 0) {
                 EGSGeometry_GetFuzzyXZDistancePoint2Point(mFlamePools[i]->matrix.t, &playerPos, &dist);
                 if (dist < FLAME_TOUCH_DIST) {
-                    SysPostMessage(MSG_SET_ON_FIRE, SYS_MSG_IMMEDIATE, GOBJ_ID_666, gPlayerOffset, 0, 0, 0, 0);
+                    SysPostMessage(MSG_DAMAGED, SYS_MSG_IMMEDIATE, GOBJ_ID_666, gPlayerOffset, 0, 0, 0, 0);
                     return;
                 }
             }

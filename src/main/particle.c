@@ -344,7 +344,7 @@ void ParticleInit(void) {
         EGSDisplayPointSourceFrame(&mPointLights[i], mPointLights[i].frame);
         EGSDisplayPointSourceParams(&mPointLights[i], 100, 0x20FFFFFF);
     }
-    SysPostMessage(0x10, 4, 0xFFFE, 0xFFFE, 0, 0, 0, 0);
+    SysPostMessage(MSG_PARTICLE_UPDATE, 4, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
 }
 
 void particleGroupAdd(ParticleGroup *g) {
@@ -4672,6 +4672,6 @@ void ParticleUpdate(void) {
             SysPlaySong(2, 0x17, 0, (s32)mLastBouncedShell);
         }
     }
-    SysPostMessage(0x10, 4, 0xFFFE, 0xFFFE, 0, 0, 0, 0);
+    SysPostMessage(MSG_PARTICLE_UPDATE, 4, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
 }
 

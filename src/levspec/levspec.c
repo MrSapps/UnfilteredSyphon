@@ -42,9 +42,6 @@ enum {
 #define GOBJ_FLAG23_INACTIVE 2   /* flags23: not updated (NPC waits) */
 
 /* Message ids (SysPostMessage) */
-#define MSG_ACTIVATE 0x14
-#define MSG_UNLOCK 0x1B
-#define MSG_MOVIE_DONE 0x2D
 
 #define LEVEL_MODE_RESTART 3      /* iXxxInit(mode): restarted, no intro movie */
 #define WEAPON_SYRINGE 0x19       /* antigen syringe */
@@ -164,7 +161,7 @@ void CatacombRescueCheatZoomPoint(void) {
     if (gLevelSpecificNpcID != -1) {
         ref = gameObjectsInfo[gLevelSpecificNpcID].refId;
         if (ref != -1) {
-            SysPostMessage(MSG_ACTIVATE, 4, gLevelSpecificNpcID, ref, 0, 0, 0, 0);
+            SysPostMessage(MSG_TOGGLE, 4, gLevelSpecificNpcID, ref, 0, 0, 0, 0);
         }
     }
 }

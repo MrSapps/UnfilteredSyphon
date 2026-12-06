@@ -740,7 +740,7 @@ void InterfaceSetup(void) {
     mWeaponSelectTicks = -5;
     InterfaceSetAddLevelSpecificNPCCallback(NULL);
     InterfaceSetRadarWorldRadius(0x3C);
-    SysPostMessage(0xE, 4, 0xFFFE, 0xFFFE, 0, 0, 0, 0);
+    SysPostMessage(MSG_INTERFACE_UPDATE, 4, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
     LoadImage(&mHealthClutRect, mHealthClut);
 }
 
@@ -2177,7 +2177,7 @@ void InterfaceUpdate(void) {
         }
         InterfaceMetersUpdate();
     }
-    SysPostMessage(0xE, 4, 0xFFFE, 0xFFFE, 0, 0, 0, 0);
+    SysPostMessage(MSG_INTERFACE_UPDATE, 4, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
 }
 
 void InterfaceSetChasePointerTarget(VECTOR *target) {
@@ -2228,7 +2228,7 @@ void InterfaceWeaponDisplayUpdate(void) {
 void InterfaceCountdownPause(s32 pause) {
     mCountdownRunning = !pause;
     if (mCountdownRunning && mCountdownString != 0xFFFF) {
-        SysPostMessage(0xF, 4, 0xFFFE, 0xFFFE, 0, 0, 0, 0);
+        SysPostMessage(MSG_COUNTDOWN_UPDATE, 4, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
     }
 }
 
@@ -2293,7 +2293,7 @@ void InterfaceCountdownUpdate(void) {
         mCountdownTicks--;
         if (mCountdownString != 0xFFFF) {
             InterfaceCountdownDisplay();
-            SysPostMessage(0xF, 4, 0xFFFE, 0xFFFE, 0, 0, 0, 0);
+            SysPostMessage(MSG_COUNTDOWN_UPDATE, 4, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
         }
     }
 }
@@ -2315,7 +2315,7 @@ void InterfaceStartCountdown(s16 seconds, s16 endSeconds, void (*done)()) {
     mCountdownEndTicks = endSeconds * 20;
     mCountdownString = TextAddPersistentString(gCountdownFmt, mCountdownTextSprites, -0x99, 0x32);
     TextSetStringJustification(mCountdownString, 0);
-    SysPostMessage(0xF, 4, 0xFFFE, 0xFFFE, 0, 0, 0, 0);
+    SysPostMessage(MSG_COUNTDOWN_UPDATE, 4, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
     InterfaceCountdownDisplay();
     mCountdownColorState = 5;
 }

@@ -33,9 +33,6 @@ typedef struct Hotbox {
 #define LEVEL_ELECTRIC_FENCE 0xE /* the only level whose fence boxes spark */
 #define DAMAGE_TYPE_ELECTRIC 0x10
 #define SPARK_FENCE_COLOR 0xFF8080
-#define MSG_DAMAGED 0xD
-#define MSG_PLAYER_NEAR 0x12
-#define MSG_PLAYER_LEAVE 0x13
 
 extern u8 gElectricFenceFlag;
 extern u8 gPlayerOnFireFlag;
@@ -145,7 +142,7 @@ s32 HotboxCallback(Hotbox **event) {
         if (flags & HOTBOX_FLAG_INSIDE) {
             box->hdr.flags = flags & ~HOTBOX_FLAG_INSIDE;
             if (box->data >= 0) {
-                SysPostMessage(MSG_PLAYER_LEAVE, 4, SYS_MSG_LEVEL, box->data, 0, 0, 0, 0);
+                SysPostMessage(MSG_UNTRIGGER, 4, SYS_MSG_LEVEL, box->data, 0, 0, 0, 0);
             }
         } else {
             box->hdr.flags = flags | HOTBOX_FLAG_INSIDE;
@@ -153,7 +150,7 @@ s32 HotboxCallback(Hotbox **event) {
                 NPCEnableGenerator(box->data & 0x7FFFFFFF);
                 return 1;
             }
-            SysPostMessage(MSG_PLAYER_NEAR, 4, SYS_MSG_LEVEL, box->data, 0, 0, 0, 0);
+            SysPostMessage(MSG_TRIGGER, 4, SYS_MSG_LEVEL, box->data, 0, 0, 0, 0);
         }
     }
     return 1;

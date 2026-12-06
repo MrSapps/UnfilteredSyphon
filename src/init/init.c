@@ -104,8 +104,6 @@ typedef struct InitRuntime {
 #define ENTER_RESTART 3   /* restart the loaded level */
 
 /* SysPostMessage ids */
-#define MSG_INIT 1        /* the level has been loaded */
-#define MSG_OBJECT_INIT 2 /* to each placed object: run its XXXObjInit */
 
 /* InitRuntime.flags20 */
 #define RT_NOTIFY_ACTIVATE 2      /* message 6 to the object when it gets displayed */
@@ -559,7 +557,7 @@ static void LevelFindModels(void) {
     }
 #undef MODELS
     for (i = 0; i < gLevelGameObjCount; i++) {
-        SysPostMessage(MSG_OBJECT_INIT, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, i, 0, 0, 0, 0);
+        SysPostMessage(MSG_INIT, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, i, 0, 0, 0, 0);
     }
 }
 
@@ -741,7 +739,7 @@ void CobjInit(s32 arg0);
 void CollisionInit(void);
 void GameCameraActivateAndDisplay(s32 arg0, GameObjectRuntime *rt);
 
-/* MSG_INIT handler (SysInit posts it): loads (or reloads) the level and sets up every subsystem. */
+/* MSG_START handler (SysInit posts it): loads (or reloads) the level and sets up every subsystem. */
 void ENTEROverlay(SysMsg *msg) {
     char path[32];
     u8 sound[32];
@@ -902,7 +900,7 @@ void ENTEROverlay(SysMsg *msg) {
         GameCameraRequestCutToBehind();
         gLevelAlerted = 0;
         gMissionFailed = 0;
-        SysPostMessage(MSG_INIT, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
+        SysPostMessage(MSG_START, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
     }
     if (callback != 0) {
         EGSDeviceCounterUnsetPeriodicCallback(callback);

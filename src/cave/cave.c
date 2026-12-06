@@ -44,16 +44,6 @@ static const char mEmptyString[] = "";
 #define PARAM_COMPUTER_IN_TIME 2
 
 /* Object message ids (SysMsg.id), shared by every dispatcher */
-#define MSG_INIT 2
-#define MSG_DEACTIVATE 5
-#define MSG_ACTIVATE 6
-#define MSG_UPDATE 10      /* per-tick update, reposted by the object itself */
-#define MSG_TRIGGER 18     /* player in reach / triggered */
-#define MSG_TOGGLE 20
-#define MSG_OPEN 24
-#define MSG_TOUCHED 26     /* collided with the player */
-#define MSG_UNLOCK 27
-#define MSG_RESTORE_STATE 42
 
 /* GameObjectRuntime.flags0 bits */
 #define GOBJ_MOVING 0x08
@@ -940,7 +930,7 @@ void FALLINGObjDispatch(SysMsg *msg) {
             SysExeTickQueueTimer((void (*)(s32))FallingStartChain, (rt->flags1 & FALLING_HAS_PATH) ? PathGetVelocity(rt) : FALLING_CHAIN_DELAY, (s32)rt);
         }
         break;
-    case MSG_TOUCHED:
+    case MSG_TOUCH:
         if (FALLING_STATE(rt) == FALLING_DROPPING) {
             health = ((CaveRuntime *)gObjPlayer)->healthInfo;
             hp = health->health;

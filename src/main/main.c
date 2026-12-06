@@ -65,7 +65,7 @@ void MainLoop(void) {
                 if (!gMovieOpenFlag) {
                     SysStopMovie();
                 } else {
-                    SysPostMessage(4, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
+                    SysPostMessage(MSG_FRAME, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
                 }
                 break;
             case SYS_STATE_GAME:

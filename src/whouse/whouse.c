@@ -49,13 +49,6 @@ enum {
 #define GOBJ_NPC_STATE_NPC 2        /* GameObjectRuntime.unk20[2] of a live NPC */
 
 /* Message ids (SysPostMessage / ObjDispatch) */
-#define MSG_INIT 2
-#define MSG_OFFSCREEN 5
-#define MSG_ONSCREEN 6
-#define MSG_UPDATE 10
-#define MSG_TOUCH 26
-#define MSG_UNLOCK 0x1B /* also switches a fence off */
-#define MSG_MOVIE_DONE 0x2D
 
 #define LEVEL_MODE_RESTART 3 /* iXxxInit(mode): restarted, no intro movie */
 #define USE_KIND_INTERACT 3  /* SetUseStringCallback kinds */
@@ -551,14 +544,14 @@ void PLATFORMObjDispatch(SysMsg *msg) {
             SysPostMessage(MSG_UPDATE, 4, m->id, m->id, 0, 0, 0, 0);
         }
         break;
-    case MSG_ONSCREEN:
+    case MSG_ACTIVATE:
         if (PLATFORM_STATE(m) < PLATFORM_TIPPING) {
             m->flags0 = 0;
             m->unk04 = gExeTick;
         }
         CobjAddCollisionBoxGobj(m, 1, 0, 1, 1);
         break;
-    case MSG_OFFSCREEN:
+    case MSG_DEACTIVATE:
         CobjRemoveCollisionBoxGobj(m);
         break;
     case MSG_INIT:

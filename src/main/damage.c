@@ -831,7 +831,7 @@ void DamageGobjCAS2(s16 id, s16 from, s16 by, s32 amount, s32 kind, s32 aimed, V
             cb(id, by);
         }
     }
-    SysPostMessage(0xD, 4, by, id, 0, 0, 0, 0);
+    SysPostMessage(MSG_DAMAGED, 4, by, id, 0, 0, 0, 0);
 }
 
 /* Hit animation callback: work out where the pending damage hit and from which direction,

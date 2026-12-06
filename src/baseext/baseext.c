@@ -37,15 +37,6 @@ static const char mEmptyString[] = "";
 #define BASEEXT_TYPE_SWITCH_B 0x7C
 
 /* Object message ids (SysMsg.id), shared by every dispatcher */
-#define MSG_INIT 2
-#define MSG_DEACTIVATE 5     /* object's sector left the active set */
-#define MSG_ACTIVATE 6
-#define MSG_UPDATE 10        /* per-tick update, reposted by the object itself */
-#define MSG_KILLED 13
-#define MSG_TRIGGER 18       /* player in reach / triggered */
-#define MSG_TOGGLE 20
-#define MSG_UNLOCK 27
-#define MSG_RESTORE_STATE 42 /* reloading a continue */
 
 /* GameObjectRuntime.flags0 bits */
 #define GOBJ_ON 0x02
@@ -1161,7 +1152,7 @@ void ALERTLIGHTObjDispatch(SysMsg *msg) {
         }
         CobjRemoveBulletCollisionBoxGobj(rt);
         break;
-    case MSG_KILLED:
+    case MSG_DAMAGED:
     case MSG_RESTORE_STATE:
         if (rt->healthInfo->health <= 0) {
             rt->flags23 |= GOBJ_DESTROYED;
@@ -1263,7 +1254,7 @@ void SPOTLIGHTObjDispatch(SysMsg *msg) {
         }
         CobjRemoveBulletCollisionBoxGobj(rt);
         break;
-    case MSG_KILLED:
+    case MSG_DAMAGED:
     case MSG_RESTORE_STATE:
         if (rt->healthInfo->health <= 0) {
             EGSAnimShowDetailDef(rt->anim);

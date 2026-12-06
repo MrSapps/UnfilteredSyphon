@@ -1000,7 +1000,7 @@ nextNeighbor:
                 }
                 obj = gameObjectsInfo[owner & 0x3FF].runtime;
                 if (obj->unk20[0] & 0x40) {
-                    SysPostMessage(0xA, 2, 0xFFFE, obj->id, 0, 0, 0, 0);
+                    SysPostMessage(MSG_UPDATE, 2, SYS_MSG_LEVEL, obj->id, 0, 0, 0, 0);
                 }
                 if (obj->unk20[0] & 8) {
                     if (TERR_FRAME(obj)->node == NULL) {
@@ -1046,7 +1046,7 @@ nextNeighbor:
         if (req->activate && !ANIM_IN_DISPLAY(objAnim, display)) {
             if (obj->id != gPlayerOffset && (obj->npcState != 2 || NPCActivationOK(obj->id))) {
                 if (obj->unk20[0] & 2) {
-                    SysPostMessage(6, 1, 0xFFFE, req->id, 0, 0, 0, 0);
+                    SysPostMessage(MSG_ACTIVATE, 1, SYS_MSG_LEVEL, req->id, 0, 0, 0, 0);
                 }
                 EGSDisplayAddAnim(display, objAnim);
                 if (sniperCam != NULL && !ANIM_IN_DISPLAY(objAnim, sniperCam)) {
@@ -1057,7 +1057,7 @@ nextNeighbor:
             EGSDisplayAddAnim(sniperCam, objAnim);
         } else if (!req->activate && ANIM_IN_DISPLAY(objAnim, display)) {
             if (obj->unk20[0] & 4) {
-                SysPostMessage(5, 4, 0xFFFE, req->id, 0, 0, 0, 0);
+                SysPostMessage(MSG_DEACTIVATE, 4, SYS_MSG_LEVEL, req->id, 0, 0, 0, 0);
             }
             EGSDisplayDeleteAnim(display, objAnim);
             if (sniperCam != NULL && ANIM_IN_DISPLAY(objAnim, sniperCam)) {

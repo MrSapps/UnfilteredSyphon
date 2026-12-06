@@ -36,15 +36,6 @@ static const char mEmptyString[] = "";
 #define PARAM_ARAMOV_ALIVE 1
 
 /* Object message ids (SysMsg.id), shared by every dispatcher */
-#define MSG_INIT 2
-#define MSG_DEACTIVATE 5
-#define MSG_ACTIVATE 6
-#define MSG_UPDATE 10      /* per-tick update, reposted by the object itself */
-#define MSG_KILLED 13
-#define MSG_TOGGLE 20
-#define MSG_CALL 35        /* elevator */
-#define MSG_SAVE_STATE 41  /* data[0]: where to store it */
-#define MSG_RESTORE_STATE 42
 
 /* GameObjectRuntime.flags0 bits */
 #define GOBJ_ON 0x02
@@ -387,7 +378,7 @@ static s32 MuseumSwitchCallback(s16 id) {
         gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == MUSEUM_TYPE_ELEVATOR_SWITCH) {
         ref = gameObjectsInfo[gameObjectsInfo[id].runtime->id].refId;
         if (ref != -1 && !(gameObjectsInfo[ref].runtime->flags0 & GOBJ_MOVING)) {
-            SysPostMessage(MSG_CALL, 3, id, ref, 0, 0, 0, 0);
+            SysPostMessage(MSG_CALL_ELEVATOR, 3, id, ref, 0, 0, 0, 0);
         }
         return 2;
     }
@@ -996,7 +987,7 @@ void TGTMUSEUM2ObjDispatch(SysMsg *msg) {
             break;
         }
         m->flags1 |= 0x80;
-    case MSG_KILLED:
+    case MSG_DAMAGED:
         if (m->healthInfo->health <= 0 && !(m->flags0 & GOBJ_DEAD)) {
             m->flags0 |= GOBJ_DEAD;
             m->flags23 |= GOBJ_DESTROYED;

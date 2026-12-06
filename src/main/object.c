@@ -733,7 +733,7 @@ void iObjectBlowUp(Gobj *gobj, s16 type, s32 from, u8 *intact) {
         ((ObjectMove *)gobj->move)->rotVel.vz += vel.vz;
         ObjectRemoveAndIgnoreBulletHoles(gobj);
         *intact = 0;
-        SysPostMessage(10, 4, gobj->id, gobj->id, 0, 0, 0, 0);
+        SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
     }
 }
 
@@ -815,7 +815,7 @@ void iObjectSetDamageState(Gobj *gobj, u32 state) {
     if (ref != -1) {
         target = gameObjectsInfo[ref].runtime;
         if (target->flags0 & 2) {
-            SysPostMessage(0x14, 5, gobj->id, ref, 0, 0, 0, 0);
+            SysPostMessage(MSG_TOGGLE, 5, gobj->id, ref, 0, 0, 0, 0);
         }
         if (GOBJ_STATE(target) < state) {
             GOBJ_STATE(target) = state;
@@ -968,7 +968,7 @@ void iObjectDestroyTwoPart(Gobj *gobj, s16 type, s32 from) {
         ((ObjectMove *)main->move)->rotVel.vy += v.vy;
         ((ObjectMove *)main->move)->rotVel.vz += v.vz;
     }
-    SysPostMessage(10, 4, main->id, main->id, 0, 0, 0, 0);
+    SysPostMessage(MSG_UPDATE, 4, main->id, main->id, 0, 0, 0, 0);
 }
 
 void iObjectClearTilt(Gobj *gobj) {
@@ -990,7 +990,7 @@ void EFFECTSObjDispatch(SysMsg *msg) {
     VECTOR pos;
 
     switch (msg->id) {
-    case 6:
+    case MSG_ACTIVATE:
         gobj->flags0 |= 0x40;
         if (type != 0x75) {
             pos.vx = gobj->anim->frame->matrix.t[0];
@@ -1009,7 +1009,7 @@ void EFFECTSObjDispatch(SysMsg *msg) {
             mScrimEffectCount++;
         }
         break;
-    case 5:
+    case MSG_DEACTIVATE:
         gobj->flags0 &= ~0x40;
         if (type != 0x75) {
             ParticleFireHide(gobj->id, type, gobj); /* extra args only match register use */
@@ -1018,7 +1018,7 @@ void EFFECTSObjDispatch(SysMsg *msg) {
             mScrimEffectCount = 0;
         }
         break;
-    case 2:
+    case MSG_INIT:
         EFFECTSObjInit(gobj);
         break;
     }
@@ -1035,7 +1035,7 @@ void EFFECTS2ObjDispatch(SysMsg *msg) {
     s32 color;
 
     switch (msg->id) {
-    case 10:
+    case MSG_UPDATE:
         if (gobj->flags0 & 0x40) {
             pos.vx = gobj->anim->frame->matrix.t[0];
             pos.vy = gobj->anim->frame->matrix.t[1];
@@ -1047,10 +1047,10 @@ void EFFECTS2ObjDispatch(SysMsg *msg) {
                 SysSetSongVolPan(1, mSparkSoundHandle, gobj, -1, -1);
                 ParticleSparkShower(&pos, 0x10, mSparkColors[color]);
             }
-            SysPostMessage(10, 4, gobj->id, gobj->id, 0, 0, 0, 0);
+            SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
         }
         break;
-    case 6:
+    case MSG_ACTIVATE:
         gobj->flags0 |= 0x40;
         at.vx = gobj->anim->frame->matrix.t[0];
         at.vy = gobj->anim->frame->matrix.t[1];
@@ -1061,21 +1061,21 @@ void EFFECTS2ObjDispatch(SysMsg *msg) {
         }
         mSparkSoundHandle = (s16)SysPlaySong(1, 0x18, gobj, 0);
         mSparkSoundCount++;
-        SysPostMessage(10, 4, gobj->id, gobj->id, 0, 0, 0, 0);
+        SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
         break;
-    case 5:
+    case MSG_DEACTIVATE:
         gobj->flags0 &= ~0x40;
         if (mSparkSoundCount > 0 && --mSparkSoundCount == 0) {
             SysStopSong(1, mSparkSoundHandle);
         }
         break;
-    case 41:
+    case MSG_SAVE_STATE:
         *(s32 *)msg->data[0] = gobj->unk04;
         break;
-    case 42:
+    case MSG_RESTORE_STATE:
         gobj->unk04 = *(s32 *)msg->data[0];
         break;
-    case 2:
+    case MSG_INIT:
         EFFECTS2ObjInit(gobj, msg);
         break;
     }
@@ -1090,16 +1090,16 @@ void FIREObjDispatch(SysMsg *msg) {
     s32 kind;
 
     switch (msg->id) {
-    case 10:
+    case MSG_UPDATE:
         if (!gUsingSndBigFire && (gobj->flags0 & 0x40)) {
             pos.vx = gobj->anim->frame->matrix.t[0];
             pos.vy = gobj->anim->frame->matrix.t[1];
             pos.vz = gobj->anim->frame->matrix.t[2];
             pos.vy = -pos.vy;
-            SysPostMessage(10, 4, gobj->id, gobj->id, 0, 0, 0, 0);
+            SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
         }
         break;
-    case 6:
+    case MSG_ACTIVATE:
         CobjAddCollisionBoxGobj(gobj, 1, 0, 0, 1);
         pos.vx = gobj->anim->frame->matrix.t[0];
         pos.vy = gobj->anim->frame->matrix.t[1];
@@ -1127,10 +1127,10 @@ void FIREObjDispatch(SysMsg *msg) {
         ParticleFireShow(gobj->id, &pos, size, kind);
         iObjectFireSoundStart(gobj, &mFireSoundCount, &mFireSoundHandle);
         if (!gUsingSndBigFire) {
-            SysPostMessage(10, 4, gobj->id, gobj->id, 0, 0, 0, 0);
+            SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
         }
         break;
-    case 5:
+    case MSG_DEACTIVATE:
         CobjRemoveCollisionBoxGobj(gobj);
         gobj->unk04 = 0;
         gobj->flags0 &= ~0x40;
@@ -1139,20 +1139,20 @@ void FIREObjDispatch(SysMsg *msg) {
             iObjectFireSoundStop(gobj, &mFireSoundCount, mFireSoundHandle);
         }
         break;
-    case 26:
+    case MSG_TOUCH:
         if (gObjPlayer->healthInfo->health > 0 && !gPlayerOnFireFlag) {
-            SysPostMessage(13, 4, GOBJ_ID_666, gPlayerOffset, 0, 0, 0, 0);
+            SysPostMessage(MSG_DAMAGED, 4, GOBJ_ID_666, gPlayerOffset, 0, 0, 0, 0);
         }
         break;
-    case 42:
+    case MSG_RESTORE_STATE:
         if (gobj->healthInfo->health > 0) {
             break;
         }
-    case 20:
+    case MSG_TOGGLE:
         gobj->flags23 |= 2;
         gobj->healthInfo->health = -1;
         break;
-    case 2:
+    case MSG_INIT:
         FIREObjInit(gobj, type);
         break;
     }
@@ -1162,15 +1162,15 @@ void GENObjDispatch(SysMsg *msg) {
     Gobj *gobj = gameObjectsInfo[msg->to].runtime;
 
     switch (msg->id) {
-    case 6:
+    case MSG_ACTIVATE:
         CobjAddBulletCollisionBoxGobj(gobj, 1, 0, 0);
         CobjAddCollisionBoxGobj(gobj, 1, 0, 1, 0);
         break;
-    case 5:
+    case MSG_DEACTIVATE:
         CobjRemoveBulletCollisionBoxGobj(gobj);
         CobjRemoveCollisionBoxGobj(gobj);
         break;
-    case 2:
+    case MSG_INIT:
         GENObjInit(gobj);
         break;
     }
@@ -1184,7 +1184,7 @@ void GLASSObjDispatch(SysMsg *msg) {
     VECTOR player;
 
     switch (msg->id) {
-    case 6:
+    case MSG_ACTIVATE:
         if (!(gobj->anim->unk00[0xA] & 8) && type != 0x56) {
             CobjAddWindowGobj(gobj, 1, 0, 0);
         } else {
@@ -1194,7 +1194,7 @@ void GLASSObjDispatch(SysMsg *msg) {
             CobjAddCollisionBoxGobj(gobj, 1, 0, type != 0x56 || gSysInfo.level != 6, 1);
         }
         break;
-    case 5:
+    case MSG_DEACTIVATE:
         if (!(gobj->anim->unk00[0xA] & 8) && type != 0x56) {
             CobjRemoveWindowGobj(gobj);
         } else {
@@ -1204,10 +1204,10 @@ void GLASSObjDispatch(SysMsg *msg) {
             CobjRemoveCollisionBoxGobj(gobj);
         }
         break;
-    case 26:
+    case MSG_TOUCH:
         if (gobj->healthInfo->health > 0) {
             if (type == 0x20) {
-                SysPostMessage(0x1A, 4, gobj->id, gPlayerOffset, 0, 0, 0, 0);
+                SysPostMessage(MSG_TOUCH, 4, gobj->id, gPlayerOffset, 0, 0, 0, 0);
             } else if (type != 0x55) {
                 pos.vx = gobj->anim->frame->matrix.t[0];
                 pos.vy = gobj->anim->frame->matrix.t[1];
@@ -1225,12 +1225,12 @@ void GLASSObjDispatch(SysMsg *msg) {
             }
         }
         break;
-    case 42:
+    case MSG_RESTORE_STATE:
         if (gobj->healthInfo->health > 0) {
             break;
         }
         gobj->flags1 |= 0x80;
-    case 13:
+    case MSG_DAMAGED:
         if (gobj->healthInfo->health <= 0 && !(gobj->flags0 & 0x80)) {
             gobj->flags0 |= 0x80;
             if (!(gobj->anim->unk00[0xA] & 8)) {
@@ -1247,7 +1247,7 @@ void GLASSObjDispatch(SysMsg *msg) {
             }
         }
         break;
-    case 2:
+    case MSG_INIT:
         GLASSObjInit(gobj, type);
         break;
     }
@@ -1259,26 +1259,26 @@ void LASERObjDispatch(SysMsg *msg) {
     u8 done;
 
     switch (msg->id) {
-    case 10:
+    case MSG_UPDATE:
         if (gobj->move != NULL && (gobj->flags0 & 0x40)) {
             if (PathHandleEx(gobj, (s32)&gObjPathScaleVector, 1, 1, -1, -1, &done) != 1) {
                 EGSDebugAssert(1, 0, mObjectFileName, 0x8BD);
             }
-            SysPostMessage(10, 4, gobj->id, gobj->id, 0, 0, 0, 0);
+            SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
         }
         break;
-    case 6:
+    case MSG_ACTIVATE:
         if (gobj->healthInfo->health > 0) {
             CobjAddCollisionBoxGobj(gobj, 1, 0, 0, 1);
             gobj->flags0 = (gobj->flags0 & 0x7F) | 0x40;
             if (gobj->move != NULL) {
-                SysPostMessage(10, 4, gobj->id, gobj->id, 0, 0, 0, 0);
+                SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
             }
             SysPlaySong(0, 0xA, gobj, 0);
             mLaserActiveCount++;
         }
         break;
-    case 5:
+    case MSG_DEACTIVATE:
         mLaserActiveCount--;
         if (gobj->healthInfo->health > 0) {
             CobjRemoveCollisionBoxGobj(gobj);
@@ -1289,18 +1289,18 @@ void LASERObjDispatch(SysMsg *msg) {
             mLaserActiveCount = 0;
         }
         break;
-    case 26:
+    case MSG_TOUCH:
         if (gobj->healthInfo->health > 0 && gObjPlayer->healthInfo->health > 0) {
             DamageGOBJ(-1, gobj->id, gPlayerOffset, gObjPlayer->healthInfo->armor + gObjPlayer->healthInfo->health,
                        0x11);
         }
         break;
-    case 42:
+    case MSG_RESTORE_STATE:
         if (gobj->healthInfo->health > 0) {
             break;
         }
-    case 20:
-    case 21:
+    case MSG_TOGGLE:
+    case MSG_USE_COMPUTER:
         if (!(gobj->anim->unk00[0xA] & 8)) {
             gobj->flags23 |= 2;
         } else {
@@ -1308,7 +1308,7 @@ void LASERObjDispatch(SysMsg *msg) {
         }
         gobj->healthInfo->health = -1;
         break;
-    case 2:
+    case MSG_INIT:
         LASERObjInit(gobj);
         break;
     }
@@ -1358,7 +1358,7 @@ void LIGHTObjDispatch(SysMsg *msg) {
     u8 landed;
 
     switch (msg->id) {
-    case 10:
+    case MSG_UPDATE:
         if (type == 0x6B || type == 0x6F) {
             if ((*(u32 *)gobj & 0xC8) == 0x48 && gobj->healthInfo->health > 0) {
                 if (--gobj->flags1 == 0) {
@@ -1372,7 +1372,7 @@ void LIGHTObjDispatch(SysMsg *msg) {
                         }
                     }
                 }
-                SysPostMessage(10, 4, gobj->id, gobj->id, 0, 0, 0, 0);
+                SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
             }
         } else if (type == 0x6D) {
             done = 0;
@@ -1422,11 +1422,11 @@ void LIGHTObjDispatch(SysMsg *msg) {
                 done = 1;
             }
             if (!done) {
-                SysPostMessage(10, 4, gobj->id, gobj->id, 0, 0, 0, 0);
+                SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
             }
         }
         break;
-    case 6:
+    case MSG_ACTIVATE:
         gobj->flags0 |= 0x40;
         if (type != 0x6F) {
             if (type != 0x34) {
@@ -1439,10 +1439,10 @@ void LIGHTObjDispatch(SysMsg *msg) {
             }
         }
         if ((type == 0x6B || type == 0x6F) && (*(u32 *)gobj & 0xC8) == 0x48 && gobj->healthInfo->health > 0) {
-            SysPostMessage(10, 4, gobj->id, gobj->id, 0, 0, 0, 0);
+            SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
         }
         break;
-    case 5:
+    case MSG_DEACTIVATE:
         gobj->flags0 &= ~0x40;
         if (type != 0x6F) {
             if (type != 0x34) {
@@ -1455,8 +1455,8 @@ void LIGHTObjDispatch(SysMsg *msg) {
             }
         }
         break;
-    case 20:
-    case 21:
+    case MSG_TOGGLE:
+    case MSG_USE_COMPUTER:
         if (gobj->healthInfo->health > 0) {
             if (gobj->flags0 & 2) {
                 ObjectSetLightState(gobj, 0);
@@ -1473,17 +1473,17 @@ void LIGHTObjDispatch(SysMsg *msg) {
             }
         }
         break;
-    case 26:
+    case MSG_TOUCH:
         if (gobj->healthInfo->health > 0 && type == 0x5E) {
             DamageGOBJ(-1, msg->from, gobj->id, gobj->healthInfo->health, 0xF);
         }
         break;
-    case 41:
+    case MSG_SAVE_STATE:
         if (gobj->healthInfo->health > 0 && type == 0x6B) {
             *(s32 *)msg->data[0] = gobj->flags0 & 8;
         }
         break;
-    case 42:
+    case MSG_RESTORE_STATE:
         if (gobj->healthInfo->health > 0) {
             if (type == 0x6B) {
                 if (*(s32 *)msg->data[0] != 0) {
@@ -1496,11 +1496,11 @@ void LIGHTObjDispatch(SysMsg *msg) {
             break;
         }
         gobj->flags1 |= 0x80;
-    case 13:
+    case MSG_DAMAGED:
         if (gobj->healthInfo->health <= 0 && !(gobj->flags0 & 0x80)) {
             if (type != 0x34) {
                 gobj->flags0 |= 0x80;
-                if (type != 0x6D || msg->id != 13) {
+                if (type != 0x6D || msg->id != MSG_DAMAGED) {
                     if (gobj->flags0 & 2) {
                         ObjectSetLightState(gobj, 0);
                     }
@@ -1508,7 +1508,7 @@ void LIGHTObjDispatch(SysMsg *msg) {
                 if (type == 0x6B) {
                     gobj->flags0 &= ~8;
                 }
-                if (type == 0x6D && msg->id != 42) {
+                if (type == 0x6D && msg->id != MSG_RESTORE_STATE) {
                     if (!(gobj->flags0 & 8)) {
                         VECTOR at;
 
@@ -1517,12 +1517,12 @@ void LIGHTObjDispatch(SysMsg *msg) {
                         PathGetPoint(gobj, PathGetNumPoints(gobj) - 1, &at);
                         gobj->move->unk12C = at.vy;
                         gobj->unk04 = EGSDisplayGetAnimSector(gobj->anim);
-                        SysPostMessage(10, 4, gobj->id, gobj->id, 0, 0, 0, 0);
+                        SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
                     }
                 } else {
                     gobj->flags23 |= 2;
                 }
-            } else if (msg->id != 42) {
+            } else if (msg->id != MSG_RESTORE_STATE) {
                 if (gobj->flags0 & 2) {
                     ObjectSetLightState(gobj, 0);
                 }
@@ -1550,7 +1550,7 @@ void LIGHTObjDispatch(SysMsg *msg) {
             gobj->flags23 |= 2;
         }
         break;
-    case 2:
+    case MSG_INIT:
         LIGHTObjInit(gobj, type);
         break;
     }
@@ -1561,7 +1561,7 @@ void ROTATINGObjDispatch(SysMsg *msg) {
     VECTOR rotVel;
 
     switch (msg->id) {
-    case 6:
+    case MSG_ACTIVATE:
         CobjAddBulletCollisionBoxGobj(gobj, 1, 0, 0);
         gobj->flags0 &= 0x7F;
         MovementAddGobj(gobj);
@@ -1570,11 +1570,11 @@ void ROTATINGObjDispatch(SysMsg *msg) {
         rotVel.vz = 0x2AAAAA;
         ((MoveInfoRot *)gobj->move)->rotVel = rotVel;
         break;
-    case 5:
+    case MSG_DEACTIVATE:
         CobjRemoveBulletCollisionBoxGobj(gobj);
         MovementRemoveGobj(gobj);
         break;
-    case 2:
+    case MSG_INIT:
         ROTATINGObjInit(gobj);
         break;
     }
@@ -1591,7 +1591,7 @@ void SPECIALObjDispatch(SysMsg *msg) {
     VECTOR pos;
 
     switch (msg->id) {
-    case 18:
+    case MSG_TRIGGER:
         type = GOBJ_TYPE(id);
         switch (type) {
         case 0x5D:
@@ -1660,23 +1660,23 @@ void SPECIALObjDispatch(SysMsg *msg) {
             break;
         }
         break;
-    case 45:
+    case MSG_MOVIE_DONE:
         kind = GOBJ_TYPE(id);
         if ((kind == 0x5F || kind == 0x22) && gObjectMovieDoneCallback != NULL && (info->flags24 & 0x20)) {
             gObjectMovieDoneCallback((s16)id, msg);
         }
         break;
-    case 41:
+    case MSG_SAVE_STATE:
         *(s32 *)msg->data[0] = (s16)info->flags24;
         break;
-    case 42:
+    case MSG_RESTORE_STATE:
         kind = GOBJ_TYPE(id);
         info->flags24 = *(u8 *)msg->data[0];
         if ((info->flags24 & 0x20) && ((u32)(kind - 0x68) < 2 || kind == 0x74)) {
-            SysPostMessage(18, 3, id, id, 0, 0, 0, 0);
+            SysPostMessage(MSG_TRIGGER, 3, id, id, 0, 0, 0, 0);
         }
         break;
-    case 2:
+    case MSG_INIT:
         info->flags24 &= ~0x20;
         break;
     }
@@ -1726,13 +1726,13 @@ void TGTObjDispatch(SysMsg *msg) {
     s16 rid;
 
     switch (msg->id) {
-    case 10:
+    case MSG_UPDATE:
         if (!gUsingSndBigFire && (*(u32 *)gobj & 0x48) == 0x40 && type == 0x2C) {
             pos.vx = gobj->anim->frame->matrix.t[0];
             pos.vy = gobj->anim->frame->matrix.t[1];
             pos.vz = gobj->anim->frame->matrix.t[2];
             pos.vy = -pos.vy;
-            SysPostMessage(10, 4, gobj->id, gobj->id, 0, 0, 0, 0);
+            SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
         } else if (gobj->move != NULL && (gobj->flags0 & 8)) {
             done = 0;
             if (type == 0x3D || type == 0x66) {
@@ -1766,7 +1766,7 @@ void TGTObjDispatch(SysMsg *msg) {
                 at = gObjPlayer->move->pos;
                 EGSGeometry_GetFuzzyXZDistancePoint2Point(&pos, &at, &dist);
                 if ((u32)dist < 0x100 && gObjPlayer->healthInfo->health > 0 && !gPlayerOnFireFlag) {
-                    SysPostMessage(13, 4, GOBJ_ID_666, gPlayerOffset, 0, 0, 0, 0);
+                    SysPostMessage(MSG_DAMAGED, 4, GOBJ_ID_666, gPlayerOffset, 0, 0, 0, 0);
                 }
                 if (TGTHasSettled(gobj->move)) {
                     ref = ObjectMatchToRefID(gobj->id, 0x38);
@@ -1794,20 +1794,20 @@ void TGTObjDispatch(SysMsg *msg) {
                 }
             }
             if (!done) {
-                SysPostMessage(10, 4, gobj->id, gobj->id, 0, 0, 0, 0);
+                SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
             }
         }
         break;
-    case 6:
+    case MSG_ACTIVATE:
         gobj->flags0 |= 0x40;
         if ((*(u32 *)gobj & 0x88) == 0x80 && type == 0x2C) {
             iObjectUpdateBurning(gobj);
-            SysPostMessage(10, 4, gobj->id, gobj->id, 0, 0, 0, 0);
+            SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
         }
         CobjAddBulletCollisionBoxGobj(gobj, 1, 0, 0);
         CobjAddCollisionBoxGobj(gobj, 1, 0, 1, type == 0x2C);
         break;
-    case 5:
+    case MSG_DEACTIVATE:
         gobj->flags0 &= ~0x40;
         if ((*(u32 *)gobj & 0x88) == 0x80 && type == 0x2C) {
             iObjectStopBurning(gobj);
@@ -1815,14 +1815,14 @@ void TGTObjDispatch(SysMsg *msg) {
         CobjRemoveBulletCollisionBoxGobj(gobj);
         CobjRemoveCollisionBoxGobj(gobj);
         break;
-    case 26:
+    case MSG_TOUCH:
         if ((gobj->flags0 & 8) && type == 0x2C && gNotKilledByFallingObject) {
             DamageGOBJ(-1, gobj->id, gPlayerOffset, gObjPlayer->healthInfo->armor + gObjPlayer->healthInfo->health,
                        0x11);
             gNotKilledByFallingObject = 0;
         }
         break;
-    case 13:
+    case MSG_DAMAGED:
         if (gobj->healthInfo->health <= 0) {
             if (!(gobj->flags0 & 0x80)) {
                 intact = 1;
@@ -1840,7 +1840,7 @@ void TGTObjDispatch(SysMsg *msg) {
                     if (rid != -1) {
                         gameObjectsInfo[rid].runtime->flags1 &= ~7;
                         gameObjectsInfo[rid].runtime->flags1 |= 1;
-                        SysPostMessage(10, 4, gobj->id, rid, 0, 0, 0, 0);
+                        SysPostMessage(MSG_UPDATE, 4, gobj->id, rid, 0, 0, 0, 0);
                     }
                     intact = 0;
                 } else {
@@ -1864,7 +1864,7 @@ void TGTObjDispatch(SysMsg *msg) {
             DamageGOBJHierarchy(gobj->id, msg->from);
         }
         break;
-    case 42:
+    case MSG_RESTORE_STATE:
         if (gobj->healthInfo->health <= 0) {
             gobj->flags0 |= 0x80;
             if (!(gobj->anim->unk00[0xA] & 8)) {
@@ -1875,7 +1875,7 @@ void TGTObjDispatch(SysMsg *msg) {
             }
         }
         break;
-    case 2:
+    case MSG_INIT:
         TGTObjInit(gobj, type);
         break;
     }

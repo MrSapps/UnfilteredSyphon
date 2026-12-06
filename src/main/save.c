@@ -284,7 +284,6 @@ extern s32 gExeTick;
 
 s32 FriendlyGobjGetReferenceY(GameObjectRuntime *obj, s32 arg1);
 void WeaponGetSaveInfo(u8 *out);
-void SysPostMessage(u8 id, u8 priority, s32 from, s32 to, s32 d0, s32 d1, s32 d2, s32 d3);
 void TerrainZoomAndOrient(s32 *pos, s32 *orient, s32 sector);
 void GameCameraRequestCutToBehind(void);
 void WeaponRestoreSaveInfo(u8 *in);

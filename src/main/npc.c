@@ -1183,7 +1183,7 @@ void NPCPutFireOnNPCMove(s32 id) {
         if (obj->healthInfo->health != -1) {
             NPC_OF(obj)->alertTimer = 100;
             if (!gPlayerOnFireFlag && NPC_OF(obj)->pcDist < 0x80) {
-                SysPostMessage(0xD, 4, GOBJ_ID_666, gPlayerOffset, 0, 0, 0, 0);
+                SysPostMessage(MSG_DAMAGED, 4, GOBJ_ID_666, gPlayerOffset, 0, 0, 0, 0);
             }
         }
         last = (gExeTick + id) & 3;
@@ -1956,7 +1956,7 @@ void NPCSwitch(Gobj *obj) {
         MOVE_ROT(obj->move).vy = ratan2(NPC_OF(obj)->dir.vx, NPC_OF(obj)->dir.vz);
         MOVE_ROT(obj->move).vz = 0;
         CASRequestAction(obj->id, 0x2F);
-        SysPostMessage(0x14, 3, obj->id, switchId, 0, 0, 0, 0);
+        SysPostMessage(MSG_TOGGLE, 3, obj->id, switchId, 0, 0, 0, 0);
         if (gSysInfo.level == 13 && (NPC_OF(obj)->flags & 1)) {
             NPC_OF(obj)->flags &= ~1;
             NPC_OF(obj)->nameMsgId = 9;
@@ -1981,14 +1981,14 @@ void NPCOpenDoorMessage(Gobj *obj) {
     Gobj *door = gameObjectsInfo[doorId].runtime;
 
     if (door != NULL && !(door->flags0 & 0x20)) {
-        SysPostMessage(0x18, 3, id, doorId, 0, 0, 0, 0);
+        SysPostMessage(MSG_OPEN, 3, id, doorId, 0, 0, 0, 0);
     }
 }
 
 void NPCHazmatDone(Gobj *obj) {
     CASRequestAction(obj->id, 0x3F);
     obj->flags23 = (obj->flags23 & ~1) | 8;
-    SysPostMessage(0x24, 3, obj->id, gameObjectsInfo[obj->id].refId, 0, 0, 0, 0);
+    SysPostMessage(MSG_USE_DEVICE, 3, obj->id, gameObjectsInfo[obj->id].refId, 0, 0, 0, 0);
     NPC_OF(obj)->flags |= 0x1000000;
     SysPlayXA((rand() & 4) + 0x219 + (obj->id & 3), (s32)obj, 0);
 }
@@ -2285,7 +2285,7 @@ void initPointAction(PathPoint *path, Gobj *obj, s32 kind) {
                 goto skip;
             }
             npc->script = disarmBomb;
-            SysPostMessage(0x14, 3, obj->id, ref, 0, 0, 0, 0);
+            SysPostMessage(MSG_TOGGLE, 3, obj->id, ref, 0, 0, 0, 0);
             npc->flags &= ~8;
             SysPlayXA((obj->id & 3) + 0x232, (s32)obj, 0);
         }
@@ -3579,7 +3579,7 @@ void NPCObjDispatch(SysMsg *msg) {
     s32 type;
 
     switch (msg->id) {
-    case 2:
+    case MSG_INIT:
         if (obj->npc == NULL) {
             LevelCreateGOBJ(obj->id, iAnimationArray);
             npc = EGSMemMalloc(sizeof(NPC));
@@ -3596,26 +3596,26 @@ void NPCObjDispatch(SysMsg *msg) {
         }
         obj->unk04 = -1;
         break;
-    case 10:
+    case MSG_UPDATE:
         if (!(obj->flags23 & 2)) {
             NPCDoAction(obj);
         }
         NPC_OF(obj)->flags &= ~NPC_FLAG_KNEEL_REQUESTED;
         break;
-    case 32:
+    case MSG_DAMAGED_QUIET:
         NPCDoDamage(obj);
         break;
-    case 5:
+    case MSG_DEACTIVATE:
         NPCDeactivate(obj->id);
         break;
-    case 6:
+    case MSG_ACTIVATE:
         NPCActivate(obj->id);
         if (obj->cas->active == 10) {
             CASRequestAction(obj->id, 0x3E);
         }
         CASRequestAction(obj->id, 5);
         break;
-    case 18:
+    case MSG_TRIGGER:
         if (obj->healthInfo->health > 0 && GOBJ_TYPE(obj->id) != 0x5C) {
             refId = gameObjectsInfo[obj->id].refId;
             if (refId >= 0 && (ref = gameObjectsInfo[refId].runtime) != NULL) {
@@ -3627,15 +3627,15 @@ void NPCObjDispatch(SysMsg *msg) {
             obj->flags23 &= ~2;
         }
         break;
-    case 20:
-    case 39:
+    case MSG_TOGGLE:
+    case MSG_USE:
         if (!(obj->flags0 & 0x20)) {
             obj->flags0 |= 0x20;
             gObjectInteractionCallback(obj->id);
             UseObject(obj->id);
         }
         break;
-    case 41:
+    case MSG_SAVE_STATE:
         save = 0;
         health = obj->healthInfo;
         if (health->health > 0 && NPC_OF(obj)->curPoint != 0xFF) {
@@ -3666,7 +3666,7 @@ void NPCObjDispatch(SysMsg *msg) {
             obj->healthInfo->health = -1;
         }
         break;
-    case 42: {
+    case MSG_RESTORE_STATE: {
         s32 saved = *(s32 *)msg->data[0];
 
         if (saved != 0) {
@@ -4935,13 +4935,13 @@ void NPCInteractRangeCheck(Gobj *obj) {
                     mInteractExitedRangeCallback(obj->id);
                 }
                 PickupRemoveUseMsg(obj->id);
-                SysPostMessage(0x19, 3, obj->id, gPlayerOffset, 0, 0, 0, 0);
+                SysPostMessage(MSG_USE_CANCEL, 3, obj->id, gPlayerOffset, 0, 0, 0, 0);
             } else {
                 if (mInteractEnteredRangeCallback != NULL) {
                     mInteractEnteredRangeCallback(obj->id);
                 }
                 PickupAddUseMsg(obj->id, 3);
-                SysPostMessage(0x14, 4, obj->id, gPlayerOffset, 0, 0, 0, 0);
+                SysPostMessage(MSG_TOGGLE, 4, obj->id, gPlayerOffset, 0, 0, 0, 0);
             }
         } else if (mInteractOtherCallback != NULL) {
             mInteractOtherCallback(obj->id);

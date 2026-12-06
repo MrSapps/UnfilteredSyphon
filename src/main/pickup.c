@@ -633,7 +633,7 @@ u8 PickupObjectTake(u8 manual) {
                         StringTakeObjectMsg(msg, 1, 0x19);
                         WeaponAdd(0x17, 0);
                         if (key != -1) {
-                            SysPostMessage(0x1B, 5, mPickupPending[i].objId, key, 0, 0, 0, 0);
+                            SysPostMessage(MSG_UNLOCK, 5, mPickupPending[i].objId, key, 0, 0, 0, 0);
                         }
                         TextStatusMessage(msg, 0);
                         break;
@@ -706,7 +706,7 @@ void KeyDroppedByNPC(Gobj *npc) {
             pos.vz = info->matrix.t[2];
             EGSFrameSetPosition(key->anim->frame, 0, &pos);
             key->anim->unk00[8] &= ~8;
-            SysPostMessage(6, 5, key->id, key->id, 0, 0, 0, 0);
+            SysPostMessage(MSG_ACTIVATE, 5, key->id, key->id, 0, 0, 0, 0);
         }
     }
 }
@@ -973,7 +973,7 @@ void iSwitchReactivate(Gobj *obj) {
     if (obj != NULL && (obj->flags0 & 0x40)) {
         obj->flags0 &= ~0x20;
         PickupAddUseMsg(obj->id, 4);
-        SysPostMessage(0x14, 3, obj->id, gPlayerOffset, 0, 0, 0, 0);
+        SysPostMessage(MSG_TOGGLE, 3, obj->id, gPlayerOffset, 0, 0, 0, 0);
     }
 }
 
@@ -986,7 +986,7 @@ void AUTOPICKUPObjDispatch(SysMsg *msg) {
     Gobj *npc;
 
     switch (msg->id) {
-    case 10: {
+    case MSG_UPDATE: {
         VECTOR playerPos;
         VECTOR keyPos;
         s32 dist;
@@ -1008,12 +1008,12 @@ void AUTOPICKUPObjDispatch(SysMsg *msg) {
                     mKeyCallback(key->id);
                 }
             } else {
-                SysPostMessage(0xA, 4, key->id, key->id, 0, 0, 0, 0);
+                SysPostMessage(MSG_UPDATE, 4, key->id, key->id, 0, 0, 0, 0);
             }
         }
         break;
     }
-    case 41: {
+    case MSG_SAVE_STATE: {
         SVECTOR16 saved;
         VECTOR pos;
         VECTOR up;
@@ -1064,16 +1064,16 @@ void AUTOPICKUPObjDispatch(SysMsg *msg) {
         key->flags0 = (key->flags0 | 2) & ~0x20;
         key->anim->unk00[8] &= ~8;
     }
-    case 6:
+    case MSG_ACTIVATE:
         key->flags0 |= 0x40;
         if ((*(u32 *)key & 0x22) == 2) {
-            SysPostMessage(0xA, 4, key->id, key->id, 0, 0, 0, 0);
+            SysPostMessage(MSG_UPDATE, 4, key->id, key->id, 0, 0, 0, 0);
         }
         break;
-    case 5:
+    case MSG_DEACTIVATE:
         key->flags0 &= ~0x40;
         break;
-    case 2:
+    case MSG_INIT:
         AUTOPICKUPObjInit(key);
         break;
     }
@@ -1086,38 +1086,38 @@ void BOMBObjDispatch(SysMsg *msg) {
     u8 usable;
 
     switch (msg->id) {
-    case 6:
+    case MSG_ACTIVATE:
         CobjAddBulletCollisionBoxGobj(bomb, 1, 0, 0);
         CobjAddCollisionBoxGobj(bomb, 1, 0, 1, 0);
         if (!(bomb->flags1 & 0x80) && bomb->healthInfo->health > 0) {
             InterfaceAddBomb(bomb->id);
         }
         break;
-    case 5:
+    case MSG_DEACTIVATE:
         CobjRemoveBulletCollisionBoxGobj(bomb);
         CobjRemoveCollisionBoxGobj(bomb);
         if (!(bomb->flags1 & 0x80) && bomb->healthInfo->health > 0) {
             InterfaceDeleteBomb();
         }
         break;
-    case 13:
+    case MSG_DAMAGED:
         if (!(bomb->flags1 & 0x80) && bomb->healthInfo->health <= 0) {
             ObjectDetonateBomb(bomb);
         }
         break;
-    case 18:
+    case MSG_TRIGGER:
         if (!(bomb->flags0 & 0x20) && bomb->healthInfo->health > 0) {
             PickupAddUseMsg(bomb->id, 0);
-            SysPostMessage(0x24, 4, bomb->id, gPlayerOffset, 0, 0, 0, 0);
+            SysPostMessage(MSG_USE_DEVICE, 4, bomb->id, gPlayerOffset, 0, 0, 0, 0);
         }
         break;
-    case 19:
+    case MSG_UNTRIGGER:
         if (!(bomb->flags0 & 0x20)) {
             PickupRemoveUseMsg(bomb->id);
-            SysPostMessage(0x19, 3, bomb->id, gPlayerOffset, 0, 0, 0, 0);
+            SysPostMessage(MSG_USE_CANCEL, 3, bomb->id, gPlayerOffset, 0, 0, 0, 0);
         }
         break;
-    case 20:
+    case MSG_TOGGLE:
         if (!(bomb->flags1 & 0x80)) {
             s16 ref = gameObjectsInfo[bomb->id].refId;
 
@@ -1127,8 +1127,8 @@ void BOMBObjDispatch(SysMsg *msg) {
             }
         }
         break;
-    case 36:
-    case 39:
+    case MSG_USE_DEVICE:
+    case MSG_USE:
         byPlayer = msg->from == gPlayerOffset;
         if (byPlayer) {
             usable = !(bomb->flags0 & 0x20);
@@ -1160,11 +1160,11 @@ void BOMBObjDispatch(SysMsg *msg) {
             }
         }
         break;
-    case 41:
+    case MSG_SAVE_STATE:
         *(s32 *)msg->data[0] = (bomb->flags23 >> 1) & 1;
         *(s16 *)msg->data[1] = bomb->flags0 | (bomb->flags1 << 8);
         break;
-    case 42:
+    case MSG_RESTORE_STATE:
         bomb->flags0 = ((u8 *)msg->data[1])[0];
         bomb->flags1 = ((u8 *)msg->data[1])[1];
         if (bomb->flags1 & 0x80) {
@@ -1174,7 +1174,7 @@ void BOMBObjDispatch(SysMsg *msg) {
             }
         }
         break;
-    case 2:
+    case MSG_INIT:
         BOMBObjInit(bomb);
         break;
     }
@@ -1188,42 +1188,42 @@ void COMPUTERObjDispatch(SysMsg *msg) {
     char *str;
 
     switch (msg->id) {
-    case 6:
+    case MSG_ACTIVATE:
         pc->flags0 |= 0x40;
         CobjAddBulletCollisionBoxGobj(pc, 1, 0, 0);
         if (!(pc->flags0 & 1)) {
             CobjAddCollisionBoxGobj(pc, 1, 0, 1, 1);
         }
         break;
-    case 5:
+    case MSG_DEACTIVATE:
         pc->flags0 &= ~0x40;
         CobjRemoveBulletCollisionBoxGobj(pc);
         if (!(pc->flags0 & 1)) {
             CobjRemoveCollisionBoxGobj(pc);
         }
         break;
-    case 18:
+    case MSG_TRIGGER:
         if (!(pc->flags0 & 0x20)) {
             PickupAddUseMsg(pc->id, 1);
             if (!(pc->flags0 & 8)) {
-                SysPostMessage(0x15, 4, pc->id, gPlayerOffset, 0, 0, 0, 0);
+                SysPostMessage(MSG_USE_COMPUTER, 4, pc->id, gPlayerOffset, 0, 0, 0, 0);
             }
         }
         break;
-    case 19:
+    case MSG_UNTRIGGER:
         if (!(pc->flags0 & 0x20)) {
             PickupRemoveUseMsg(pc->id);
             if (!(pc->flags0 & 8)) {
-                SysPostMessage(0x19, 3, pc->id, gPlayerOffset, 0, 0, 0, 0);
+                SysPostMessage(MSG_USE_CANCEL, 3, pc->id, gPlayerOffset, 0, 0, 0, 0);
             }
         }
         break;
-    case 41:
+    case MSG_SAVE_STATE:
         *(s32 *)msg->data[0] = pc->flags0;
         break;
-    case 42:
+    case MSG_RESTORE_STATE:
         pc->flags0 = *(s32 *)msg->data[0];
-    case 13:
+    case MSG_DAMAGED:
         if (pc->healthInfo->health <= 0) {
             if (!(pc->flags0 & 0x80)) {
                 pc->flags0 |= 0x80;
@@ -1233,14 +1233,14 @@ void COMPUTERObjDispatch(SysMsg *msg) {
             }
         }
         break;
-    case 20:
-    case 27:
+    case MSG_TOGGLE:
+    case MSG_UNLOCK:
         if (pc->flags0 & 0x10) {
             pc->flags0 &= ~0x10;
         }
         break;
-    case 21:
-    case 39:
+    case MSG_USE_COMPUTER:
+    case MSG_USE:
         if (!(pc->flags0 & 0x10)) {
             if (!(pc->flags0 & 0x20)) {
                 pc->flags0 |= 0x20;
@@ -1265,12 +1265,12 @@ void COMPUTERObjDispatch(SysMsg *msg) {
             }
         }
         break;
-    case 45:
+    case MSG_MOVIE_DONE:
         if (gObjectMovieDoneCallback != NULL && (pc->flags0 & 0x20)) {
             gObjectMovieDoneCallback(pc->id, type);
         }
         break;
-    case 2:
+    case MSG_INIT:
         COMPUTERObjInit(pc, type);
         break;
     }
@@ -1416,7 +1416,7 @@ void iDoorUpdate(Gobj *door, s32 type) {
     default:
         return;
     }
-    SysPostMessage(0xA, 4, door->id, door->id, 0, 0, 0, 0);
+    SysPostMessage(MSG_UPDATE, 4, door->id, door->id, 0, 0, 0, 0);
 }
 
 void DOORObjDispatch(SysMsg *msg) {
@@ -1429,29 +1429,29 @@ void DOORObjDispatch(SysMsg *msg) {
     s32 *dst;
 
     switch (msg->id) {
-    case 10:
+    case MSG_UPDATE:
         if (!(door->flags0 & 0x10)) {
             iDoorUpdate(door, type);
         }
         break;
-    case 6:
+    case MSG_ACTIVATE:
         if (!(door->flags1 & 0x80)) {
             CobjAddBulletCollisionBoxGobj(door, 1, 0, (door->unk20[0] >> 4) & 1);
         }
         CobjAddCollisionBoxGobj(door, 1, 0, 1, 1);
         break;
-    case 5:
+    case MSG_DEACTIVATE:
         if (!(door->flags1 & 0x80)) {
             CobjRemoveBulletCollisionBoxGobj(door);
         }
         CobjRemoveCollisionBoxGobj(door);
         break;
-    case 26:
+    case MSG_TOUCH:
         if ((door->flags1 & 7) != 4) {
-            SysPostMessage(0x1A, 4, door->id, gPlayerOffset, 0, 0, 0, 0);
+            SysPostMessage(MSG_TOUCH, 4, door->id, gPlayerOffset, 0, 0, 0, 0);
         }
         break;
-    case 13:
+    case MSG_DAMAGED:
         if (door->healthInfo->health <= 0 && (door->unk20[0] & 0x10)) {
             if (door->anim->unk00[0xA] & 8) {
                 EGSAnimShowDetailDef(door->anim);
@@ -1462,27 +1462,27 @@ void DOORObjDispatch(SysMsg *msg) {
             }
         }
         break;
-    case 18:
+    case MSG_TRIGGER:
         if (!(door->flags0 & 0x10)) {
             if (!(door->flags0 & 0x20) && type != 0x61 && type != 0x54) {
-                SysPostMessage(0x18, 3, door->id, gPlayerOffset, 0, 0, 0, 0);
+                SysPostMessage(MSG_OPEN, 3, door->id, gPlayerOffset, 0, 0, 0, 0);
             }
         } else {
             PickupAddUseMsg(door->id, 3);
         }
         break;
-    case 19:
+    case MSG_UNTRIGGER:
         if (!(door->flags0 & 0x20)) {
             if (!(door->flags0 & 0x10)) {
                 if (type != 0x61 && type != 0x54) {
-                    SysPostMessage(0x19, 3, door->id, gPlayerOffset, 0, 0, 0, 0);
+                    SysPostMessage(MSG_USE_CANCEL, 3, door->id, gPlayerOffset, 0, 0, 0, 0);
                 }
             } else {
                 PickupRemoveUseMsg(door->id);
             }
         }
         break;
-    case 20:
+    case MSG_TOGGLE:
         if ((door->flags0 & 8) && (type == 7 || type == 0x3B)) {
             break;
         }
@@ -1492,7 +1492,7 @@ void DOORObjDispatch(SysMsg *msg) {
             door->healthInfo->health = -1;
             break;
         }
-    case 21:
+    case MSG_USE_COMPUTER:
         door->flags0 |= 8;
         if (!(door->flags1 & 0x80)) {
             ObjectRemoveAndIgnoreBulletHoles(door);
@@ -1502,7 +1502,7 @@ void DOORObjDispatch(SysMsg *msg) {
             iDoorUpdate(door, type);
             break;
         }
-    case 24:
+    case MSG_OPEN:
         if (door->flags0 & 0x10) {
             break;
         }
@@ -1524,7 +1524,7 @@ void DOORObjDispatch(SysMsg *msg) {
                     if (!(linked->flags1 & 0x80)) {
                         ObjectRemoveAndIgnoreBulletHoles(linked);
                     }
-                    SysPostMessage(0xA, 5, door->id, linked->id, 0, 0, 0, 0);
+                    SysPostMessage(MSG_UPDATE, 5, door->id, linked->id, 0, 0, 0, 0);
                 }
             }
             break;
@@ -1550,17 +1550,17 @@ void DOORObjDispatch(SysMsg *msg) {
         if (!(door->flags1 & 0x80)) {
             ObjectRemoveAndIgnoreBulletHoles(door);
         }
-        if (msg->id == 0x18) {
-            SysPostMessage(0x19, 3, door->id, gPlayerOffset, 0, 0, 0, 0);
+        if (msg->id == MSG_OPEN) {
+            SysPostMessage(MSG_USE_CANCEL, 3, door->id, gPlayerOffset, 0, 0, 0, 0);
         }
         iDoorUpdate(door, type);
         break;
-    case 27:
+    case MSG_UNLOCK:
         if (door->flags0 & 0x10) {
             door->flags0 &= ~0x10;
         }
         break;
-    case 41:
+    case MSG_SAVE_STATE:
         state = (door->flags23 >> 1) & 1;
         dst = (s32 *)msg->data[0];
         if (door->move != NULL) {
@@ -1575,7 +1575,7 @@ void DOORObjDispatch(SysMsg *msg) {
             door->flags0 ^= 2;
         }
         break;
-    case 42:
+    case MSG_RESTORE_STATE:
         if (*(s16 *)msg->data[0] != 0) {
             door->flags23 |= 2;
         } else if (door->healthInfo->health <= 0 && (door->anim->unk00[0xA] & 8)) {
@@ -1592,7 +1592,7 @@ void DOORObjDispatch(SysMsg *msg) {
             }
             if ((door->flags0 & 8) ||
                 ((door->flags0 & 1) && (door->move == NULL || type == 7 || type == 0x3B))) {
-                SysPostMessage(0xA, 4, door->id, door->id, 0, 0, 0, 0);
+                SysPostMessage(MSG_UPDATE, 4, door->id, door->id, 0, 0, 0, 0);
             }
         } else if (door->flags0 & 1) {
             door->flags1 = (door->flags1 & ~7) | 4;
@@ -1606,7 +1606,7 @@ void DOORObjDispatch(SysMsg *msg) {
             EGSFrameSetRotationYXZ(door->anim->frame, 0, &rot);
         }
         break;
-    case 2:
+    case MSG_INIT:
         DOORObjInit(door, type);
         break;
     }
@@ -1629,15 +1629,15 @@ void iElevatorUpdate(Gobj *door, s32 type) {
 #line 2510
         ASSERT(ok == 1);
         if (!done) {
-            SysPostMessage(0xA, 4, door->id, door->id, 0, 0, 0, 0);
+            SysPostMessage(MSG_UPDATE, 4, door->id, door->id, 0, 0, 0, 0);
             recent = (u32)(door->unk04 + 1) >= (u32)gExeTick;
             if (recent) {
                 if (!(door->flags0 & 2) && (door->flags0 & 1)) {
-                    SysPostMessage(0x25, 5, door->id, gPlayerOffset, 0, 0, 0, 0);
+                    SysPostMessage(MSG_RIDE_START, 5, door->id, gPlayerOffset, 0, 0, 0, 0);
                     door->flags0 |= 2;
                 }
             } else if (door->flags0 & 2) {
-                SysPostMessage(0x26, 5, door->id, gPlayerOffset, 0, 0, 0, 0);
+                SysPostMessage(MSG_RIDE_STOP, 5, door->id, gPlayerOffset, 0, 0, 0, 0);
                 door->flags0 &= ~2;
             }
             SysSetSongVolPan(0, 0x15, door, -1, -1);
@@ -1646,7 +1646,7 @@ void iElevatorUpdate(Gobj *door, s32 type) {
         if (door->flags0 & 2) {
             recent = (u32)(door->unk04 + 1) >= (u32)gExeTick;
             if (recent) {
-                SysPostMessage(0x26, 5, door->id, gPlayerOffset, 0, 0, 0, 0);
+                SysPostMessage(MSG_RIDE_STOP, 5, door->id, gPlayerOffset, 0, 0, 0, 0);
                 door->flags0 &= ~2;
             }
         }
@@ -1662,7 +1662,7 @@ void iElevatorUpdate(Gobj *door, s32 type) {
             door->flags0 ^= 4;
             if (door->flags0 & 4) {
                 door->flags1 = (door->flags1 & 0x80) | 0x3C;
-                SysPostMessage(0xA, 4, door->id, door->id, 0, 0, 0, 0);
+                SysPostMessage(MSG_UPDATE, 4, door->id, door->id, 0, 0, 0, 0);
             } else {
                 recent = (u32)(door->unk04 + 1) >= (u32)gExeTick;
                 if (recent && gObjPlayer->healthInfo->health > 0) {
@@ -1689,28 +1689,28 @@ void ELEVATORObjDispatch(SysMsg *msg) {
     u8 recent; /* used again within a tick of the last use */
 
     switch (msg->id) {
-    case 10:
+    case MSG_UPDATE:
         if (lift->move != NULL && gObjPlayer->healthInfo->health > 0) {
             iElevatorUpdate(lift, type);
         }
         break;
-    case 6:
+    case MSG_ACTIVATE:
         CobjAddCollisionBoxGobj(lift, 1, 0, 1, 1);
         break;
-    case 5:
+    case MSG_DEACTIVATE:
         CobjRemoveCollisionBoxGobj(lift);
         break;
-    case 18:
+    case MSG_TRIGGER:
         if (PathObjectIsAtClosestPoint(lift, gObjPlayer, 0, 1, 1)) {
             PickupAddUseMsg(lift->id, 2);
-            SysPostMessage(0x23, 3, lift->id, gPlayerOffset, 0, 0, 0, 0);
+            SysPostMessage(MSG_CALL_ELEVATOR, 3, lift->id, gPlayerOffset, 0, 0, 0, 0);
         }
         break;
-    case 19:
-        SysPostMessage(0x19, 3, lift->id, gPlayerOffset, 0, 0, 0, 0);
+    case MSG_UNTRIGGER:
+        SysPostMessage(MSG_USE_CANCEL, 3, lift->id, gPlayerOffset, 0, 0, 0, 0);
         PickupRemoveUseMsg(lift->id);
         break;
-    case 26:
+    case MSG_TOUCH:
         lift->unk04 = gExeTick;
         if (type != 0xD && (lift->flags0 & 8)) {
             rider = gameObjectsInfo[msg->from].runtime;
@@ -1739,12 +1739,12 @@ void ELEVATORObjDispatch(SysMsg *msg) {
             }
         }
         break;
-    case 27:
+    case MSG_UNLOCK:
         if (lift->flags0 & 0x10) {
             lift->flags0 &= ~0x10;
         }
         break;
-    case 20:
+    case MSG_TOGGLE:
         if (type != 0xD) {
             if (lift->flags0 & 0x10) {
                 lift->flags0 &= ~0x10;
@@ -1757,8 +1757,8 @@ void ELEVATORObjDispatch(SysMsg *msg) {
             iElevatorStart(lift, 0xD);
         }
         break;
-    case 35:
-    case 39:
+    case MSG_CALL_ELEVATOR:
+    case MSG_USE:
         if (!(lift->flags0 & 0x10)) {
             if (!(lift->flags0 & 8)) {
                 UseObject(lift->id);
@@ -1772,7 +1772,7 @@ void ELEVATORObjDispatch(SysMsg *msg) {
                     if (type == 0xD) {
                         SysPlayXA(0xA9, 0, 1);
                     }
-                    SysPostMessage(0x25, 5, lift->id, gPlayerOffset, 0, 0, 0, 0);
+                    SysPostMessage(MSG_RIDE_START, 5, lift->id, gPlayerOffset, 0, 0, 0, 0);
                     lift->flags0 |= 2;
                     iElevatorStart(lift, type);
                 } else {
@@ -1791,7 +1791,7 @@ void ELEVATORObjDispatch(SysMsg *msg) {
             }
         }
         break;
-    case 41:
+    case MSG_SAVE_STATE:
         pos.vx = lift->anim->frame->matrix.t[0];
         pos.vy = lift->anim->frame->matrix.t[1];
         pos.vz = lift->anim->frame->matrix.t[2];
@@ -1799,7 +1799,7 @@ void ELEVATORObjDispatch(SysMsg *msg) {
         *(s32 *)msg->data[0] = pos.vy;
         *(s16 *)msg->data[1] = lift->flags0 | (lift->move->unk174 << 8);
         break;
-    case 42:
+    case MSG_RESTORE_STATE:
         pos.vx = lift->anim->frame->matrix.t[0];
         pos.vy = lift->anim->frame->matrix.t[1];
         pos.vz = lift->anim->frame->matrix.t[2];
@@ -1813,10 +1813,10 @@ void ELEVATORObjDispatch(SysMsg *msg) {
             lift->move->unk17C = 1;
         }
         if (lift->flags0 & 8) {
-            SysPostMessage(0xA, 4, lift->id, lift->id, 0, 0, 0, 0);
+            SysPostMessage(MSG_UPDATE, 4, lift->id, lift->id, 0, 0, 0, 0);
         }
         break;
-    case 2:
+    case MSG_INIT:
         ELEVATORObjInit(lift, type);
         break;
     }
@@ -1832,7 +1832,7 @@ void INTERACTObjDispatch(SysMsg *msg) {
     u8 show;
 
     switch (msg->id) {
-    case 10:
+    case MSG_UPDATE:
         if (obj->move != NULL) {
             if (type == 0x64) {
                 BunkerMissileAction(obj);
@@ -1841,7 +1841,7 @@ void INTERACTObjDispatch(SysMsg *msg) {
             }
         }
         break;
-    case 6:
+    case MSG_ACTIVATE:
         if (type == 0x59) {
             InterfaceAddBomb(obj->id);
         } else if (type != 0x58 || (obj->flags0 & 0x20)) {
@@ -1849,7 +1849,7 @@ void INTERACTObjDispatch(SysMsg *msg) {
             CobjAddCollisionBoxGobj(obj, 1, 0, 1, 0);
         }
         break;
-    case 5:
+    case MSG_DEACTIVATE:
         if (type == 0x59) {
             InterfaceDeleteBomb();
         } else if (type != 0x58 || (obj->flags0 & 0x20)) {
@@ -1857,7 +1857,7 @@ void INTERACTObjDispatch(SysMsg *msg) {
             CobjRemoveCollisionBoxGobj(obj);
         }
         break;
-    case 18:
+    case MSG_TRIGGER:
         obj->flags0 |= 0x40;
         if (!(obj->flags0 & 0x20)) {
             PickupAddUseMsg(obj->id, 3);
@@ -1877,18 +1877,18 @@ void INTERACTObjDispatch(SysMsg *msg) {
             }
         }
         break;
-    case 19:
+    case MSG_UNTRIGGER:
         obj->flags0 &= ~0x40;
         if (!(obj->flags0 & 0x20)) {
             PickupRemoveUseMsg(obj->id);
             if (!(obj->flags0 & 0x10)) {
-                SysPostMessage(0x19, 3, obj->id, gPlayerOffset, 0, 0, 0, 0);
+                SysPostMessage(MSG_USE_CANCEL, 3, obj->id, gPlayerOffset, 0, 0, 0, 0);
             }
         }
         break;
-    case 20:
-    case 36:
-    case 39:
+    case MSG_TOGGLE:
+    case MSG_USE_DEVICE:
+    case MSG_USE:
         if (!(obj->flags0 & 0x20)) {
             obj->flags0 |= 0x20;
             gObjectInteractionCallback(obj->id);
@@ -1913,7 +1913,7 @@ void INTERACTObjDispatch(SysMsg *msg) {
             UseObject(obj->id);
         }
         break;
-    case 41:
+    case MSG_SAVE_STATE:
         if (obj->move != NULL && (type == 0x64 || type == 0x6C)) {
             other.vx = obj->anim->frame->matrix.t[0];
             other.vy = obj->anim->frame->matrix.t[1];
@@ -1925,7 +1925,7 @@ void INTERACTObjDispatch(SysMsg *msg) {
         }
         *(u16 *)msg->data[1] = obj->flags0;
         break;
-    case 42:
+    case MSG_RESTORE_STATE:
         flags = *(u16 *)msg->data[1];
         obj->flags0 = flags;
         if (obj->move != NULL) {
@@ -1933,7 +1933,7 @@ void INTERACTObjDispatch(SysMsg *msg) {
                 if (flags & 8) {
                     obj->move->unk174 = PathGetNumPoints(obj) - 1;
                     obj->move->unk17C = 0;
-                    SysPostMessage(0xA, 4, obj->id, obj->id, 0, 0, 0, 0);
+                    SysPostMessage(MSG_UPDATE, 4, obj->id, obj->id, 0, 0, 0, 0);
                 }
             } else if (type == 0x6C) {
                 if (flags & 8) {
@@ -1961,7 +1961,7 @@ void INTERACTObjDispatch(SysMsg *msg) {
             }
         }
         break;
-    case 2:
+    case MSG_INIT:
         INTERACTObjInit(obj, type);
         break;
     }
@@ -1973,19 +1973,19 @@ void PICKUPObjDispatch(SysMsg *msg) {
     Gobj *obj = gameObjectsInfo[msg->to].runtime;
 
     switch (msg->id) {
-    case 6:
+    case MSG_ACTIVATE:
         if (LevelGameObjectHasModel(msg->to)) {
             CobjAddBulletCollisionBoxGobj(obj, 1, 0, 0);
             CobjAddCollisionBoxGobj(obj, 1, 0, 1, 0);
         }
         break;
-    case 5:
+    case MSG_DEACTIVATE:
         if (LevelGameObjectHasModel(msg->to)) {
             CobjRemoveBulletCollisionBoxGobj(obj);
             CobjRemoveCollisionBoxGobj(obj);
         }
         break;
-    case 18:
+    case MSG_TRIGGER:
         if (!(obj->flags0 & 0x20)) {
             if (LevelGameObjectHasModel(msg->to)) {
                 pos.vx = obj->anim->frame->matrix.t[0];
@@ -2004,23 +2004,23 @@ void PICKUPObjDispatch(SysMsg *msg) {
             PickupObjectAddUseMsgs(obj, obj->flags1);
         }
         break;
-    case 19:
+    case MSG_UNTRIGGER:
         if (!(obj->flags0 & 0x20)) {
             PickupRemoveUseMsg(obj->id);
-            SysPostMessage(0x19, 4, obj->id, gPlayerOffset, 0, 0, 0, 0);
+            SysPostMessage(MSG_USE_CANCEL, 4, obj->id, gPlayerOffset, 0, 0, 0, 0);
         }
         break;
-    case 22:
-    case 23:
-    case 39:
+    case MSG_PICKUP_LOW:
+    case MSG_PICKUP_HIGH:
+    case MSG_USE:
         if (!(obj->flags0 & 0x20) && msg->from == gPlayerOffset) {
             PickupObjectTake(1);
         }
         break;
-    case 41:
+    case MSG_SAVE_STATE:
         *(s32 *)msg->data[0] = obj->flags0;
         break;
-    case 42: {
+    case MSG_RESTORE_STATE: {
         s32 flags = *(s32 *)msg->data[0];
 
         obj->flags0 = flags;
@@ -2029,7 +2029,7 @@ void PICKUPObjDispatch(SysMsg *msg) {
         }
         break;
     }
-    case 2:
+    case MSG_INIT:
         PICKUPObjInit(obj, msg);
         break;
     }
@@ -2054,35 +2054,35 @@ void SWITCHObjDispatch(SysMsg *msg) {
     u16 flags;
 
     switch (msg->id) {
-    case 6:
+    case MSG_ACTIVATE:
         CobjAddBulletCollisionBoxGobj(sw, 1, 0, 1);
         CobjAddCollisionBoxGobj(sw, 1, 0, 1, 0);
         break;
-    case 5:
+    case MSG_DEACTIVATE:
         CobjRemoveBulletCollisionBoxGobj(sw);
         CobjRemoveCollisionBoxGobj(sw);
         break;
-    case 18:
+    case MSG_TRIGGER:
         sw->flags0 |= 0x40;
         if (!(sw->flags0 & 0x20)) {
-            SysPostMessage(0x14, 3, sw->id, gPlayerOffset, 0, 0, 0, 0);
+            SysPostMessage(MSG_TOGGLE, 3, sw->id, gPlayerOffset, 0, 0, 0, 0);
             PickupAddUseMsg(sw->id, 4);
         }
         break;
-    case 19:
+    case MSG_UNTRIGGER:
         sw->flags0 &= ~0x40;
         if (!(sw->flags0 & 0x20)) {
-            SysPostMessage(0x19, 3, sw->id, gPlayerOffset, 0, 0, 0, 0);
+            SysPostMessage(MSG_USE_CANCEL, 3, sw->id, gPlayerOffset, 0, 0, 0, 0);
             PickupRemoveUseMsg(sw->id);
         }
         break;
-    case 21:
-    case 27:
+    case MSG_USE_COMPUTER:
+    case MSG_UNLOCK:
         if (sw->flags0 & 0x10) {
             sw->flags0 &= ~0x10;
         }
         break;
-    case 13:
+    case MSG_DAMAGED:
         if (type == 0x1C || type == 0x7A || type == 0x24 || type == 0x7B || type == 0x79 || type == 0x7C ||
             type == 0x6A) {
             return;
@@ -2104,7 +2104,7 @@ void SWITCHObjDispatch(SysMsg *msg) {
                             EGSAnimShowDetailDef(other->anim);
                         }
                     }
-                    SysPostMessage(0x14, 3, sw->id, ref, 0, 0, 0, 0);
+                    SysPostMessage(MSG_TOGGLE, 3, sw->id, ref, 0, 0, 0, 0);
                 } else {
                     more = 0;
                 }
@@ -2117,8 +2117,8 @@ void SWITCHObjDispatch(SysMsg *msg) {
             return;
         }
         /* other switches treat "use" as a press */
-    case 20:
-    case 39:
+    case MSG_TOGGLE:
+    case MSG_USE:
         if (!(sw->flags0 & 0x10)) {
             if (sw->flags0 & 0x20) {
                 break;
@@ -2177,7 +2177,7 @@ void SWITCHObjDispatch(SysMsg *msg) {
                     if (sw->flags0 & 0x40) {
                         SysExeTickQueueTimer(iSwitchReactivate, 0x14, sw);
                     }
-                    if (msg->id == 0xD) {
+                    if (msg->id == MSG_DAMAGED) {
                         sw->healthInfo->health = sw->healthInfo->armor;
                     }
                     sw->flags0 &= ~0x20;
@@ -2199,11 +2199,11 @@ void SWITCHObjDispatch(SysMsg *msg) {
             }
         }
         break;
-    case 41:
+    case MSG_SAVE_STATE:
         *(s32 *)msg->data[0] = (sw->flags23 >> 1) & 1;
         *(u16 *)msg->data[1] = sw->flags0;
         break;
-    case 42:
+    case MSG_RESTORE_STATE:
         flags = *(u16 *)msg->data[1];
         sw->flags0 = flags;
         if ((flags & 0x20) && (sw->anim->unk00[0xA] & 8)) {
@@ -2232,7 +2232,7 @@ void SWITCHObjDispatch(SysMsg *msg) {
             }
         }
         break;
-    case 2:
+    case MSG_INIT:
         SWITCHObjInit(sw, type);
         break;
     }
