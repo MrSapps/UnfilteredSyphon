@@ -62,17 +62,6 @@ typedef struct JoyDirInfo {
 #define JOY_MODE_NO_DIR 7        /* directional input off */
 #define JOY_MODE_COUNT 8
 
-/* Joystick-side view of the movement data hanging off GameObjectRuntime.move (see movement.c). */
-typedef struct JoyMoveView {
-    /* 0x000 */ u8 unk000[0x24];
-    /* 0x024 */ s32 velY;
-    /* 0x028 */ u8 unk028[0x98];
-    /* 0x0C0 */ VECTOR nextRot;      /* rotation.next.pos */
-    /* 0x0D0 */ VECTOR nextRotDelta; /* rotation.next.delta, << 12 */
-    /* 0x0E0 */ u8 unk0E0[0xC4];
-    /* 0x1A4 */ u32 edgeFlags;
-} JoyMoveView;
-
 /* Combined directional input per stick (JoyController.sticks, 0x3C bytes). */
 typedef struct JoyStickState {
     /* 0x00 */ VECTOR dir;
@@ -629,7 +618,7 @@ u8 JoystickGobjIsInFastWalkBack(Gobj *gobj) {
 }
 
 u8 JoystickGobjShouldCollideWithEdges(Gobj *gobj) {
-    JoyMoveView *move;
+    MoveInfo *move;
     u8 state;
     u32 flags;
 
@@ -644,9 +633,9 @@ u8 JoystickGobjShouldCollideWithEdges(Gobj *gobj) {
     if (JoystickGobjIsInFastWalkBack(gobj)) {
         return 0;
     }
-    move = (JoyMoveView *)gobj->move;
+    move = gobj->move;
     flags = move->edgeFlags;
-    if ((flags & 0x100) && move->velY > -0x1D709) {
+    if ((flags & 0x100) && move->translation.cur.vel.vy > -0x1D709) {
         return 0;
     }
     if (flags & 0x80000) {
@@ -808,7 +797,7 @@ typedef struct JoyTurnMove {
     /* 0x3C */ s32 type;     /* 5, 8, 9: standing still */
 } JoyTurnMove;
 
-#define JOY_TURNMOVE(gobj) (*(JoyTurnMove **)((u8 *)(gobj)->move + 0x1A8))
+#define JOY_TURNMOVE(gobj) ((JoyTurnMove *)(gobj)->move->charMove)
 
 s32 ratan2(s32 y, s32 x);
 void EGSGeometry_AngleInterpolate(s32 from, s32 to, s32 step, u8 mode, s32 *out, s32 *remain);
@@ -952,14 +941,14 @@ static inline void JoyDot(VECTOR *a, VECTOR *b, s32 *out) {
 static inline void JoyGobjGetNextAngle(Gobj *gobj, VECTOR *angle) {
     VECTOR d;
 
-    d.vx = JOY_FIX_TO_INT(((JoyMoveView *)gobj->move)->nextRotDelta.vx);
-    d.vy = JOY_FIX_TO_INT(((JoyMoveView *)gobj->move)->nextRotDelta.vy);
-    d.vz = JOY_FIX_TO_INT(((JoyMoveView *)gobj->move)->nextRotDelta.vz);
-    angle->vx = ((JoyMoveView *)gobj->move)->nextRot.vx + d.vx;
+    d.vx = JOY_FIX_TO_INT(gobj->move->rotation.next.delta.vx);
+    d.vy = JOY_FIX_TO_INT(gobj->move->rotation.next.delta.vy);
+    d.vz = JOY_FIX_TO_INT(gobj->move->rotation.next.delta.vz);
+    angle->vx = gobj->move->rotation.next.pos.vx + d.vx;
     JOY_WRAP_ANGLE(angle->vx);
-    angle->vy = ((JoyMoveView *)gobj->move)->nextRot.vy + d.vy;
+    angle->vy = gobj->move->rotation.next.pos.vy + d.vy;
     JOY_WRAP_ANGLE(angle->vy);
-    angle->vz = ((JoyMoveView *)gobj->move)->nextRot.vz + d.vz;
+    angle->vz = gobj->move->rotation.next.pos.vz + d.vz;
     JOY_WRAP_ANGLE(angle->vz);
 }
 
@@ -1076,7 +1065,7 @@ s32 iJoyMoveStick(JoyController *joy) {
     }
     if ((moveType == 6 && joy->aimState < 2) ||
         (moveType == 7 && (gobj->cas->active == 2 || (gobj->cas->flags & 0x100000)))) {
-        if (((JoyMoveView *)gobj->move)->edgeFlags & 8) {
+        if (gobj->move->edgeFlags & 8) {
             moveType = 5;
         }
     }
@@ -1430,12 +1419,6 @@ s32 iJoyLookStick(JoyController *joy) {
     return 1;
 }
 
-/* Joystick-side view of MovementInfo.charMove (movement.c's CharacterMovement). */
-typedef struct JoyCharMove {
-    /* 0x00 */ u8 unk00[0x3C];
-    /* 0x3C */ s32 type; /* 5, 8, 9: standing still */
-} JoyCharMove;
-
 /* The still test as an inline (its result is copied into `still`, which keeps its dead `= 0`). */
 static inline s32 iJoyAimStill(Gobj *gobj, s32 type) {
     s32 ret = 0;
@@ -1452,7 +1435,7 @@ void iJoyUpdateAim(JoyController *joy) {
     u32 state = joy->aimState;
     Gobj *gobj = gameObjectsInfo[gCASJoystickGobjID].runtime;
     VECTOR v = joy->sticks[3].unit;
-    s32 type = (*(JoyCharMove **)((u8 *)gobj->move + 0x1A8))->type;
+    s32 type = JOY_TURNMOVE(gobj)->type;
     JoyStickState *aim = &joy->sticks[3];
     s32 lowY;
     s32 highY;
