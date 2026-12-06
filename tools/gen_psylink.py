@@ -481,6 +481,10 @@ def main():
             continue
         if mod == "main" and n in alldefs:
             continue
+        if n in alldefs and n not in clashes:
+            # defined by exactly one other overlay: psylink resolves it by name
+            # (e.g. init.ovl's tables of the level overlays' briefings and hooks)
+            continue
         v = symbol_value(mod, n, tabs)
         if v is None:
             missing.append("%s (%s)" % (n, mod))
@@ -496,7 +500,7 @@ def main():
     report = []
     for (mod, n), v in sorted(want.items()):
         name = n
-        if mod != "main" and (n in alldefs or len(values[n]) > 1):
+        if mod != "main" and (n in alldefs or len(values[n]) > 1):  # clashing name
             name = "%s_%s" % (mod, n)
             symren.setdefault(mod, {})[n] = name
         equ[name] = v
