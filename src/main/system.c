@@ -28,25 +28,35 @@ void EFFECTS2ObjDispatch(SysMsg *msg), EFFECTSObjDispatch(SysMsg *msg);
 void ROTATINGObjDispatch(SysMsg *msg), PICKUPObjDispatch(SysMsg *msg);
 static void SysMsgEnterOverlay(SysMsg *msg);
 void ENTEROverlay(SysMsg *msg); /* init.ovl */
+/* level overlays' object handlers */
+void CHOPPERObjDispatch(SysMsg *msg);    /* chopper.ovl */
+void FALLINGObjDispatch(SysMsg *msg);    /* cave.ovl */
+void SPOTLIGHTObjDispatch(SysMsg *msg);  /* baseext.ovl */
+void ALERTLIGHTObjDispatch(SysMsg *msg); /* baseext.ovl */
+void PLATFORMObjDispatch(SysMsg *msg);   /* whouse.ovl */
+void TRAINObjDispatch(SysMsg *msg);      /* subway.ovl */
+void BOSSObjDispatch(SysMsg *msg);       /* park2.ovl */
+void TGTMUSEUMObjDispatch(SysMsg *msg);  /* museum.ovl */
+void TGTMUSEUM2ObjDispatch(SysMsg *msg); /* museum.ovl */
 void TitleSaveScreen(void);     /* title.ovl */
 
 /* .data */
 SysMsgHandler gDispatchFunctions[125] = {
-    PLAYERObjDispatch, NPCObjDispatch, NPCObjDispatch, (SysMsgHandler)0x80144FA0,
+    PLAYERObjDispatch, NPCObjDispatch, NPCObjDispatch, CHOPPERObjDispatch,
     COMPUTERObjDispatch, COMPUTERObjDispatch, DOORObjDispatch, DOORObjDispatch, CAMERAObjDispatch,
     CAMERAObjDispatch, DOORObjDispatch, ELEVATORObjDispatch, ELEVATORObjDispatch,
-    ELEVATORObjDispatch, SPECIALObjDispatch, (SysMsgHandler)0x801435DC, FIREObjDispatch,
+    ELEVATORObjDispatch, SPECIALObjDispatch, FALLINGObjDispatch, FIREObjDispatch,
     GENObjDispatch, LASERObjDispatch, LIGHTObjDispatch, LIGHTObjDispatch, LIGHTObjDispatch,
-    (SysMsgHandler)0x801443E8, (SysMsgHandler)0x8014216C, SPECIALObjDispatch, GENObjDispatch,
+    SPOTLIGHTObjDispatch, PLATFORMObjDispatch, SPECIALObjDispatch, GENObjDispatch,
     INTERACTObjDispatch, SWITCHObjDispatch, SWITCHObjDispatch, SWITCHObjDispatch,
-    (SysMsgHandler)0x80144AF4, (SysMsgHandler)0x80144AF4, GLASSObjDispatch, TGTObjDispatch,
+    TRAINObjDispatch, TRAINObjDispatch, GLASSObjDispatch, TGTObjDispatch,
     SPECIALObjDispatch, LIGHTObjDispatch, SWITCHObjDispatch, FIREObjDispatch, NULL, FIREObjDispatch,
     LIGHTObjDispatch, ANIMATEDObjDispatch, NPCGenDispatch, NULL, TGTObjDispatch, GLASSObjDispatch,
     BOMBObjDispatch, EFFECTS2ObjDispatch, FIREObjDispatch, LIGHTObjDispatch, NULL, LIGHTObjDispatch,
     LIGHTObjDispatch, NPCObjDispatch, EFFECTSObjDispatch, GLASSObjDispatch, TGTObjDispatch,
-    EFFECTS2ObjDispatch, SWITCHObjDispatch, DOORObjDispatch, (SysMsgHandler)0x80141998,
+    EFFECTS2ObjDispatch, SWITCHObjDispatch, DOORObjDispatch, BOSSObjDispatch,
     TGTObjDispatch, DOORObjDispatch, ROTATINGObjDispatch, ELEVATORObjDispatch, SWITCHObjDispatch,
-    TGTObjDispatch, (SysMsgHandler)0x8014365C, TGTObjDispatch, TGTObjDispatch, LIGHTObjDispatch,
+    TGTObjDispatch, TGTMUSEUMObjDispatch, TGTObjDispatch, TGTObjDispatch, LIGHTObjDispatch,
     LIGHTObjDispatch, LIGHTObjDispatch, DOORObjDispatch, TGTObjDispatch, TGTObjDispatch,
     NPCObjDispatch, GLASSObjDispatch, GENObjDispatch, PICKUPObjDispatch, PICKUPObjDispatch,
     GLASSObjDispatch, GLASSObjDispatch, EFFECTSObjDispatch, DOORObjDispatch, GLASSObjDispatch,
@@ -55,8 +65,8 @@ SysMsgHandler gDispatchFunctions[125] = {
     SPECIALObjDispatch, DOORObjDispatch, DOORObjDispatch, TGTObjDispatch, AUTOPICKUPObjDispatch,
     INTERACTObjDispatch, NPCObjDispatch, TGTObjDispatch, TGTObjDispatch, SPECIALObjDispatch,
     SPECIALObjDispatch, SWITCHObjDispatch, LIGHTObjDispatch, INTERACTObjDispatch, LIGHTObjDispatch,
-    (SysMsgHandler)0x80144114, LIGHTObjDispatch, GLASSObjDispatch, DOORObjDispatch,
-    (SysMsgHandler)0x80143B9C, SPECIALObjDispatch, SPECIALObjDispatch, EFFECTSObjDispatch,
+    ALERTLIGHTObjDispatch, LIGHTObjDispatch, GLASSObjDispatch, DOORObjDispatch,
+    TGTMUSEUM2ObjDispatch, SPECIALObjDispatch, SPECIALObjDispatch, EFFECTSObjDispatch,
     DOORObjDispatch, CAMERAObjDispatch, ELEVATORObjDispatch, SWITCHObjDispatch, SWITCHObjDispatch,
     SWITCHObjDispatch, SWITCHObjDispatch,
 };
