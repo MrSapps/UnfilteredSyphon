@@ -2534,7 +2534,7 @@ void EGSDisplayPointSourceFrame(EGSPointSource *ps, void *frame) {
     ps->frame = frame;
 }
 
-void EGSDisplayPointSourceParams(EGSPointSource *ps, s16 radius, s32 color) {
+void EGSDisplayPointSourceParams(EGSPointSource *ps, s32 radius, s32 color) {
     ps->radius = radius;
     ps->color = color;
 }

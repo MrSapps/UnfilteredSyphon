@@ -196,7 +196,6 @@ void debug(void) {
 
 #include "onevector.h" /* its mOneVector lands here in .rdata, so the original included it here */
 
-void EGSDisplayPointSourceParams(void *source, s32 radius, s32 color);
 void ParticleInit(void) {
     s32 i;
 

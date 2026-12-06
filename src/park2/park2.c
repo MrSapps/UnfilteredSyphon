@@ -607,7 +607,6 @@ static void FlamethrowerJetLanded(s32 seg, VECTOR *pos, s32 display) {
 /* 12-bit fixed point to integer, rounding toward zero */
 #define FIX12(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
 
-void EGSDisplayPointSourceParams(EGSPointSource *ps, s32 radius, s32 color);
 
 /* Move the flamethrower jet segments, rebuild their polygons, set the player on fire. */
 static void FlamethrowerUpdate(void) {

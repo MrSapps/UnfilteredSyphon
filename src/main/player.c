@@ -424,7 +424,6 @@ void LoadPlayerAnimations(u8 gabe) {
     }
 }
 
-void EGSDisplayPointSourceParams(void *ps, s32 radius, s32 color);
 
 /* gCamera->display read as a struct field: a struct access at a varying address is independent of the
  * scalar gObjPlayer store for sched, so that store sinks below the AddAnim argument loads */

@@ -419,6 +419,7 @@ u32 *EGSDisplayPacketAreaMalloc(s32 size);
 void EGSDisplayPointSourceFrame(EGSPointSource *ps, void *frame);
 void EGSDisplayPointSourceInit(EGSPointSource *ps);
 s32 EGSDisplayPointSourceOff(EGSPointSource *ps);
+void EGSDisplayPointSourceParams(EGSPointSource *ps, s32 radius, s32 color);
 s32 EGSDisplayPointSourceOn(EGSPointSource *ps);
 s32 EGSDisplayProjectionAngleToDistance(s32 angle, s32 *dist);
 void EGSDisplayQueueInterrupt(void (*func)(), s32 delay, s32 arg);
