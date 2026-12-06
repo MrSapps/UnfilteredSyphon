@@ -96,11 +96,6 @@ typedef struct GameCamPMI {
 
 #define GAMECAM_PMI_COUNT 13
 
-/* A polygon flattened onto its dominant plane (x/z hold the two kept axes). */
-typedef struct GameCamPoly2D {
-    /* 0x00 */ s32 count;
-    /* 0x04 */ VECTOR v[5];
-} GameCamPoly2D;
 
 
 /* PathHandleOneWay results. */
@@ -2162,7 +2157,7 @@ void GameCamProbeHitPlane(CollisionProbe *probe) {
     probe->contact.vz = d.vz + q.vz;
 }
 
-u8 GameCamPointInPoly2D(VECTOR *pos, GameCamPoly2D *outline, s32 radius) {
+u8 GameCamPointInPoly2D(VECTOR *pos, Poly2D *outline, s32 radius) {
     VECTOR normal;
     VECTOR rel;
     s32 dot;
@@ -2191,7 +2186,7 @@ u8 GameCamPointInPoly2D(VECTOR *pos, GameCamPoly2D *outline, s32 radius) {
 
 u8 GameCamPointInPoly(VECTOR *pos, CollisionFace *poly, s32 radius) {
     VECTOR p;
-    GameCamPoly2D o;
+    Poly2D o;
     s32 ax;
     s32 ay;
     s32 az;

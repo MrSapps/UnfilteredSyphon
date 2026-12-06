@@ -51,6 +51,7 @@ extern const VECTOR mDisplayUpVector; /* up vector */
 s32 gSubsectorsSorted; /* common, $gp */
 s32 gSubsectorPolysSorted; /* common, $gp */
 extern s16 gSortBuffer;
+/* Copies a short error message with one struct assignment (an unaligned lwl/lwr copy in the original). */
 typedef struct Str8 {
     char s[8];
 } Str8;

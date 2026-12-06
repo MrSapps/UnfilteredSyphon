@@ -17,11 +17,6 @@
 #include "shadow.h"
 #include "egsmem.h"
 
-/* A polygon flattened onto its dominant plane (x/z hold the two kept axes). */
-typedef struct CollPoly2D {
-    /* 0x00 */ s32 count;
-    /* 0x04 */ VECTOR v[5];
-} CollPoly2D;
 
 /* The camera frame. */
 #define CAM_FRAME gCamera->display->frame
@@ -152,7 +147,7 @@ void CollisionProbeTestPlane(CollisionProbe *p) {
     }
 }
 
-static s32 CollPoly2DContainsPoint(VECTOR *pt, CollPoly2D *poly, s32 tol) {
+static s32 CollPoly2DContainsPoint(VECTOR *pt, Poly2D *poly, s32 tol) {
     VECTOR edge;
     VECTOR rel;
     s32 dot;
@@ -183,7 +178,7 @@ static s32 CollPoly2DContainsPoint(VECTOR *pt, CollPoly2D *poly, s32 tol) {
 /* Flattens poly onto its dominant axis plane and tests pt against it. */
 static u8 CollPolyContainsPoint(VECTOR *pt, CollisionFace *poly, s32 tol) {
     VECTOR p;
-    CollPoly2D flat;
+    Poly2D flat;
     s32 ax;
     s32 ay;
     s32 az;

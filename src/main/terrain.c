@@ -67,10 +67,6 @@ typedef struct VramMapEntry {
 
 #define VRAM_MAP_PAGES 33
 
-typedef struct Vec3 {
-    s32 x, y, z;
-} Vec3;
-
 /* .sdata, defined after VramSwap */
 extern s16 gVramHogCount;
 extern s32 gSHCount;
@@ -347,20 +343,20 @@ void SetupTerrain(s32 sectorsPerBlock, u8 preload) {
 }
 
 /* Cheap 3D distance: largest axis plus a quarter of the other two. */
-s32 GameSysFuzzyDistPt2Pt(Vec3 *a, Vec3 *b) {
+s32 GameSysFuzzyDistPt2Pt(VECTOR3 *a, VECTOR3 *b) {
     s32 big, mid, small, t;
 
-    big = a->x - b->x;
+    big = a->vx - b->vx;
     if (big < 0) {
-        big = b->x - a->x;
+        big = b->vx - a->vx;
     }
-    mid = a->y - b->y;
+    mid = a->vy - b->vy;
     if (mid < 0) {
-        mid = b->y - a->y;
+        mid = b->vy - a->vy;
     }
-    small = a->z - b->z;
+    small = a->vz - b->vz;
     if (small < 0) {
-        small = b->z - a->z;
+        small = b->vz - a->vz;
     }
     if (big < mid) {
         t = big;
@@ -623,7 +619,7 @@ u8 force;
     EGSCamera *sniperCam = NULL;
     u8 done = 0;
     u8 reset = 0; /* never set: the original tests it anyway */
-    Vec3 pos;
+    VECTOR3 pos;
     VECTOR x; /* object position, then the camera's x axis */
     Gobj *rt;
     s32 i;
@@ -650,10 +646,10 @@ u8 force;
         sniperCam = gSniperCam.display;
     }
     rt = gameObjectsInfo[gPlayerOffset].runtime;
-    pos.x = rt->anim->frame->matrix.t[0];
-    pos.y = rt->anim->frame->matrix.t[1];
-    pos.z = rt->anim->frame->matrix.t[2];
-    pos.y = -pos.y;
+    pos.vx = rt->anim->frame->matrix.t[0];
+    pos.vy = rt->anim->frame->matrix.t[1];
+    pos.vz = rt->anim->frame->matrix.t[2];
+    pos.vy = -pos.vy;
     if (mTerrainFullActivation) {
         for (i = 0; i < gTerrSectorCount; i++) {
             mFaceCollisionSectors[i] = 0;
@@ -681,8 +677,8 @@ u8 force;
         if (secondCount >= 2 && second >= 0) {
             EGSMasterAnim *m1 = gTerrSector[sector].anim->master;
             EGSMasterAnim *m2 = gTerrSector[second].anim->master;
-            s32 px = pos.x;
-            s32 pz = pos.z;
+            s32 px = pos.vx;
+            s32 pz = pos.vz;
             u8 in1 = TerrInBox(m1, px, pz);
             u8 in2 = TerrInBox(m2, px, pz);
 
@@ -783,7 +779,7 @@ nextNeighbor:
                 x.vy = objAnim->frame->matrix.t[1];
                 x.vz = objAnim->frame->matrix.t[2];
                 x.vy = -x.vy;
-                dist = GameSysFuzzyDistPt2Pt(&pos, (Vec3 *)&x);
+                dist = GameSysFuzzyDistPt2Pt(&pos, (VECTOR3 *)&x);
                 if (obj->activationRange) {
                     range = obj->activationRange << 5;
                 } else {

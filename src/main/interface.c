@@ -224,11 +224,6 @@ extern u8 gTargetModeFlag;
 
 #define PRIM_COLOR(p) (*(s32 *)&((P_TAG *)(p))->r0)
 
-/* Text colour passed by value. */
-typedef struct IfaceRGB {
-    u8 r, g, b, pad;
-} IfaceRGB;
-
 /* Sniffer gauge lines (mCursorLines[10..27]) with the x halves addressable: the gauge moves single
  * s16 x coordinates in place (lh/sh), which EGSLineF's packed u32 xy words cannot express. */
 typedef struct IfaceSnifferLine {

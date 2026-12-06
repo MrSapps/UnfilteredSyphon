@@ -280,6 +280,7 @@ void InitImages(void)
     gImagePtr = 0;
 }
 
+/* Copies a short error message with one struct assignment (an unaligned lwl/lwr copy in the original). */
 typedef struct Str7 {
     char c[7];
 } Str7;

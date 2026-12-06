@@ -14,6 +14,12 @@ extern u8 mCollisionBoxFaceFlags[COLL_BOX_MAX][3][2];
 
 /* A face a detector touched (0x88 bytes): recorded by CollisionDetectorCollideFaces, then
  * resolved by the friction solver (cobj.c's CollisionPhysicsGobj_DetectorMotion). */
+/* A polygon flattened onto its dominant plane (x/z hold the two kept axes). */
+typedef struct Poly2D {
+    /* 0x00 */ s32 count;
+    /* 0x04 */ VECTOR v[5];
+} Poly2D;
+
 typedef struct CollisionContact {
     /* 0x00 */ s32 count; /* vertices */
     /* 0x04 */ VECTOR verts[4];

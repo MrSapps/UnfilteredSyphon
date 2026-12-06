@@ -114,9 +114,6 @@ typedef struct TitleRGB {
     u8 r, g, b;
 } TitleRGB;
 
-typedef struct TitleColor {
-    u8 r, g, b, cd;
-} TitleColor;
 
 
 
@@ -840,12 +837,12 @@ static inline void SpritePutRGB(EGSSprite *sprite, TitleRGB *c) {
 }
 
 /* Black, the starting colour of the menu sprites. */
-static const TitleColor mBlack = { 0, 0, 0, 0 };
+static const CVECTOR mBlack = { 0, 0, 0, 0 };
 
 /* Loads the "New game" / "Load game" sprites. */
 static void TitleLoadMenuSprites(void) {
     EGSTexture tex;
-    TitleColor black = mBlack;
+    CVECTOR black = mBlack;
     char *files[2] = { "\\COMMON\\NEWB.TIM;1", "\\COMMON\\LOADB.TIM;1" };
     void *addr;
     s32 i;
@@ -884,7 +881,7 @@ static void TitleMainConfirm(void) {
     EGSDisplayTextOverMovies(0);
     InterfaceSetMode(IFACE_MODE_MEMCARD);
     for (i = 0; i < 2; i++) {
-        TitleColor black = mBlack;
+        CVECTOR black = mBlack;
         const u8 *c = &black.r; /* reads via const u8 * are RTX_UNCHANGING: loop hoists them above the copy */
 
         SpriteSetRGB(&mTitleScreenSprite[i], c[0], c[1], c[2]);
