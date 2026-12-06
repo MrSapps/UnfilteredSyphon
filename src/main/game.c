@@ -71,9 +71,9 @@ s32 GameSysInitMoveInfo(MoveInfo **out) {
     if (*out == NULL) {
         return 0;
     }
-    (*out)->unk174 = 0;
-    (*out)->unk17C = 0;
-    (*out)->unk190 = 0;
+    (*out)->pathPoint = 0;
+    (*out)->pathReverse = 0;
+    (*out)->pathVelocity = 0;
     (*out)->pendingMove.vx = 0;
     (*out)->pendingMove.vy = 0;
     (*out)->pendingMove.vz = 0;

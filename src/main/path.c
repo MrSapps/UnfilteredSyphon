@@ -52,9 +52,9 @@ s32 PathSetupEX(Gobj *gobj, u8 force) {
 #line 168
     ASSERT(GameSysInitMoveInfo(&gobj->move));
     move = gobj->move;
-    move->unk174 = 0;
-    move->unk178 = 0;
-    move->unk190 = velocity;
+    move->pathPoint = 0;
+    move->pathStalled = 0;
+    move->pathVelocity = velocity;
     return 1;
 }
 
@@ -152,21 +152,21 @@ u8 PathHandleEx(Gobj *gobj, s32 unused, s32 orient, u8 pingPong, s16 first, s16 
     ASSERT(move != NULL);
 #line 470
     ASSERT(LevelGetPathInfo(gobj->id, &velocity, &path) == 1);
-    velocity = move->unk190;
+    velocity = move->pathVelocity;
     if (EGSAnimGetFrame(gobj->anim, &frame) != 0) {
         return 0;
     }
     if (EGSFrameGetPosition(frame, 0, &cur) != 0) {
         return 0;
     }
-    target.vx = path->points[move->unk174].x;
-    target.vy = path->points[move->unk174].y;
-    target.vz = path->points[move->unk174].z;
+    target.vx = path->points[move->pathPoint].x;
+    target.vy = path->points[move->pathPoint].y;
+    target.vz = path->points[move->pathPoint].z;
     EGSGeometryINT_GetDistancePointToPoint(&cur, &target, &dist);
     lo = (first != -1) ? first : 0;
     *reachedEnd = 0;
     /* if/else (not `hi = last; if (hi == -1)`): the join label ends cse2's
-     * extended block, so the ASSERT's constant 1 is not reused for unk17C = 1 */
+     * extended block, so the ASSERT's constant 1 is not reused for pathReverse = 1 */
     if (last == -1) {
         hi = path->numPoints - 1;
     } else {
@@ -174,30 +174,30 @@ u8 PathHandleEx(Gobj *gobj, s32 unused, s32 orient, u8 pingPong, s16 first, s16 
     }
     if (dist <= velocity) {
         if (pingPong) {
-            if (move->unk17C == 0) {
-                if (++move->unk174 > hi) {
+            if (move->pathReverse == 0) {
+                if (++move->pathPoint > hi) {
                     *reachedEnd = 1;
-                    move->unk174 = hi;
-                    move->unk17C = 1;
+                    move->pathPoint = hi;
+                    move->pathReverse = 1;
                 }
             } else {
-                if (--move->unk174 < lo) {
+                if (--move->pathPoint < lo) {
                     *reachedEnd = 1;
-                    move->unk174 = lo;
-                    move->unk17C = 0;
+                    move->pathPoint = lo;
+                    move->pathReverse = 0;
                 }
             }
         } else {
-            if (move->unk17C == 0) {
-                if (++move->unk174 > hi) {
+            if (move->pathReverse == 0) {
+                if (++move->pathPoint > hi) {
                     *reachedEnd = 1;
-                    move->unk174 = lo;
+                    move->pathPoint = lo;
                     PathSetPositionToPoint(gobj, lo);
                 }
             } else {
-                if (--move->unk174 < lo) {
+                if (--move->pathPoint < lo) {
                     *reachedEnd = 1;
-                    move->unk174 = hi;
+                    move->pathPoint = hi;
                     PathSetPositionToPoint(gobj, hi);
                 }
             }
@@ -206,9 +206,9 @@ u8 PathHandleEx(Gobj *gobj, s32 unused, s32 orient, u8 pingPong, s16 first, s16 
             }
         }
         EGSGeometryINT_GetDistancePointToPoint(&cur, &target, &dist);
-        move->unk178 = 0;
+        move->pathStalled = 0;
     } else {
-        move->unk178++;
+        move->pathStalled++;
     }
     if (*reachedEnd) {
         move->pendingMove.vx = target.vx - cur.vx;
@@ -239,7 +239,7 @@ u8 PathHandleOneWay(Gobj *gobj, s32 arg1, s32 orient, u8 *done, u8 *reachedEnd) 
     u8 ret;
 
     if (gobj != NULL && (move = gobj->move) != NULL) {
-        if (move->unk174 == PathGetNumPoints(gobj) - 1 && move->unk17C == 1) {
+        if (move->pathPoint == PathGetNumPoints(gobj) - 1 && move->pathReverse == 1) {
             ret = 1;
         } else {
             ret = PathHandleEx(gobj, arg1, orient, 1, -1, -1, reachedEnd);

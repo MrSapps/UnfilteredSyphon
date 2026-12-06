@@ -37,21 +37,21 @@ typedef struct MoveInfo {
     /* 0x130 */ s32 restitution; /* ground contact (CollisionGobjBasicUpdate_NonHuman), 0x1000: 1.0 */
     /* 0x134 */ s32 friction;
     /* 0x138 */ s32 angularRestitution; /* spin reversed by this much on the ground */
-    /* 0x13C */ s32 unk13C; /* angular friction: spin removed on the ground (0x1000: all) */
+    /* 0x13C */ s32 angularFriction; /* spin removed on the ground (0x1000: all) */
     /* 0x140 */ VECTOR edgeBase;   /* nearest end of the ground edge */
     /* 0x150 */ VECTOR edgeNormal; /* normal of the ground edge plane */
     /* 0x160 */ VECTOR detectorOffset; /* added to the frame-attached detectors' positions */
     /* 0x170 */ u8 stopTicks;   /* removed from the list after being still this long (0: never) */
     /* 0x171 */ u8 stillTicks;
     /* 0x172 */ u8 pad172[2];
-    /* 0x174 */ s32 unk174;
-    /* 0x178 */ s32 unk178;
-    /* 0x17C */ s32 unk17C;
-    /* 0x180 */ s32 unk180;
-    /* 0x184 */ s32 unk184;
-    /* 0x188 */ s32 unk188;
-    /* 0x18C */ u8 unk18C[4];
-    /* 0x190 */ s32 unk190;
+    /* 0x174 */ s32 pathPoint;   /* path.c: point being moved towards */
+    /* 0x178 */ s32 pathStalled; /* ticks since a point was last reached */
+    /* 0x17C */ s32 pathReverse; /* walking the points backwards */
+    /* 0x180 */ s32 unused180;   /* only cleared (MovementGobjInit) */
+    /* 0x184 */ s32 unused184;
+    /* 0x188 */ s32 unused188;
+    /* 0x18C */ u8 pad18C[4];
+    /* 0x190 */ s32 pathVelocity; /* per tick along the path */
     /* 0x194 */ VECTOR pendingMove; /* applied by GameSysProcessMoveRequests */
     /* 0x1A4 */ u32 edgeFlags; /* MOVE_EDGE_* */
     /* 0x1A8 */ struct CharacterMovement *charMove;

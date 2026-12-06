@@ -1227,8 +1227,8 @@ void ELEVATORObjInit(InitRuntime *rt, s32 type) {
             PathSetPositionToPoint(rt, 0);
         } else {
             PathSetPositionToPoint(rt, PathGetNumPoints(rt) - 1);
-            rt->move->unk174 = 0;
-            rt->move->unk17C = 1;
+            rt->move->pathPoint = 0;
+            rt->move->pathReverse = 1;
         }
         t = rt->flags1 & 0x80;
         hi = t;

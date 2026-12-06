@@ -1350,7 +1350,7 @@ void iDoorUpdate(Gobj *door, s32 type) {
                 rot.vy = 0;
                 rot.vz = 0;
                 rot.vx = -0x44444;
-                door->move->unk13C = 0xA66;
+                door->move->angularFriction = 0xA66;
                 door->move->rotation.next.vel = mDoorPanelZeroVelocity;
                 door->flags1 = (door->flags1 & ~7) | 3;
             }
@@ -1369,7 +1369,7 @@ void iDoorUpdate(Gobj *door, s32 type) {
                 vel = door->move->rotation.cur.vel;
                 vel.vx = -vel.vx;
                 door->move->rotation.next.vel = vel;
-                door->move->unk13C = 0x1000;
+                door->move->angularFriction = 0x1000;
             }
             vel = door->move->rotation.cur.vel;
             if (vel.vx > 0 && rot.vx > 0) {
@@ -1535,7 +1535,7 @@ void DOORObjDispatch(SysMsg *msg) {
         state = (door->flags23 >> 1) & 1;
         dst = (s32 *)msg->data[0];
         if (door->move != NULL) {
-            state |= door->move->unk174 << 16;
+            state |= door->move->pathPoint << 16;
         }
         *dst = state;
         if ((door->flags0 & 1) && type != 0x3E) {
@@ -1556,9 +1556,9 @@ void DOORObjDispatch(SysMsg *msg) {
         door->flags1 = ((u8 *)msg->data[1])[1];
         if (type != 0x3E) {
             if (door->move != NULL) {
-                door->move->unk174 = ((s16 *)msg->data[0])[1];
-                door->move->unk17C = door->move->unk174 != 0;
-                PathSetPositionToPoint(door, door->move->unk174);
+                door->move->pathPoint = ((s16 *)msg->data[0])[1];
+                door->move->pathReverse = door->move->pathPoint != 0;
+                PathSetPositionToPoint(door, door->move->pathPoint);
                 door->flags0 &= ~GOBJ_FLAG0_MOVING;
             }
             if ((door->flags0 & GOBJ_FLAG0_MOVING) ||
@@ -1626,7 +1626,7 @@ void iElevatorUpdate(Gobj *door, s32 type) {
         door->flags0 = (door->flags0 & ~GOBJ_FLAG0_MOVING) | 1;
         if ((door->flags0 & GOBJ_FLAG0_DEAD) && type == 0x40) {
             door->flags0 &= ~GOBJ_FLAG0_DEAD;
-            door->move->unk174 = 0;
+            door->move->pathPoint = 0;
             return;
         }
         if (type == 0xD) {
@@ -1699,12 +1699,12 @@ void ELEVATORObjDispatch(SysMsg *msg) {
 
                     lift->typeData = 0;
                     lift->flags0 &= ~1;
-                    if (move->unk17C == 0) {
-                        move->unk174 = 0;
-                        move->unk17C = 1;
+                    if (move->pathReverse == 0) {
+                        move->pathPoint = 0;
+                        move->pathReverse = 1;
                     } else {
-                        move->unk174 = 1;
-                        move->unk17C = 0;
+                        move->pathPoint = 1;
+                        move->pathReverse = 0;
                     }
                 }
             }
@@ -1735,8 +1735,8 @@ void ELEVATORObjDispatch(SysMsg *msg) {
                 UseObject(lift->id);
                 if (type == 0x40 && GOBJ_TYPE(msg->from) == 0x41) {
                     lift->flags0 |= GOBJ_FLAG0_DEAD;
-                    lift->move->unk17C = 0;
-                    lift->move->unk174 = (lift->flags1 & 0x7F) - 1;
+                    lift->move->pathReverse = 0;
+                    lift->move->pathPoint = (lift->flags1 & 0x7F) - 1;
                 }
                 recent = (u32)(lift->typeData + 1) >= (u32)gExeTick;
                 if (recent) {
@@ -1768,7 +1768,7 @@ void ELEVATORObjDispatch(SysMsg *msg) {
         pos.vz = lift->anim->frame->matrix.t[2];
         pos.vy = -pos.vy;
         *(s32 *)msg->data[0] = pos.vy;
-        *(s16 *)msg->data[1] = lift->flags0 | (lift->move->unk174 << 8);
+        *(s16 *)msg->data[1] = lift->flags0 | (lift->move->pathPoint << 8);
         break;
     case MSG_RESTORE_STATE:
         pos.vx = lift->anim->frame->matrix.t[0];
@@ -1778,10 +1778,10 @@ void ELEVATORObjDispatch(SysMsg *msg) {
         pos.vy = *(s32 *)msg->data[0];
         EGSFrameSetPosition(lift->anim->frame, 0, &pos);
         lift->flags0 = ((u8 *)msg->data[1])[0];
-        lift->move->unk174 = ((u8 *)msg->data[1])[1];
-        lift->move->unk17C = lift->move->unk174 != 0;
+        lift->move->pathPoint = ((u8 *)msg->data[1])[1];
+        lift->move->pathReverse = lift->move->pathPoint != 0;
         if (type == 0x40 && PathObjectIsAtPoint(lift, PathGetNumPoints(lift) - 1)) {
-            lift->move->unk17C = 1;
+            lift->move->pathReverse = 1;
         }
         if (lift->flags0 & GOBJ_FLAG0_MOVING) {
             SysPostMessage(MSG_UPDATE, 4, lift->id, lift->id, 0, 0, 0, 0);
@@ -1902,8 +1902,8 @@ void INTERACTObjDispatch(SysMsg *msg) {
         if (obj->move != NULL) {
             if (type == 0x64) {
                 if (flags & 8) {
-                    obj->move->unk174 = PathGetNumPoints(obj) - 1;
-                    obj->move->unk17C = 0;
+                    obj->move->pathPoint = PathGetNumPoints(obj) - 1;
+                    obj->move->pathReverse = 0;
                     SysPostMessage(MSG_UPDATE, 4, obj->id, obj->id, 0, 0, 0, 0);
                 }
             } else if (type == 0x6C) {

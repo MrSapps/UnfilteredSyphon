@@ -924,7 +924,7 @@ s32 CollisionGobjBasicInit(Gobj *obj, s32 height, s32 restitution, s32 friction,
         move->restitution = restitution;
         move->friction = friction;
         move->angularRestitution = angularRestitution;
-        move->unk13C = angularFriction;
+        move->angularFriction = angularFriction;
         move->edgeFlags = 0;
         ok = 1;
     }
@@ -1409,7 +1409,7 @@ void CollisionGobjApplyAngularFriction(Gobj *obj) {
         v.vy = (obj)->move->rotation.next.vel.vy + (obj)->move->rotation.next.accel.vy;
         v.vz = (obj)->move->rotation.next.vel.vz + (obj)->move->rotation.next.accel.vz;
         w = v;
-        f = (obj)->move->unk13C;
+        f = (obj)->move->angularFriction;
         if (f != 0x1000) {
             if (f != 0) {
                 w.vx = EGSMathFIXMul(w.vx, f);

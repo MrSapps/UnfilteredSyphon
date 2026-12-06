@@ -3044,8 +3044,8 @@ static inline void iPathSegment(Gobj *obj, s32 *prev, s32 *cur) {
     MoveInfo *move;
 
     if (obj != NULL && (move = obj->move) != NULL) {
-        *cur = move->unk174;
-        if (move->unk17C == 0) {
+        *cur = move->pathPoint;
+        if (move->pathReverse == 0) {
             *prev = *cur - 1 >= 0 ? *cur - 1 : 0;
         } else {
             *prev = *cur + 1 < PathGetNumPoints(obj) - 1 ? *cur + 1 : PathGetNumPoints(obj) - 1;
