@@ -13,6 +13,7 @@
 #include "strings.h"
 #include "text.h"
 #include "egsdisp.h"
+#include "egstex.h"
 #include "camera.h"
 #include "gamecam.h"
 
@@ -26,61 +27,12 @@ typedef union IfacePointW {
     IfacePoint p;
 } IfacePointW;
 
-/* GsSPRITE plus extras, 0x2C bytes. */
-typedef struct IfaceSprite {
-    /* 0x00 */ u32 attribute;
-    /* 0x04 */ s16 x, y;
-    /* 0x08 */ u16 w, h;
-    /* 0x0C */ u16 tpage;
-    /* 0x0E */ u8 u, v;
-    /* 0x10 */ s16 cx, cy;
-    /* 0x14 */ u8 r, g, b;
-    /* 0x18 */ s16 mx, my;
-    /* 0x1C */ s16 scalex, scaley;
-    /* 0x20 */ s32 rotate;
-    /* 0x24 */ s32 pri;  /* OT depth */
-    /* 0x28 */ s32 node; /* EGS display list node while shown */
-} IfaceSprite;
-
-/* Node of a sprite group's list. */
-typedef struct IfaceSpriteNode {
-    /* 0x0 */ IfaceSprite *sprite;
-    /* 0x4 */ s32 unk4;
-    /* 0x8 */ struct IfaceSpriteNode *next;
-} IfaceSpriteNode;
-
 /* Sprite group handle used with SpriteShowMulti/SpriteHideMulti (8 bytes). */
 typedef struct IfaceMulti {
     /* 0x0 */ s16 x; /* group position, see SpriteSetMultiXY */
     /* 0x2 */ s16 count;
-    /* 0x4 */ IfaceSpriteNode *sprites;
+    /* 0x4 */ EGSListNode *sprites; /* data: the EGSSprite */
 } IfaceMulti;
-
-/* Flat line as built by EGSDisplayBuildLineF (EGS display link + LINE_F2). */
-typedef struct IfaceLine {
-    /* 0x00 */ s32 link;
-    /* 0x04 */ s32 pri; /* OT depth */
-    /* 0x08 */ u32 tag;
-    /* 0x0C */ union {
-        s32 word; /* code << 24 | bgr */
-        u8 c[4];
-    } color;
-    /* 0x10 */ s32 xy0;
-    /* 0x14 */ s32 xy1;
-} IfaceLine;
-
-/* Flat-shaded quad as built by EGSDisplayBuildPoly4F; nonzero link while displayed. */
-typedef struct IfacePoly4 {
-    /* 0x00 */ s32 link;
-    /* 0x04 */ s32 pri; /* OT depth */
-    /* 0x08 */ u32 tag;
-    /* 0x0C */ union {
-        s32 word; /* code << 24 | bgr */
-        u8 c[4];
-    } color;
-    /* 0x10 */ s32 xy[4]; /* (y << 16) | x */
-    /* 0x20 */ s32 unk20;
-} IfacePoly4;
 
 /* Radar scale matrix pieces. */
 typedef struct IfaceSV3 {
@@ -125,15 +77,15 @@ s16 mSniperViewMax = -100;
 static s16 mSniperViewTop = -45;
 static u16 mSniperViewWidth = 200;            /* sniper view width */
 static s16 mSniperViewHeight = 90;
-IfacePoly4 *gMenuPolys = NULL;          /* menu background quads, [30] is the backdrop */
-IfaceLine *gMenuLines = NULL;           /* menu outline lines */
+EGSPolyF4 *gMenuPolys = NULL;          /* menu background quads, [30] is the backdrop */
+EGSLineF *gMenuLines = NULL;           /* menu outline lines */
 static s32 mRequestedMode = 0;              /* requested interface mode */
 static u8 mTextColorR = 0xD0;
 static u8 mTextColorG = 0xD0;
 static u8 mTextColorB = 0xD0;
 static s32 mKeepView = 0;
-static IfaceSprite *mDirectionSpritesV = NULL;  /* direction sprites (5) */
-static IfaceSprite *mDirectionSpritesH = NULL;  /* direction sprites (8) */
+static EGSSprite *mDirectionSpritesV = NULL;  /* direction sprites (5) */
+static EGSSprite *mDirectionSpritesH = NULL;  /* direction sprites (8) */
 static s32 mWeaponSelectTicks = 0;              /* weapon select ticks, -5 when closed */
 static void (*mAddNPCCallback)() = NULL;     /* add level specific NPC callback */
 static u8 mInterfaceRect[8] = { 0, 0, 0, 0, 0x80, 0x01, 0xF0, 0x00 }; /* RECT 0, 0, 384, 240 */
@@ -174,7 +126,7 @@ SVECTOR mTargetCursorPosition; /* .pad: target cursor lines shown (0, 1, 2) */
 
 
 extern VECTOR mBombPosition; /* pad holds the bomb's object id */
-extern IfacePoly4 mBombPoly;
+extern EGSPolyF4 mBombPoly;
 extern s32 gCurrentWeapon;
 extern s32 gSystemTick;
 
@@ -206,13 +158,6 @@ void *memcpy(void *dst, void *src, s32 n);
 int rand(void);
 u8 AnimateMemCardScreen(u8 on, s32 level); /* title.ovl */
 
-/* Health meter texture header handed to InterfaceHealthMeterTexture. */
-typedef struct IfaceTexture {
-    /* 0x00 */ u8 unk00[0x1C];
-    /* 0x1C */ RECT rect; /* clut position, w = entries */
-    /* 0x24 */ u16 *clut;
-} IfaceTexture;
-
 u8 InterfaceModeNormalAnimate(u8 active);
 u8 InterfaceModeScopeAnimate(u8 active);
 u8 InterfaceModeNightvisionAnimate(u8 active);
@@ -224,28 +169,12 @@ u8 InterfaceModeMemCardAnimate(u8 active);
 void SpriteSetMultiXY(IfaceMulti *multi, s32 x, s32 y);
 void SpriteDestroyMulti(IfaceMulti *multi);
 void SpriteDisposeTemporary(void *sprite);
-void EGSDisplayDeleteSprite(void *camera, IfaceSprite *sprite);
-s32 EGSTextureSetSpriteTransparency(IfaceSprite *sprite, s32 mode);
-void EGSDisplayBuildLineF(IfaceLine *line, s32 color, s32 xy0, s32 xy1);
+void EGSDisplayDeleteSprite(void *camera, EGSSprite *sprite);
+s32 EGSTextureSetSpriteTransparency(EGSSprite *sprite, s32 mode);
+void EGSDisplayBuildLineF(EGSLineF *line, s32 color, s32 xy0, s32 xy1);
 s32 WeaponGetNextID(s32 weapon);
 s32 WeaponGetPreviousID(s32 weapon);
 void InterfaceWeaponSelectCreateIcons(s32 weapon);
-
-/* Gouraud quad (EGS display link + POLY_G4). */
-typedef struct IfacePoly30 {
-    /* 0x00 */ s32 link;
-    /* 0x04 */ s32 pri; /* OT depth */
-    /* 0x08 */ u32 tag;
-    /* 0x0C */ s32 c0;
-    /* 0x10 */ s32 xy0;
-    /* 0x14 */ s32 c1;
-    /* 0x18 */ s32 xy1;
-    /* 0x1C */ s32 c2;
-    /* 0x20 */ s32 xy2;
-    /* 0x24 */ s32 c3;
-    /* 0x28 */ s32 xy3;
-    /* 0x2C */ s32 unk2C;
-} IfacePoly30;
 
 /* Weapon icon sprite ranges, indexed by IfaceWeaponInfo.sprite. */
 typedef struct IfaceIconDef {
@@ -253,57 +182,33 @@ typedef struct IfaceIconDef {
     u8 count;
 } IfaceIconDef;
 
-/* Flat triangle (EGS display link + POLY_F3). */
-typedef struct IfacePolyF3 {
-    /* 0x00 */ s32 link;
-    /* 0x04 */ s32 pri; /* OT depth */
-    /* 0x08 */ u32 tag;
-    /* 0x0C */ s32 color;
-    /* 0x10 */ s32 xy0;
-    /* 0x14 */ s32 xy1;
-    /* 0x18 */ s32 xy2;
-} IfacePolyF3;
-
-/* Gouraud triangle (EGS display link + POLY_G3). */
-typedef struct IfacePolyG3 {
-    /* 0x00 */ s32 link;
-    /* 0x04 */ s32 pri; /* OT depth */
-    /* 0x08 */ u32 tag;
-    /* 0x0C */ s32 c0; /* code << 24 | bgr */
-    /* 0x10 */ s32 xy0;
-    /* 0x14 */ s32 c1;
-    /* 0x18 */ s32 xy1;
-    /* 0x1C */ s32 c2;
-    /* 0x20 */ s32 xy2;
-} IfacePolyG3;
-
 /* .bss, in address order (aspsx word-aligns each .lcomm, so this is the original layout) */
 static VECTOR mChaseTarget;        /* chase pointer target, zero when off */
-static IfacePolyG3 mRadarPlayerArrow;     /* radar: the player's arrow */
-static IfacePolyG3 mChasePointer;     /* radar: chase pointer */
-static IfaceSprite mRadarBackground;     /* radar background sprite */
+static EGSPolyG3 mRadarPlayerArrow;     /* radar: the player's arrow */
+static EGSPolyG3 mChasePointer;     /* radar: chase pointer */
+static EGSSprite mRadarBackground;     /* radar background sprite */
 static IfaceMulti mWeaponIcons[23];  /* weapon icons, by gWeaponInfo[].sprite */
-static IfacePoly4 mMeters[4];   /* status meters: armor, health, target, danger */
-static IfaceSprite mMeterTextSprites[19]; /* meter caption text sprites: [0] health/armor, [6] target, [12] danger */
-static IfaceLine mMeterBrackets[6];    /* meter bracket lines, two per meter 1..3 */
-static IfacePoly4 mRadarNPCBoxes[6];   /* radar NPC boxes */
-static IfacePoly4 mRadarTargetBox;      /* radar target box */
+static EGSPolyF4 mMeters[4];   /* status meters: armor, health, target, danger */
+static EGSSprite mMeterTextSprites[19]; /* meter caption text sprites: [0] health/armor, [6] target, [12] danger */
+static EGSLineF mMeterBrackets[6];    /* meter bracket lines, two per meter 1..3 */
+static EGSPolyF4 mRadarNPCBoxes[6];   /* radar NPC boxes */
+static EGSPolyF4 mRadarTargetBox;      /* radar target box */
 static s16 mRadarNPCIds[6];          /* radar NPC slot -> object id, -1 when free */
-static IfacePoly30 mRadarThreatArrows[6];  /* radar threat arrows */
+static EGSPolyG4 mRadarThreatArrows[6];  /* radar threat arrows */
 static s32 mRadarNPCThreat[6];          /* radar NPC slot threat level */
-static IfacePoly4 mRadarFrame[2];   /* radar frame */
-static IfacePoly4 mRadarCompass[2];   /* radar compass letter */
-static IfacePolyG3 mRadarCone;     /* radar view cone */
-static IfaceLine mRadarLines[5];    /* radar cross lines */
-static IfaceLine mFrameLines[4];    /* meter frame lines */
+static EGSPolyF4 mRadarFrame[2];   /* radar frame */
+static EGSPolyF4 mRadarCompass[2];   /* radar compass letter */
+static EGSPolyG3 mRadarCone;     /* radar view cone */
+static EGSLineF mRadarLines[5];    /* radar cross lines */
+static EGSLineF mFrameLines[4];    /* meter frame lines */
 static s16 mHealthClut[256];        /* health meter clut */
-static IfaceSprite mRoundsTextSprites[6];  /* rounds text sprites */
-static IfaceSprite mCountdownTextSprites[8];  /* countdown text sprites */
-static IfaceLine mCursorLines[36];   /* target cursor lines; also the menu, sniffer and briefing lines */
-static IfacePoly4 mScopePolys[26];  /* scope/nightvision view frame; [8..15] are the zoom bars */
-static IfacePolyF3 mScopeArrows[2];  /* scope range arrows */
-static IfacePoly4 mWeaponSelectBoxes[2];   /* weapon select boxes */
-static IfaceLine mWeaponSelectLines[2];    /* weapon select frame lines */
+static EGSSprite mRoundsTextSprites[6];  /* rounds text sprites */
+static EGSSprite mCountdownTextSprites[8];  /* countdown text sprites */
+static EGSLineF mCursorLines[36];   /* target cursor lines; also the menu, sniffer and briefing lines */
+static EGSPolyF4 mScopePolys[26];  /* scope/nightvision view frame; [8..15] are the zoom bars */
+static EGSPolyF3 mScopeArrows[2];  /* scope range arrows */
+static EGSPolyF4 mWeaponSelectBoxes[2];   /* weapon select boxes */
+static EGSLineF mWeaponSelectLines[2];    /* weapon select frame lines */
 static IfaceMulti mWeaponSelectIcons[7];   /* weapon select icons, [3] is the current weapon */
 
 /* The sniffer gauge reuses the cursor lines with their x halves addressed */
@@ -324,14 +229,14 @@ void WeaponUpdate(void);
 void iInterfaceDoSniffer(void);
 void InterfaceScopeNoiseUpdate(void);
 void InterfaceScannerFillerText(void);
-IfaceSprite *SpriteGetTemporary(s32 count);
-IfaceSprite *SpriteGet(s32 idx);
-void SpriteCreateMulti(IfaceMulti *multi, s32 count, IfaceSprite *sprites);
+EGSSprite *SpriteGetTemporary(s32 count);
+EGSSprite *SpriteGet(s32 idx);
+void SpriteCreateMulti(IfaceMulti *multi, s32 count, EGSSprite *sprites);
 
 extern const s32 mMenuVertices[];          /* menu background vertices, (y << 16) | x */
 extern const u8 mMenuQuads[7][4];       /* menu background quads (indices into mMenuVertices) */
 s32 SquareRoot0(s32 x);
-IfaceLine *InterfaceShowLines(IfaceLine *lines, s32 count, s32 color, s32 trans);
+EGSLineF *InterfaceShowLines(EGSLineF *lines, s32 count, s32 color, s32 trans);
 
 /* Returns the previous callback. */
 void (*InterfaceSetAddLevelSpecificNPCCallback(void (*cb)()))() {
@@ -343,7 +248,7 @@ void (*InterfaceSetAddLevelSpecificNPCCallback(void (*cb)()))() {
 void InterfaceForceOff(void) {
     s32 i;
     s32 off;
-    IfaceLine *poly;
+    EGSLineF *poly;
 
     for (i = 1; i < 8; i++) {
         if (mModeStep[i] > 0) {
@@ -365,10 +270,10 @@ void InterfaceForceOff(void) {
     }
 }
 
-void InterfacePlaceQuad(IfacePoly4 *poly, IfacePoint pos, s32 w, s32 h) {
+void InterfacePlaceQuad(EGSPolyF4 *poly, IfacePoint pos, s32 w, s32 h) {
     s32 left, right;
 
-    if (poly->link == 0) {
+    if (poly->node == 0) {
         EGSDisplayAddPoly(gInterfaceWindow, poly);
     }
     left = (pos.vx - w) & 0xFFFF;
@@ -395,14 +300,9 @@ typedef union IfaceColor {
 extern u8 gTargetModeFlag;
 int rcos(int a);
 
-/* Head of a GPU primitive (PsyQ P_TAG). */
-typedef struct IfacePrimTag {
-    u32 tag;
-    u8 r0, g0, b0, code;
-} IfacePrimTag;
-
-#define SET_SEMI_TRANS(p) (((IfacePrimTag *)(p))->code |= 2)
-#define PRIM_COLOR(p) (*(s32 *)&((IfacePrimTag *)(p))->r0)
+#define SET_SEMI_TRANS(p) (((P_TAG *)(p))->code |= 2)
+#define CLR_SEMI_TRANS(p) (((P_TAG *)(p))->code &= ~2)
+#define PRIM_COLOR(p) (*(s32 *)&((P_TAG *)(p))->r0)
 
 /* Text colour passed by value. */
 typedef struct IfaceRGB {
@@ -531,12 +431,12 @@ extern const IfacePoint mMeterOrigins[];   /* meter origins */
 extern const s32 mMeterColors[];          /* meter colours */
 void EGSDeviceGraphicsGetResolution(u16 *w, u16 *h);
 void EGSCameraCreate(s32 arg0, VECTOR *pos, s32 arg2, void *arg3, s32 arg4, s32 arg5, s32 arg6, void **out);
-void EGSDisplayAddSprite(void *window, IfaceSprite *sprite);
+void EGSDisplayAddSprite(void *window, EGSSprite *sprite);
 void EGSDisplayBuildPoly3F(void *prim, s32 color, s32 xy0, s32 xy1, s32 xy2);
 void EGSDisplayBuildPoly3G(void *prim, s32 c0, s32 xy0, s32 xy1, s32 xy2, s32 c1, s32 c2);
 void EGSDisplayBuildPoly4G(void *prim, s32 c0, s32 xy0, s32 xy1, s32 xy2, s32 xy3, s32 c1, s32 c2, s32 c3);
 void LoadImage(RECT *rect, void *pixels);
-void SpriteSuperSetXY(IfaceSprite *sprites, s32 count, s32 x, s32 y);
+void SpriteSuperSetXY(EGSSprite *sprites, s32 count, s32 x, s32 y);
 void TextSpriteInitialize(void *buf, s32 count);
 
 #define OFFSCREEN 0x04000400
@@ -547,7 +447,7 @@ void InterfaceSetup(void) {
     u16 h;
     s32 i;
     s32 j;
-    IfaceSprite *spr;
+    EGSSprite *spr;
     s32 n;
 
     pos = mIfaceZeroVector;
@@ -570,18 +470,18 @@ void InterfaceSetup(void) {
 
             k = 0;
             if (n != 0) {
-                IfaceSprite *s = spr;
+                EGSSprite *s = spr;
                 s32 c = n;
 
                 do {
                     s[k].pri = 0;
-                    s[k].node = 0;
+                    s[k].node = NULL;
                 } while (++k < c);
             }
         }
     }
     {
-        IfaceSprite *bg = &mRadarBackground;
+        EGSSprite *bg = &mRadarBackground;
 
         *bg = *SpriteGet(0);
         bg->pri = 7;
@@ -595,32 +495,32 @@ void InterfaceSetup(void) {
         EGSDisplayBuildPoly4F(&mRadarFrame[i], 0x503028, OFFSCREEN, OFFSCREEN, OFFSCREEN, OFFSCREEN);
         (&mRadarFrame[i])->pri = 3;
         SET_SEMI_TRANS(&mRadarFrame[i].tag);
-        mRadarFrame[i].link = 0;
+        mRadarFrame[i].node = NULL;
     }
     EGSDisplayBuildPoly3G(&mRadarCone, 0, 0x50FF67, OFFSCREEN, OFFSCREEN, 0x503028, 0x503028);
     mRadarCone.pri = 4;
-    mRadarCone.link = 0;
+    mRadarCone.node = NULL;
     SET_SEMI_TRANS(&mRadarCone.tag);
     for (i = 0; i < 5; i++) {
         EGSDisplayBuildLineF(&mRadarLines[i], 0xE77E6B, OFFSCREEN, OFFSCREEN);
         (&mRadarLines[i])->pri = 2;
         SET_SEMI_TRANS(&mRadarLines[i].tag);
-        mRadarLines[i].link = 0;
+        mRadarLines[i].node = NULL;
     }
     for (i = 0; i < 2; i++) {
         EGSDisplayBuildPoly4F(&mRadarCompass[i], 0xE77E6B, OFFSCREEN, OFFSCREEN, OFFSCREEN, OFFSCREEN);
-        mRadarCompass[i].link = 0;
+        mRadarCompass[i].node = NULL;
         SET_SEMI_TRANS(&mRadarCompass[i].tag);
     }
     for (i = 0; i < 4; i++) {
         EGSDisplayBuildLineF(&mFrameLines[i], 0xE77E6B, OFFSCREEN, OFFSCREEN);
         (&mFrameLines[i])->pri = 2;
         SET_SEMI_TRANS(&mFrameLines[i].tag);
-        mFrameLines[i].link = 0;
+        mFrameLines[i].node = NULL;
     }
     for (i = 0; i < 6; i++) {
         EGSDisplayBuildPoly4F(&mRadarNPCBoxes[i], 0, OFFSCREEN, OFFSCREEN, OFFSCREEN, OFFSCREEN);
-        mRadarNPCBoxes[i].link = 0;
+        mRadarNPCBoxes[i].node = NULL;
         mRadarNPCIds[i] = -1;
         EGSDisplayBuildPoly4G(&mRadarThreatArrows[i], 0x400040, 0, 0, 0, 0, 0xFF, 0xFF, 0xFF);
         (&mRadarThreatArrows[i])->pri = 3;
@@ -629,11 +529,11 @@ void InterfaceSetup(void) {
     }
     EGSDisplayBuildPoly4F(&mRadarTargetBox, 0xFFFFFF, OFFSCREEN, OFFSCREEN, OFFSCREEN, OFFSCREEN);
     mRadarTargetBox.pri = 1;
-    mRadarTargetBox.link = 0;
+    mRadarTargetBox.node = NULL;
     EGSDisplayBuildPoly3G(&mRadarPlayerArrow, 0xFEC4C4, iRadarOrigin(), 0, 0, 0x75583E, 0x75583E);
-    mRadarPlayerArrow.link = 0;
+    mRadarPlayerArrow.node = NULL;
     EGSDisplayBuildPoly3G(&mChasePointer, 0xFEC4C4, 0, 0, 0, 0x75583E, 0x75583E);
-    mChasePointer.link = 0;
+    mChasePointer.node = NULL;
     mTargetCursorSize = 0;
     SniperInit();
     SpriteInitTemporary();
@@ -658,15 +558,15 @@ void InterfaceSetup(void) {
         EGSDisplayBuildPoly4F(&mMeters[i], mMeterColors[i], top, top, bottom, bottom);
         SET_SEMI_TRANS(&mMeters[i].tag);
         (&mMeters[i])->pri = 1;
-        mMeters[i].link = 0;
+        mMeters[i].node = NULL;
         EGSDisplayAddPoly(gInterfaceWindow, &mMeters[i]);
         if (i > 0) {
             for (j = 0; j < 2; j++) {
                 s32 k = (i - 1) * 2 + j;
-                IfaceLine *line = &mMeterBrackets[k];
+                EGSLineF *line = &mMeterBrackets[k];
 
                 EGSDisplayBuildLineF(line, 0xE77E6B, OFFSCREEN, OFFSCREEN);
-                mMeterBrackets[i].link = 0;
+                mMeterBrackets[i].node = NULL;
                 EGSDisplayAddPoly(gInterfaceWindow, line);
                 SET_SEMI_TRANS(&mMeterBrackets[k].tag);
                 line->pri = 0;
@@ -684,13 +584,13 @@ void InterfaceSetup(void) {
         EGSDisplayBuildPoly3F(&((u8 *)mScopeArrows)[i * 0x1C], 0x106010, 0, 0, 0);
     }
     for (i = 0x2D; i < 0x3B; i++) {
-        IfaceSprite *spr = SpriteGet(i);
+        EGSSprite *spr = SpriteGet(i);
 
         EGSTextureSetSpriteTransparency(SpriteGet(i), 1);
         spr->b = 0x40;
         spr->g = 0x40;
         spr->r = 0x40;
-        spr->node = 0;
+        spr->node = NULL;
     }
     mDirectionSpritesV = NULL;
     mDirectionSpritesH = SpriteGet(0x33);
@@ -714,17 +614,17 @@ void InterfaceRadarPulseThreatArrows(void) {
     s32 phase = (u32)gSystemTick % 6;
     s32 prev = 5;
     s32 i;
-    IfacePoly30 *blip;
+    EGSPolyG4 *blip;
 
     if (phase != 0) {
         prev = phase - 1;
     }
     for (i = 0, blip = mRadarThreatArrows; i < 6; blip++, i++) {
         if (phase == i && mRadarNPCThreat[i] >= 0xE66) {
-            if (blip->link == 0) {
+            if (blip->node == 0) {
                 EGSDisplayAddPoly(gInterfaceWindow, blip);
             }
-        } else if (i != prev && blip->link != 0) {
+        } else if (i != prev && blip->node != 0) {
             EGSDisplayDeletePoly(gInterfaceWindow, blip);
         }
     }
@@ -783,7 +683,7 @@ static inline void iStepColor(IfaceColor *cur, IfaceColor *want) {
 }
 
 void InterfaceRadarSetNPCThreat(s32 slot, s32 level) {
-    IfacePoly4 *blip;
+    EGSPolyF4 *blip;
     s32 k;
     IfaceColor cur;
     IfaceColor want;
@@ -809,11 +709,11 @@ void InterfaceRadarSetNPCThreat(s32 slot, s32 level) {
     } else {
         level = 0xFF;
     }
-    cur.w = blip->color.word;
+    cur.w = blip->color;
     want.w = level;
     iStepColor(&cur, &want);
     level = want.w;
-    blip->color.word = level | 0x28000000;
+    blip->color = level | 0x28000000;
     if (gObjPlayer->target->targetId == mRadarNPCIds[slot] && gTargetModeFlag) {
         cur.w = level;
         want.w = 0x503028;
@@ -829,7 +729,7 @@ void InterfaceRadarSetNPCThreat(s32 slot, s32 level) {
             for (i = 0; i < 3; i++) {
                 m[i] = (t * cur.c[i] + (0x100 - t) * want.c[i]) >> 8;
             }
-            mRadarTargetBox.color.word = *(s32 *)mix | 0x28000000;
+            mRadarTargetBox.color = *(s32 *)mix | 0x28000000;
         }
     }
 }
@@ -982,8 +882,8 @@ void InterfaceRadarPlaceNPC(s32 slot, VECTOR *pos) {
 
 void iInterfaceRadarRemove(void) {
     s32 i;
-    IfacePoly4 *p;
-    IfacePoly30 *blip;
+    EGSPolyF4 *p;
+    EGSPolyG4 *blip;
 
     EGSDisplayDeletePoly(gInterfaceWindow, &mRadarFrame[0]);
     EGSDisplayDeletePoly(gInterfaceWindow, &mRadarFrame[1]);
@@ -992,24 +892,24 @@ void iInterfaceRadarRemove(void) {
         EGSDisplayDeletePoly(gInterfaceWindow, &mRadarLines[i]);
     }
     for (i = 0, blip = mRadarThreatArrows, p = mRadarNPCBoxes; i < 6; i++, p++) {
-        if (p->link) {
+        if (p->node) {
             EGSDisplayDeletePoly(gInterfaceWindow, p);
         }
-        if (blip->link) {
+        if (blip->node) {
             EGSDisplayDeletePoly(gInterfaceWindow, blip);
         }
         blip++;
     }
     for (i = 0, p = mRadarCompass; i < 2; i++, p++) {
-        if (p->link) {
+        if (p->node) {
             EGSDisplayDeletePoly(gInterfaceWindow, p);
         }
     }
-    if (mRadarTargetBox.link) {
+    if (mRadarTargetBox.node) {
         EGSDisplayDeletePoly(gInterfaceWindow, &mRadarTargetBox);
     }
     EGSDisplayDeletePoly(gInterfaceWindow, &mRadarPlayerArrow);
-    if (mChasePointer.link) {
+    if (mChasePointer.node) {
         EGSDisplayDeletePoly(gInterfaceWindow, &mChasePointer);
     }
     mBombPoly.xy[0] = 0x04000400;
@@ -1027,7 +927,7 @@ void InterfaceRadarTurnOff(void) {
 
 void iInterfaceRadarAdd(void) {
     s32 i;
-    IfacePoly4 *p;
+    EGSPolyF4 *p;
 
     EGSDisplayAddPoly(gInterfaceWindow, &mRadarFrame[0]);
     EGSDisplayAddPoly(gInterfaceWindow, &mRadarFrame[1]);
@@ -1035,15 +935,15 @@ void iInterfaceRadarAdd(void) {
     for (i = 0; i < 5; i++) {
         EGSDisplayAddPoly(gInterfaceWindow, &mRadarLines[i]);
     }
-    if (mRadarPlayerArrow.link == 0) {
+    if (mRadarPlayerArrow.node == 0) {
         EGSDisplayAddPoly(gInterfaceWindow, &mRadarPlayerArrow);
     }
     for (i = 0, p = mRadarCompass; i < 2; i++, p++) {
-        if (p->link == 0) {
+        if (p->node == 0) {
             EGSDisplayAddPoly(gInterfaceWindow, p);
         }
     }
-    if ((mChaseTarget.vx != 0 || mChaseTarget.vy != 0 || mChaseTarget.vz != 0) && mChasePointer.link == 0) {
+    if ((mChaseTarget.vx != 0 || mChaseTarget.vy != 0 || mChaseTarget.vz != 0) && mChasePointer.node == 0) {
         EGSDisplayAddPoly(gInterfaceWindow, &mChasePointer);
     }
 }
@@ -1067,7 +967,7 @@ void InterfaceSetViewColors(s32 polyColor, s32 lineColor, s32 textColor) {
 
     polyColor &= 0xFFFFFF;
     for (i = 0; i < 2; i++) {
-        mRadarFrame[i].color.word = polyColor | 0x28000000;
+        mRadarFrame[i].color = polyColor | 0x28000000;
         SET_SEMI_TRANS(&mRadarFrame[i].tag);
     }
     lineColor &= 0xFFFFFF;
@@ -1076,19 +976,19 @@ void InterfaceSetViewColors(s32 polyColor, s32 lineColor, s32 textColor) {
     mRadarCone.c2 = polyColor;
     SET_SEMI_TRANS(&mRadarCone.tag);
     for (i = 0; i < 5; i++) {
-        mRadarLines[i].color.word = lineColor | 0x40000000;
+        mRadarLines[i].color = lineColor | 0x40000000;
         SET_SEMI_TRANS(&mRadarLines[i].tag);
     }
     for (i = 0; i < 4; i++) {
-        mFrameLines[i].color.word = lineColor | 0x40000000;
+        mFrameLines[i].color = lineColor | 0x40000000;
         SET_SEMI_TRANS(&mFrameLines[i].tag);
     }
     for (i = 0; i < 6; i++) {
-        mMeterBrackets[i].color.word = lineColor | 0x40000000;
+        mMeterBrackets[i].color = lineColor | 0x40000000;
         SET_SEMI_TRANS(&mMeterBrackets[i].tag);
     }
     for (i = 0; i < 2; i++) {
-        mRadarCompass[i].color.word = lineColor | 0x28000000;
+        mRadarCompass[i].color = lineColor | 0x28000000;
         SET_SEMI_TRANS(&mRadarCompass[i].tag);
     }
     *(s32 *)&mTextColorR = textColor;
@@ -1123,7 +1023,7 @@ void InterfaceRemoveNPC(s32 id) {
 
 void InterfaceViralRadarInit(void) {
     EGSDisplayBuildPoly4F(&mBombPoly, 0, 0x04000400, 0x04000400, 0x04000400, 0x04000400);
-    mBombPoly.link = 0;
+    mBombPoly.node = NULL;
     mBombPoly.pri = 2;
     EGSDisplayAddPoly(gInterfaceWindow, &mBombPoly);
     mBombPointerOn = 1;
@@ -1162,7 +1062,7 @@ void InterfaceRadarUpdateBombPointer(VECTOR *pos) {
             f = ~gSystemTick & 7;
             c = f << 5;
             col = ((c | 0x1F) << 16) | ((c & 0xFF) << 8) | (c & 0xFF);
-            mBombPoly.color.word = col | 0x28000000;
+            mBombPoly.color = col | 0x28000000;
             pt.w = (u16)pos->vx | ((u16)pos->vy << 16);
             iPointAdd(&pt, &center);
             {
@@ -1170,8 +1070,8 @@ void InterfaceRadarUpdateBombPointer(VECTOR *pos) {
             }
             /* passed as the word-aligned union (one lw from the stack); with the IfacePoint
              * prototype the struct goes in as two halves. menu.c declares the parameter s32. */
-            ((void (*)(IfacePoly4 *, IfacePointW, s32, s32))InterfacePlaceQuad)(&mBombPoly, pt, f >> 1, f >> 1);
-            mBombPoly.color.c[3] |= 2;
+            ((void (*)(EGSPolyF4 *, IfacePointW, s32, s32))InterfacePlaceQuad)(&mBombPoly, pt, f >> 1, f >> 1);
+            SET_SEMI_TRANS(&mBombPoly.tag);
             return;
         }
     }
@@ -1251,14 +1151,14 @@ static inline s32 iXYAdd(s32 xy, s32 d) {
     return pt.w;
 }
 
-static inline void iFadeBox(IfacePoly4 *box) {
+static inline void iFadeBox(EGSPolyF4 *box) {
     IfaceColor cur;
     IfaceColor want;
 
-    cur.w = box->color.word;
+    cur.w = box->color;
     want.w = 0x503028;
     iStepColor(&cur, &want);
-    box->color.word = want.w | 0x28000000;
+    box->color = want.w | 0x28000000;
 }
 
 /* Matching notes: m.t[k] = m.t[k] and tmp = tmp are no-op copies that only exist for the
@@ -1274,13 +1174,13 @@ void InterfaceRadarUpdate(void) {
     VECTOR pos;
     MATRIX m;
     MATRIX scale;
-    IfacePoly4 *box;
+    EGSPolyF4 *box;
     s32 i;
     s32 id;
     s32 type;
     s32 level;
     Gobj *obj;
-    IfacePoly4 *base;
+    EGSPolyF4 *base;
 
     iRadarScale(&scale);
     m.m[0][0] = gCamera->display->frame->matrix.m[0][0];
@@ -1313,10 +1213,10 @@ void InterfaceRadarUpdate(void) {
         box = &base[i];
         id = mRadarNPCIds[i];
         if (id == -1) {
-            IfacePoly4 *p = box;
+            EGSPolyF4 *p = box;
 
-            if (box->link != 0) {
-                if (box->color.word != 0x28503028) {
+            if (box->node != 0) {
+                if (box->color != 0x28503028) {
                     iFadeBox(p);
                 } else {
                     EGSDisplayDeletePoly(gInterfaceWindow, box);
@@ -1349,9 +1249,9 @@ void InterfaceRadarUpdate(void) {
             InterfaceRadarSetNPCThreat(i, level);
         }
         mDanger = EGSMathFIXMul(mDanger, 0x1000 - level);
-        if (box->link == 0) {
+        if (box->node == 0) {
             EGSDisplayAddPoly(gInterfaceWindow, box);
-            box->color.word = 0x28FFFFFF;
+            box->color = 0x28FFFFFF;
             box->xy[0] = iXYAdd(box->xy[0], XY(-2, -2));
             box->xy[1] = iXYAdd(box->xy[1], XY(2, -2));
             box->xy[2] = iXYAdd(box->xy[2], XY(-2, 2));
@@ -1359,10 +1259,10 @@ void InterfaceRadarUpdate(void) {
         }
     }
     if (gTargetModeFlag && gObjPlayer->target->targetId >= 0) {
-        if (mRadarTargetBox.link == 0) {
+        if (mRadarTargetBox.node == 0) {
             EGSDisplayAddPoly(gInterfaceWindow, &mRadarTargetBox);
         }
-    } else if (mRadarTargetBox.link != 0) {
+    } else if (mRadarTargetBox.node != 0) {
         EGSDisplayDeletePoly(gInterfaceWindow, &mRadarTargetBox);
     }
     if (mBombPointerOn != 0) {
@@ -1421,7 +1321,7 @@ s32 InterfaceMeterBracketResize(s32 idx, u8 grow) {
         }
         return done;
     } else {
-        IfaceLine *p = mMeterBrackets;
+        EGSLineF *p = mMeterBrackets;
         s32 j = idx + 1;
         p[j].xy1 = 0x04000400;
         p[j].xy0 = 0x04000400;
@@ -1522,11 +1422,11 @@ void InterfaceMetersUpdate(void) {
             to.w = 0;
             k = iBlendColor(&from, &to, (rcos(gSystemTick << 8) + 0x1000) >> 5);
             msg = gHealthMsg;
-            mMeters[1].color.word = k | 0x28000000;
+            mMeters[1].color = k | 0x28000000;
         } else {
-            mMeters[1].color.word = mMeterColors[1] | 0x28000000;
+            mMeters[1].color = mMeterColors[1] | 0x28000000;
             msg = gArmorMsg;
-            mMeters[1].color.c[3] |= 2;
+            SET_SEMI_TRANS(&mMeters[1].tag);
         }
     } else {
         health = 0;
@@ -1607,8 +1507,8 @@ void InterfaceMetersUpdate(void) {
             level /= 2;
         }
     }
-    mMeters[2].color.word = mMeterColors[2] | 0x28000000;
-    mMeters[2].color.c[3] |= 2;
+    mMeters[2].color = mMeterColors[2] | 0x28000000;
+    SET_SEMI_TRANS(&mMeters[2].tag);
     str = mTargetString;
     shown = METER_XY(2)[1].vx - METER_XY(2)[0].vx;
     if (str == 0xFFFF) {
@@ -1660,10 +1560,10 @@ void InterfaceMetersUpdate(void) {
     if (level >= 49) {
         from.w = 0;
         to.w = 0xFF;
-        mMeters[3].color.word = iBlendColor(&from, &to, (rcos(gSystemTick << 8) + 0x1000) >> 5) | 0x28000000;
+        mMeters[3].color = iBlendColor(&from, &to, (rcos(gSystemTick << 8) + 0x1000) >> 5) | 0x28000000;
     } else {
-        mMeters[3].color.word = mMeterColors[3] | 0x28000000;
-        mMeters[3].color.c[3] |= 2;
+        mMeters[3].color = mMeterColors[3] | 0x28000000;
+        SET_SEMI_TRANS(&mMeters[3].tag);
     }
     str = mDangerString;
     shown = METER_XY(3)[1].vx - METER_XY(3)[0].vx;
@@ -1718,7 +1618,7 @@ void InterfaceRadarUpdatePlayerArrow(MATRIX *m) {
     s32 xy2;
     s32 angle;
     RECT *r;
-    IfacePoly4 *poly;
+    EGSPolyF4 *poly;
     s32 i;
 
     dir.vx = gObjPlayer->anim->frame->matrix.m[0][2];
@@ -1776,14 +1676,14 @@ s32 InterfaceTargetCursorShow(big)
 {
     void *cam = gCamera->display;
     s32 i;
-    IfaceLine *line;
+    EGSLineF *line;
 
-    if (mScopePolys[0].link) {
+    if (mScopePolys[0].node) {
         return 0;
     }
     if (big) {
         for (i = 0, line = mCursorLines; i < 36; i++, line++) {
-            if (line->link == 0) {
+            if (line->node == 0) {
                 EGSDisplayAddPoly(cam, line);
             }
         }
@@ -1794,7 +1694,7 @@ s32 InterfaceTargetCursorShow(big)
         mTargetCursorPosition.pad = 1;
     } else {
         for (i = 0, line = mCursorLines; i < 30; i++, line++) {
-            if (line->link == 0) {
+            if (line->node == 0) {
                 EGSDisplayAddPoly(cam, line);
             }
         }
@@ -1810,11 +1710,11 @@ s32 InterfaceTargetCursorShow(big)
 void iDeleteTargetCursor(void) {
     void *cam = gCamera->display;
     s32 i;
-    IfaceLine *line;
+    EGSLineF *line;
 
     if (mTargetCursorPosition.pad) {
         for (i = 0, line = mCursorLines; i < 36; i++, line++) {
-            if (line->link) {
+            if (line->node) {
                 EGSDisplayDeletePoly(cam, line);
             }
         }
@@ -1842,7 +1742,7 @@ s32 InterfaceTargetCursorResize(s32 delta) {
 }
 
 void InterfaceTargetCursorDrawLarge(VECTOR *scr, s32 fresh) {
-    IfaceLine *lines = mCursorLines;
+    EGSLineF *lines = mCursorLines;
     s32 i;
     s32 size;
     s32 len;
@@ -1916,7 +1816,7 @@ void InterfaceTargetCursorDrawLarge(VECTOR *scr, s32 fresh) {
 }
 
 void InterfaceTargetCursorDrawSmall(VECTOR *scr, s32 fresh) {
-    IfaceLine *lines = mCursorLines;
+    EGSLineF *lines = mCursorLines;
     s32 i;
     s32 size;
     s32 len;
@@ -2114,7 +2014,7 @@ void InterfaceUpdate(void) {
     if (mRequestedMode == IFACE_MODE_NORMAL) {
         SCRATCH_CALL0(InterfaceTargetCursorUpdate);
     }
-    if (mRadarOn && gInterfaceOn && mRadarFrame[0].link) {
+    if (mRadarOn && gInterfaceOn && mRadarFrame[0].node) {
         InterfaceRadarUpdate();
     }
     WeaponUpdate();
@@ -2151,7 +2051,7 @@ void InterfaceSetChasePointerTarget(VECTOR *target) {
     if (mChaseTarget.vx == 0 && mChaseTarget.vy == 0 && mChaseTarget.vz == 0) {
         mChaseTarget.vy = 1;
     }
-    if (mChasePointer.link == 0 && mRadarOn) {
+    if (mChasePointer.node == 0 && mRadarOn) {
         EGSDisplayAddPoly(gInterfaceWindow, &mChasePointer);
     }
 }
@@ -2160,21 +2060,21 @@ void InterfaceChasePointerOff(void) {
     mChaseTarget.vx = 0;
     mChaseTarget.vy = 0;
     mChaseTarget.vz = 0;
-    if (mChasePointer.link) {
+    if (mChasePointer.node) {
         EGSDisplayDeletePoly(gInterfaceWindow, &mChasePointer);
     }
 }
 
-void InterfaceHealthMeterTexture(IfaceTexture *tex) {
+void InterfaceHealthMeterTexture(EGSTexture *tex) {
     s32 i;
     s16 *p;
 
-    mHealthClutRect.x = tex->rect.x;
-    mHealthClutRect.y = tex->rect.y;
-    mHealthClutRect.w = tex->rect.w;
-    mHealthClutRect.h = tex->rect.h;
+    mHealthClutRect.x = tex->image.cx;
+    mHealthClutRect.y = tex->image.cy;
+    mHealthClutRect.w = tex->image.cw;
+    mHealthClutRect.h = tex->image.ch;
     p = mHealthClut;
-    memcpy(p, tex->clut, mHealthClutRect.w * 2);
+    memcpy(p, tex->image.clut, mHealthClutRect.w * 2);
     for (i = 0; i < 0x100; i++, p++) {
         if (*p & 0x7FFF) {
             *p |= 0x8000;
@@ -2314,8 +2214,8 @@ void InterfaceWeaponSelectCreateIcons(s32 weapon) {
     s32 j;
     s32 x;
     const IfaceIconDef *def;
-    IfaceSprite *tmp;
-    IfaceSprite *src;
+    EGSSprite *tmp;
+    EGSSprite *src;
 
     for (i = 2; i != -1; i--) {
         weapon = WeaponGetPreviousID(weapon);
@@ -2327,7 +2227,7 @@ void InterfaceWeaponSelectCreateIcons(s32 weapon) {
         for (j = 0; j < def->count; j++) {
             tmp[j] = src[j];
             tmp[j].pri = 0;
-            tmp[j].node = 0;
+            tmp[j].node = NULL;
         }
         SpriteCreateMulti(&mWeaponSelectIcons[i], j, tmp);
         SpriteShowMulti(gInterfaceWindow, &mWeaponSelectIcons[i]);
@@ -2338,7 +2238,7 @@ void InterfaceWeaponSelectCreateIcons(s32 weapon) {
 
 void InterfaceWeaponSelectDestroyIcons(void) {
     s32 i;
-    IfaceSpriteNode *node;
+    EGSListNode *node;
 
     for (i = 0; i < 7; i++) {
         SpriteHideMulti(gInterfaceWindow, &mWeaponSelectIcons[i]);
@@ -2346,7 +2246,7 @@ void InterfaceWeaponSelectDestroyIcons(void) {
         while (node->next) {
             node = node->next;
         }
-        SpriteDisposeTemporary(node->sprite);
+        SpriteDisposeTemporary(node->data);
         SpriteDestroyMulti(&mWeaponSelectIcons[i]);
     }
 }
@@ -2407,8 +2307,8 @@ void InterfaceWeaponSelect(u8 held, s32 dir) {
                 EGSDisplayBuildLineF(&mWeaponSelectLines[1], 0x808080, 0xFFBCFF38, 0xFFBC00C8);
                 EGSDisplayBuildPoly4F(&mWeaponSelectBoxes[0], 0x503028, 0xFFA6FF38, 0xFFA600C8, 0xFFBBFF38, 0xFFBB00C8);
                 EGSDisplayBuildPoly4F(&mWeaponSelectBoxes[1], 0x503028, 0xFFA3FFCF, 0xFFA30031, 0xFFBEFFCF, 0xFFBE0031);
-                mWeaponSelectBoxes[0].color.c[3] |= 2;
-                mWeaponSelectBoxes[1].color.c[3] |= 2;
+                SET_SEMI_TRANS(&mWeaponSelectBoxes[0].tag);
+                SET_SEMI_TRANS(&mWeaponSelectBoxes[1].tag);
                 EGSDisplayAddPoly(gInterfaceWindow, &mWeaponSelectBoxes[0]);
                 EGSDisplayAddPoly(gInterfaceWindow, &mWeaponSelectBoxes[1]);
                 EGSDisplayAddPoly(gInterfaceWindow, &mWeaponSelectLines[0]);
@@ -2498,7 +2398,7 @@ u8 InterfaceModeStep(u8 up, s32 *level) {
 }
 
 inline void iSetupDirectionSprites(s32 mode) {
-    IfaceSprite *src;
+    EGSSprite *src;
     s32 i;
     s32 x;
     s32 y;
@@ -2523,11 +2423,11 @@ inline void iSetupDirectionSprites(s32 mode) {
     src = SpriteGet(0x33);
     mDirectionSpritesV[2] = *src;
     for (i = 0; i < 5; i++) {
-        mDirectionSpritesV[i].node = (s32)EGSListAdd((EGSListNode **)((u8 *)gInterfaceWindow + 0x90), &mDirectionSpritesV[i]);
+        mDirectionSpritesV[i].node = EGSListAdd(&((EGSCamera *)gInterfaceWindow)->sprites, &mDirectionSpritesV[i]);
         mDirectionSpritesV[i].x = x;
     }
     for (i = 0; i < 8; i++) {
-        mDirectionSpritesH[i].node = (s32)EGSListAdd((EGSListNode **)((u8 *)gInterfaceWindow + 0x90), &mDirectionSpritesH[i]);
+        mDirectionSpritesH[i].node = EGSListAdd(&((EGSCamera *)gInterfaceWindow)->sprites, &mDirectionSpritesH[i]);
         mDirectionSpritesH[i].y = y;
     }
 }
@@ -2548,7 +2448,7 @@ inline void iDestroyDirectionSprites(void) {
 inline void iAnimateDirectionSprites(s32 step) {
     s32 i;
     s32 d = 180 - step * 15;
-    IfaceSprite *sp;
+    EGSSprite *sp;
 
     for (i = 0; i < 5; i++) {
         sp = &mDirectionSpritesV[i];
@@ -2566,19 +2466,19 @@ inline void iAnimateDirectionSprites(s32 step) {
     }
 }
 
-IfaceLine *InterfaceShowLines(IfaceLine *lines, s32 count, s32 color, s32 trans) {
-    IfaceLine *line = lines;
+EGSLineF *InterfaceShowLines(EGSLineF *lines, s32 count, s32 color, s32 trans) {
+    EGSLineF *line = lines;
     s32 i;
 
     color = (color & 0xFFFFFF) | 0x40000000;
     for (i = 0; i < count; i++, line++) {
         EGSDisplayBuildLineF(line, color, 0x04000400, 0x04000400);
         if (trans) {
-            line->color.c[3] |= 2;
+            SET_SEMI_TRANS(&line->tag);
         } else {
-            line->color.c[3] &= ~2;
+            CLR_SEMI_TRANS(&line->tag);
         }
-        if (line->link == 0) {
+        if (line->node == 0) {
             EGSDisplayAddPoly(gInterfaceWindow, line);
         }
     }
@@ -2602,7 +2502,7 @@ u8 InterfaceModeNormalAnimate(u8 active) {
     s32 len;
     s32 x;
     s32 y;
-    IfaceLine *line;
+    EGSLineF *line;
 
     if (mModeKeepsCursor[mRequestedMode] == 0 && !active) {
         iDeleteTargetCursor();
@@ -2620,7 +2520,7 @@ u8 InterfaceModeNormalAnimate(u8 active) {
             }
             for (i = 0; i < 4; i++) {
                 line = &mFrameLines[i];
-                if (line->link) {
+                if (line->node) {
                     EGSDisplayDeletePoly(gInterfaceWindow, line);
                 }
             }
@@ -2715,7 +2615,7 @@ u8 InterfaceModeNormalAnimate(u8 active) {
  * local-alloc can't tie it into p (orig: lui/addiu straight into v1 = p, post-loop stores all
  * absolute). Tried: do{}while(0) before/inside the post-loop block, p = mSniperPolys + i*2 /
  * byte-offset forms, a dummy first store: no change.
- * (r15AP) fixed that: the zoom bars [8..13] are reached through D_801186E4 (cast to IfacePoly4 *), a
+ * (r15AP) fixed that: the zoom bars [8..13] are reached through D_801186E4 (cast to EGSPolyF4 *), a
  * different SYMBOL_REF, so cse2 can't relate them to the loop base (orig splat symbols D_801186F4... are
  * absolute). Then pinned x/y/x2/x3/y3 to a1/a2/t1/a0/a3 (orig order x3 x y y3 y2 x2 vs ours y3 x3 y2 x2 y x
  * by priority); y2 left free (pinning it is worse). x/y use `x = cx; if (!(i&1)) { x = cx+w; asm; x++ }` so loop.c
@@ -2740,10 +2640,10 @@ u8 InterfaceModeScopeAnimate(u8 active) {
     s32 cy;
     s32 w;
     s32 h;
-    IfaceSprite *spr;
-    IfaceLine *line;
+    EGSSprite *spr;
+    EGSLineF *line;
 
-    if (mModeStep[2] < 0 && (mKeepView != 0 || mCursorLines[0].link != 0)) {
+    if (mModeStep[2] < 0 && (mKeepView != 0 || mCursorLines[0].node != 0)) {
         return mRequestedMode == IFACE_MODE_SCOPE;
     }
     level = &mModeStep[2];
@@ -2784,10 +2684,10 @@ u8 InterfaceModeScopeAnimate(u8 active) {
             spr = SpriteGet(0x2D);
             spr->y = 0;
             spr->x = 0;
-            spr->node = (s32)EGSListAdd((EGSListNode **)((u8 *)gInterfaceWindow + 0x90), spr);
+            spr->node = EGSListAdd(&((EGSCamera *)gInterfaceWindow)->sprites, spr);
             InterfaceShowLines(mCursorLines, 26, 0x40FF40, 1);
             for (i = 0; i < 14; i++) {
-                mSniperPolys[i].color.word = 0x2840FF40;
+                mSniperPolys[i].color = 0x2840FF40;
                 if (i >= 8) {
                     SET_SEMI_TRANS(&mSniperPolys[i].tag);
                 } else {
@@ -2825,7 +2725,7 @@ u8 InterfaceModeScopeAnimate(u8 active) {
         s32 y2;
         register s32 x3 __asm__("$4");
         register s32 y3 __asm__("$7");
-        IfacePoly4 *p;
+        EGSPolyF4 *p;
 
         if (i & 1) {
             x = cx;
@@ -3036,42 +2936,42 @@ INCLUDE_ASM("asm/main/nonmatchings/interface", InterfaceModeScopeAnimate);
  * sign(-(lvl*31)) spilled to 0x20 (s7 reload reg); ours spills sign(lvl*31), never uses fp. */
 /* Infrared view (mode 3): one zoom step of the goggle frame, rangefinder and sprites. */
 u8 InterfaceModeNightvisionAnimate(u8 active) {
-    IfaceSprite *spr = SpriteGet(0x2E); /* goggle frame, 5 sprites */
+    EGSSprite *spr = SpriteGet(0x2E); /* goggle frame, 5 sprites */
     s32 *level;
     s32 lvl;
     s32 i;
     s32 y;
     s32 h;
-    IfaceLine *line;
-    IfacePoly4 *p;
+    EGSLineF *line;
+    EGSPolyF4 *p;
 
     if (mModeStep[3] < 0) {
         if (mKeepView != 0) {
             return mRequestedMode == IFACE_MODE_NIGHTVISION;
         }
         {
-            IfacePolyF3 *f3;
+            EGSPolyF3 *f3;
 
             for (i = 0, f3 = mSniperArrows; i < 2; i++, f3++) {
-                if (f3->link != 0) {
+                if (f3->node != 0) {
                     return mRequestedMode == IFACE_MODE_NIGHTVISION;
                 }
             }
         }
         {
-            IfaceLine *l;
+            EGSLineF *l;
 
             for (i = 0, l = mCursorLines; i < 18; i++, l++) {
-                if (l->link != 0) {
+                if (l->node != 0) {
                     return mRequestedMode == IFACE_MODE_NIGHTVISION;
                 }
             }
         }
         {
-            IfacePoly4 *q;
+            EGSPolyF4 *q;
 
             for (i = 0, q = mSniperPolys; i < 16; i++, q++) {
-                if (q->link != 0) {
+                if (q->node != 0) {
                     return mRequestedMode == IFACE_MODE_NIGHTVISION;
                 }
             }
@@ -3102,14 +3002,14 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
             InterfaceSetViewColors(0x503028, 0xE77E6B, 0xD0D0D0);
             mCountdownColorState = 5;
             for (i = 0x19; i < 0x1C; i++) {
-                IfaceSprite *s = SpriteGet(i);
+                EGSSprite *s = SpriteGet(i);
 
                 s->b = 0x80;
                 s->g = 0x80;
                 s->r = 0x80;
             }
             for (i = 0; i < 4; i++) {
-                mMeterBrackets[i].color.word = 0x40E77E6B;
+                mMeterBrackets[i].color = 0x40E77E6B;
                 SET_SEMI_TRANS(&mMeterBrackets[i].tag);
             }
             return 0;
@@ -3128,10 +3028,10 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
             spr[i].r = 0x20;
             spr[i].y = 0;
             spr[i].x = 0;
-            spr[i].node = (s32)EGSListAdd((EGSListNode **)((u8 *)gInterfaceWindow + 0x90), &spr[i]);
+            spr[i].node = EGSListAdd(&((EGSCamera *)gInterfaceWindow)->sprites, &spr[i]);
         }
         for (i = 0; i < 16; i++) {
-            mSniperPolys[i].color.word = 0x28106010;
+            mSniperPolys[i].color = 0x28106010;
             SET_SEMI_TRANS(&mSniperPolys[i].tag);
             EGSDisplayAddPoly(gInterfaceWindow, &mSniperPolys[i]);
         }
@@ -3145,7 +3045,7 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
         InterfaceSetViewColors(0x285030, 0x40FF40, 0x20D020);
         mCountdownColorState = 5;
         for (i = 0x19; i < 0x1C; i++) {
-            IfaceSprite *s = SpriteGet(i);
+            EGSSprite *s = SpriteGet(i);
 
             s->b = 0x20;
             s->r = 0x20;
@@ -3197,8 +3097,8 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
     register s32 j __asm__("$6");
     s32 l10 = lvl * 10;
     for (j = -4, i = 0; i < 9; i++, j++) {
-        IfaceLine *b = mCursorLines;
-        IfaceLine *line;
+        EGSLineF *b = mCursorLines;
+        EGSLineF *line;
 
         __asm__ volatile("" : "=r"(b) : "0"(b));
         line = &b[i];
@@ -3215,7 +3115,7 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
 
     /* zoom bars */
     {
-    IfacePoly4 *p;
+    EGSPolyF4 *p;
     register s32 zy __asm__("$6");
 
     zy = 52;
@@ -3245,13 +3145,13 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
 INCLUDE_ASM("asm/main/nonmatchings/interface", InterfaceModeNightvisionAnimate);
 #endif
 
-extern IfacePoly4 *gMenuPolys; /* menu background quads, [30] is the backdrop */
-extern IfaceLine *gMenuLines;  /* menu outline lines */
+extern EGSPolyF4 *gMenuPolys; /* menu background quads, [30] is the backdrop */
+extern EGSLineF *gMenuLines;  /* menu outline lines */
 
 /* Delete a line from the display if it is linked. Inlined, its parameter copy keeps cse2
  * from folding line+0x18/line+0x30 into absolute addresses. */
-static inline void iHideLine(IfaceLine *l) {
-    if (l->link != 0) {
+static inline void iHideLine(EGSLineF *l) {
+    if (l->node != 0) {
         EGSDisplayDeletePoly(gInterfaceWindow, l);
     }
 }
@@ -3271,25 +3171,25 @@ u8 InterfaceModeMenuAnimate(u8 active) {
     s32 rule1;
     s32 mark0;  /* menu markers, before/after */
     s32 mark1;
-    IfacePoly4 *poly;
-    IfaceLine *line;
+    EGSPolyF4 *poly;
+    EGSLineF *line;
 
     if (mModeStep[4] < 0) {
-        IfaceLine *l;
+        EGSLineF *l;
 
         for (k = 0, l = mCursorLines; k < 6; k++, l++) {
-            if (l->link != 0) {
+            if (l->node != 0) {
                 return mRequestedMode == IFACE_MODE_MENU;
             }
         }
     }
     if (gMenuPolys == NULL) {
         if (mModeStep[4] != -1) {
-            IfaceLine *l;
+            EGSLineF *l;
 
             mModeStep[4] = -1;
             for (k = 0, l = mCursorLines; k < 36; k++, l++) {
-                if (l->link != 0) {
+                if (l->node != 0) {
                     EGSDisplayDeletePoly(gInterfaceWindow, l);
                 }
             }
@@ -3312,13 +3212,13 @@ u8 InterfaceModeMenuAnimate(u8 active) {
     mark1 = lvl * 20 / 12;
     if (lvl <= 0) {
         if (active) {
-            IfaceLine *l = mCursorLines;
+            EGSLineF *l = mCursorLines;
 
             EGSDisplayBuildLineF(l, 0xF060F0, 0x04000400, 0x04000400);
             for (k = 1, l++; k < 36; k++, l++) {
                 EGSDisplayBuildLineF(l, 0xB4645A, 0x04000400, 0x04000400);
             }
-            if (mCursorLines[0].link == 0) {
+            if (mCursorLines[0].node == 0) {
                 EGSDisplayAddPoly(gInterfaceWindow, &mCursorLines[0]);
             }
             return active;
@@ -3329,7 +3229,7 @@ u8 InterfaceModeMenuAnimate(u8 active) {
     } else if (lvl >= 12 && (!active || lvl >= 13)) {
         return !active;
     }
-    if (mRadarFrame[0].link != 0) {
+    if (mRadarFrame[0].node != 0) {
         InterfaceRadarUpdate();
     }
 
@@ -3339,29 +3239,29 @@ u8 InterfaceModeMenuAnimate(u8 active) {
         s32 a;
         s32 b;
         const s32 *v;
-        IfacePoly4 *poly;
-        IfaceLine *line;
+        EGSPolyF4 *poly;
+        EGSLineF *line;
 
         v = &mMenuVertices[from * 2];
         poly = &gMenuPolys[from];
         line = &gMenuLines[from * 2];
-        if (gMenuPolys[30].link == 0) {
+        if (gMenuPolys[30].node == 0) {
             EGSDisplayAddPoly(gInterfaceWindow, &gMenuPolys[30]);
-            gMenuPolys[30].color.word = 0x28B46450;
+            gMenuPolys[30].color = 0x28B46450;
             SET_SEMI_TRANS(&gMenuPolys[30].tag);
         }
         for (j = from; j < to; v += 2, j++) {
             EGSDisplayBuildPoly4F(poly, 0xA0463C, v[0], v[1], v[2], v[3]);
             SET_SEMI_TRANS(&poly->tag);
             poly->pri = 6;
-            if (poly->link == 0) {
+            if (poly->node == 0) {
                 EGSDisplayAddPoly(gInterfaceWindow, poly);
             }
             poly++;
             if (j != 14) {
                 EGSDisplayBuildLineF(line, 0xB4645A, v[0], v[2]);
                 line->pri = 5;
-                if (line->link == 0) {
+                if (line->node == 0) {
                     EGSDisplayAddPoly(gInterfaceWindow, line);
                 }
             }
@@ -3369,7 +3269,7 @@ u8 InterfaceModeMenuAnimate(u8 active) {
             if (j != 16) {
                 EGSDisplayBuildLineF(line, 0xB4645A, v[1], v[3]);
                 line->pri = 5;
-                if (line->link == 0) {
+                if (line->node == 0) {
                     EGSDisplayAddPoly(gInterfaceWindow, line);
                 }
             }
@@ -3393,7 +3293,7 @@ u8 InterfaceModeMenuAnimate(u8 active) {
         case 28:
         case 29:
         case 30:
-            if (mCursorLines[1].link == 0) {
+            if (mCursorLines[1].node == 0) {
                 EGSDisplayAddPoly(gInterfaceWindow, &mCursorLines[1]);
             }
             mCursorLines[1].xy0 = XY32(115, 4);
@@ -3415,7 +3315,7 @@ u8 InterfaceModeMenuAnimate(u8 active) {
         case 23:
         case 24:
         case 25:
-            if (mCursorLines[3].link == 0) {
+            if (mCursorLines[3].node == 0) {
                 EGSDisplayAddPoly(gInterfaceWindow, &mCursorLines[3]);
             }
             mCursorLines[3].xy0 = XY32(-54, 98);
@@ -3423,7 +3323,7 @@ u8 InterfaceModeMenuAnimate(u8 active) {
             /* fallthrough */
         case 8:
         case 9:
-            if (mCursorLines[4].link == 0) {
+            if (mCursorLines[4].node == 0) {
                 EGSDisplayAddPoly(gInterfaceWindow, &mCursorLines[4]);
             }
             mCursorLines[4].xy0 = XY32(-169, 90);
@@ -3431,14 +3331,14 @@ u8 InterfaceModeMenuAnimate(u8 active) {
             /* fallthrough */
         case 6:
         case 7:
-            if (mCursorLines[5].link == 0) {
+            if (mCursorLines[5].node == 0) {
                 EGSDisplayAddPoly(gInterfaceWindow, &mCursorLines[5]);
             }
             mCursorLines[5].xy0 = XY32(-169, 51);
             mCursorLines[5].xy1 = XY32(-169, -((to - 6) * 81) / 24 + 51);
             break;
         }
-        if (mCursorLines[2].link == 0) {
+        if (mCursorLines[2].node == 0) {
             EGSDisplayAddPoly(gInterfaceWindow, &mCursorLines[2]);
         }
         mCursorLines[2].xy0 = XY32(35, -94);
@@ -3482,7 +3382,7 @@ u8 InterfaceModeMenuAnimate(u8 active) {
                 EGSDisplayBuildLineF(line, 0x8C3C46, XY32(a, y), XY32(b, y));
                 SET_SEMI_TRANS(&line->tag);
                 line->pri = 5;
-                if (line->link == 0) {
+                if (line->node == 0) {
                     EGSDisplayAddPoly(gInterfaceWindow, line);
                 }
             }
@@ -3540,7 +3440,7 @@ u8 InterfaceModeMenuAnimate(u8 active) {
                 EGSDisplayBuildLineF(line, 0x8C3C46, XY32(x, a), XY32(x, b));
                 SET_SEMI_TRANS(&line->tag);
                 line->pri = 5;
-                if (line->link == 0) {
+                if (line->node == 0) {
                     EGSDisplayAddPoly(gInterfaceWindow, line);
                 }
             }
@@ -3560,18 +3460,18 @@ u8 InterfaceModeMenuAnimate(u8 active) {
 
     poly = &gMenuPolys[to];
     line = &gMenuLines[to * 2];
-    if (gMenuPolys[30].link != 0) {
+    if (gMenuPolys[30].node != 0) {
         EGSDisplayDeletePoly(gInterfaceWindow, &gMenuPolys[30]);
     }
     for (i = to; i < from; i++, poly++) {
-        if (poly->link != 0) {
+        if (poly->node != 0) {
             EGSDisplayDeletePoly(gInterfaceWindow, poly);
         }
-        if (line->link != 0) {
+        if (line->node != 0) {
             EGSDisplayDeletePoly(gInterfaceWindow, line);
         }
         line++;
-        if (line->link != 0) {
+        if (line->node != 0) {
             EGSDisplayDeletePoly(gInterfaceWindow, line);
         }
         line++;
@@ -3602,7 +3502,7 @@ u8 InterfaceModeMenuAnimate(u8 active) {
     case 23:
     case 24:
     case 25:
-        if (mCursorLines[1].link != 0) {
+        if (mCursorLines[1].node != 0) {
             EGSDisplayDeletePoly(gInterfaceWindow, &mCursorLines[1]);
         }
     show3:
@@ -3631,7 +3531,7 @@ u8 InterfaceModeMenuAnimate(u8 active) {
     }
     i = to * 78 / 30;
     if (i <= 0) {
-        if (mCursorLines[2].link != 0) {
+        if (mCursorLines[2].node != 0) {
             EGSDisplayDeletePoly(gInterfaceWindow, &mCursorLines[2]);
         }
     } else {
@@ -3648,7 +3548,7 @@ u8 InterfaceModeMenuAnimate(u8 active) {
     for (i = mark1; i < mark0; i++) {
         EGSDisplayDeletePoly(gInterfaceWindow, &line[i]);
     }
-    if (mCursorLines[0].link != 0) {
+    if (mCursorLines[0].node != 0) {
         EGSDisplayDeletePoly(gInterfaceWindow, &mCursorLines[0]);
     }
     return 1;
@@ -3799,7 +3699,7 @@ u8 InterfaceModeBriefingAnimate(u8 active) {
     s32 y;
     s32 cx;
     s32 cy;
-    IfaceLine *line;
+    EGSLineF *line;
 
     if (!InterfaceModeStep(active, level)) {
         return 0;
@@ -3810,11 +3710,11 @@ u8 InterfaceModeBriefingAnimate(u8 active) {
         for (i = 0, y = 0, x = 0; i < 18; i++) {
             cx = POSITION.offx - 10;
             EGSDisplayBuildLineF(line, 0x503028, ((x - cx) & 0xFFFF) | 0xFF6A0000, ((x - cx) & 0xFFFF) | 0x00960000);
-            line->color.c[3] |= 2;
+            SET_SEMI_TRANS(&line->tag);
             line++;
             cy = POSITION.offy - 6;
             EGSDisplayBuildLineF(line, 0x503028, ((y - cy) << 16) | 0xFF38, ((y - cy) << 16) | 0xC8);
-            line->color.c[3] |= 2;
+            SET_SEMI_TRANS(&line->tag);
             line++;
             x += 21;
             y += 13;
@@ -3824,7 +3724,7 @@ u8 InterfaceModeBriefingAnimate(u8 active) {
         n = lvl * 3;
         for (i = 0; i < n; i++) {
             line = &mCursorLines[i];
-            if (line->link == 0) {
+            if (line->node == 0) {
                 EGSDisplayAddPoly(gTextCamera, line);
             }
         }
@@ -3841,7 +3741,7 @@ u8 InterfaceModeBriefingAnimate(u8 active) {
     }
     for (i = 0; i < n; i++) {
         line = &mCursorLines[i];
-        if (line->link != 0) {
+        if (line->node != 0) {
             EGSDisplayDeletePoly(gTextCamera, line);
         }
     }
@@ -3907,7 +3807,7 @@ void InterfaceSetSniperDoodads(s32 angle, s32 pitch, s32 zoom) {
     s32 i;
     s32 n;
     char *msg;
-    IfaceSprite *sp;
+    EGSSprite *sp;
 
     switch (mRequestedMode) {
     case 2:
@@ -3969,11 +3869,11 @@ void InterfaceSetSniperDoodads(s32 angle, s32 pitch, s32 zoom) {
         h /= 646;
         h = 8 - h;
         for (i = 0; i < 8; i++) {
-            IfacePoly4 *bar = &mScopePolys[8 + i];
+            EGSPolyF4 *bar = &mScopePolys[8 + i];
             if (i < h) {
-                bar->color.word = 0x2840FF40;
+                bar->color = 0x2840FF40;
             } else {
-                bar->color.word = 0x28106010;
+                bar->color = 0x28106010;
             }
         }
         return;
@@ -4040,12 +3940,12 @@ void InterfaceSetSniperDoodads(s32 angle, s32 pitch, s32 zoom) {
     }
 }
 
-void InterfaceBuildMenuBackgroundPolys(IfacePoly4 *poly) {
+void InterfaceBuildMenuBackgroundPolys(EGSPolyF4 *poly) {
     u32 i;
     s32 j;
 
     EGSDisplayBuildPoly4F(poly, 0, 0xFF88FF40, 0xFF8800C0, 0x0078FF40, 0x007800C0);
-    poly->color.c[3] |= 2;
+    SET_SEMI_TRANS(&poly->tag);
     poly->pri = 6;
     EGSDisplayAddPoly(gInterfaceWindow, poly);
     for (i = 0; i < 7; i++) {
@@ -4053,7 +3953,7 @@ void InterfaceBuildMenuBackgroundPolys(IfacePoly4 *poly) {
             poly++;
             EGSDisplayBuildPoly4F(poly, 0, mMenuVertices[mMenuQuads[i][0]], mMenuVertices[mMenuQuads[i][1]],
                                   mMenuVertices[mMenuQuads[i][2]], mMenuVertices[mMenuQuads[i][3]]);
-            poly->color.c[3] |= 2;
+            SET_SEMI_TRANS(&poly->tag);
             poly->pri = 6;
             EGSDisplayAddPoly(gInterfaceWindow, poly);
         }

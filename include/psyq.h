@@ -30,6 +30,13 @@ typedef struct {
     s16 x, y, w, h;
 } RECT;
 
+/* Head of a GPU primitive */
+typedef struct {
+    u32 addr : 24;
+    u32 len : 8;
+    u8 r0, g0, b0, code;
+} P_TAG;
+
 /* libgs */
 typedef struct _GsCOORDINATE2 {
     /* 0x00 */ u32 flg;
