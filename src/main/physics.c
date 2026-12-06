@@ -1,50 +1,30 @@
 #include "common.h"
 #include "gobj.h"
 #include "system.h"
-
-typedef struct PhysVector {
-    s32 vx, vy, vz;
-} PhysVector;
-
-/* The physics view of MoveInfo (gobj.h) */
-typedef struct PhysMove {
-    /* 0x000 */ u8 unk000[0x70];
-    /* 0x070 */ PhysVector velocity;
-    /* 0x07C */ u8 unk07C[0x85];
-    /* 0x101 */ u8 enabled;
-    /* 0x102 */ u8 unk102[2];
-    /* 0x104 */ s32 mass; /* 0x1000 = 1.0 */
-    /* 0x108 */ u8 unk108[0xA4];
-    /* 0x1AC */ void *physics;
-} PhysMove;
-
-typedef struct PhysGobj {
-    /* 0x00 */ u8 unk00[0xC];
-    /* 0x0C */ PhysMove *move;
-} PhysGobj;
+#include "physics.h"
 
 /* .data (docs/data_migration.md) */
-VECTOR gPhysicsGravityAcceleration = { 0, -10518, 0, 0 };
+VECTOR gPhysicsGravityAcceleration = { 0, -10518, 0, 0 }; /* added to accel each tick */
 
 s32 EGSMathFIXMul(s32 a, s32 b);
 s32 EGSMathFIXDiv(s32 a, s32 b);
-void EGSMath_VectorModulus(PhysVector *v, s32 *out);
-void EGSMath_VectorNegate(PhysVector *v, PhysVector *out);
-void EGSGeometry_VectorProjectOnPlane(PhysVector *v, PhysVector *normal, PhysVector *out);
+void EGSMath_VectorModulus(VECTOR *v, s32 *out);
+void EGSMath_VectorNegate(VECTOR *v, VECTOR *out);
+void EGSGeometry_VectorProjectOnPlane(VECTOR *v, VECTOR *normal, VECTOR *out);
 
 #define VECTOR_IS_ZERO(v) ((v)->vx == 0 && (v)->vy == 0 && (v)->vz == 0)
 
-s32 PhysicsGobjBasicInit(PhysGobj *gobj, s32 mass, u8 enabled) {
+s32 PhysicsGobjBasicInit(Gobj *gobj, s32 mass, u8 gravity) {
     if (gobj == NULL || gobj->move == NULL) {
         return 0;
     }
     gobj->move->mass = mass;
-    gobj->move->enabled = enabled;
+    gobj->move->gravity = gravity;
     return 1;
 }
 
-s32 PhysicsGobjInit(PhysGobj *gobj, s32 mass, u8 enabled) {
-    PhysMove *move;
+s32 PhysicsGobjInit(Gobj *gobj, s32 mass, u8 gravity) {
+    MoveInfo *move;
 
     if (gobj == NULL) {
         return 0;
@@ -58,27 +38,27 @@ s32 PhysicsGobjInit(PhysGobj *gobj, s32 mass, u8 enabled) {
             return 0;
         }
     }
-    PhysicsGobjBasicInit(gobj, mass, enabled);
+    PhysicsGobjBasicInit(gobj, mass, gravity);
     return 1;
 }
 
-s32 PhysicsGobjUpdate(PhysGobj *gobj) {
+s32 PhysicsGobjUpdate(Gobj *gobj) {
     if (gobj == NULL || gobj->move == NULL) {
         return 0;
     }
     if (gobj->move->physics == NULL) {
         return 0;
     }
-    if (gobj->move->enabled == 1) {
-        gobj->move->velocity.vx += gPhysicsGravityAcceleration.vx;
-        gobj->move->velocity.vy += gPhysicsGravityAcceleration.vy;
-        gobj->move->velocity.vz += gPhysicsGravityAcceleration.vz;
+    if (gobj->move->gravity == 1) {
+        gobj->move->translation.next.accel.vx += gPhysicsGravityAcceleration.vx;
+        gobj->move->translation.next.accel.vy += gPhysicsGravityAcceleration.vy;
+        gobj->move->translation.next.accel.vz += gPhysicsGravityAcceleration.vz;
     }
     return 1;
 }
 
-s32 PhysicsGobjRegisterForce(PhysGobj *gobj, PhysVector *force) {
-    PhysVector accel;
+s32 PhysicsGobjRegisterForce(Gobj *gobj, VECTOR *force) {
+    VECTOR accel;
     s32 *v; /* accel as an array: v[0] is a plain scalar store */
     s32 mass;
 
@@ -91,26 +71,26 @@ s32 PhysicsGobjRegisterForce(PhysGobj *gobj, PhysVector *force) {
         v[0] = EGSMathFIXDiv(force->vx, mass);
         v[1] = EGSMathFIXDiv(force->vy, mass);
         v[2] = EGSMathFIXDiv(force->vz, mass);
-        gobj->move->velocity.vx += accel.vx;
-        gobj->move->velocity.vy += accel.vy;
-        gobj->move->velocity.vz += accel.vz;
+        gobj->move->translation.next.accel.vx += accel.vx;
+        gobj->move->translation.next.accel.vy += accel.vy;
+        gobj->move->translation.next.accel.vz += accel.vz;
     } else {
-        gobj->move->velocity.vx += force->vx;
-        gobj->move->velocity.vy += force->vy;
-        gobj->move->velocity.vz += force->vz;
+        gobj->move->translation.next.accel.vx += force->vx;
+        gobj->move->translation.next.accel.vy += force->vy;
+        gobj->move->translation.next.accel.vz += force->vz;
     }
     return 1;
 }
 
 /* Case 2's deceleration lives in memory (reloaded and negated before each call): it is passed
  * by address to the scaling helper. */
-static inline void iFrictionScale(PhysVector *vel, s32 *decel, PhysVector *out) {
+static inline void iFrictionScale(VECTOR *vel, s32 *decel, VECTOR *out) {
     out->vx = EGSMathFIXMul(vel->vx, -*decel);
     out->vy = EGSMathFIXMul(vel->vy, -*decel);
     out->vz = EGSMathFIXMul(vel->vz, -*decel);
 }
 
-s32 PhysicsApplyFrictionToVelocity(s32 friction, PhysVector *vel, s32 mode, PhysVector *normal, PhysVector *out) {
+s32 PhysicsApplyFrictionToVelocity(s32 friction, VECTOR *vel, s32 mode, VECTOR *normal, VECTOR *out) {
     s32 speed;
     s32 decel;
     s32 *o;

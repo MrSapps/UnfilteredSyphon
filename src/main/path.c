@@ -27,13 +27,6 @@ s32 EGSMathFIXMul(s32 a, s32 b);
 void PathGetPoint(Gobj *gobj, s32 index, VECTOR *out);
 u8 PathHandleEx(Gobj *gobj, s32 unused, s32 orient, u8 pingPong, s16 first, s16 last, u8 *reachedEnd);
 
-/* MoveInfo.unk178 is an s32 (gobj.h still declares it as u8[4]) */
-typedef struct PathMoveInfo {
-    /* 0x000 */ u8 unk000[0x178];
-    /* 0x178 */ s32 stallCount;
-} PathMoveInfo;
-#define PATH_STALL_COUNT(m) (((PathMoveInfo *)(m))->stallCount)
-
 #define ABS_DIFF(a, b) ({ s32 _d = (b) > (a) ? (b) - (a) : (a) - (b); _d; })
 
 s32 PathSetupEX(Gobj *gobj, u8 force) {
@@ -60,7 +53,7 @@ s32 PathSetupEX(Gobj *gobj, u8 force) {
     ASSERT(GameSysInitMoveInfo(&gobj->move));
     move = gobj->move;
     move->unk174 = 0;
-    PATH_STALL_COUNT(move) = 0;
+    move->unk178 = 0;
     move->unk190 = velocity;
     return 1;
 }
@@ -213,9 +206,9 @@ u8 PathHandleEx(Gobj *gobj, s32 unused, s32 orient, u8 pingPong, s16 first, s16 
             }
         }
         EGSGeometryINT_GetDistancePointToPoint(&cur, &target, &dist);
-        PATH_STALL_COUNT(move) = 0;
+        move->unk178 = 0;
     } else {
-        PATH_STALL_COUNT(move)++;
+        move->unk178++;
     }
     if (*reachedEnd) {
         move->pendingMove.vx = target.vx - cur.vx;

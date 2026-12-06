@@ -3,61 +3,12 @@
 #include "egsframe.h"
 #include "game.h"
 #include "system.h"
+#include "gobj.h"
 #include "cobj.h"
+#include "collision.h"
 #include "egsdisp.h"
+#include "egsmisc.h"
 #include "gtegeo.h"
-
-/*
- * Entry of the per-type LOS candidate lists (losLists[type]); a hit keeps the
- * entry it came from, and window hits copy it whole into the query result.
- */
-typedef struct LOSNode {
-    /* 0x00 */ union {
-        s32 id; /* windows: portal id */
-        GameObjectRuntime *gobj; /* game objects */
-    } u;
-    /* 0x04 */ s32 data[3];
-    /* 0x10 */ struct LOSNode *next;
-} LOSNode; /* size 0x14 */
-
-/* View of GameObjectAnim used by the LOS and collision passes */
-typedef struct LOSCollideAnim {
-    /* 0x00 */ u8 unk00[0xB];
-    /* 0x0B */ u8 collideFlags; /* 2: solid box, 4: pushes/blocks the player */
-    /* 0x0C */ EGSFrame *frame;
-    /* 0x10 */ struct LOSModel *model;
-    /* 0x14 */ u16 id; /* gameObjectsInfo index in the low 10 bits */
-    /* 0x16 */ s16 collided;
-} LOSCollideAnim;
-
-/* Entry of the collision candidate list (gCameraArray[0].anims) */
-typedef struct LOSCollideNode {
-    /* 0x00 */ LOSCollideAnim *anim;
-    /* 0x04 */ s32 unk04;
-    /* 0x08 */ struct LOSCollideNode *next;
-} LOSCollideNode;
-
-/* View of MoveInfo */
-typedef struct LOSMove {
-    /* 0x000 */ u8 unk000[0x10C];
-    /* 0x10C */ VECTOR pos;
-    /* 0x11C */ u8 unk11C[0x78];
-    /* 0x194 */ VECTOR pendingMove;
-} LOSMove;
-
-typedef struct LOSHit {
-    /* 0x00 */ s32 unk00;
-    /* 0x04 */ u32 z;
-    /* 0x08 */ s32 type; /* 1: game object, 2: window */
-    /* 0x0C */ void *box;
-    /* 0x10 */ VECTOR normal;
-    /* 0x20 */ VECTOR point;
-    /* 0x30 */ u8 unk30[0x18];
-    /* 0x48 */ LOSCollideAnim *owner;
-    /* 0x4C */ LOSNode *window;
-} LOSHit; /* size 0x50 */
-
-#define LOS_HIT_MAX 26
 
 /* A 20.12 scalar the plane test keeps in memory (only vx is used) */
 typedef struct LOSFixed {
@@ -65,108 +16,29 @@ typedef struct LOSFixed {
     s32 pad;
 } LOSFixed;
 
-typedef struct LOSRay {
-    /* 0x00 */ VECTOR origin;
-    /* 0x10 */ VECTOR dir;
-} LOSRay;
-
-/* Line of sight query, as filled in by LOSVerifyHits */
-typedef struct LOSQuery {
-    /* 0x000 */ u8 unk000[0xA0];
-    /* 0x0A0 */ GameObjectRuntime *ignore0; /* objects the ray never hits (shooter, ...) */
-    /* 0x0A4 */ GameObjectRuntime *ignore1;
-    /* 0x0A8 */ u8 unk0A8[0x40];
-    /* 0x0E8 */ u32 hitZ;
-    /* 0x0EC */ u8 hit;
-    /* 0x0F0 */ VECTOR hitPoint;
-    /* 0x100 */ VECTOR hitNormal;
-    /* 0x110 */ LOSNode hitWindow;
-} LOSQuery;
-
-/* Model bounding box (GameObjectModel + 0) */
-typedef struct LOSBounds {
-    /* 0x00 */ VECTOR min;
-    /* 0x10 */ VECTOR max;
-} LOSBounds;
-
-/* Collision box of a model (GameObjectModel + 0x30), built by InitBxv */
-typedef struct LOSBox {
-    /* 0x00 */ s32 id; /* 0 for see-through-proof objects, -1 otherwise */
-    /* 0x04 */ u8 unk04[6];
-    /* 0x0A */ s16 radius; /* collision test range */
-    /* 0x0C */ u8 unk0C[0x38];
-    /* 0x44 */ s32 state; /* -1 until InitBxv ran */
-} LOSBox; /* size 0x48 */
-
-typedef struct LOSModel {
-    /* 0x00 */ LOSBounds bounds;
-    /* 0x20 */ u8 unk20[8];
-    /* 0x28 */ u32 flags;
-    /* 0x2C */ u8 unk2C[4];
-    /* 0x30 */ LOSBox box;
-} LOSModel;
-
-typedef struct LOSFace {
-    /* 0x00 */ struct LOSFace *prev;
-    /* 0x04 */ struct LOSFace *next;
-} LOSFace;
-
-typedef struct LOSAnimFace {
-    /* 0x00 */ s32 count; /* vertices */
-    /* 0x04 */ s32 unk04;
-    /* 0x08 */ SVECTOR *normal;
-    /* 0x0C */ SVECTOR normalBuf; /* losAnimFace points normal here */
-    /* 0x14 */ SVECTOR *v[4];
-} LOSAnimFace;
-
-/* Owner tag kept in the pad of a collision box face normal */
-typedef union CollisionBoxOwner {
-    u16 raw;
-    struct {
-        u16 unk : 4;
-        u16 id : 10; /* gameObjectsInfo index + 1 */
-        u16 unk2 : 2;
-    } bits;
-} CollisionBoxOwner;
-
-/* One face of a registered collision box; linked into the owner's face list */
-typedef struct CollisionBoxFace {
-    /* 0x00 */ struct CollisionBoxFace *prev;
-    /* 0x04 */ struct CollisionBoxFace *next;
-    /* 0x08 */ u8 unk08[0xC];
-    /* 0x14 */ SVECTOR normal; /* outward normal; pad = CollisionBoxOwner */
-    /* 0x1C */ u8 unk1C[0x10];
-} CollisionBoxFace; /* size 0x2C */
-
-extern SVECTOR mCollisionBoxVertices[][2][2][2];
-extern CollisionBoxFace mCollisionBoxFaces[][3][2];
-extern u8 mCollisionBoxFaceFlags[][3][2];
 extern MATRIX losFrame;
 extern MATRIX losRevMatrix;
-extern LOSAnimFace losAnimFace;
-extern LOSHit losHitArray[];
-extern LOSHit *losHitsSorted[];
+extern CollisionFace losAnimFace; /* the face being tested */
+/* (sniper.c declares these with its own types; cobj.c defines all but losWindowArray) */
+extern LOSHit *losHitsSorted[LOS_HIT_MAX];
 extern u32 losSortedCount;
-extern s32 losWindowCount;
-extern s32 losWindowArray[];
 extern LOSHit *losBlocker;
+extern Gobj *losWindowArray[];
 extern MATRIX gEGSIdentityMatrix;
-extern LOSRay losRay;
 
-void GobjLOSLoop(LOSQuery *query, s32 type, u8 forcedOnly);
+void GobjLOSLoop(CobjQuery *query, s32 type, u8 forcedOnly);
 void LOSSetupGTE(MATRIX *mtx);
 u32 LOSCalculateZ(s32 x, s32 y, s32 z);
-void LOSVerifyHits(LOSQuery *query);
+void LOSVerifyHits(CobjQuery *query);
 void InitBxv(LOSModel *model);
 s32 LOSOnScreen(s32 a, s32 b);
-s32 LOSRotBoxV(LOSBox *box, s16 endZ, LOSHit *hit, LOSRay *ray);
+s32 LOSRotBoxV(CobjBxv *box, s16 endZ, LOSHit *hit, LOSRay *ray);
 void OuterProduct0(VECTOR *a, VECTOR *b, VECTOR *out);
 void LOSVectorNormal(VECTOR *in, VECTOR *out);
-u8 iLOSGeometry_IsIntersectPoint2CoplanarAnimFace(VECTOR *point, LOSAnimFace *face, s32 tolerance);
-void PreSortHits(LOSQuery *query);
+u8 iLOSGeometry_IsIntersectPoint2CoplanarAnimFace(VECTOR *point, CollisionFace *face, s32 tolerance);
+void PreSortHits(CobjQuery *query);
 void GsSetProjection(s32 h);
 void LOSSetupGTEBoth(MATRIX *m, MATRIX *rev);
-void InitBxv2(LOSBox *box, LOSModel *model, s32 id);
 
 #ifndef ABS
 #define ABS(x) ((x) < 0 ? -(x) : (x))
@@ -206,16 +78,16 @@ void InitBxv2(LOSBox *box, LOSModel *model, s32 id);
         len = _len;                                    \
     }
 
-void WindowLOSLoop(LOSQuery *query) {
+void WindowLOSLoop(CobjQuery *query) {
     GobjLOSLoop(query, 2, 0);
     LOSVerifyHits(query);
 }
 
-void GobjLOSLoop(LOSQuery *query, s32 type, u8 forcedOnly) {
-    LOSNode *node;
+void GobjLOSLoop(CobjQuery *query, s32 type, u8 forcedOnly) {
+    CobjInfo *node;
     GameObjectRuntime *gobj;
     LOSModel *model;
-    LOSBox *box;
+    CobjBxv *box;
     LOSHit *hit;
     GameObjectRuntime *ignore0;
     GameObjectRuntime *ignore1;
@@ -224,14 +96,14 @@ void GobjLOSLoop(LOSQuery *query, s32 type, u8 forcedOnly) {
     u8 forced;
     s32 f;
 
-    node = (LOSNode *)gCobjDummySector_Gobj.lists[type];
-    ignore0 = query->ignore0;
-    ignore1 = query->ignore1;
+    node = gCobjDummySector_Gobj.lists[type];
+    ignore0 = query->nodeFilter.u.los.ignore;
+    ignore1 = query->nodeFilter.u.los.target;
     losAnimFace.count = 3;
     losAnimFace.normal = &losAnimFace.normalBuf;
     hit = &losHitArray[losHitCount];
     while (node != NULL) {
-        gobj = node->u.gobj;
+        gobj = node->gobj;
         model = (LOSModel *)gobj->anim->model;
         objType = GOBJ_TYPE(gobj->id);
         state = gobj->kind;
@@ -245,9 +117,9 @@ void GobjLOSLoop(LOSQuery *query, s32 type, u8 forcedOnly) {
         }
         box = &model->box;
         if (!forced) {
-            box->id = -1;
+            box->mode = -1;
         } else {
-            box->id = 0;
+            box->mode = 0;
         }
         if (gobj == ignore1 || gobj == ignore0 || (forcedOnly && !forced)) {
             node = node->next;
@@ -256,9 +128,9 @@ void GobjLOSLoop(LOSQuery *query, s32 type, u8 forcedOnly) {
         LOSSetupGTE(&gobj->anim->frame->matrix);
         if (forced || LOSOnScreen(6000, 150)) {
             losGCount++;
-            hit->owner = (LOSCollideAnim *)gobj->anim;
+            hit->owner = (LOSAnim *)gobj->anim;
             if (LOSRotBoxV(box, losEndPointZ, hit, &losRay)) {
-                hit->window = node;
+                hit->node = node;
                 hit->type = type;
                 hit->box = box;
                 if (++losHitCount == LOS_HIT_MAX) {
@@ -271,7 +143,7 @@ void GobjLOSLoop(LOSQuery *query, s32 type, u8 forcedOnly) {
     }
 }
 
-u8 iLOSGeometry_IsIntersectPoint2CoplanarAnimFace(VECTOR *point, LOSAnimFace *face, s32 tolerance) {
+u8 iLOSGeometry_IsIntersectPoint2CoplanarAnimFace(VECTOR *point, CollisionFace *face, s32 tolerance) {
     VECTOR p; /* the point projected onto the face's dominant plane (vx, vz) */
     VECTOR pts[4]; /* the face vertices, projected the same way */
     VECTOR edge; /* edge normal within the plane */
@@ -293,7 +165,7 @@ u8 iLOSGeometry_IsIntersectPoint2CoplanarAnimFace(VECTOR *point, LOSAnimFace *fa
     ax = n->vx >= 0 ? n->vx : -n->vx;
     ay = n->vy >= 0 ? n->vy : -n->vy;
     az = n->vz >= 0 ? n->vz : -n->vz;
-    v = face->v;
+    v = face->verts;
     max = MAX(ax, MAX(ay, az));
     if (max == ax) {
         if (n->vx >= 0) {
@@ -368,7 +240,7 @@ u8 iLOSGeometry_IsIntersectPoint2CoplanarAnimFace(VECTOR *point, LOSAnimFace *fa
     return 1;
 }
 
-s32 LOSGeometry_GetIntersectLine2AnimFacePlane(LOSRay *ray, LOSAnimFace *face, VECTOR *out, VECTOR *normal) {
+s32 LOSGeometry_GetIntersectLine2AnimFacePlane(LOSRay *ray, CollisionFace *face, VECTOR *out, VECTOR *normal) {
     VECTOR edge1;
     VECTOR edge0;
     LOSFixed denom;
@@ -384,14 +256,14 @@ s32 LOSGeometry_GetIntersectLine2AnimFacePlane(LOSRay *ray, LOSAnimFace *face, V
 
     miss = 0;
     for (i = 0; i < face->count; i++) {
-        face->v[i]->vy = -face->v[i]->vy;
+        face->verts[i]->vy = -face->verts[i]->vy;
     }
-    edge1.vx = face->v[2]->vx - face->v[1]->vx;
-    edge1.vy = face->v[2]->vy - face->v[1]->vy;
-    edge1.vz = face->v[2]->vz - face->v[1]->vz;
-    edge0.vx = face->v[0]->vx - face->v[1]->vx;
-    edge0.vy = face->v[0]->vy - face->v[1]->vy;
-    edge0.vz = face->v[0]->vz - face->v[1]->vz;
+    edge1.vx = face->verts[2]->vx - face->verts[1]->vx;
+    edge1.vy = face->verts[2]->vy - face->verts[1]->vy;
+    edge1.vz = face->verts[2]->vz - face->verts[1]->vz;
+    edge0.vx = face->verts[0]->vx - face->verts[1]->vx;
+    edge0.vy = face->verts[0]->vy - face->verts[1]->vy;
+    edge0.vz = face->verts[0]->vz - face->verts[1]->vz;
     OuterProduct0(&edge1, &edge0, normal);
     LOSVectorNormal(normal, normal);
     face->normal->vx = normal->vx;
@@ -400,9 +272,9 @@ s32 LOSGeometry_GetIntersectLine2AnimFacePlane(LOSRay *ray, LOSAnimFace *face, V
     denom.vx = ray->dir.vx * normal->vx + ray->dir.vy * normal->vy + ray->dir.vz * normal->vz;
     denom.vx = LOS_FIX(denom.vx);
     if (denom.vx != 0) {
-        base.vx = face->v[1]->vx;
-        base.vy = face->v[1]->vy;
-        base.vz = face->v[1]->vz;
+        base.vx = face->verts[1]->vx;
+        base.vy = face->verts[1]->vy;
+        base.vz = face->verts[1]->vz;
         diff.vx = base.vx - ray->origin.vx;
         diff.vy = base.vy - ray->origin.vy;
         diff.vz = base.vz - ray->origin.vz;
@@ -442,45 +314,45 @@ s32 LOSGeometry_GetIntersectLine2AnimFacePlane(LOSRay *ray, LOSAnimFace *face, V
         miss = iLOSGeometry_IsIntersectPoint2CoplanarAnimFace(out, face, 4) != 1;
     }
     for (i = 0; i < face->count; i++) {
-        face->v[i]->vy = -face->v[i]->vy;
+        face->verts[i]->vy = -face->verts[i]->vy;
     }
     face->normal->vy = -face->normal->vy;
     return miss;
 }
 
-void LosTransformFaceToWorld(LOSAnimFace *face, MATRIX *mtx) {
+void LosTransformFaceToWorld(CollisionFace *face, MATRIX *mtx) {
     VECTOR v;
 
-    v.vx = face->v[0]->vx;
-    v.vy = face->v[0]->vy;
-    v.vz = face->v[0]->vz;
+    v.vx = face->verts[0]->vx;
+    v.vy = face->verts[0]->vy;
+    v.vz = face->verts[0]->vz;
     ApplyMatrixLV(mtx, &v, &v);
     v.vx += mtx->t[0];
     v.vy += mtx->t[1];
     v.vz += mtx->t[2];
-    face->v[0]->vx = v.vx;
-    face->v[0]->vy = v.vy;
-    face->v[0]->vz = v.vz;
-    v.vx = face->v[1]->vx;
-    v.vy = face->v[1]->vy;
-    v.vz = face->v[1]->vz;
+    face->verts[0]->vx = v.vx;
+    face->verts[0]->vy = v.vy;
+    face->verts[0]->vz = v.vz;
+    v.vx = face->verts[1]->vx;
+    v.vy = face->verts[1]->vy;
+    v.vz = face->verts[1]->vz;
     ApplyMatrixLV(mtx, &v, &v);
     v.vx += mtx->t[0];
     v.vy += mtx->t[1];
     v.vz += mtx->t[2];
-    face->v[1]->vx = v.vx;
-    face->v[1]->vy = v.vy;
-    face->v[1]->vz = v.vz;
-    v.vx = face->v[2]->vx;
-    v.vy = face->v[2]->vy;
-    v.vz = face->v[2]->vz;
+    face->verts[1]->vx = v.vx;
+    face->verts[1]->vy = v.vy;
+    face->verts[1]->vz = v.vz;
+    v.vx = face->verts[2]->vx;
+    v.vy = face->verts[2]->vy;
+    v.vz = face->verts[2]->vz;
     ApplyMatrixLV(mtx, &v, &v);
     v.vx += mtx->t[0];
     v.vy += mtx->t[1];
     v.vz += mtx->t[2];
-    face->v[2]->vx = v.vx;
-    face->v[2]->vy = v.vy;
-    face->v[2]->vz = v.vz;
+    face->verts[2]->vx = v.vx;
+    face->verts[2]->vy = v.vy;
+    face->verts[2]->vz = v.vz;
 }
 
 /* hit = &losHitArray[i] per iteration and the sorted store re-takes &losHitArray[i]
@@ -533,7 +405,7 @@ void LOSSortHits(void) {
     }
 }
 
-void LOSVerifyHits(LOSQuery *query) {
+void LOSVerifyHits(CobjQuery *query) {
     u32 i;
     LOSHit *hit;
     LOSHit *first;
@@ -542,11 +414,11 @@ void LOSVerifyHits(LOSQuery *query) {
     LOSSortHits();
     if (losSortedCount != 0 && losHitsSorted[0]->z < losEndPointZ) {
         first = losHitsSorted[0];
-        query->hit = 1;
-        query->hitZ = first->z;
-        query->hitWindow = *first->window;
-        query->hitPoint = first->point;
-        query->hitNormal = first->normal;
+        query->nodeFilter.u.los.hit = 1;
+        query->nodeFilter.u.los.nearestZ = first->z;
+        query->nodeFilter.u.los.hitInfo = *first->node;
+        query->nodeFilter.u.los.hitPos = first->point;
+        query->nodeFilter.u.los.hitNormal = first->normal;
     }
     for (i = 0; i < losSortedCount; i++) {
         hit = losHitsSorted[i];
@@ -555,12 +427,12 @@ void LOSVerifyHits(LOSQuery *query) {
             return;
         }
         if (hit->z < losEndPointZ + 20) {
-            losWindowArray[losWindowCount++] = hit->window->u.id;
+            losWindowArray[losWindowCount++] = hit->node->gobj;
         }
     }
 }
 
-s32 AddFaceToFaceList(GameObjectRuntime *gobj, LOSFace *face) {
+s32 AddFaceToFaceList(GameObjectRuntime *gobj, CollisionFaceNode *face) {
     face->prev = NULL;
     face->next = gobj->anim->faceList;
     gobj->anim->faceList = face;
@@ -570,17 +442,17 @@ s32 AddFaceToFaceList(GameObjectRuntime *gobj, LOSFace *face) {
     return 1;
 }
 
-/* Store the owner id into a face normal's pad (CollisionBoxOwner.bits.id).
+/* Store the owner id into a face normal's pad (COLL_FACE_OWNER_*).
  * Being an inline keeps the pad address in the (twice-set) pointer param, so loop.c
  * doesn't strength-reduce it; `v` set twice keeps the mask off sched1's birthing boost. */
 static inline void iSetCollisionBoxOwner(u16 *owner, s32 id) {
-    s32 v = *owner & 0xC00F;
-    v |= (id & 0x3FF) << 4;
+    s32 v = *owner & (u16)~(COLL_FACE_OWNER_MASK << COLL_FACE_OWNER_SHIFT);
+    v |= (id & COLL_FACE_OWNER_MASK) << COLL_FACE_OWNER_SHIFT;
     *owner = v;
 }
 
 s32 iCobjHandleCollisionBox_RegisterBox(GameObjectRuntime *gobj, GameObjectRuntime *owner, s32 box) {
-    LOSBounds bounds;
+    CobjBounds bounds;
     MATRIX m;
     VECTOR axis[3];
     VECTOR minProj[3];
@@ -683,18 +555,18 @@ s32 iCobjHandleCollisionBox_RegisterBox(GameObjectRuntime *gobj, GameObjectRunti
     for (a = 0; a < 3; a++) {
         for (s = 0; s < 2; s++) {
             if (s == 0) {
-                setVector(&mCollisionBoxFaces[box][a][0].normal, -axisPtr[a]->vx, -axisPtr[a]->vy, -axisPtr[a]->vz);
+                setVector(&mCollisionBoxFaces[box][a][0].face.normalBuf, -axisPtr[a]->vx, -axisPtr[a]->vy, -axisPtr[a]->vz);
             } else {
-                setVector(&mCollisionBoxFaces[box][a][s].normal, axisPtr[a]->vx, axisPtr[a]->vy, axisPtr[a]->vz);
+                setVector(&mCollisionBoxFaces[box][a][s].face.normalBuf, axisPtr[a]->vx, axisPtr[a]->vy, axisPtr[a]->vz);
             }
-            mCollisionBoxFaces[box][a][s].normal.pad = 0;
-            iSetCollisionBoxOwner((u16 *)&mCollisionBoxFaces[box][a][s].normal.pad, gobj->id + 1);
+            mCollisionBoxFaces[box][a][s].face.normalBuf.pad = 0;
+            iSetCollisionBoxOwner((u16 *)&mCollisionBoxFaces[box][a][s].face.normalBuf.pad, gobj->id + 1);
         }
     }
     for (a = 0; a < 3; a++) {
         for (s = 0; s < 2; s++) {
             mCollisionBoxFaceFlags[box][a][s] = 0;
-            AddFaceToFaceList(owner, (LOSFace *)&mCollisionBoxFaces[box][a][s]);
+            AddFaceToFaceList(owner, &mCollisionBoxFaces[box][a][s]);
         }
     }
     return 1;
@@ -739,10 +611,10 @@ void GobjCollideLoop(GameObjectRuntime *gobj) {
     LOSHit backHit;
     VECTOR pos;
     VECTOR otherPos;
-    LOSBox box;
-    LOSCollideNode *node;
-    LOSCollideAnim *self;
-    LOSCollideAnim *anim;
+    CobjBxv box;
+    EGSListNode *node; /* data: the LOSAnim */
+    LOSAnim *self;
+    LOSAnim *anim;
     LOSModel *model;
     GameObjectRuntime *target;
     u32 modelFlags;
@@ -750,15 +622,15 @@ void GobjCollideLoop(GameObjectRuntime *gobj) {
     u8 flags;
     u8 isCharacter;
 
-    node = (LOSCollideNode *)gCameraArray[0].anims;
-    self = (LOSCollideAnim *)gobj->anim;
+    node = gCameraArray[0].anims;
+    self = (LOSAnim *)gobj->anim;
     GsSetProjection(20);
     pos.vx = gobj->anim->frame->matrix.t[0];
     pos.vy = gobj->anim->frame->matrix.t[1];
     pos.vz = gobj->anim->frame->matrix.t[2];
     pos.vy = -pos.vy;
     boxCount = 0;
-    pos = ((LOSMove *)gobj->move)->pos;
+    pos = gobj->move->lowest;
     losFrame = self->frame->matrix;
     losFrame.t[1] = -17 - pos.vy;
     EGSDisplaySetAlternateViewpoint(&losFrame);
@@ -775,7 +647,7 @@ void GobjCollideLoop(GameObjectRuntime *gobj) {
     losRay.dir.vy = -losRay.dir.vy;
     hitp = &hit;
     while (node != NULL) {
-        anim = node->anim;
+        anim = node->data;
         model = anim->model;
         flags = anim->collideFlags;
         if (anim == self || !(flags & 6)) {
@@ -790,13 +662,13 @@ void GobjCollideLoop(GameObjectRuntime *gobj) {
             otherPos.vy = anim->frame->matrix.t[1];
             otherPos.vz = anim->frame->matrix.t[2];
             otherPos.vy = -otherPos.vy;
-            if (GetFuzzyDistancePoint2Point(&pos, &otherPos) > model->box.radius) {
+            if (GetFuzzyDistancePoint2Point(&pos, &otherPos) > model->box.verts[0].pad) {
                 node = node->next;
                 continue;
             }
             {
                 if (flags & 2) {
-                    LOSBounds saved;
+                    CobjBounds saved;
 
                     target = gameObjectsInfo[anim->id & 0x3FF].runtime;
                     modelFlags = model->flags;
@@ -836,14 +708,14 @@ void GobjCollideLoop(GameObjectRuntime *gobj) {
                                  LOSCalculateZ(backHit.point.vx, backHit.point.vy, backHit.point.vz) == 0)) {
                                 VECTOR push = { 0 };
                                 GameObjectRuntime *other;
-                                LOSMove *move;
+                                MoveInfo *move;
 
                                 other = gameObjectsInfo[anim->id & 0x3FF].runtime;
                                 if (other != NULL && other->move != NULL) {
-                                    push = ((LOSMove *)other->move)->pendingMove;
+                                    push = other->move->pendingMove;
                                 }
                                 if ((flags & 2) && (push.vx != 0 || push.vy != 0 || push.vz != 0)) {
-                                    move = (LOSMove *)gobj->move;
+                                    move = gobj->move;
                                     move->pendingMove.vx += push.vx;
                                     move->pendingMove.vy += push.vy;
                                     move->pendingMove.vz += push.vz;

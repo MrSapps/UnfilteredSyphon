@@ -1,104 +1,40 @@
 #include "common.h"
 #include "scratch.h"
+#include "gameobj.h"
+#include "gobj.h"
 #include "cobj.h"
+#include "los.h"
 #include "egsdisp.h"
 #include "camera.h"
 #include "gamecam.h"
 
-typedef struct LOSModel {
-    /* 0x00 */ u8 unk00[0x28];
-    /* 0x28 */ u32 flags;
-} LOSModel;
-
-typedef struct LOSAnim {
-    /* 0x00 */ u8 unk00[8];
-    /* 0x08 */ u8 flags;
-    /* 0x09 */ u8 unk09[3];
-    /* 0x0C */ MATRIX *matrix;
-    /* 0x10 */ LOSModel *model;
-    /* 0x14 */ u8 unk14[4];
-    /* 0x18 */ MATRIX **headMatrix;
-} LOSAnim;
-
-typedef struct LOSGobj {
-    /* 0x00 */ u8 unk00[8];
-    /* 0x08 */ LOSAnim *anim;
-    /* 0x0C */ void *unk0C;
-    /* 0x10 */ u8 unk10[0x12];
-    /* 0x22 */ u8 kind;
-} LOSGobj;
-
-/* Line of sight request
- * r16: the kept-dead `addiu s0,sp,0x10` fits combine.c added_sets_2: the 4 stores of `from = *req->from` go through one address pseudo A (frame+0x10); combine folds A into each store but keeps I2 while A still looks live. A got s0 (call-saved) from pre-combine call-crossing stats, so A must have a use after the VectorModulus call in the same block that combine also folds (not tried: a use of &from right after the call in block 0).
- */
-typedef struct LOSRequest {
-    /* 0x00 */ VECTOR *from;
-    /* 0x04 */ VECTOR *to;
-    /* 0x08 */ LOSGobj *fromObj;
-    /* 0x0C */ LOSGobj *toObj;
-    /* 0x10 */ VECTOR *dir;
-    /* 0x14 */ void *angles;
-    /* 0x18 */ s32 distance;
-    /* 0x1C */ u8 *noHit;
-    /* 0x20 */ VECTOR *hitPos;
-    /* 0x24 */ VECTOR *hitNormal;
-    /* 0x28 */ CobjInfo *hitInfo;
-    /* 0x2C */ u8 *windowHit;
-    /* 0x30 */ CobjInfo *windowInfo;
-} LOSRequest;
-
 s32 EGSMathFIXMul(s32 a, s32 b);
-void EGSGeometry_VectorRotateYXZ(VECTOR *in, void *angles, VECTOR *out);
-u8 _LOSPoint2Point(LOSRequest *req);
+void EGSGeometry_VectorRotateYXZ(VECTOR *in, VECTOR *angles, VECTOR *out);
 
 /* Straight ahead, rotated by the request's angles */
 static const VECTOR sLOSForward = { 0, 0, 0x1000, 0 };
 
-void LOSGetGobjLOSTestPoint(LOSGobj *gobj, VECTOR *out) {
-    if ((gobj->kind == 1 || gobj->kind == 2) && (gobj->anim->model->flags & 0x400000) &&
-        !(gobj->anim->flags & 0x10) && gobj->unk0C != NULL) {
-        out->vx = (*gobj->anim->headMatrix)->t[0];
-        out->vy = (*gobj->anim->headMatrix)->t[1];
-        out->vz = (*gobj->anim->headMatrix)->t[2];
+void LOSGetGobjLOSTestPoint(Gobj *gobj, VECTOR *out) {
+    if ((gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) &&
+        (gobj->anim->model->flags & GOBJ_MODEL_FLAG_400000) && !(gobj->anim->unk00[8] & 0x10) && gobj->move != NULL) {
+        out->vx = gobj->anim->frames[0]->matrix.t[0]; /* the head */
+        out->vy = gobj->anim->frames[0]->matrix.t[1];
+        out->vz = gobj->anim->frames[0]->matrix.t[2];
         out->vy = -out->vy - 8;
     } else {
-        out->vx = gobj->anim->matrix->t[0];
-        out->vy = gobj->anim->matrix->t[1];
-        out->vz = gobj->anim->matrix->t[2];
+        out->vx = gobj->anim->frame->matrix.t[0];
+        out->vy = gobj->anim->frame->matrix.t[1];
+        out->vz = gobj->anim->frame->matrix.t[2];
         out->vy = -out->vy;
     }
 }
 
-/* State of one GTELOSLoop / WindowLOSLoop walk */
-typedef struct LOSContext {
-    /* 0x00 */ u16 sector;
-    /* 0x04 */ s32 unk04;
-    /* 0x08 */ u8 noHitPos;
-    /* 0x09 */ u8 unk09[0x97];
-    /* 0xA0 */ LOSGobj *ignore;
-    /* 0xA4 */ LOSGobj *target;
-    /* 0xA8 */ u8 unkA8;
-    /* 0xAC */ VECTOR from;
-    /* 0xBC */ VECTOR delta;
-    /* 0xCC */ VECTOR mid;
-    /* 0xDC */ s32 radius;
-    /* 0xE0 */ s32 length;
-    /* 0xE4 */ s32 halfLength;
-    /* 0xE8 */ s32 nearest;
-    /* 0xEC */ u8 hit;
-    /* 0xF0 */ VECTOR hitPos;
-    /* 0x100 */ VECTOR hitNormal;
-    /* 0x110 */ CobjInfo hitInfo;
-} LOSContext; /* size 0x124 */
-
 extern u16 gGabeSector;
-extern s32 losWindowCount;
-extern void *losWindowArray[];
-extern CobjInfo dummyCobjInfo;
+extern Gobj *losWindowArray[]; /* the windows the last line of sight went through */
 
 s32 EGSMath_VectorModulus(VECTOR *v, s32 *out);
-void GTELOSLoop(LOSContext *ctx, s32 arg1, s32 arg2);
-void WindowLOSLoop(LOSContext *ctx);
+void GTELOSLoop(CobjQuery *query, u8 windows, u8 forcedOnly);
+void WindowLOSLoop(CobjQuery *query);
 
 #define HALF(x) ((x) >= 0 ? (x) >> 1 : -(-(x) >> 1))
 
@@ -113,7 +49,7 @@ u8 _LOSPoint2Point(LOSRequest *req) {
     VECTOR half;
     VECTOR mid;
     VECTOR cam;
-    LOSContext ctx;
+    CobjQuery ctx;
     s32 length;
     s32 halfLength;
     VECTOR *fp;
@@ -142,69 +78,69 @@ u8 _LOSPoint2Point(LOSRequest *req) {
 
     {
         u16 s = gGabeSector;
-        ctx.unk04 = 0;
+        ctx.kind = 0;
         ctx.sector = s;
     }
-    ctx.noHitPos = req->hitPos == NULL;
-    ctx.from = from;
-    ctx.delta = delta;
-    ctx.mid = mid;
-    ctx.ignore = req->fromObj;
-    ctx.target = req->toObj;
-    ctx.radius = halfLength + 0xF00;
-    ctx.length = length;
-    ctx.halfLength = halfLength;
-    ctx.unkA8 = 1;
-    ctx.nearest = 0x7FFFFFFF;
-    ctx.hit = 0;
-    ctx.hitPos = *req->to;
+    ctx.stopOnHit = req->hitPos == NULL;
+    ctx.nodeFilter.u.los.ray.origin = from;
+    ctx.nodeFilter.u.los.ray.dir = delta;
+    ctx.nodeFilter.u.los.mid = mid;
+    ctx.nodeFilter.u.los.ignore = req->fromObj;
+    ctx.nodeFilter.u.los.target = req->toObj;
+    ctx.nodeFilter.u.los.radius = halfLength + 0xF00;
+    ctx.nodeFilter.u.los.length = length;
+    ctx.nodeFilter.u.los.halfLength = halfLength;
+    ctx.nodeFilter.u.los.unk10 = 1;
+    ctx.nodeFilter.u.los.nearestZ = 0x7FFFFFFF;
+    ctx.nodeFilter.u.los.hit = 0;
+    ctx.nodeFilter.u.los.hitPos = *req->to;
     if (req->toObj != NULL) {
-        ctx.hitInfo.obj = req->toObj;
-        ctx.hitInfo.kind = 2;
-        ctx.hitInfo.unk05 = 0;
-        ctx.hitInfo.unk06 = 0;
-        ctx.hitInfo.unk07 = 0;
-        ctx.hitInfo.unk0C = 0;
-        ctx.hitInfo.unk08 = 0;
-        ctx.hitInfo.unk10 = 0;
+        ctx.nodeFilter.u.los.hitInfo.gobj = req->toObj;
+        ctx.nodeFilter.u.los.hitInfo.type = COBJ_TYPE_GOBJ;
+        ctx.nodeFilter.u.los.hitInfo.unk05 = 0;
+        ctx.nodeFilter.u.los.hitInfo.flags = 0;
+        ctx.nodeFilter.u.los.hitInfo.pooled = 0;
+        ctx.nodeFilter.u.los.hitInfo.callback = 0;
+        ctx.nodeFilter.u.los.hitInfo.inside = 0;
+        ctx.nodeFilter.u.los.hitInfo.next = NULL;
     } else {
-        ctx.hitInfo.obj = NULL;
-        ctx.hitInfo.kind = 0;
-        ctx.hitInfo.unk05 = 0;
-        ctx.hitInfo.unk06 = 0;
-        ctx.hitInfo.unk07 = 0;
-        ctx.hitInfo.unk0C = 0;
-        ctx.hitInfo.unk08 = 0;
-        ctx.hitInfo.unk10 = 0;
+        ctx.nodeFilter.u.los.hitInfo.gobj = NULL;
+        ctx.nodeFilter.u.los.hitInfo.type = 0;
+        ctx.nodeFilter.u.los.hitInfo.unk05 = 0;
+        ctx.nodeFilter.u.los.hitInfo.flags = 0;
+        ctx.nodeFilter.u.los.hitInfo.pooled = 0;
+        ctx.nodeFilter.u.los.hitInfo.callback = 0;
+        ctx.nodeFilter.u.los.hitInfo.inside = 0;
+        ctx.nodeFilter.u.los.hitInfo.next = NULL;
     }
     GTELOSLoop(&ctx, 0, 0);
     if (req->noHit != NULL) {
-        *req->noHit = ctx.hit != 1;
+        *req->noHit = ctx.nodeFilter.u.los.hit != 1;
     }
     if (req->hitPos != NULL) {
-        *req->hitPos = ctx.hitPos;
-        if (req->hitNormal != NULL && ctx.hit == 1) {
-            *req->hitNormal = ctx.hitNormal;
+        *req->hitPos = ctx.nodeFilter.u.los.hitPos;
+        if (req->hitNormal != NULL && ctx.nodeFilter.u.los.hit == 1) {
+            *req->hitNormal = ctx.nodeFilter.u.los.hitNormal;
         }
         if (req->hitInfo != NULL) {
-            *req->hitInfo = ctx.hitInfo;
+            *req->hitInfo = ctx.nodeFilter.u.los.hitInfo;
         }
     }
     if (req->windowHit != NULL && req->windowInfo != NULL) {
-        ctx.hit = 0;
-        ctx.hitInfo.obj = NULL;
-        ctx.hitInfo.kind = 0;
-        ctx.hitInfo.unk05 = 0;
-        ctx.hitInfo.unk06 = 0;
-        ctx.hitInfo.unk07 = 0;
-        ctx.hitInfo.unk0C = 0;
-        ctx.hitInfo.unk08 = 0;
-        ctx.hitInfo.unk10 = 0;
+        ctx.nodeFilter.u.los.hit = 0;
+        ctx.nodeFilter.u.los.hitInfo.gobj = NULL;
+        ctx.nodeFilter.u.los.hitInfo.type = 0;
+        ctx.nodeFilter.u.los.hitInfo.unk05 = 0;
+        ctx.nodeFilter.u.los.hitInfo.flags = 0;
+        ctx.nodeFilter.u.los.hitInfo.pooled = 0;
+        ctx.nodeFilter.u.los.hitInfo.callback = 0;
+        ctx.nodeFilter.u.los.hitInfo.inside = 0;
+        ctx.nodeFilter.u.los.hitInfo.next = NULL;
         fp = (VECTOR *)&ctx;
         SCRATCH_CALL1(WindowLOSLoop, fp);
         *req->windowHit = losWindowCount != 0;
-        dummyCobjInfo.obj = losWindowArray[0];
-        dummyCobjInfo.kind = 2;
+        dummyCobjInfo.gobj = losWindowArray[0];
+        dummyCobjInfo.type = COBJ_TYPE_GOBJ;
         *req->windowInfo = dummyCobjInfo;
     }
     return 0;
@@ -248,7 +184,7 @@ u8 _LOSPointAlongAngleDirectionYXZ(LOSRequest *req) {
     to.vy = req->from->vy + dir.vy;
     to.vz = req->from->vz + dir.vz;
     req->to = &to;
-    req->toObj = (LOSGobj *)-1;
+    req->toObj = (Gobj *)-1;
     return _LOSPoint2Point(req);
 }
 
@@ -337,7 +273,7 @@ u8 _LOSPoint2PointCollide(LOSRequest *req) {
     VECTOR delta;
     VECTOR half;
     VECTOR mid;
-    LOSContext ctx;
+    CobjQuery ctx;
     s32 length;
     s32 halfLength;
 
@@ -354,52 +290,52 @@ u8 _LOSPoint2PointCollide(LOSRequest *req) {
     mid.vy = from.vy + half.vy;
     mid.vz = from.vz + half.vz;
 
-    ctx.unk04 = 0;
+    ctx.kind = 0;
     ctx.sector = gGabeSector;
-    ctx.noHitPos = req->hitPos == NULL && req->hitNormal == NULL && req->hitInfo == NULL;
-    ctx.from = from;
-    ctx.delta = delta;
-    ctx.mid = mid;
-    ctx.ignore = req->fromObj;
-    ctx.target = req->toObj;
-    ctx.radius = halfLength + 0xF00;
-    ctx.length = length;
-    ctx.halfLength = halfLength;
-    ctx.unkA8 = 1;
-    ctx.nearest = 0x7FFFFFFF;
-    ctx.hit = 0;
-    ctx.hitPos = *req->to;
+    ctx.stopOnHit = req->hitPos == NULL && req->hitNormal == NULL && req->hitInfo == NULL;
+    ctx.nodeFilter.u.los.ray.origin = from;
+    ctx.nodeFilter.u.los.ray.dir = delta;
+    ctx.nodeFilter.u.los.mid = mid;
+    ctx.nodeFilter.u.los.ignore = req->fromObj;
+    ctx.nodeFilter.u.los.target = req->toObj;
+    ctx.nodeFilter.u.los.radius = halfLength + 0xF00;
+    ctx.nodeFilter.u.los.length = length;
+    ctx.nodeFilter.u.los.halfLength = halfLength;
+    ctx.nodeFilter.u.los.unk10 = 1;
+    ctx.nodeFilter.u.los.nearestZ = 0x7FFFFFFF;
+    ctx.nodeFilter.u.los.hit = 0;
+    ctx.nodeFilter.u.los.hitPos = *req->to;
     if (req->toObj != NULL) {
-        ctx.hitInfo.obj = req->toObj;
-        ctx.hitInfo.kind = 2;
-        ctx.hitInfo.unk05 = 0;
-        ctx.hitInfo.unk06 = 0;
-        ctx.hitInfo.unk07 = 0;
-        ctx.hitInfo.unk0C = 0;
-        ctx.hitInfo.unk08 = 0;
-        ctx.hitInfo.unk10 = 0;
+        ctx.nodeFilter.u.los.hitInfo.gobj = req->toObj;
+        ctx.nodeFilter.u.los.hitInfo.type = COBJ_TYPE_GOBJ;
+        ctx.nodeFilter.u.los.hitInfo.unk05 = 0;
+        ctx.nodeFilter.u.los.hitInfo.flags = 0;
+        ctx.nodeFilter.u.los.hitInfo.pooled = 0;
+        ctx.nodeFilter.u.los.hitInfo.callback = 0;
+        ctx.nodeFilter.u.los.hitInfo.inside = 0;
+        ctx.nodeFilter.u.los.hitInfo.next = NULL;
     } else {
-        ctx.hitInfo.obj = NULL;
-        ctx.hitInfo.kind = 0;
-        ctx.hitInfo.unk05 = 0;
-        ctx.hitInfo.unk06 = 0;
-        ctx.hitInfo.unk07 = 0;
-        ctx.hitInfo.unk0C = 0;
-        ctx.hitInfo.unk08 = 0;
-        ctx.hitInfo.unk10 = 0;
+        ctx.nodeFilter.u.los.hitInfo.gobj = NULL;
+        ctx.nodeFilter.u.los.hitInfo.type = 0;
+        ctx.nodeFilter.u.los.hitInfo.unk05 = 0;
+        ctx.nodeFilter.u.los.hitInfo.flags = 0;
+        ctx.nodeFilter.u.los.hitInfo.pooled = 0;
+        ctx.nodeFilter.u.los.hitInfo.callback = 0;
+        ctx.nodeFilter.u.los.hitInfo.inside = 0;
+        ctx.nodeFilter.u.los.hitInfo.next = NULL;
     }
     GTELOSLoop(&ctx, 1, 0);
     if (req->noHit != NULL) {
-        *req->noHit = ctx.hit != 1;
+        *req->noHit = ctx.nodeFilter.u.los.hit != 1;
     }
     if (req->hitPos != NULL) {
-        *req->hitPos = ctx.hitPos;
+        *req->hitPos = ctx.nodeFilter.u.los.hitPos;
     }
-    if (req->hitNormal != NULL && ctx.hit == 1) {
-        *req->hitNormal = ctx.hitNormal;
+    if (req->hitNormal != NULL && ctx.nodeFilter.u.los.hit == 1) {
+        *req->hitNormal = ctx.nodeFilter.u.los.hitNormal;
     }
     if (req->hitInfo != NULL) {
-        *req->hitInfo = ctx.hitInfo;
+        *req->hitInfo = ctx.nodeFilter.u.los.hitInfo;
     }
     return 0;
 }
