@@ -86,7 +86,14 @@ typedef struct AnimGameObjectInfo {
     /* 0x38 */ u8 unk38[0x14];
 } AnimGameObjectInfo; /* size 0x4C */
 
-extern AnimSlot mAnimSlots[ANIM_SLOT_MAX];
+/* .bss */
+static AnimMatrix mElectrocuteHeadPrev; /* taser: bone rotations before the shock */
+static AnimMatrix mElectrocuteHand1Prev;
+static AnimMatrix mElectrocuteHand2Prev;
+static AnimMatrix mElectrocuteHeadWorld;
+static AnimMatrix mElectrocuteHand1World;
+static AnimMatrix mElectrocuteHand2World;
+static AnimSlot mAnimSlots[ANIM_SLOT_MAX];
 extern AnimGameObjectInfo *gameObjectsInfo;
 
 static const s32 D_8001231C[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
@@ -1373,12 +1380,6 @@ static void iAnimateRestoreWorldRotation(AnimFrame *node, AnimMatrix *ref, AnimM
 }
 
 /* world matrices of the head and hands saved around the electrocution jitter */
-extern AnimMatrix mElectrocuteHeadPrev;
-extern AnimMatrix mElectrocuteHand1Prev;
-extern AnimMatrix mElectrocuteHand2Prev;
-extern AnimMatrix mElectrocuteHeadWorld;
-extern AnimMatrix mElectrocuteHand1World;
-extern AnimMatrix mElectrocuteHand2World;
 
 void AnimateGobjElectrocute(AnimGobj *gobj) {
     AnimVec rot;

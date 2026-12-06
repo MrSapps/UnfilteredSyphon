@@ -314,7 +314,7 @@ segments:
       - { type: bss, vram: 0x8011EB3C, name: bss_8011EB3C }   # psylink 8-aligns the next .bss
       - { type: .bss, vram: 0x8011EB40, name: collision }
       - { type: .bss, vram: 0x8011EB98, name: cobj }
-      - { type: bss, vram: 0x8011F750, name: bss_8011F750 }
+      - { type: .bss, vram: 0x8011F750, name: animate }
       - { type: .bss, vram: 0x8011FAB0, name: text }
       - { type: bss, vram: 0x801212D4, name: bss_801212D4 }   # psylink 8-aligns the next .bss
       - { type: .bss, vram: 0x801212D8, name: friendly }
