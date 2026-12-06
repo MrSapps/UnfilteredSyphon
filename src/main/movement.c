@@ -31,7 +31,8 @@ typedef struct MovementResetInfo {
       (((gobj)->anim->unk00[8] & 0x10) || (gobj)->move == NULL)) ||                            \
      (gobj)->move->frozen)
 
-/* .sdata (docs/data_migration.md) */
+/* .sdata */
+static s32 mMovementUnusedHead = 0; /* unreferenced; between weapon.c's and movement.c's .sdata */
 static Gobj *mMovementList = NULL; /* objects with movement */
 static s32 mMovementUnused = 0; /* unreferenced; that it is movement.c's is a guess */
 extern s32 gCASJoystickGobjID;

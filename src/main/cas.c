@@ -13,6 +13,7 @@
 /* cas.c's data, defined in original order (docs/data_migration.md). */
 
 /* .sdata */
+static s32 mCASUnusedHead[2] = { 0, 0 }; /* unreferenced; between player.c's and cas.c's .sdata */
 static EGSListNode *mCASPendingList = NULL; /* gobjs with pending CAS requests */
 static char mCASFileName[8] = "s/cas.c"; /* __FILE__; first used by CASInit */
 static u8 mCASHipTableDirty = 1;              /* the generated hip table still needs building */

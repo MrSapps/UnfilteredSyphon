@@ -185,6 +185,7 @@ void VramSwap(StreamReq *req) {
 }
 
 /* terrain.c's .sdata, in address order */
+static s32 mTerrainUnusedHead[2] = { 0, 0 }; /* unreferenced; between cobj.c's and terrain.c's .sdata */
 static char mVramHogSuffix0[1] = "";
 s16 gVramHogCount = 0;
 s32 gSHCount = 0;

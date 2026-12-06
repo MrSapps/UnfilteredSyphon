@@ -44,6 +44,7 @@ typedef struct FakeFacePool {
 } FakeFacePool;
 
 extern FakeFacePool mCollisionFakeFacePool;
+static s32 mFriendlyUnusedHead = 0;       /* .sdata: unreferenced; between text.c's and friendly.c's */
 static s32 mNegatedVertexCount = 0;      /* .sdata: number of vertices in mNegatedVertices */
 static SVECTOR *mNegatedVertices[400]; /* .bss: vertices whose y is currently negated */
 

@@ -141,7 +141,7 @@ extern s16 gCurrentCamera;
 extern VECTOR gPCGouraudLight;
 extern MATRIX gCameraWSMatrix;
 u8 gRunFlag; /* common, $gp */
-extern u32 gImageColors[6]; /* GPU code + colour word of each infrared image layer */
+
 extern const VECTOR mDisplayUpVector; /* up vector */
 s32 gSubsectorsSorted; /* common, $gp */
 s32 gSubsectorPolysSorted; /* common, $gp */
@@ -290,7 +290,8 @@ u16 *EGSDisplayGetSectorLightArray(s32 info);
 
 extern EGSFaceNode gFaceList[EGS_FACE_POOL_SIZE]; /* face cache */
 
-/* .sdata (0x8010FDA0 gLRTick before it is unreferenced and stays in the splat blob) */
+/* .sdata */
+s32 gLRTick = -1; /* unreferenced */
 s32 gGameTick = 0;
 u16 gCameraID = 0;
 s16 gCurrentCamera = 0;
