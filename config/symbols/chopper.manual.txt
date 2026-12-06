@@ -1,1 +1,0 @@
-LevelCreateGOBJ = 0x801463A4; // type:func (init.ovl)

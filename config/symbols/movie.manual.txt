@@ -1,3 +1,0 @@
-// BIOS RAM addresses used by libmcrd (KSEG1 constants, not variables)
-D_A000DF80 = 0xA000DF80; // ignore:true
-D_A000DFAC = 0xA000DFAC; // ignore:true
