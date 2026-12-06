@@ -6,7 +6,7 @@
 
 struct EGSCamera;
 
-/* One displayed character or icon: a GsSPRITE plus its OT depth and list node (0x2C bytes). */
+/* One displayed character or icon: an EGSSprite (egstex.h: GsSPRITE + OT depth) plus its list node. */
 typedef struct TextChar {
     /* 0x00 */ u32 attribute;
     /* 0x04 */ s16 x;

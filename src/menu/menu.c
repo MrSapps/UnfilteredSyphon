@@ -15,6 +15,7 @@ static const char mEmptyString[] = "";
 #include "stream.h"
 #include "strings.h"
 #include "text.h"
+#include "egstex.h"
 #include "sound.h"
 
 /*
@@ -281,15 +282,6 @@ typedef struct {
     s16 x, y;
 } ScreenPos;
 
-typedef struct {
-    /* 0x00 */ u32 *tim;
-    /* 0x04 */ void *slot;
-    /* 0x08 */ u8 animated;
-    /* 0x09 */ u8 loaded;
-    /* 0x0C */ GsIMAGE image;
-    /* 0x28 */ s32 unk28;
-} EGSTexture;
-
 /* Flat line built by EGSDisplayBuildLineF (0x18 bytes) */
 typedef struct MenuLine {
     /* 0x00 */ s32 data; /* nonzero while in the display list */
@@ -404,9 +396,6 @@ void TextSpriteInitialize(TextChar *chars, s32 count);
 u8 TextAddWindow(s32 x, s32 y, s32 w, s32 h);
 void TextSetStringSpeed(u16 str, s32 speed);
 void OpenHogForStreaming(char *path, s32 header);
-s32 EGSTextureCreate(EGSTexture *tex);
-s32 EGSTextureCreateSprite(EGSTexture *tex, TextChar *sprite, s16 x, s16 y, s16 w, u16 h);
-s32 EGSTextureLoad(EGSTexture *tex);
 void TextActivateAllWindows(s32 on);
 void EGSDisplayPacketAreaFree(void);
 s32 rcos(s32 a);
@@ -993,7 +982,7 @@ s32 MapLocateSilo(s32 map, VECTOR *pos, u32 *xy) {
 /* The quad colour word as a struct member: unlike setColorCode, the store can be
  * scheduled past the blend's stack stores. */
 typedef struct MenuQuadColour {
-    /* 0x00 */ u32 unk00[3];
+    /* 0x00 */ u32 head[3]; /* data, z, tag */
     /* 0x0C */ u32 rgbc;
 } MenuQuadColour;
 #define setQuadColour(p, c) (((MenuQuadColour *)(p))->rgbc = (c))
@@ -2563,7 +2552,7 @@ void MenuWeaponStreamDone(u32 tag) {
         icon = &mMap[tag];
         tex.tim = mWorkBuffer;
         EGSTextureCreate(&tex);
-        EGSTextureCreateSprite(&tex, icon, POSITION.offx + 99, POSITION.offy - 45, 0, 0);
+        EGSTextureCreateSprite(&tex, (EGSSprite *)icon, POSITION.offx + 99, POSITION.offy - 45, 0, 0);
         if (weapon == WEAPON_GLOCK_SILENCED) {
             MenuSaveClut(&tex);
             mImagesMenu = MENU_WEAPONS;
@@ -2685,7 +2674,7 @@ void MenuMapBuild(void) {
             if (StreamHogBlock(name, mWorkBuffer, WORK_BUFFER_SIZE, 0, NULL) == 0) {
                 StreamSynchronous();
                 EGSTextureCreate(&tex);
-                EGSTextureCreateSprite(&tex, &mMap[i], POSITION.offx + PANEL_X, POSITION.offy + PANEL_Y, 0, 0);
+                EGSTextureCreateSprite(&tex, (EGSSprite *)&mMap[i], POSITION.offx + PANEL_X, POSITION.offy + PANEL_Y, 0, 0);
                 if (i == 0) {
                     MenuSaveClut(&tex);
                 } else {
