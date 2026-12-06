@@ -199,7 +199,6 @@ s32 EGSMathFIX_VectorClipToLength(VECTOR *v, s32 length, VECTOR *out);
 /* libgte.h */
 #define copyVector(v0, v1) (v0)->vx = (v1)->vx, (v0)->vy = (v1)->vy, (v0)->vz = (v1)->vz
 
-
 /* MIN(m, 0) - r, written so that it does not fold to a MIN_EXPR */
 #define EXTEND_DOWN(m, r) ((m) <= 0 ? (m) - (r) : -(r))
 #define MAX(a, b) ((a) < (b) ? (b) : (a))
@@ -212,7 +211,6 @@ typedef struct CollBox {
     VECTOR min;
     VECTOR max;
 } CollBox;
-
 
 /* A surface hit handed to the detector-motion helpers (only the normal is known). */
 typedef struct CollHit {
@@ -228,7 +226,6 @@ static VECTOR mSolvePlanes[4];
 static s32 mSolveParams[6];
 s32 EGSMathINT_SolveLinear3VectorEquationForParameters(VECTOR *v, s32 *out);
 s32 EGSMath_VectorModulus(VECTOR *v, s32 *out);
-
 
 /* MoveInfo.charMove as collision.c sees it. */
 typedef struct CollCharMove {
@@ -252,7 +249,6 @@ typedef struct CollCharMove {
 } CollCharMove;
 #define GOBJ_GRABBING(obj) \
     ((obj) != NULL && CMOVE(obj) != NULL && CMOVE(obj)->coll != NULL && CMOVE(obj)->coll->mode == 1)
-
 
 #define FIX_TO_INT(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
 #define IABS(x) ((x) >= 0 ? (x) : -(x)) /* folds to an abs insn */
@@ -1594,7 +1590,7 @@ void CollisionGobjApplyAngularFriction(Gobj *obj) {
     VECTOR w;
     s32 f;
 
-    if (obj->npcState == 1 || obj->npcState == 2) {
+    if (obj->kind == GOBJ_KIND_PLAYER || obj->kind == GOBJ_KIND_NPC) {
         v = CMOVE(obj)->rotation.cur.vel;
         v.vx = 0;
         v.vz = 0;
@@ -2534,6 +2530,4 @@ void CollisionProjectOnContacts(VECTOR *v, CollHit **hit, s32 mode, VECTOR *axis
         }
     }
 }
-
-
 

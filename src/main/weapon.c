@@ -133,24 +133,17 @@ int rand(void);
 
 extern s32 gPlayerOffset;
 
-/* GameObjectInfo.flags24 viewed as the NPC weapon word: low byte = weapon, 0x3000 = default kind */
-#define GOBJINFO_WEAPON(info) (*(u8 *)&(info)->flags24)
-#define GOBJINFO_WORD24(info) (*(u32 *)&(info)->flags24)
 /* Weapon an object holds (no player special case); a single expression, so the
  * compiler folds scaling/conversion into each arm. */
-#define GOBJINFO_NPC_WEAPON(info)                                                            \
-    (GOBJINFO_WEAPON(info) != 0                ? GOBJINFO_WEAPON(info)                        \
-     : (GOBJINFO_WORD24(info) & 0x3000) != 0x1000 ? ((GOBJINFO_WORD24(info) & 0x3000) == 0x2000 ? 0x14 : 0) \
-                                               : 0x13)
 
 static inline s32 WeaponOfGobj(Gobj *gobj) {
     s32 weapon;
     s32 kind;
 
     if (gobj->id != gPlayerOffset) {
-        weapon = GOBJINFO_WEAPON(&gameObjectsInfo[gobj->id]);
+        weapon = GOBJ_INFO_WEAPON(&gameObjectsInfo[gobj->id]);
         if (weapon == 0) {
-            kind = GOBJINFO_WORD24(&gameObjectsInfo[gobj->id]) & 0x3000;
+            kind = GOBJ_INFO_WORD(&gameObjectsInfo[gobj->id]) & GOBJ_INFO_WEAPON_KIND;
             if (kind != 0x1000) {
                 weapon = kind == 0x2000 ? 0x14 : 0;
             } else {
@@ -248,7 +241,6 @@ typedef struct WeaponDropSector {
 WeaponDropSector *EGSDisplayGetPointSector(s32 *pos);
 
 void EGSAnimSimpleCreate(void *model, s32 arg1, s32 flags, WeaponAnim **out);
-
 
 void WeaponInit(void) {
     char name[16];
@@ -458,10 +450,10 @@ s32 WeaponAddAmmo(s32 weapon, s32 rounds) {
 s32 WeaponGetTip(Gobj *gobj, VECTOR *tip) {
     WeaponInfo *info;
 
-    if (GOBJINFO_NPC_WEAPON(&gameObjectsInfo[gobj->id]) >= 0x1A) {
+    if (GOBJ_INFO_NPC_WEAPON(&gameObjectsInfo[gobj->id]) >= 0x1A) {
         return 0;
     }
-    info = &gWeaponInfo[GOBJINFO_NPC_WEAPON(&gameObjectsInfo[gobj->id])];
+    info = &gWeaponInfo[GOBJ_INFO_NPC_WEAPON(&gameObjectsInfo[gobj->id])];
     tip->vx = 0;
     tip->vy = info->tipY;
     tip->vz = info->tipZ;
@@ -562,7 +554,7 @@ void WeaponReplace(Gobj *gobj) {
     s32 i;
     struct EGSFrame **frame;
 
-    info = &gWeaponInfo[GOBJINFO_NPC_WEAPON(&gameObjectsInfo[gobj->id])];
+    info = &gWeaponInfo[GOBJ_INFO_NPC_WEAPON(&gameObjectsInfo[gobj->id])];
     for (i = WEAPON_ANIM_MAX; i >= 0; i--) {
         if (mWeaponAnimOwner[i] == (s32)gobj) {
             break;
@@ -578,9 +570,9 @@ void WeaponReplace(Gobj *gobj) {
         anim->unk09 = 0x11;
         anim->holder = gobj->anim;
         frame = gobj->anim->frames;
-        anim->frame = (WeaponFrame *)*(gobj->npcState != 8 ? &frame[8] : &frame[4]);
+        anim->frame = (WeaponFrame *)*(gobj->kind != GOBJ_KIND_CHOPPER ? &frame[8] : &frame[4]);
         anim->masterAnim = info->masterAnim;
-        anim->pickupData = GOBJINFO_NPC_WEAPON(&gameObjectsInfo[gobj->id]);
+        anim->pickupData = GOBJ_INFO_NPC_WEAPON(&gameObjectsInfo[gobj->id]);
         EGSDisplayAddAnim(gCamera->display, anim);
     } else {
         void *cam;
@@ -619,7 +611,7 @@ void WeaponSelect(Gobj *gobj, s32 weapon, s32 quiet) {
             mFirstWeaponSelector[0] = gobj;
         }
     }
-    GOBJINFO_WEAPON(&gameObjectsInfo[gobj->id]) = weapon;
+    GOBJ_INFO_WEAPON(&gameObjectsInfo[gobj->id]) = weapon;
 }
 
 /* gobj lets go of its weapon: drop it on the floor (keep) or remove it. A player/armoured NPC
@@ -657,8 +649,8 @@ void WeaponDrop(Gobj *gobj, u8 keep) {
                     frame->m[1][2] = 0;
                     MatrixNormal_0(frame, frame);
                     frame->y = -(((MoveInfo *)gobj->move)->unk12C + 0x28);
-                    anim->pickupData = GOBJINFO_NPC_WEAPON(&gameObjectsInfo[gobj->id]);
-                    if ((gobj->id == gPlayerOffset || (GOBJINFO_WORD24(&gameObjectsInfo[gobj->id]) & 0x4000)) &&
+                    anim->pickupData = GOBJ_INFO_NPC_WEAPON(&gameObjectsInfo[gobj->id]);
+                    if ((gobj->id == gPlayerOffset || (GOBJ_INFO_WORD(&gameObjectsInfo[gobj->id]) & GOBJ_INFO_FLAK_JACKET)) &&
                         gobj->healthInfo->armor != 0) {
                         vest = iWeaponAllocateAnim(mWeaponAnimOwner[i], &slot);
                         mWeaponFrames[slot] = *(WeaponFrame *)gobj->anim->frames[0xD];
@@ -666,7 +658,7 @@ void WeaponDrop(Gobj *gobj, u8 keep) {
                         mWeaponFrames[slot].unk20 = 0;
                         vest->pickupData = 0x80;
                         if (gobj->id != gPlayerOffset) {
-                            GOBJINFO_WORD24(&gameObjectsInfo[gobj->id]) &= ~0x4000;
+                            GOBJ_INFO_WORD(&gameObjectsInfo[gobj->id]) &= ~GOBJ_INFO_FLAK_JACKET;
                         }
                         vest->masterAnim = mVestMasterAnim;
                         EGSDisplayAddAnim(gCamera->display, vest);
@@ -676,7 +668,7 @@ void WeaponDrop(Gobj *gobj, u8 keep) {
                     anim->frame = NULL;
                     EGSDisplayDeleteAnim(gCamera->display, anim);
                 }
-                GOBJINFO_WEAPON(&gameObjectsInfo[gobj->id]) = 0;
+                GOBJ_INFO_WEAPON(&gameObjectsInfo[gobj->id]) = 0;
             }
         }
     }
@@ -736,7 +728,7 @@ void WeaponSubRound(Gobj *gobj) {
     WeaponState *state;
 
     if (gobj->id != gPlayerOffset) {
-        weapon = GOBJINFO_NPC_WEAPON(&gameObjectsInfo[gobj->id]);
+        weapon = GOBJ_INFO_NPC_WEAPON(&gameObjectsInfo[gobj->id]);
         if (gWeaponInfo[weapon].npcFireSnd == -2) {
             SysPlaySong(1, gWeaponInfo[weapon].fireSong, gobj, 0);
         } else if (gWeaponInfo[weapon].npcFireSnd >= 0) {
@@ -868,7 +860,7 @@ void WeaponTaser(Gobj *gobj, u8 fire) {
                     target = gameObjectsInfo[hitId].runtime;
                 }
                 if (target != NULL &&
-                    ((target->id != gPlayerOffset && !(GOBJINFO_WORD24(&gameObjectsInfo[target->id]) & 0x4000)) ||
+                    ((target->id != gPlayerOffset && !(GOBJ_INFO_WORD(&gameObjectsInfo[target->id]) & GOBJ_INFO_FLAK_JACKET)) ||
                      !(gSniperBonesHit & 0x6000)) &&
                     !(target->cas->flags & 0x400) &&
                     (target->npc == NULL || !(NPC_OF(target)->flags & 2)) && GOBJ_TYPE(hitId) != 2 &&
@@ -894,7 +886,7 @@ void WeaponTaser(Gobj *gobj, u8 fire) {
                     ParticleTaserSetTarget(NULL, -1);
                     ParticleTaser(aim);
                     if (gameObjectsInfo[hitId].runtime->id == gPlayerOffset ||
-                        (GOBJINFO_WORD24(&gameObjectsInfo[gameObjectsInfo[hitId].runtime->id]) & 0x4000)) {
+                        (GOBJ_INFO_WORD(&gameObjectsInfo[gameObjectsInfo[hitId].runtime->id]) & GOBJ_INFO_FLAK_JACKET)) {
                         DamageShowFlakJacketMsg(hitId);
                     }
                 }
@@ -909,10 +901,10 @@ void WeaponTaser(Gobj *gobj, u8 fire) {
             } else {
                 if (gobj->target->targetId >= 0 && gTaserGobjID == -1) {
                     hit = gameObjectsInfo[gobj->target->targetId].runtime;
-                    if ((u32)(hit->npcState - 1) < 2 && !(hit->cas->flags & 0x400) &&
+                    if ((u32)(hit->kind - 1) < 2 && !(hit->cas->flags & 0x400) &&
                         (hit->npc == NULL || !(NPC_OF(hit)->flags & 2)) && hit->target->targetId >= 0 &&
                         GOBJ_TYPE(hit->target->targetId) != 2) {
-                        if (hit->id != gPlayerOffset && !(GOBJINFO_WORD24(&gameObjectsInfo[hit->id]) & 0x4000)) {
+                        if (hit->id != gPlayerOffset && !(GOBJ_INFO_WORD(&gameObjectsInfo[hit->id]) & GOBJ_INFO_FLAK_JACKET)) {
                             target = hit;
                             if (mTaserHitNpcCallback != NULL) {
                                 mTaserHitNpcCallback(hit->id);

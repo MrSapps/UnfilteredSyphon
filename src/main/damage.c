@@ -133,17 +133,9 @@ typedef struct DamagePacket {
     /* 0x1F */ u8 pad1F;
 } DamagePacket;
 
-/* GameObjectInfo.flags24 low byte: NPC weapon */
-#define GOBJINFO_WEAPON(info) (*(u8 *)&(info)->flags24)
-#define GOBJINFO_WORD24(info) (*(u32 *)&(info)->flags24)
-/* Weapon an object holds (no player special case), as one expression (see weapon.c) */
-#define GOBJINFO_NPC_WEAPON(info)                                                            \
-    (GOBJINFO_WEAPON(info) != 0                ? GOBJINFO_WEAPON(info)                        \
-     : (GOBJINFO_WORD24(info) & 0x3000) != 0x1000 ? ((GOBJINFO_WORD24(info) & 0x3000) == 0x2000 ? 0x14 : 0) \
-                                               : 0x13)
 #define GOBJ_WEAPON_IS(g, w)                                                                         \
-    ((g)->id != gPlayerOffset ? (GOBJINFO_WEAPON(&gameObjectsInfo[(g)->id]) != 0 &&                   \
-                                 GOBJINFO_WEAPON(&gameObjectsInfo[(g)->id]) == (w))                   \
+    ((g)->id != gPlayerOffset ? (GOBJ_INFO_WEAPON(&gameObjectsInfo[(g)->id]) != 0 &&                   \
+                                 GOBJ_INFO_WEAPON(&gameObjectsInfo[(g)->id]) == (w))                   \
                               : gCurrentWeapon == (w))
 
 #define DAMAGE_PACKET_MAX 0x10
@@ -225,7 +217,7 @@ void DamagePacketUpdate(void) {
             } else {
                 gobj = gameObjectsInfo[packet->target].runtime;
                 if ((*(s32 *)gobj->anim != 0 || packet->target == gPlayerOffset) &&
-                    (gobj->npcState != 2 || (((DamageNPC *)gobj->npc)->flags & 0x200))) {
+                    (gobj->kind != GOBJ_KIND_NPC || (((DamageNPC *)gobj->npc)->flags & 0x200))) {
                     DamageGobjCAS2(packet->target, packet->from, packet->unk16, packet->unk12, packet->kind,
                                    packet->unk1E, &pos, &normal);
                 }
@@ -389,7 +381,7 @@ void iDamageShowParticle(s32 id, Gobj *gobj, s32 kind, VECTOR *pos, VECTOR *norm
                 break;
             }
             shooter = gameObjectsInfo[id].runtime;
-            weapon = id != gPlayerOffset ? GOBJINFO_NPC_WEAPON(&gameObjectsInfo[shooter->id]) : gCurrentWeapon;
+            weapon = id != gPlayerOffset ? GOBJ_INFO_NPC_WEAPON(&gameObjectsInfo[shooter->id]) : gCurrentWeapon;
             seg.p1.vx = shooter->anim->frame->matrix.t[0];
             seg.p1.vy = shooter->anim->frame->matrix.t[1];
             seg.p1.vz = shooter->anim->frame->matrix.t[2];
@@ -511,7 +503,7 @@ void iDamageShowParticle(s32 id, Gobj *gobj, s32 kind, VECTOR *pos, VECTOR *norm
         if (id == -1) {
             break;
         }
-        if (gobj == NULL || gobj->npcState != 8) {
+        if (gobj == NULL || gobj->kind != GOBJ_KIND_CHOPPER) {
             ParticleHitWallChopper(id, pos, normal, 0xEAF7);
             NPCSoundGobj(1, (void *)id, pos, 0x3E80);
             SysPlaySong(2, rand() % 4, 0, pos);
@@ -672,7 +664,7 @@ void DamageShowFlakJacketMsg(id)
 }
 
 /* The object has a flak jacket (the player always does). */
-#define GOBJ_HAS_FLAK(g) ((g)->id == gPlayerOffset || (GOBJINFO_WORD24(&gameObjectsInfo[(g)->id]) & 0x4000))
+#define GOBJ_HAS_FLAK(g) ((g)->id == gPlayerOffset || (GOBJ_INFO_WORD(&gameObjectsInfo[(g)->id]) & GOBJ_INFO_FLAK_JACKET))
 
 #define DAMAGE_KIND_FLAK 0x17
 
@@ -691,20 +683,20 @@ void DamageGobjCAS2(s16 id, s16 from, s16 by, s32 amount, s32 kind, s32 aimed, V
     s32 killed;
     DamageCallback cb;
 
-    if (from == gPlayerOffset && gobj->npcState == 2) {
+    if (from == gPlayerOffset && gobj->kind == GOBJ_KIND_NPC) {
         NPCDamagedByPC(id);
     }
     if (aimed) {
         DamageShowObjectBulletHole(id, pos, normal);
     }
     weapon = gameObjectsInfo[from].runtime->id != gPlayerOffset
-                 ? GOBJINFO_NPC_WEAPON(&gameObjectsInfo[gameObjectsInfo[from].runtime->id])
+                 ? GOBJ_INFO_NPC_WEAPON(&gameObjectsInfo[gameObjectsInfo[from].runtime->id])
                  : gCurrentWeapon;
     if (GOBJ_HEALTH(gobj)->armor != 0 && (GOBJ_HAS_FLAK(gobj) || id == gPlayerOffset) &&
         (from != gPlayerOffset || gSniperMode == 0 || amount < 0) && (from != -1 || type == 0x4C) &&
         (u32)(weapon - 0x10) >= 2 && weapon != 0x13 && amount != 0x7FFF) {
         kind = DAMAGE_KIND_FLAK;
-    } else if (gobj->npcState == 2 && GOBJ_HAS_FLAK(gobj) && type == 0x11) {
+    } else if (gobj->kind == GOBJ_KIND_NPC && GOBJ_HAS_FLAK(gobj) && type == 0x11) {
         GOBJ_HEALTH(gobj)->armor = 0;
     }
     if (type != 0x4C && type != 0x51) {
@@ -752,7 +744,7 @@ void DamageGobjCAS2(s16 id, s16 from, s16 by, s32 amount, s32 kind, s32 aimed, V
                     gTargetModeFlag = 0;
                 }
                 CASRequestAction(id, type);
-                if ((killed || type == 0x11) && (u32)(gobj->npcState - 1) < 2) {
+                if ((killed || type == 0x11) && (u32)(gobj->kind - 1) < 2) {
                     if (killed) {
                         if (type == 0x11) {
                             EGSMathFIX_VectorScaleToLength(&dir, 0x18000, &dir);
@@ -786,7 +778,7 @@ void DamageGobjCAS2(s16 id, s16 from, s16 by, s32 amount, s32 kind, s32 aimed, V
                     ((DamageMoveInfo *)gobj->move)->impulse.vy += push.vy;
                     ((DamageMoveInfo *)gobj->move)->impulse.vz += push.vz;
                 }
-                if ((u32)(gobj->npcState - 1) < 2 && gobj->id != gPlayerOffset && type != 0x58 && rand() % 10 >= 7) {
+                if ((u32)(gobj->kind - 1) < 2 && gobj->id != gPlayerOffset && type != 0x58 && rand() % 10 >= 7) {
                     SysPlaySong(1, 0x17, (s32)gobj, NULL);
                 }
             } else {
@@ -794,7 +786,7 @@ void DamageGobjCAS2(s16 id, s16 from, s16 by, s32 amount, s32 kind, s32 aimed, V
             }
             cb = mDestroyedCallback;
         } else {
-            if ((u32)(gobj->npcState - 1) < 2) {
+            if ((u32)(gobj->kind - 1) < 2) {
                 hitDir = sDamageZeroVector;
                 if (from != -1) {
                     DamageGetHitDirection(pos, gameObjectsInfo[from].runtime, &hitDir);
@@ -866,7 +858,7 @@ void DamageGobjCAS(s16 id, s32 action) {
                 aimed = 0;
             }
         } else {
-            if ((u32)(gobj->npcState - 1) < 2) {
+            if ((u32)(gobj->kind - 1) < 2) {
                 mDamageHitPos.vx = gobj->anim->frames[rand() % 15]->matrix.t[0];
                 mDamageHitPos.vy = gobj->anim->frames[rand() % 15]->matrix.t[1];
                 mDamageHitPos.vz = gobj->anim->frames[rand() % 15]->matrix.t[2];
@@ -937,7 +929,7 @@ void DamageDeathCAS(s16 id, s32 action) {
         if (gSniperMode) {
             SniperSetMode(0);
         }
-    } else if (gobj->npcState == 2) {
+    } else if (gobj->kind == GOBJ_KIND_NPC) {
         NPCDropPickupStuff(id);
     }
     if (gobj->anim->unk00[0xA] & 8) {
@@ -980,9 +972,9 @@ void DamageShowObjectBulletHole(s16 id, void *arg1, void *arg2) {
     Gobj *gobj = gameObjectsInfo[id].runtime;
     s32 tex;
 
-    if (gobj->unk20[0] & 0x80) {
+    if (gobj->flags20 & GOBJ_FLAG20_BULLET_HOLES) {
         tex = BulletTextureGet(GOBJ_HEALTH(gobj)->material);
-        if (tex != 0 && gobj->npcState != 2) {
+        if (tex != 0 && gobj->kind != GOBJ_KIND_NPC) {
             EGSDisplayRegisterDamage(arg1, arg2, &mHitBonesFrontBack.holeScale, tex, gobj);
         }
     }
@@ -999,7 +991,7 @@ void DamageGOBJ(s16 from, s16 by, s16 to, s16 amount, s16 type) {
 
     if (from != -1) {
         if (gameObjectsInfo[from].runtime->id != gPlayerOffset) {
-            weapon = GOBJINFO_NPC_WEAPON(&gameObjectsInfo[gameObjectsInfo[from].runtime->id]);
+            weapon = GOBJ_INFO_NPC_WEAPON(&gameObjectsInfo[gameObjectsInfo[from].runtime->id]);
         } else {
             weapon = gCurrentWeapon;
         }
@@ -1019,7 +1011,7 @@ void DamageGOBJ(s16 from, s16 by, s16 to, s16 amount, s16 type) {
         } else {
             pos = &attacker->target->losPos;
         }
-        if ((u32)(target->npcState - 1) >= 2) {
+        if ((u32)(target->kind - 1) >= 2) {
             DamageRadius(from, pos, amount, 0x60, 0x20, 0x11, 0);
         }
         if (before != GOBJ_HEALTH(target)->health) {
@@ -1037,7 +1029,7 @@ void DamageGOBJ(s16 from, s16 by, s16 to, s16 amount, s16 type) {
     if (by == gPlayerOffset || GOBJ_TYPE(to) != GOBJ_TYPE_BOMB) {
         GOBJ_HEALTH(target)->lastAttacker = from;
         GOBJ_HEALTH(target)->lastAttackerBy = by;
-        GOBJ_HEALTH(target)->unk0C = (from != -1 && (target->unk20[0] & 0x10)) ? 0 : amount;
+        GOBJ_HEALTH(target)->unk0C = (from != -1 && (target->flags20 & GOBJ_FLAG20_IGNORE_OBJECT_DAMAGE)) ? 0 : amount;
         GOBJ_HEALTH(target)->damageType = type;
         if (target->cas != NULL && GOBJ_HEALTH(target)->health > 0) {
             CASRequestAction(to, 0xE);
@@ -1082,7 +1074,7 @@ void DamageDestroyAssociatedObjects(s16 refId, s16 by, s16 type) {
 void DamageDestroyImmediately(s32 by, s32 id) {
     Gobj *gobj = gameObjectsInfo[id].runtime;
 
-    gobj->flags23 |= 2;
+    gobj->flags23 |= GOBJ_FLAG23_DISABLED;
     gobj->healthInfo->health = -1;
     if (mDestroyedCallback != NULL) {
         mDestroyedCallback(id, by);
@@ -1095,8 +1087,8 @@ void DamageKillAllPeople(s32 by, s16 kind) {
 
     for (i = 0; i < gLevelGameObjCount; i++) {
         gobj = gameObjectsInfo[i].runtime;
-        if (gobj != NULL && (gobj->npcState == 1 || gobj->npcState == 2)) {
-            if (gobj->npcState == 2 && ((DamageNPC *)gobj->npc)->unk4C == -1) {
+        if (gobj != NULL && (gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC)) {
+            if (gobj->kind == GOBJ_KIND_NPC && ((DamageNPC *)gobj->npc)->unk4C == -1) {
                 DamageDestroyImmediately(by, gobj->id);
             } else {
                 DamageGOBJ(-1, by, gobj->id, gobj->healthInfo->health, kind);
@@ -1145,7 +1137,7 @@ s32 DamageRadius(s16 id, VECTOR *pos, s32 damage, s32 inner, s32 outer, s32 kind
         if (objId & 0x2000) {
             idx = objId & 0x3FF;
             other = gameObjectsInfo[idx].runtime;
-            isNpc = (u32)(other->npcState - 1) < 2;
+            isNpc = (u32)(other->kind - 1) < 2;
             if (idx == gPlayerOffset) {
                 playerSeen = 1;
             }

@@ -14,8 +14,6 @@
 #include "camera.h"
 #include "gamecam.h"
 
-
-
 /* Terrain sector table (gSectorMap[], 0x10 bytes each). */
 typedef struct SectorMapEntry {
     /* 0x00 */ char *name;
@@ -174,7 +172,6 @@ void EGSDisplayGetSectorBox(EMDHeader *emd, s32 arg1);
 void LoadImage(TerrainRect *rect, void *pixels);
 void SectorActivated(s32 sector);
 
-
 s32 CdPosToInt(void *pos);
 void StreamRequest(void *cache, s32 pos, s32 size, s32 arg3, void (*done)(), s32 tag);
 void VramSwap();
@@ -250,7 +247,6 @@ void AckVram(void) {
     vramLoaded = 1;
 }
 
-
 void InitStreaming(void) {
     u8 pos[0x50];
     u8 *map;
@@ -284,7 +280,6 @@ void InitStreaming(void) {
         }
     }
 }
-
 
 /* Level header fields used to preload terrain (levelLoadHeader). */
 typedef struct TerrLoadHeader {
@@ -916,7 +911,7 @@ nextNeighbor:
             if (obj == NULL) {
                 continue;
             }
-            if (!(obj->flags23 & 4) && obj->npcState != 2 && (j & 1) == (secondCount & 1)) {
+            if (!(obj->flags23 & GOBJ_FLAG23_4) && obj->kind != GOBJ_KIND_NPC && (j & 1) == (secondCount & 1)) {
                 continue;
             }
             objAnim = obj->anim;
@@ -929,12 +924,12 @@ nextNeighbor:
                 x.vz = ((EGSFrame *)objAnim->frame)->matrix.t[2];
                 x.vy = -x.vy;
                 dist = GameSysFuzzyDistPt2Pt(&pos, (Vec3 *)&x);
-                if (obj->unk20[1]) {
-                    range = obj->unk20[1] << 5;
+                if (obj->activationRange) {
+                    range = obj->activationRange << 5;
                 } else {
                     range = gActivationDistance;
                 }
-                if (range >= dist && obj->anim != NULL && !(obj->flags23 & 2)) {
+                if (range >= dist && obj->anim != NULL && !(obj->flags23 & GOBJ_FLAG23_DISABLED)) {
                     SHReq(obj->id, 1);
                 } else if (obj->id != gPlayerOffset && obj->anim != NULL && *(s32 *)obj->anim != 0) {
                     SHReq(obj->id, 0);
@@ -999,10 +994,10 @@ nextNeighbor:
                     continue;
                 }
                 obj = gameObjectsInfo[owner & 0x3FF].runtime;
-                if (obj->unk20[0] & 0x40) {
+                if (obj->flags20 & GOBJ_FLAG20_UPDATE_WHILE_SHOWN) {
                     SysPostMessage(MSG_UPDATE, 2, SYS_MSG_LEVEL, obj->id, 0, 0, 0, 0);
                 }
-                if (obj->unk20[0] & 8) {
+                if (obj->flags20 & GOBJ_FLAG20_ALIGN_TO_SURFACE) {
                     if (TERR_FRAME(obj)->node == NULL) {
                         TERR_FRAME(obj)->matrix.m[0][0] = face.m[0][0];
                         TERR_FRAME(obj)->matrix.m[0][1] = -face.m[0][1];
@@ -1016,7 +1011,7 @@ nextNeighbor:
                     } else {
                         EGSFrameSetRotationMatrix(TERR_FRAME(obj), 0, &face);
                     }
-                } else if (obj->unk20[0] & 0x20) {
+                } else if (obj->flags20 & GOBJ_FLAG20_KEEP_UPRIGHT) {
                     if (TERR_FRAME(obj)->node == NULL) {
                         TERR_FRAME(obj)->matrix.m[0][0] = upright.m[0][0];
                         TERR_FRAME(obj)->matrix.m[0][1] = -upright.m[0][1];
@@ -1044,8 +1039,8 @@ nextNeighbor:
         void *objAnim = obj->anim;
 
         if (req->activate && !ANIM_IN_DISPLAY(objAnim, display)) {
-            if (obj->id != gPlayerOffset && (obj->npcState != 2 || NPCActivationOK(obj->id))) {
-                if (obj->unk20[0] & 2) {
+            if (obj->id != gPlayerOffset && (obj->kind != GOBJ_KIND_NPC || NPCActivationOK(obj->id))) {
+                if (obj->flags20 & GOBJ_FLAG20_NOTIFY_ACTIVATE) {
                     SysPostMessage(MSG_ACTIVATE, 1, SYS_MSG_LEVEL, req->id, 0, 0, 0, 0);
                 }
                 EGSDisplayAddAnim(display, objAnim);
@@ -1056,15 +1051,15 @@ nextNeighbor:
         } else if (req->activate && sniperCam != NULL && !ANIM_IN_DISPLAY(objAnim, sniperCam)) {
             EGSDisplayAddAnim(sniperCam, objAnim);
         } else if (!req->activate && ANIM_IN_DISPLAY(objAnim, display)) {
-            if (obj->unk20[0] & 4) {
+            if (obj->flags20 & GOBJ_FLAG20_NOTIFY_DEACTIVATE) {
                 SysPostMessage(MSG_DEACTIVATE, 4, SYS_MSG_LEVEL, req->id, 0, 0, 0, 0);
             }
             EGSDisplayDeleteAnim(display, objAnim);
             if (sniperCam != NULL && ANIM_IN_DISPLAY(objAnim, sniperCam)) {
                 EGSDisplayDeleteAnim(sniperCam, objAnim);
             }
-            if (obj->flags23 & 8) {
-                obj->flags23 = (obj->flags23 & ~8) | 2;
+            if (obj->flags23 & GOBJ_FLAG23_DISABLE_OFFSCREEN) {
+                obj->flags23 = (obj->flags23 & ~GOBJ_FLAG23_DISABLE_OFFSCREEN) | 2;
             }
         }
     }
@@ -1082,7 +1077,7 @@ void SHReq(s32 id, u8 activate) {
     SHRequest *req;
     s32 i;
 
-    if (!activate && (gobj->flags23 & 1)) {
+    if (!activate && (gobj->flags23 & GOBJ_FLAG23_ALWAYS_ACTIVE)) {
         return;
     }
     for (i = 0; i < gSHCount; i++) {
@@ -1104,7 +1099,7 @@ void GSActivateGameObject(Gobj *gobj) {
 }
 
 void GSDeactivateGameObject(Gobj *gobj) {
-    if (!(gobj->flags23 & 1)) {
+    if (!(gobj->flags23 & GOBJ_FLAG23_ALWAYS_ACTIVE)) {
         SHReq(gobj->id, 0);
     }
 }

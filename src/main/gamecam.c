@@ -542,7 +542,6 @@ void GameCameraUpdateLeadOffset(void) {
     GameCameraRelativeToWorld(&v, &mGameCam.leadOffset, cam);
 }
 
-
 /* Switches the camera to a mode: its view (offsets, distance, fov, angle limits and
  * springs), lead/watch frames and, for scripted modes, the script placement. */
 INCLUDE_ASM("asm/main/nonmatchings/gamecam", GameCameraApplyMode);
@@ -1013,7 +1012,6 @@ static inline void iFramePos(EGSFrame *frame, VECTOR *out) {
     out->vy = -out->vy;
 }
 
-
 /* Height of a frame above ground. */
 static inline s32 iFrameHeight(EGSFrame *frame, s32 ground, VECTOR *pos) {
     iFramePos(frame, pos);
@@ -1053,7 +1051,7 @@ void GameCameraUpdateLeadAndWatchOffsets(void) {
         if (frame != frames[0] && frame != frames[1]) {
             continue;
         }
-        if (gobj->move == NULL || (u8)(gobj->npcState - 1) >= 2) {
+        if (gobj->move == NULL || (u8)(gobj->kind - 1) >= 2) {
             continue;
         }
         if (frame == frames[0]) {
@@ -1381,7 +1379,6 @@ s32 GameCameraUpdateWatch(VECTOR *out) {
     return 1;
 }
 
-
 /* Cut: snaps every camera parameter straight to its target. The scalar fetches copy a
  * whole vector into one word, as in GameCameraModeUpdate. */
 void GameCameraCut(void) {
@@ -1497,7 +1494,6 @@ s32 GameCameraModePreUpdate(Camera *cam) {
     mGameCam.cut = 0;
     return 1;
 }
-
 
 /* Shake strength left at a distance from its source (none past 0xF00). */
 #define SHAKE_FADE(dist) ((dist) + 0x100 <= 0x1000 ? 0xF00 - (dist) : 0)
@@ -2164,7 +2160,6 @@ u8 GameCamBoxTouchesPoly(GameCamBox *box, GameCamPoly *poly) {
     return 1;
 }
 
-
 /* Rough length of a face edge (vertex j - vertex i): the largest axis plus a quarter of the other two. */
 static inline s32 iEdgeLength(GameCamPoly *poly, s32 i, s32 j, VECTOR *d, VECTOR *a) {
     s32 t;
@@ -2269,7 +2264,7 @@ u8 GameCamCollide(VECTOR *cur, VECTOR *d, VECTOR *dir, VECTOR *pos) {
 
                 probe.poly = &face->poly;
                 idx = FACE_GOBJ(&face->poly) - 1;
-                if (!(idx < 0 || (u32)(gameObjectsInfo[idx].runtime->npcState - 1) >= 2 ||
+                if (!(idx < 0 || (u32)(gameObjectsInfo[idx].runtime->kind - 1) >= 2 ||
                       (mGameCam.mode == GAMECAM_MODE_DEATH && mGameCam.scriptType == GAMECAM_SCRIPT_FIXED))) {
                     continue;
                 }
@@ -2573,7 +2568,6 @@ u8 GameCameraSlotRemove(s32 mode, VECTOR *pos, GameCamSlot *slot) {
     ((GameCamSlot *)node->data)->mode = -1;
     return 1;
 }
-
 
 s32 LevelGetPathInfo(s32 id, s32 *start, GameCamPath **path);
 s32 EGSFrameTransformVector(VECTOR *in, EGSFrame *frame, EGSFrame *ref, VECTOR *out);
@@ -2883,9 +2877,9 @@ void CAMERAObjDispatch(SysMsg *msg) {
         break;
     case MSG_INIT:
         if (GOBJ_TYPE(gobj->id) == GOBJ_TYPE_CAMERA || GOBJ_TYPE(gobj->id) == GOBJ_TYPE_CAMERA_TARGET) {
-            gobj->npcState = 0;
+            gobj->kind = GOBJ_KIND_GENERIC;
             gobj->healthInfo->health = 10;
-            gobj->flags23 |= 2;
+            gobj->flags23 |= GOBJ_FLAG23_DISABLED;
             gobj->anim = EGSMemMalloc(0x1C);
             gobj->anim->model = NULL;
             EGSFrameCreate(&gobj->anim->frame);
@@ -3167,6 +3161,5 @@ void GameCameraScrimUpdate(void) {
         }
     }
 }
-
 
 INCLUDE_RODATA("asm/main/nonmatchings/gamecam", jtbl_GameCameraApplyMode);

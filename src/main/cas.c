@@ -77,7 +77,6 @@ typedef struct CASAnimSet {
 
 #define CAS_NUM_ANIM_SETS 99
 
-
 typedef struct CASRule {
     /* 0x00 */ u32 stateMask; /* 0: any; else bit per request state */
     /* 0x04 */ u8 unk04[4];
@@ -126,15 +125,12 @@ typedef struct CASAction {
     /* 0x1C */ CASEvent *events;
 } CASAction; /* size 0x20 */
 
-
 static void iCASRunRequests();
 static void iCASChangeAction();
 static u8 iCASSequenceAllowed();
 static u8 iCASRuleAllows();
 static void iCASStartAnimSet();
 static void iCASAnimEventHandler();
-
-
 
 void SYSCasInit(void) {
     mCASFrameRequests.items = NULL;
@@ -472,7 +468,6 @@ count:
     }
 }
 
-
 void CASReset(s32 id) {
     GameObjectRuntime *rt;
     CASState *cas;
@@ -493,7 +488,6 @@ void CASReset(s32 id) {
     rt->cas->flags = 0;
     rt->cas->flags2 = 0;
 }
-
 
 /* Per-frame hip offset of an animation. */
 typedef struct CASHipMotion {

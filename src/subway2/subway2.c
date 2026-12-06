@@ -23,15 +23,6 @@ static const char mEmptyString[] = "";
 #define WEAPON_C4 0x18
 #define USE_MSG_C4 26 /* gUseMsgs[]: "C4 Explosives" */
 
-/* GameObjectRuntime.flags0 */
-#define GOBJ_FLAG_NO_USE 0x10 /* can't be used yet */
-#define GOBJ_FLAG_USED 0x20   /* switch thrown / armed */
-/* GameObjectRuntime.flags1 of a bomb */
-#define BOMB_FLAG_DEFUSED 0x80
-/* GameObjectRuntime.flags23 */
-#define GOBJ_F23_DISABLED 0x02
-/* GameObjectInfo.flags24 */
-#define GOBJ_INFO_ACTIVATED 0x20
 
 /* XA lines */
 #define XA_BOMB_TAGGED 0x5A
@@ -56,7 +47,6 @@ typedef struct Briefing {
     /* 0x0C */ s32 count;
     /* 0x10 */ char **objectives;
 } Briefing;
-
 
 static char *mBriefingText[2] = {
     "INCOMING FROM BENTON:\n\nYou're lucky to be alive. Ten square blocks of downtown D.C. "
@@ -124,7 +114,7 @@ static void Subway2BlowPassage(void) {
         h->armor = -1;
         h->health = -1;
     }
-    passageRt->flags23 |= GOBJ_F23_DISABLED;
+    passageRt->flags23 |= GOBJ_FLAG23_DISABLED;
     NPCHazmatStart(mBombAgent->id);
     SysPlayXA(XA_SUBWAY2_PASSAGE_BLOWN, 0, 1);
     InterfaceCountdownAbort();
@@ -151,11 +141,11 @@ static void Subway2DestroyedCallback(s16 id, s16 by) {
             NPCCopKilledWashington(id, by, (s16)gameObjectsInfo[id].refId, 0, 1);
         }
     } else if (type == GOBJ_TYPE_BOMB) {
-        if (!(rt->flags1 & BOMB_FLAG_DEFUSED)) {
+        if (!(rt->flags1 & GOBJ_FLAG1_DEFUSED)) {
             ((void (*)(s32, s32, s32))ObjectBombDeath)(1, XA_BOMB_DETONATED, 0);
         }
     } else if (type == SUBWAY2_TYPE_PASSAGE) {
-        if (rt->flags0 & GOBJ_FLAG_USED) {
+        if (rt->flags0 & GOBJ_FLAG0_USED) {
             Subway2BlowPassage();
         }
     }
@@ -189,7 +179,7 @@ static void Subway2LevSpecObjCallback(s16 id) {
     type = GOBJ_TYPE(id);
     if (type == SUBWAY2_TYPE_C4_CACHE) {
         rt = gameObjectsInfo[mPassageId].runtime;
-        rt->flags0 &= ~GOBJ_FLAG_NO_USE;
+        rt->flags0 &= ~GOBJ_FLAG0_LOCKED;
         WeaponAdd(WEAPON_C4, 1);
         TextStatusMessage(mC4TakenMsg, 0);
         SysPlayXA(XA_SUBWAY2_C4_TAKEN, 0, 1);
@@ -218,7 +208,7 @@ static s32 Subway2SwitchCallback(s16 id) {
                 trigger = ObjectInvisibleMatchToRefID(ref, SUBWAY2_TYPE_QUIP_TRIGGER);
                 if (trigger != ref) {
                     info = &gameObjectsInfo[(s16)trigger];
-                    if (info->flags24 & GOBJ_INFO_ACTIVATED) {
+                    if (info->flags24 & GOBJ_INFO_USED) {
                         SysPlayXA(XA_SUBWAY2_GAS_MAINS_CLOSED, 0, 1);
                     }
                 }
@@ -244,13 +234,13 @@ static s32 Subway2QuipObjectCallback(s16 id) {
         type = GOBJ_TYPE(ref);
         if (type == SUBWAY2_TYPE_QUIP_TRIGGER) {
             info = &gameObjectsInfo[(s16)ref];
-            if (info->flags24 & GOBJ_INFO_ACTIVATED) {
+            if (info->flags24 & GOBJ_INFO_USED) {
                 ret = 0;
             } else if (!gPlayerFlashlight) {
                 ret = 0;
             }
         } else if (type == GOBJ_TYPE_BOMB) {
-            if (gameObjectsInfo[ref].runtime->flags1 & BOMB_FLAG_DEFUSED) {
+            if (gameObjectsInfo[ref].runtime->flags1 & GOBJ_FLAG1_DEFUSED) {
                 ret = 0;
             }
         } else if (mCountdownRunning || mHazmatActive || gameObjectsInfo[ref].runtime->healthInfo->health == -1) {
@@ -259,7 +249,7 @@ static s32 Subway2QuipObjectCallback(s16 id) {
             trigger = ObjectInvisibleMatchToRefID(ref, SUBWAY2_TYPE_QUIP_TRIGGER);
             if (trigger != ref) {
                 info = &gameObjectsInfo[(s16)trigger];
-                if (info->flags24 & GOBJ_INFO_ACTIVATED) {
+                if (info->flags24 & GOBJ_INFO_USED) {
                     ret = 0;
                 }
             }
@@ -352,7 +342,7 @@ void iSubway2Init(s32 mode) {
         if (type == SUBWAY2_TYPE_PASSAGE) {
             mPassageId = i;
             if (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_FIND_EXPLOSIVES))) {
-                rt->flags0 |= GOBJ_FLAG_NO_USE;
+                rt->flags0 |= GOBJ_FLAG0_LOCKED;
             }
         } else if (type == SUBWAY2_TYPE_RUBBLE) {
             mRubbleId = i;
@@ -364,11 +354,11 @@ void iSubway2Init(s32 mode) {
         } else if (type == GOBJ_TYPE_BOMB) {
             mBombAgent = ObjectMatchToRefID(i, GOBJ_TYPE_COP);
             agentType = GOBJ_TYPE(mBombAgent->id);
-            rt->flags0 |= GOBJ_FLAG_USED;
+            rt->flags0 |= GOBJ_FLAG0_USED;
             if (mBombAgent->id == i || agentType != GOBJ_TYPE_COP) {
                 mBombAgent = NULL;
             } else {
-                mBombAgent->flags23 |= GOBJ_F23_DISABLED;
+                mBombAgent->flags23 |= GOBJ_FLAG23_DISABLED;
             }
             /* reads through mBombAgent even when it was just cleared */
             if (mBombAgent->healthInfo->health <= 0) {

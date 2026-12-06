@@ -37,12 +37,6 @@ enum {
 #define FAILED_OBJECTIVE 1  /* a primary objective can no longer be done */
 #define XA_MISSION_FAILED -2 /* play the generic mission failed speech */
 
-/* Game object flags */
-#define GOBJ_FLAG0_USED 0x20     /* flags0: used/activated (door opened, subject inoculated) */
-#define GOBJ_FLAG23_INACTIVE 2   /* flags23: not updated (NPC waits) */
-
-/* Message ids (SysPostMessage) */
-
 #define LEVEL_MODE_RESTART 3      /* iXxxInit(mode): restarted, no intro movie */
 #define WEAPON_SYRINGE 0x19       /* antigen syringe */
 #define USE_KIND_INTERACT 3       /* SetUseStringCallback kind of the test subjects */
@@ -245,11 +239,11 @@ static void CatacombsSpecialObjectCallback(s16 id) {
     char *msg;
 
     if (GOBJ_IS_TYPE(id, TYPE_PHAGAN_CELL_TRIGGER)) {
-        gameObjectsInfo[gLevelSpecificNpcID].runtime->flags23 &= ~GOBJ_FLAG23_INACTIVE;
+        gameObjectsInfo[gLevelSpecificNpcID].runtime->flags23 &= ~GOBJ_FLAG23_DISABLED;
         ObjectDoMovieEx("TEMP", MSG_MOVIE_DONE, id, id);
         msg = "MOVIE FOR FINDING PHAGAN";
     } else if (!gMissionFailed && gObjectives != NULL && (gObjectives->completed & OBJ_BIT(OBJ_FIND_PHAGAN))) {
-        gameObjectsInfo[gLevelSpecificNpcID].runtime->flags23 |= GOBJ_FLAG23_INACTIVE;
+        gameObjectsInfo[gLevelSpecificNpcID].runtime->flags23 |= GOBJ_FLAG23_DISABLED;
         ObjectDoMovieEx("TEMP", MSG_MOVIE_DONE, id, id);
         msg = "MOVIE FOR FINDING MEI";
     } else {
@@ -274,7 +268,7 @@ static void CatacombsMovieDoneCallback(s16 id) {
         return;
     }
     InterfaceSetAddLevelSpecificNPCCallback(CatacombsAddNPCCallback);
-    gameObjectsInfo[gLevelSpecificNpcID2].runtime->flags23 &= ~GOBJ_FLAG23_INACTIVE;
+    gameObjectsInfo[gLevelSpecificNpcID2].runtime->flags23 &= ~GOBJ_FLAG23_DISABLED;
     NPCSetCopDeactivateCallback(CatacombsNPCDeactivateCallback);
     LevelObjectiveComplete(OBJ_FOLLOW_PHAGAN);
 }
@@ -324,7 +318,7 @@ void iCatacombsInit(s32 mode) {
         phagan->npc->nameMsgId = 0x55;
         if (gObjectives == NULL || ((completed = gObjectives->completed) & OBJ_BIT(OBJ_FIND_PHAGAN)) == 0 ||
             (completed & OBJ_BIT(OBJ_FOLLOW_PHAGAN))) {
-            phagan->flags23 |= GOBJ_FLAG23_INACTIVE;
+            phagan->flags23 |= GOBJ_FLAG23_DISABLED;
         }
         phagan->npc->flags |= 1;
         phagan->npc->unk48 = 2;
@@ -334,7 +328,7 @@ void iCatacombsInit(s32 mode) {
         gLevelSpecificNpc2Name = gMeiXingMsg;
         mei->npc->nameMsgId = 0x54;
         if (gObjectives == NULL || !(gObjectives->completed & OBJ_BIT(OBJ_FOLLOW_PHAGAN))) {
-            mei->flags23 |= GOBJ_FLAG23_INACTIVE;
+            mei->flags23 |= GOBJ_FLAG23_DISABLED;
         } else {
             NPCSetCopDeactivateCallback(CatacombsNPCDeactivateCallback);
         }

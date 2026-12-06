@@ -87,7 +87,7 @@ typedef struct ShadowObj {
     /* 0x08 */ ShadowAnim *anim;
     /* 0x0C */ ShadowObjState *state;
     /* 0x10 */ u8 unk10[0x12];
-    /* 0x22 */ u8 npcState; /* 1, 2: characters */
+    /* 0x22 */ u8 kind; /* 1, 2: characters */
 } ShadowObj; /* GameObjectRuntime */
 
 #define SHADOW_MAX(a, b) ((a) > (b) ? (a) : (b))
@@ -97,7 +97,6 @@ typedef struct ShadowObj {
 #define SHADOW_ABS(x) ((x) < 0 ? -(x) : (x))
 /* 20.12 fixed point to integer, rounding towards zero */
 #define SHADOW_FIX(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
-
 
 void EGSDisplaySetupTransformLocalToScreen(void *camera, void *matrix);
 void EGSDisplayTransformWorldToScreen(VECTOR *in, VECTOR *out);
@@ -226,7 +225,6 @@ static void iShadowBuildPoly(Shadow *shadow, VECTOR *center, VECTOR *points, s32
     }
 }
 
-
 /* Block-scope locals are temp slots (expand_decl -> assign_stack_temp, freed + combined at block
  * end) and the block structure reproduces the original stack layout. `(radii + i)->vx` expands as
  * (plus (plus i*16 vsv) 88), whose vsv instantiates to a separate sp+16 pseudo that loop hoists
@@ -235,7 +233,7 @@ static void iShadowBuildPoly(Shadow *shadow, VECTOR *center, VECTOR *points, s32
 u8 ShadowGetFootprint(ShadowObj *obj, VECTOR *center, VECTOR *points, s32 count) {
     s32 i;
 
-    if ((u32)(obj->npcState - 1) < 2) {
+    if ((u32)(obj->kind - 1) < 2) {
         if ((obj->anim->model->flags & 0x400000) && !(obj->anim->flags & 0x10) && obj->state != NULL) {
             VECTOR bounds[2] = { { -32, 0, -16 }, { 32, 0, 16 } };
             MATRIX rot;

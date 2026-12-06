@@ -857,7 +857,6 @@ static s32 CardHandleResult(s32 result) {
     return 0;
 }
 
-
 /* Starts a card operation and shows its message. */
 static void CardStartOp(s32 op) {
     void *buf;
@@ -901,7 +900,6 @@ static void CardStartOp(s32 op) {
         TitleShowMessage(mCardOpMessages[op], DLG_BUSY, 0, NULL);
     }
 }
-
 
 static inline void SpriteSetRGB(EGSSprite *sprite, u8 r, u8 g, u8 b) {
     sprite->color.r = r;

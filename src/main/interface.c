@@ -15,7 +15,6 @@
 #include "camera.h"
 #include "gamecam.h"
 
-
 /* Screen-space point, passed by value (PsyQ DVECTOR layout). */
 typedef struct IfacePoint {
     s16 vx, vy;
@@ -192,7 +191,6 @@ s16 mTargetCursorPosition;
 
 extern IfaceWeaponInfo gWeaponInfo[];
 
-
 extern VECTOR mBombPosition; /* pad holds the bomb's object id */
 extern IfacePoly4 mBombPoly;
 extern s32 gCurrentWeapon;
@@ -232,7 +230,6 @@ typedef struct IfaceTexture {
     /* 0x1C */ IfaceRect rect; /* clut position, w = entries */
     /* 0x24 */ u16 *clut;
 } IfaceTexture;
-
 
 u8 InterfaceModeNormalAnimate(u8 active);
 u8 InterfaceModeScopeAnimate(u8 active);
@@ -437,8 +434,6 @@ typedef struct IfaceRGB {
     u8 r, g, b, pad;
 } IfaceRGB;
 
-
-
 /* Sniffer gauge lines (mCursorLines[10..27]) with the x halves addressable. */
 typedef struct IfaceSnifferLine {
     /* 0x00 */ s32 link;
@@ -457,7 +452,6 @@ void InterfaceTargetCursorDrawSmall(VECTOR *screen, s32 fresh);
 void InterfaceTargetGetAimPoint(VECTOR *out);
 void InterfaceTargetCursorClampMove(VECTOR *pos);
 
-
 #define XY(x, y) ((u16)(x) | ((u16)(y) << 16))
 
 extern s32 gPlayerOffset;
@@ -467,7 +461,6 @@ void CASRequestAction(s32 id, s32 action);
 s32 GameSysJoystickSetMode(s32 mode);
 void InterfaceWeaponSelectDestroyIcons(void);
 void InterfaceWeaponSelectScroll(s32 weapon, s32 dir);
-
 
 extern char *gHeadMsg, *gWeaponMsg, *gHandMsg, *gBodyMsg, *gLimbMsg;
 int sprintf(char *buf, const char *fmt, ...);
@@ -518,7 +511,6 @@ INCLUDE_RODATA("asm/main/nonmatchings/interface", mModeKeepsCursor);
 INCLUDE_RODATA("asm/main/nonmatchings/interface", mMenuVertices);
 
 INCLUDE_RODATA("asm/main/nonmatchings/interface", mMenuQuads);
-
 
 static inline void iPointAdd(IfacePointW *pt, IfacePointW *d) {
     pt->p.vx += d->p.vx;
@@ -869,7 +861,6 @@ void InterfaceRadarSetNPCThreat(s32 slot, s32 level) {
 }
 
 INCLUDE_RODATA("asm/main/nonmatchings/interface", mRadarScaleTrans);
-
 
 int rsin(int a);
 
@@ -1781,7 +1772,6 @@ void InterfaceRadarUpdatePlayerArrow(MATRIX *m) {
     mRadarPlayerArrow.xy1 = xy1;
     mRadarPlayerArrow.xy2 = xy2;
 
-
     dir.vx = m->m[0][2];
     dir.vy = m->m[1][2];
     dir.vz = m->m[2][2];
@@ -2031,7 +2021,7 @@ void InterfaceTargetGetAimPoint(VECTOR *out) {
     VECTOR a;
     VECTOR b;
 
-    if (obj->npcState == 1 || obj->npcState == 2) {
+    if (obj->kind == GOBJ_KIND_PLAYER || obj->kind == GOBJ_KIND_NPC) {
         a.vx = obj->anim->frames[0]->matrix.t[0];
         a.vy = obj->anim->frames[0]->matrix.t[1];
         a.vz = obj->anim->frames[0]->matrix.t[2];
@@ -3694,7 +3684,6 @@ u8 InterfaceModeMenuAnimate(u8 active) {
 extern char *D_80107828;
 extern char *D_8010782C;
 
-
 static inline s32 iMax(s32 a, s32 b) {
     return a < b ? b : a;
 }
@@ -4018,7 +4007,7 @@ void InterfaceSetSniperDoodads(s32 angle, s32 pitch, s32 zoom) {
         }
         return;
     }
-    if (gSniperGobjHit >= 0 && gameObjectsInfo[gSniperGobjHit].runtime->npcState == 2) {
+    if (gSniperGobjHit >= 0 && gameObjectsInfo[gSniperGobjHit].runtime->kind == GOBJ_KIND_NPC) {
         if (mTargetLockTick == -1) {
             mTargetLockTick = gSystemTick + 10;
         } else if (mTargetLockTick == gSystemTick) {

@@ -26,16 +26,12 @@ static const char mEmptyString[] = "";
 #define XA_PLAYER_KILLED 0x69
 #define XA_BOMB_DESTROYED 0x82
 
-/* Message ids (BOSSObjDispatch) */
-
 #define WEAPON_GRENADE_LAUNCHER 0x10
 #define WEAPON_GRENADE 0x13
 #define SONG_FLAMETHROWER 0x12
 #define SONG_FLAMETHROWER_END 0x13
 #define DMGFX_DEFAULT 11
 #define MODEL_FLAG_NEAR_DRAW 0x10000 /* drawn only within 2000 (4500 when attached), not to the fog distance */
-#define GOBJ_FLAG23_INACTIVE 2
-#define GOBJ_FLAG20_UPDATE_WHILE_SHOWN 0x40 /* GameObjectRuntime.unk20[0]: MSG_UPDATE every frame on screen */
 #define NPC_FLAG_FLAME_READY 0x100    /* NPC flags: may start a flame burst */
 #define NPC_FLAG_200000 0x200000
 #define TARGET_FLAG_IN_SIGHT 2        /* TargetInfo.flags */
@@ -555,7 +551,7 @@ void BOSSObjDispatch(SysMsg *msg) {
     switch (msg->id) {
     case MSG_UPDATE:
         boss = mHans;
-        if (!(boss->flags23 & GOBJ_FLAG23_INACTIVE)) {
+        if (!(boss->flags23 & GOBJ_FLAG23_DISABLED)) {
             SCRATCH_CALL1(NPCDoAction, boss);
         }
         HANS_NPC(boss)->flags &= ~NPC_FLAG_200000;
@@ -598,7 +594,7 @@ void BOSSObjDispatch(SysMsg *msg) {
         LevelGetGameObjectMatrix(mHans->id, &mat);
         npc = HANS_NPC(mHans);
         npc->unk2E = mat.t[1];
-        mHans->unk20[0] |= GOBJ_FLAG20_UPDATE_WHILE_SHOWN;
+        mHans->flags20 |= GOBJ_FLAG20_UPDATE_WHILE_SHOWN;
         mSearchTicks = 0;
         mUnusedTicks = 180;
         mLastConsecutiveHits = 0;

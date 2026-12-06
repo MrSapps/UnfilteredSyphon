@@ -5,7 +5,6 @@
 #include "egstex.h"
 #include "sprite.h"
 
-
 /* A sprite plus the display list node it is linked by. */
 typedef struct {
     /* 0x00 */ EGSSprite gs;
@@ -92,7 +91,6 @@ static s32 mBulletTypeTexture[26] = { /* bullet type -> bullet texture */
 static char *mFootFxTextureNames[2] = { "SNOPRTR.TIM", "SNOPRTL.TIM" }; /* foot fx texture names */
 static SpriteColor mSpriteWhite = { 0xFF, 0xFF, 0xFF, 0 };
 static s32 mSpriteUnused = 0; /* unreferenced */
-
 
 s32 EGSHogGetBlockByName(void *hog, char *name, EGSTexture *tex);
 void InterfaceHealthMeterTexture(EGSTexture *tex);

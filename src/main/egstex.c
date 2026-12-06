@@ -3,7 +3,6 @@
 #include "egstex.h"
 /* .sdata, then .bss, in original order */
 
-
 #define VRAM_SLOT_MAX 50
 
 static VramSlot *mUsedVramSlots = NULL; /* .sdata: list of used VRAM slots */

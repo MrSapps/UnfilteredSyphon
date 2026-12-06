@@ -64,7 +64,6 @@ void HotboxInit(void *sector) {
     }
 }
 
-
 s32 HotboxCallback(Hotbox **event) {
     GameObjectRuntime *player = gameObjectsInfo[gPlayerOffset].runtime;
     Hotbox *box;

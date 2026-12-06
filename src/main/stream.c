@@ -71,7 +71,6 @@ void FlushStreamReqList(EGSListNode **list);
 #define STREAM_LIST() (gSystemState == SYS_STATE_GAME ? &gStreamReqListRun : &gStreamReqListPause)
 #define STREAM_LIST_HEAD() (gSystemState != SYS_STATE_GAME ? gStreamReqListPause : gStreamReqListRun)
 
-
 void InitStreamRequests(void) {
     s32 i;
 

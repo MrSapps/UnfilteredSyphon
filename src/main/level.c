@@ -18,7 +18,6 @@
 #define LEVEL_XA_DEFAULT -2 /* the generic mission-failed voice-over */
 #define XA_MISSION_FAILED 0x16C
 
-
 /* .sdata */
 static u8 (*mEOLCallback)() = NULL; /* level overlay hook: nonzero allows the end of level */
 static void *(*mObjectiveInstructionsCallback)(void) = NULL; /* returns the instruction text */

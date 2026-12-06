@@ -19,7 +19,7 @@ static const char mEmptyString[] = "";
  */
 
 /* Object types (gameObjectsModelInfo[].type) of these levels */
-#define CAVE_TYPE_COMPUTER 0x04          /* power room safety computer; GOBJ_USED once used */
+#define CAVE_TYPE_COMPUTER 0x04          /* power room safety computer; GOBJ_FLAG0_USED once used */
 #define CAVE_TYPE_SILO_DOOR 0x06         /* opened at load until the missile has launched */
 #define CAVE_TYPE_SILO_LIFT 0x0B         /* its top marks how high the launch exhaust reaches */
 #define CAVE_TYPE_ELEVATOR_CALL 0x1B
@@ -45,18 +45,6 @@ static const char mEmptyString[] = "";
 
 /* Object message ids (SysMsg.id), shared by every dispatcher */
 
-/* GameObjectRuntime.flags0 bits */
-#define GOBJ_MOVING 0x08
-#define GOBJ_USED 0x20
-/* GameObjectRuntime.flags23 bits */
-#define GOBJ_ALWAYS_ACTIVE 0x01
-#define GOBJ_DESTROYED 0x02  /* also keeps it hidden */
-#define GOBJ_FLAGS23_4 0x04
-/* GameObjectInfo.flags24 */
-#define GOBJINFO_ENABLED 0x20 /* special object armed */
-/* GameObjectRuntime.npcState */
-#define GOBJ_KIND_NPC 2
-#define GOBJ_KIND_FALLING 6
 
 /* CaveAnim.lightAttr */
 #define ANIM_LIGHT_TERRAIN 0x40
@@ -154,14 +142,12 @@ typedef struct CaveRuntime {
 #define FALLING_STATE(rt) ((rt)->flags1 & 7)
 #define FALLING_SET_STATE(rt, s) ((rt)->flags1 = ((rt)->flags1 & 0xF8) | (s))
 
-
 /* Mission briefing shown while the level loads (init.ovl reads it through gBriefings). */
 typedef struct Briefing {
     /* 0x00 */ char *lines[3];
     /* 0x0C */ s32 count;
     /* 0x10 */ char **objectives;
 } Briefing;
-
 
 static char *caveBriefingText[2] = {
     "INCOMING FROM LIAN:\n\nGabe, you're almost there.  According to Aramov, there's a series of mining "
@@ -413,7 +399,7 @@ void iCaveInit(void) {
         type = GOBJ_TYPE(i);
         if (type == CAVE_TYPE_COMPUTER) {
             computersTotal++;
-            if (gameObjectsInfo[i].runtime->flags0 & GOBJ_USED) {
+            if (gameObjectsInfo[i].runtime->flags0 & GOBJ_FLAG0_USED) {
                 computersUsed++;
             }
         }
@@ -452,7 +438,6 @@ static void SiloCountdownExpired(void) {
     }
 }
 
-
 static void SiloLaunchEffects(void) {
     int i;
     int type;
@@ -460,12 +445,12 @@ static void SiloLaunchEffects(void) {
     for (i = 0; i < gLevelGameObjCount; i++) {
         type = GOBJ_TYPE(i);
         if (type == CAVE_TYPE_LAUNCH_FIRE) {
-            gameObjectsInfo[i].runtime->flags23 &= ~GOBJ_DESTROYED;
-            gameObjectsInfo[i].runtime->flags23 |= GOBJ_ALWAYS_ACTIVE;
+            gameObjectsInfo[i].runtime->flags23 &= ~GOBJ_FLAG23_DISABLED;
+            gameObjectsInfo[i].runtime->flags23 |= GOBJ_FLAG23_ALWAYS_ACTIVE;
             GSActivateGameObject(gameObjectsInfo[i].runtime, gCamera->display, 0);
         }
         if (type == CAVE_TYPE_LAUNCH_SMOKE) {
-            gameObjectsInfo[i].runtime->flags23 |= GOBJ_DESTROYED;
+            gameObjectsInfo[i].runtime->flags23 |= GOBJ_FLAG23_DISABLED;
         }
     }
     GameCameraShakeStart(0, 0x140, 1, &shakeAxisLaunch, 0, 0);
@@ -488,7 +473,7 @@ static void SiloFadeEffects(s32 unused) {
                 burning = ParticleSmokeFade(i);
             }
             if (burning == 0) {
-                gameObjectsInfo[i].runtime->flags23 |= GOBJ_DESTROYED;
+                gameObjectsInfo[i].runtime->flags23 |= GOBJ_FLAG23_DISABLED;
             }
         }
     }
@@ -499,7 +484,7 @@ void SiloMissileStart(s16 id) {
     VECTOR pos;
 
     rt = (CaveRuntime *)gameObjectsInfo[id].runtime;
-    rt->flags0 |= GOBJ_MOVING;
+    rt->flags0 |= GOBJ_FLAG0_MOVING;
     MovementAddGobj(rt);
     PathGetPoint(rt, PathGetNumPoints(rt) - 1, &pos);
     rt->typeData = pos.vy;
@@ -507,7 +492,6 @@ void SiloMissileStart(s16 id) {
     SiloLaunchEffects();
     SysPostMessage(MSG_UPDATE, 4, id, id, 0, 0, 0, 0);
 }
-
 
 static const VECTOR missileClimbVel = { 0, 0x100, 0, 0 }; /* missile climb per tick */
 
@@ -531,8 +515,8 @@ void SiloMissileAction(CaveRuntime *rt) {
         SysPostMessage(MSG_UPDATE, 4, rt->id, rt->id, 0, 0, 0, 0);
         SysSetSongVolPan(0, SND_RUMBLE, rt, -1, -1);
     } else {
-        rt->flags23 = (rt->flags23 & ~GOBJ_FLAGS23_4) | GOBJ_DESTROYED;
-        rt->flags0 &= ~GOBJ_MOVING;
+        rt->flags23 = (rt->flags23 & ~GOBJ_FLAG23_4) | GOBJ_FLAG23_DISABLED;
+        rt->flags0 &= ~GOBJ_FLAG0_MOVING;
         MovementRemoveGobj(rt);
         SysStopSong(0, SND_RUMBLE);
     }
@@ -576,7 +560,6 @@ static void SiloStartLaunchTimer(void) {
     SysExeTickQueueTimer(SiloLaunchCountdown, LAUNCH_DELAY_TICKS, 0);
 }
 
-
 static void SiloRhoemerSpottedCallback(s16 id) {
     if (!rhoemerTauntPlayed && id == gLevelSpecificNpcID) {
         rhoemerTauntPlayed = 1;
@@ -585,7 +568,7 @@ static void SiloRhoemerSpottedCallback(s16 id) {
 }
 
 static void SiloShowRhoemer(void) {
-    gameObjectsInfo[gLevelSpecificNpcID].runtime->flags23 &= ~GOBJ_DESTROYED;
+    gameObjectsInfo[gLevelSpecificNpcID].runtime->flags23 &= ~GOBJ_FLAG23_DISABLED;
 }
 
 static void SiloDamagedCallback(s16 id, s16 by) {
@@ -652,7 +635,7 @@ static void SiloCodesRetrievedCallback(s16 id) {
     if (!gMissionFailed) {
         SysPostMessage(MSG_UNLOCK, SYS_MSG_IMMEDIATE, id, commandDoorId, 0, 0, 0, 0);
         info = &gameObjectsInfo[launchTriggerId];
-        info->flags24 &= ~GOBJINFO_ENABLED;
+        info->flags24 &= ~GOBJ_INFO_USED;
         SaveInternalTimer(SysExeTickGetTimerTicks(SiloLaunchCountdown));
         LevelObjectiveComplete(OBJ_RETRIEVE_CODES);
     }
@@ -695,7 +678,7 @@ static void SiloMovieDoneCallback(s16 id) {
         SysExeTickQueueTimer((void (*)(s32))SiloShowRhoemer, 2, 0);
         return;
     }
-    gameObjectsInfo[gLevelSpecificNpcID2].runtime->flags23 &= ~GOBJ_DESTROYED;
+    gameObjectsInfo[gLevelSpecificNpcID2].runtime->flags23 &= ~GOBJ_FLAG23_DISABLED;
     SaveInternalTimer(0);
     LevelObjectiveAdd(OBJ_ELIMINATE_RHOEMER, -1);
     LevelObjectiveComplete(OBJ_ACCESS_COMPUTER);
@@ -775,14 +758,14 @@ void iSiloInit(void) {
                     launchTriggerId = i;
                     if (!missileLaunched && (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_RETRIEVE_CODES)))) {
                         info = &gameObjectsInfo[launchTriggerId];
-                        info->flags24 |= GOBJINFO_ENABLED;
+                        info->flags24 |= GOBJ_INFO_USED;
                     }
                     rt = (CaveRuntime *)gameObjectsInfo[ref].runtime;
                     siloMissileId = ref;
                     rt->anim->flags2 |= ANIM_FAR_VISIBLE;
                     rt->anim->model->flags |= 0x8000;
                     rt->drawRange = 0xFA;
-                    rt->flags23 |= GOBJ_FLAGS23_4;
+                    rt->flags23 |= GOBJ_FLAG23_4;
                     MovementGobjInit(rt, 0, 0, 0, 0);
                     PhysicsGobjBasicInit(rt, 0x1000, 0);
                     ref = gameObjectsInfo[ref].refId;
@@ -804,7 +787,7 @@ void iSiloInit(void) {
             PathGetPoint(rt, PathGetNumPoints(rt) - 1, &pos);
             exhaustKillHeight = pos.vy;
         } else if (type == CAVE_TYPE_LAUNCH_FIRE || (type == CAVE_TYPE_LAUNCH_SMOKE && missileLaunched)) {
-            gameObjectsInfo[i].runtime->flags23 |= GOBJ_DESTROYED;
+            gameObjectsInfo[i].runtime->flags23 |= GOBJ_FLAG23_DISABLED;
         }
     }
     if (gLevelSpecificNpcID != -1) {
@@ -812,7 +795,7 @@ void iSiloInit(void) {
         if (npc->kind == GOBJ_KIND_NPC) {
             gLevelSpecificNpcName = gRhoemerMsg;
             npc->healthInfo->health = 0x7FFF;
-            npc->flags23 |= GOBJ_DESTROYED;
+            npc->flags23 |= GOBJ_FLAG23_DISABLED;
         }
     }
     if (gLevelSpecificNpcID2 != -1) {
@@ -820,7 +803,7 @@ void iSiloInit(void) {
         if (npc->kind == GOBJ_KIND_NPC) {
             gLevelSpecificNpc2Name = gRhoemerMsg;
             if (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_ACCESS_COMPUTER))) {
-                npc->flags23 |= GOBJ_DESTROYED;
+                npc->flags23 |= GOBJ_FLAG23_DISABLED;
             }
             npc->npc->shotInterval = 100;
             npc->npc->unk2C = 100;
@@ -829,7 +812,7 @@ void iSiloInit(void) {
     }
     if (silo != NULL && !missileLaunched) {
         if (timer == 0) {
-            if (!(silo->flags24 & GOBJINFO_ENABLED)) {
+            if (!(silo->flags24 & GOBJ_INFO_USED)) {
                 SysExeTickQueueTimer(GameCamCheckScriptCamDoneCallback, 20, (s32)SiloStartLaunchTimer);
             } else {
                 SiloLaunchCountdown(0);

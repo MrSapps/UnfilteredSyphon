@@ -261,7 +261,6 @@ enum {
 /* color plus primitive code, as one word */
 #define setColorCode(p, c) (*(u32 *)&(p)->r = (c))
 
-
 /* The highlight rectangle words hold two s16 halves (x, y; 10.6 fixed point) */
 #define XY(v) (*(ScreenPos *)&(v))
 /* Moves cur a quarter of the way to target, snapping once within half a step */
@@ -353,7 +352,6 @@ typedef struct Briefings {
     /* 0x0C */ s32 count; /* pages */
     /* 0x10 */ char **texts;
 } Briefings;
-
 
 /* One displayed character / icon: a GsSPRITE plus two words (0x2C bytes, see text.c) */
 typedef struct TextChar {
@@ -1359,7 +1357,6 @@ void MenuBriefingSelect(void) {
     MenuBriefingPage(mCursor + 1);
 }
 
-
 void MenuCheatsSelect(void) {
     Gobj *player;
     s32 v;
@@ -2172,8 +2169,6 @@ s32 MenuControllerChanged(void) {
     return 0;
 }
 
-
-
 /* Bit-string access tolerant of an unaligned base (the pad buttons are tested
  * through the address of a u16).  The two test variants differ only in whether
  * the bit index is a fresh local or the parameter itself, which changes how the
@@ -2224,7 +2219,6 @@ static inline void BitSet(void *base, s32 n) {
     mask = 1 << (bit & 0x1F);
     words[word] |= mask;
 }
-
 
 /* Controller menu input: vibration and flight-control toggles, preset layouts,
  * button assignment and the accept/default/cancel row. */

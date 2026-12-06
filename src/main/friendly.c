@@ -174,7 +174,6 @@ typedef struct GroundFace {
     /* 0x14 */ s16 *point;
 } GroundFace;
 
-
 typedef struct FriendlyEdgeInfo {
     /* 0x00 */ u8 unk00[0x7C];
     /* 0x7C */ VECTOR a;
@@ -626,7 +625,7 @@ s32 FriendlyGobjGetReferenceY(Gobj *gobj, u8 useMove) {
         }
     }
     if (gobj->cas->active == 8) {
-        if ((u8)(gobj->npcState - 1) < 2 &&
+        if ((u8)(gobj->kind - 1) < 2 &&
             ((anim = (FriendlyAnim *)gobj->anim)->model->flags & GOBJ_MODEL_FLAG_400000) &&
             !(anim->flag8 & 0x10) && gobj->move != NULL && ride != NULL && ride->type == 1 &&
             ride->target != NULL && (ride->target->bone == 8 || ride->target->bone == 2)) {

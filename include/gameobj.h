@@ -6,7 +6,7 @@
 typedef struct GameObjectInfo {
     /* 0x00 */ s32 modelIndex; /* index into gameObjectsModelInfo */
     /* 0x04 */ MATRIX matrix; /* placement; t[] is the start position */
-    /* 0x24 */ u16 flags24;
+    /* 0x24 */ u16 flags24; /* GOBJ_INFO_*; low byte: carried weapon (NPCs) */
     /* 0x26 */ u8 unk26[2];
     /* 0x28 */ s32 pathStart;
     /* 0x2C */ s32 path;
@@ -56,17 +56,80 @@ typedef struct GameObjectRuntime {
     /* 0x00 */ u8 flags0;
     /* 0x01 */ u8 flags1;
     /* 0x02 */ s16 id; /* gameObjectsInfo index, -1 when the pool entry is free */
-    /* 0x04 */ s32 unk04; /* per-type: last-use tick (doors), state, ... */
+    /* 0x04 */ s32 typeData; /* per type: last-use tick (doors), linked camera id, state, ... */
     /* 0x08 */ GameObjectAnim *anim;
     /* 0x0C */ struct MoveInfo *move;
     /* 0x10 */ struct CASState *cas; /* character animation system; flags first */
     /* 0x14 */ struct TargetInfo *target;
     /* 0x18 */ GameObjectHealth *healthInfo;
     /* 0x1C */ struct NPCInfo *npc;
-    /* 0x20 */ u8 unk20[2];
-    /* 0x22 */ u8 npcState; /* 2: NPC */
-    /* 0x23 */ u8 flags23;
+    /* 0x20 */ u8 flags20; /* GOBJ_FLAG20_* */
+    /* 0x21 */ u8 activationRange; /* in 32 unit steps, 0: gActivationDistance */
+    /* 0x22 */ u8 kind; /* GOBJ_KIND_* */
+    /* 0x23 */ u8 flags23; /* GOBJ_FLAG23_* */
 } GameObjectRuntime;
+
+/* GameObjectRuntime.flags0 */
+#define GOBJ_FLAG0_ON 0x02     /* switched on (lights, sensors) */
+#define GOBJ_FLAG0_MOVING 0x08 /* running/moving (trains, missiles, falling objects); lit (sensor lights) */
+#define GOBJ_FLAG0_LOCKED 0x10 /* can't be used yet */
+#define GOBJ_FLAG0_USED 0x20   /* used/activated: switch thrown, door opened, charge planted... */
+#define GOBJ_FLAG0_ACTIVE 0x40 /* inside the activation range (between MSG_ACTIVATE and MSG_DEACTIVATE) */
+#define GOBJ_FLAG0_DEAD 0x80
+
+/* GameObjectRuntime.flags1 */
+#define GOBJ_FLAG1_DEFUSED 0x80 /* park bombs: disarmed by the CBDC */
+
+/* GameObjectRuntime.flags20 */
+#define GOBJ_FLAG20_NOTIFY_ACTIVATE 0x02   /* MSG_ACTIVATE to the object when it gets displayed */
+#define GOBJ_FLAG20_NOTIFY_DEACTIVATE 0x04 /* MSG_DEACTIVATE when it stops being displayed */
+#define GOBJ_FLAG20_ALIGN_TO_SURFACE 0x08  /* matrix follows the terrain face it stands on */
+#define GOBJ_FLAG20_IGNORE_OBJECT_DAMAGE 0x10
+#define GOBJ_FLAG20_KEEP_UPRIGHT 0x20
+#define GOBJ_FLAG20_UPDATE_WHILE_SHOWN 0x40 /* MSG_UPDATE every frame while on screen */
+#define GOBJ_FLAG20_BULLET_HOLES 0x80       /* shots leave bullet holes on it */
+
+/* GameObjectRuntime.flags23 */
+#define GOBJ_FLAG23_ALWAYS_ACTIVE 0x01     /* never deactivated by distance */
+#define GOBJ_FLAG23_DISABLED 0x02          /* not drawn or updated (destroyed, waiting NPC) */
+#define GOBJ_FLAG23_4 0x04
+#define GOBJ_FLAG23_DISABLE_OFFSCREEN 0x08 /* becomes inactive once off screen */
+
+/* GameObjectRuntime.kind: what sort of object it is (set by its init) */
+#define GOBJ_KIND_GENERIC 0
+#define GOBJ_KIND_PLAYER 1
+#define GOBJ_KIND_NPC 2
+#define GOBJ_KIND_TARGET 3
+#define GOBJ_KIND_LIGHT 4
+#define GOBJ_KIND_LASER 5
+#define GOBJ_KIND_FALLING 6   /* cave: falling rocks */
+#define GOBJ_KIND_TRAIN_CAR 7 /* subway */
+#define GOBJ_KIND_CHOPPER 8
+#define GOBJ_KIND_DOOR 9
+#define GOBJ_KIND_GLASS 0xA
+#define GOBJ_KIND_PICKUP 0xB
+#define GOBJ_KIND_SPOTLIGHT 0xC /* baseext */
+#define GOBJ_KIND_ELEVATOR 0xD
+#define GOBJ_IS_CHARACTER(rt) ((rt)->kind == GOBJ_KIND_PLAYER || (rt)->kind == GOBJ_KIND_NPC)
+
+/* GameObjectInfo.flags24. The game also reads it as a word (GOBJ_INFO_WORD). */
+#define GOBJ_INFO_USED 0x20            /* special objects: their one-shot action has run */
+#define GOBJ_INFO_ALERT_LEVEL 0x300    /* NPCs: starting awareness + 1 (>> 8) */
+#define GOBJ_INFO_GRENADES 0x1000      /* NPC without a weapon byte: throws grenades */
+#define GOBJ_INFO_GAS_GRENADES 0x2000  /* ... gas grenades */
+#define GOBJ_INFO_WEAPON_KIND 0x3000
+#define GOBJ_INFO_FLAK_JACKET 0x4000   /* wears a flak jacket (armor), cleared when it is shot away */
+#define GOBJ_INFO_DISABLED 0x8000      /* NPCs: start disabled (GOBJ_FLAG23_DISABLED) */
+#define GOBJ_INFO_WORD(info) (*(u32 *)&(info)->flags24)
+#define GOBJ_INFO_WEAPON(info) (*(u8 *)&(info)->flags24) /* low byte: weapon id an NPC carries */
+/* Weapon an NPC holds (no player special case): its weapon byte, else WEAPON_GRENADE (0x13) or
+ * WEAPON_GAS_GRENADE (0x14) by its grenade kind; one expression, so the compiler folds
+ * scaling/conversion into each arm. */
+#define GOBJ_INFO_NPC_WEAPON(info)                                                                \
+    (GOBJ_INFO_WEAPON(info) != 0 ? GOBJ_INFO_WEAPON(info)                                         \
+     : (GOBJ_INFO_WORD(info) & GOBJ_INFO_WEAPON_KIND) != GOBJ_INFO_GRENADES                       \
+         ? ((GOBJ_INFO_WORD(info) & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GAS_GRENADES ? 0x14 : 0) \
+         : 0x13)
 
 #define GOBJ_MODEL_FLAG_400000 0x400000
 

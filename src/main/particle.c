@@ -149,16 +149,10 @@ s32 particleTaserState;
 u8 particleFireWaveFlag;
 #line 147
 
-
 static const VECTOR mOriginVector; /* {0, 0, 0}: defined below */
 static const VECTOR mUpVector; /* {0, 0x1000, 0} */
 extern VECTOR mSmallMask; /* {7, 7, 7} */
 extern VECTOR mWeatherMask; /* {0x3FF, 0x1FF, 0x3FF} */
-
-
-
-
-
 
 void ParticleUpdateFragmentMeterFrictionFloor(ParticleGroup *g);
 void ParticleUpdateExplosion(ParticleGroup *g);
@@ -483,7 +477,6 @@ void ParticleInitEmitterMask(VECTOR *pos, VECTOR *mask) {
     mEmitterPos.vz = pos->vz - (mEmitterMask.vz >> 1);
 }
 
-
 void ParticleInitEmitterXZPlane(VECTOR *from, VECTOR *to, VECTOR *size) {
     VECTOR center;
     VECTOR mask;
@@ -698,8 +691,6 @@ void ParticleInitBreath(void) {
     particleBreathFlag = 1;
 }
 
-
-
 /* x >> n rounded towards zero */
 #define SHIFT_TO_ZERO(x, n) ((x) >= 0 ? (x) >> (n) : -(-(x) >> (n)))
 
@@ -758,11 +749,9 @@ void WeaponGetTip(GameObjectRuntime *gobj, VECTOR *tip);
 s32 EGSMathFIXMul(s32 a, s32 b);
 void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
 
-/* GameObjectInfo.flags24 low byte: NPC weapon */
-#define GOBJINFO_WEAPON(info) (*(u8 *)&(info)->flags24)
 #define GOBJ_WEAPON_IS(g, w)                                                                         \
-    ((g)->id != gPlayerOffset ? (GOBJINFO_WEAPON(&gameObjectsInfo[(g)->id]) != 0 &&                   \
-                                 GOBJINFO_WEAPON(&gameObjectsInfo[(g)->id]) == (w))                   \
+    ((g)->id != gPlayerOffset ? (GOBJ_INFO_WEAPON(&gameObjectsInfo[(g)->id]) != 0 &&                   \
+                                 GOBJ_INFO_WEAPON(&gameObjectsInfo[(g)->id]) == (w))                   \
                               : gCurrentWeapon == (w))
 
 /* Frames until a shot from object id reaches target (0 for instant weapons). */
@@ -778,7 +767,7 @@ s32 ParticleDamageDelay(s32 id, VECTOR *target) {
         return 0;
     }
     gobj = gameObjectsInfo[id].runtime;
-    if (gobj->npcState == 1 || gobj->npcState == 2) {
+    if (gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) {
         WeaponGetTip(gobj, &tip);
     } else {
         if (GOBJ_TYPE(gobj->id) != 3) {
@@ -843,7 +832,6 @@ void ParticleTaserGetDestination(GameObjectRuntime *target, VECTOR *out) {
         *out = mTaserShooter->target->losPos;
     }
 }
-
 
 void WeaponGetTip(GameObjectRuntime *gobj, VECTOR *tip);
 void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
@@ -912,7 +900,6 @@ void ParticleTaser(VECTOR *pos) {
     }
     mTaserTargetInfo60 = gObjPlayer->target->dmgFX;
 }
-
 
 /* EGS display wrapper around a PsyQ LINE_G2 (Particle.prim) */
 typedef struct EGSLineG2 {
@@ -1166,9 +1153,6 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
     }
 }
 
-
-
-
 /* Ambient light of the object's sector (GameObjectAnim 0x1C) */
 typedef struct AnimLightView {
     /* 0x00 */ u8 unk00[4];
@@ -1186,14 +1170,13 @@ typedef struct FootAnimView {
     /* 0x1C */ AnimLightView *light;
 } FootAnimView;
 
-#define GOBJINFO_FLAGS(info) (*(u32 *)&(info)->flags24)
 /* Weapon held by gobj: an NPC's from its placement data, else the player's current one */
 #define GOBJ_NPC_WEAPON(gobj)                                                                   \
     ((gobj)->npc != NULL                                                                        \
-         ? (GOBJINFO_WEAPON(&gameObjectsInfo[(gobj)->id])                                       \
-                ? GOBJINFO_WEAPON(&gameObjectsInfo[(gobj)->id])                                 \
-            : (GOBJINFO_FLAGS(&gameObjectsInfo[(gobj)->id]) & 0x3000) == 0x1000 ? 19            \
-            : (GOBJINFO_FLAGS(&gameObjectsInfo[(gobj)->id]) & 0x3000) == 0x2000 ? 20            \
+         ? (GOBJ_INFO_WEAPON(&gameObjectsInfo[(gobj)->id])                                       \
+                ? GOBJ_INFO_WEAPON(&gameObjectsInfo[(gobj)->id])                                 \
+            : (GOBJ_INFO_WORD(&gameObjectsInfo[(gobj)->id]) & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GRENADES ? 19            \
+            : (GOBJ_INFO_WORD(&gameObjectsInfo[(gobj)->id]) & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GAS_GRENADES ? 20            \
                                                                                  : 0)           \
          : gCurrentWeapon)
 
@@ -1229,7 +1212,7 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR *target) {
         return;
     }
     CameraGetDisplay(gCamera, &display);
-    if ((gobj->npcState == 1 || gobj->npcState == 2) && *(s32 *)gobj->anim != 0) {
+    if ((gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) && *(s32 *)gobj->anim != 0) {
         WeaponGetTip(gobj, &mGunTip);
     } else if (GOBJ_TYPE(id) == 3) {
         VECTOR dir;
@@ -1641,7 +1624,6 @@ ParticleGroup *ParticleHitFlakJacket(s32 arg0, s32 id, VECTOR *pos, VECTOR *norm
     }
     return g;
 }
-
 
 ParticleGroup *iParticleExplosion(s32 unused, VECTOR *pos, s32 count, s32 type, s32 id, s32 size, s32 range) {
     VECTOR mask;
@@ -2532,7 +2514,7 @@ ParticleGroup *ParticleGlassPoint(s32 unused, s32 id, VECTOR *pos) {
             ParticleStart(g, 16);
             g->flags |= 2;
         }
-        if (gobj->flags0 & 2) {
+        if (gobj->flags0 & GOBJ_FLAG0_ON) {
             ParticleInitAngle(0x555, 0, 0xFF);
             ParticleInitLifeColorFade(8, 0xFFFF);
             mStartFlags = 2;
@@ -2550,8 +2532,6 @@ ParticleGroup *ParticleGlassPoint(s32 unused, s32 id, VECTOR *pos) {
     }
     return g;
 }
-
-
 
 /* Texture coordinate of one POLY_FT3 vertex plus the clut/tpage halfword that follows it */
 typedef struct GlassUV {
@@ -3401,7 +3381,6 @@ typedef struct ParticlePolyF3 {
     /* 0x18 */ s32 xy2;
 } ParticlePolyF3;
 
-
 /* Particle display primitive (Particle + 0x28) drawn as a scaled sprite */
 typedef struct ParticleSprite {
     /* 0x00 */ u32 tag;
@@ -3830,10 +3809,8 @@ void ParticleDisplayRain(ParticleGroup *g) {
     }
 }
 
-
 static s32 mSnowBrightness = 0x50; /* snow brightness, follows the player's size */
 static s32 mParticleUnused = 0; /* .sdata, unreferenced (taken as this file's) */
-
 
 /* Snow flakes: a box of flat triangles that follows the camera */
 void ParticleUpdateSnow(ParticleGroup *g) {
@@ -4189,7 +4166,6 @@ s32 ParticleUpdateMovement(ParticleGroup *g, Particle *p) {
     return alive;
 }
 
-
 void ParticleUpdateLineMeter(ParticleGroup *g) {
     VECTOR screen;
     s32 prev = 0;
@@ -4419,7 +4395,6 @@ typedef struct ParticleLineF2 {
     /* 0x10 */ s32 xy0;
     /* 0x14 */ s32 xy1;
 } ParticleLineF2;
-
 
 /* Spent shell casings: a spinning line segment that bounces on the floor */
 void ParticleUpdateShell(ParticleGroup *g) {

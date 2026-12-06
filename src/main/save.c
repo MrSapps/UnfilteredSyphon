@@ -129,7 +129,6 @@ typedef struct _GsPOSITION {
 } _GsPOSITION;
 extern _GsPOSITION POSITION;
 
-
 void InterfaceCountdownAbort(void);
 void EGSDisplayQueueInterrupt(void (*fn)(void), s32 arg1, s32 arg2);
 void WeaponSelect(GameObjectRuntime *obj, s32 weapon, s32 arg2);
@@ -367,7 +366,6 @@ void SaveStoreContinue(void) {
     gContinueLevel = 1;
 }
 
-
 /* Bit n of a bit array that may start at any byte (see BITARRAY_SET). */
 static inline u32 BitArrayTest(void *base, s32 n) {
     u8 *p = base;
@@ -518,5 +516,4 @@ s32 SaveGetHighestLevel(void) {
 s32 SaveIsPlayerVirginal(void) {
     return mContinueData.weapon == 0;
 }
-
 

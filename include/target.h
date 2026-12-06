@@ -43,15 +43,6 @@ typedef struct TargetProfile {
 #define TARGET_SCORE_POSE 10
 #define TARGET_SCORE_MAX 15
 
-/* GameObjectInfo +0x24 read as a word (gameobj.h has it as u16 flags24): the low byte is
- * the weapon the object carries, bits 0x3000 its default weapon kind, 0x4000 friendly */
-#define GOBJ_INFO_WORD(id) (*(u32 *)&gameObjectsInfo[id].flags24)
-#define GOBJ_INFO_WEAPON(id) (*(u8 *)&gameObjectsInfo[id].flags24)
-#define GOBJ_INFO_WEAPON_KIND 0x3000
-#define GOBJ_INFO_GRENADES 0x1000
-#define GOBJ_INFO_GAS_GRENADES 0x2000
-#define GOBJ_INFO_FRIENDLY 0x4000
-
 /* Defined in target.c */
 void TargetCalcProb(s32 id);
 void TargetInit(void);

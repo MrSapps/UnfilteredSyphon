@@ -50,7 +50,6 @@ static s32 mUnused8010F650 = 0;  /* unreferenced */
 static Gobj mGobjPool[GOBJ_POOL_SIZE]; /* gobj pool */
 static Gobj *mMoveRequests[GOBJ_MOVE_REQUEST_MAX];
 
-
 extern s32 gExeTick;
 
 int ratan2(int y, int x);
@@ -140,7 +139,6 @@ void GameSysEOL(void) {
     }
     SysHalt(SYS_HALT_TITLE);
 }
-
 
 /* Level loaded: set up the player either fresh, from the continue point, or carried over. */
 static void GameSysLevelStart(SysMsg *msg) {

@@ -1085,7 +1085,6 @@ u8 CameraUpdateMoves(Camera *cam) {
     return ret;
 }
 
-
 void CameraSpringStep(CameraSpring *s);
 void CameraSpringStepXZ(CameraSpringVec *s);
 void CameraSpringStepVector(CameraSpringVec *s);
@@ -1150,7 +1149,6 @@ u8 CameraMoveStep(CameraMoveInfo *move) {
     return ret;
 }
 
-
 static inline void CameraClampAbs(s32 *v, s32 max) {
     if (max >= 0) {
         if (max < *v) {
@@ -1209,7 +1207,6 @@ void CameraSpringStep(CameraSpring *s) {
     }
 }
 
-
 void GTEMath_VectorNormal(VECTOR *in, VECTOR *out);
 
 /* 20.12 fixed point to integer, rounding away from zero. */
@@ -1217,7 +1214,6 @@ static inline s32 CameraFixRound(s32 x) {
     x = x >= 0 ? x + 0xFFF : x - 0xFFF;
     return x >= 0 ? x >> 12 : -(-x >> 12);
 }
-
 
 void CameraSpringStepXZ(CameraSpringVec *s) {
     VECTOR d;

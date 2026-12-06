@@ -340,7 +340,6 @@ typedef struct DisplayInitFlags {
     /* 0x01 */ u8 initFade; /* (re)build the fade prims */
 } DisplayInitFlags;
 
-
 /* deferred re-inits requested by EGSDisplayReinitCameras */
 typedef struct DamageInitFlags {
     /* 0x00 */ u8 initGabe;
@@ -611,7 +610,6 @@ extern DR_AREA mOTDrawAreas[10]; /* per OT draw areas */
 
 /* .data */
 VECTOR gFoo = { 0, -0xFFF, 0, 0 };
-
 
 /* hand-written: break 0, then returns through gEmergencyRA via $at */
 INCLUDE_ASM("asm/main/nonmatchings/egsdisp", EGSEmergencyBreak);

@@ -113,11 +113,11 @@ extern s16 gTaserGobjID;
 /* Weapon a gobj carries: its placement's weapon, else a grenade kind, the player's current one */
 #define GOBJ_WEAPON(id)                                                                         \
     ((id) != gPlayerOffset                                                                      \
-         ? (GOBJ_INFO_WEAPON(id) != 0                                                           \
-                ? GOBJ_INFO_WEAPON(id)                                                          \
-                : ((GOBJ_INFO_WORD(id) & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GRENADES           \
+         ? (GOBJ_INFO_WEAPON(&gameObjectsInfo[id]) != 0                                                           \
+                ? GOBJ_INFO_WEAPON(&gameObjectsInfo[id])                                                          \
+                : ((GOBJ_INFO_WORD(&gameObjectsInfo[id]) & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GRENADES           \
                        ? WEAPON_GRENADE                                                         \
-                       : ((GOBJ_INFO_WORD(id) & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GAS_GRENADES \
+                       : ((GOBJ_INFO_WORD(&gameObjectsInfo[id]) & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GAS_GRENADES \
                               ? WEAPON_GAS_GRENADE                                              \
                               : 0)))                                                            \
          : gCurrentWeapon)
@@ -216,9 +216,9 @@ void TargetScoreRange(GameObjectRuntime *rt) {
     GameObjectRuntime *other = gameObjectsInfo[target->targetId].runtime;
     s32 dist;
 
-    if (rt->npcState == 2 && other->id == gPlayerOffset) {
+    if (rt->kind == GOBJ_KIND_NPC && other->id == gPlayerOffset) {
         dist = TARGET_NPC(rt)->playerDist;
-    } else if (other->npcState == 2 && rt->id == gPlayerOffset) {
+    } else if (other->kind == GOBJ_KIND_NPC && rt->id == gPlayerOffset) {
         dist = TARGET_NPC(other)->playerDist;
     } else {
         EGSGeometry_GetFuzzyXZDistancePoint2Point(rt->move, other->move, &dist);
@@ -341,7 +341,7 @@ void TargetScoreAngle(GameObjectRuntime *rt) {
     if (angle > 0x800) {
         angle = 0x1000 - angle;
     }
-    if (rt->npcState == 2) {
+    if (rt->kind == GOBJ_KIND_NPC) {
         NPCPickAimer(rt->id, angle);
     }
     if (rt->id == gPlayerOffset) {
@@ -474,15 +474,15 @@ void TargetSetThreatLevel(s32 id) {
     target = rt->target;
     if (target->targetId < 0
         || (rt->id != gPlayerOffset
-                ? GOBJ_INFO_WEAPON(rt->id) == 0
-                      && (kind = GOBJ_INFO_WORD(rt->id) & GOBJ_INFO_WEAPON_KIND) != GOBJ_INFO_GRENADES
+                ? GOBJ_INFO_WEAPON(&gameObjectsInfo[rt->id]) == 0
+                      && (kind = GOBJ_INFO_WORD(&gameObjectsInfo[rt->id]) & GOBJ_INFO_WEAPON_KIND) != GOBJ_INFO_GRENADES
                       && kind != GOBJ_INFO_GAS_GRENADES
                 : gCurrentWeapon == 0)) {
         target->unkB8 = 0;
         target->threat = 0;
         target->flags &= ~TARGET_FLAG_ENGAGED;
         target->unkB0 = target->unkAC;
-    } else if (rt->npcState != 2 || rt->npc->unk48 == 2) {
+    } else if (rt->kind != GOBJ_KIND_NPC || rt->npc->unk48 == 2) {
         if (target->threat < 0xAB8) {
             target->unkB8 = 0;
         }
@@ -527,7 +527,7 @@ u8 TargetCanSee(GameObjectRuntime *rt, s32 targetId, u8 wide) {
     if (!(t->target->flags & TARGET_FLAG_TARGETABLE)) {
         goto invisible;
     }
-    if (t->flags23 & 2) {
+    if (t->flags23 & GOBJ_FLAG23_DISABLED) {
         goto invisible;
     }
     me = rt->move->pos;
@@ -642,7 +642,7 @@ int TargetFindNearest(rt)
     alt = -1;
     altDist = gActivationDistance;
     bestDist = altDist;
-    if (rt->npcState == 2) {
+    if (rt->kind == GOBJ_KIND_NPC) {
         best = gPlayerOffset;
         if (rt->npc != NULL && (rt->npc->flags & 1)) {
             best = NPCPickNPCTarget(rt->id);
@@ -701,7 +701,6 @@ void TargetInit(void) {
     }
     mTargetProfiles[1].engageStep = *(u16 *)(gLevData + 0x4C);
 }
-
 
 void TargetInitGobj(GameObjectRuntime *rt, TargetInfo *target, s32 kind, u8 arg3) {
     int i;
@@ -798,7 +797,7 @@ int TargetFindNext(GameObjectRuntime *rt) {
             } else {
                 ok = 1;
             }
-            if ((other->target->flags & TARGET_FLAG_IN_SIGHT) && other->npcState == 2 && ok && id != rt->id && id != cur->id
+            if ((other->target->flags & TARGET_FLAG_IN_SIGHT) && other->kind == GOBJ_KIND_NPC && ok && id != rt->id && id != cur->id
                 && TargetCanSee(rt, other->id, 0)) {
                 VECTOR opos;
                 s32 angle;
@@ -898,7 +897,7 @@ void TargetAimCAS(s16 id) {
     if (((rt->target->targetId >= 0
           && (t = gameObjectsInfo[rt->target->targetId].runtime, !(rt->cas->flags & 0x200)) && !gPlayerFlashlight)
          || (gTargetModeFlag && rt->target->targetId >= 0 && (rt->target->flags & TARGET_FLAG_IN_SIGHT)))
-        && (!(t->npcState == 1 || t->npcState == 2)
+        && (!(t->kind == GOBJ_KIND_PLAYER || t->kind == GOBJ_KIND_NPC)
             || ((t->anim->model->flags & GOBJ_MODEL_FLAG_400000) && !(t->anim->unk00[8] & 0x10) && t->move != NULL))
         && t->target != NULL && t->move != NULL) {
         AnimateGobjRequestAim(rt, NULL, 0, 0);
@@ -984,7 +983,7 @@ void TargetAcquire(GameObjectRuntime *rt, s32 mode) {
 
     target = rt->target;
     prev = target->targetId;
-    if (rt->npcState == 2) {
+    if (rt->kind == GOBJ_KIND_NPC) {
         id = -1;
         if (rt->npc->flags & 0x20000000) {
             s32 ref = gameObjectsInfo[rt->id].refId;
@@ -1099,7 +1098,7 @@ s32 TargetShoot(GameObjectRuntime *rt, u8 canHit) {
         DamageGOBJ(rt->id, rt->id, target->shotGobj, WEAPON_INFO(weapon).damageFar, DAMAGE_ACTION_ARMOR);
     }
     ref = gameObjectsInfo[rt->id].refId;
-    if (ref >= 0 && rt->npcState == 2 && ref != target->shotGobj && (rt->npc->flags & NPC_FLAG_GUARDS_REF)) {
+    if (ref >= 0 && rt->kind == GOBJ_KIND_NPC && ref != target->shotGobj && (rt->npc->flags & NPC_FLAG_GUARDS_REF)) {
         r = gameObjectsInfo[ref].runtime;
         type = GOBJ_TYPE(r->id);
         if ((type == GOBJ_TYPE_37 || type == GOBJ_TYPE_2C) && r->healthInfo->health > 0) {
@@ -1159,7 +1158,7 @@ s32 TargetShoot(GameObjectRuntime *rt, u8 canHit) {
             target->shotCount = 100;
         }
     }
-    if (rt->npcState == 2) {
+    if (rt->kind == GOBJ_KIND_NPC) {
         if (t->id == gPlayerOffset && NPCDoNoDamage(rt->id)) {
             value = 0;
         }
@@ -1172,14 +1171,14 @@ s32 TargetShoot(GameObjectRuntime *rt, u8 canHit) {
     if (!canHit || value <= 0 || value < rand() % 100) {
         VECTOR v;
 
-        if (rt->npcState == 2) {
+        if (rt->kind == GOBJ_KIND_NPC) {
             GameObjectRuntime *vic;
 
             vic = NULL;
             if (rt->target->losVictim >= 0) {
                 vic = gameObjectsInfo[rt->target->losVictim].runtime;
             }
-            if (vic != NULL && !(vic->npcState == 1 || vic->npcState == 2) && vic->healthInfo->health > 0) {
+            if (vic != NULL && !(vic->kind == GOBJ_KIND_PLAYER || vic->kind == GOBJ_KIND_NPC) && vic->healthInfo->health > 0) {
                 s32 saved = target->targetId;
 
                 target->targetId = -1;

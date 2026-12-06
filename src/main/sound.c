@@ -82,7 +82,6 @@ extern s32 npcList[6];
 /* system.h's SysInfo (system.h's sound prototypes disagree with this file) */
 extern s32 gPlayerOffset;
 
-
 s32 CDPosToLong(CdlFILE *file);
 int printf(const char *fmt, ...);
 void SetStereoMode(s32 flag);
@@ -155,14 +154,10 @@ static XARandTable32 mCasAnimXATable = { 0, { 0x285, 0x286, 0x287, -1 } }; /* So
 #define EXCITE_SHOOTING 10
 s8 mExciteLevelModTable[11] = { 10, 6, 6, 6, 10, 0, 1, 25, 25, 75, 25 };
 
-
-
-
 typedef struct SoundNPC {
     /* 0x00 */ u8 unk00[0x51];
     /* 0x51 */ u8 unk51;
 } SoundNPC;
-
 
 s32 WhereIsThisFilePlease(char *name) {
     CdlFILE file;

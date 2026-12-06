@@ -236,7 +236,7 @@ void GobjLOSLoop(LOSQuery *query, s32 type, u8 forcedOnly) {
         gobj = node->u.gobj;
         model = (LOSModel *)gobj->anim->model;
         objType = GOBJ_TYPE(gobj->id);
-        state = gobj->npcState;
+        state = gobj->kind;
         f = 0;
         if (objType == 0x2C || objType == 0x62 || objType == 0x38 || objType == 0x1E || state == 9) {
             f = 1;
@@ -505,7 +505,7 @@ void LOSSortHits(void) {
         hit->z = LOSCalculateZ(hit->point.vx, hit->point.vy, hit->point.vz);
         if (isGobj) {
             runtime = gameObjectsInfo[hit->owner->id & 0x3FF].runtime;
-            if (runtime != NULL && (u32)(runtime->npcState - 1) < 2) {
+            if (runtime != NULL && (u32)(runtime->kind - 1) < 2) {
                 mtx = &runtime->anim->frame->matrix;
                 hit->z = LOSCalculateZ(mtx->t[0], -mtx->t[1], mtx->t[2]);
             }
@@ -596,7 +596,6 @@ s32 iCobjHandleCollisionBox_RegisterBox(GameObjectRuntime *gobj, GameObjectRunti
     s32 k;
     s32 a;
     s32 s;
-
 
     bounds = ((LOSModel *)gobj->anim->model)->bounds;
     t = bounds.min.vy;
@@ -803,7 +802,7 @@ void GobjCollideLoop(GameObjectRuntime *gobj) {
 
                     target = gameObjectsInfo[anim->id & 0x3FF].runtime;
                     modelFlags = model->flags;
-                    isCharacter = (u32)(target->npcState - 1) < 2;
+                    isCharacter = (u32)(target->kind - 1) < 2;
 #line 645
                     ASSERT(boxCount < 15);
                     if (isCharacter) {

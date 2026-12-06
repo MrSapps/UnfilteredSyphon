@@ -299,7 +299,7 @@ void iTextPlaceMarker(TextString *s, s32 index) {
         pos.vy = gobj->anim->frame->matrix.t[1];
         pos.vz = gobj->anim->frame->matrix.t[2];
         pos.vy = -pos.vy;
-        if (gobj->npcState == 2) {
+        if (gobj->kind == GOBJ_KIND_NPC) {
             if (!(((TextNPC *)gobj->npc)->flags & NPC_SHOWS_MARKER)) {
                 iTextExpire(s);
                 return;

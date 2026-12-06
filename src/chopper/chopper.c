@@ -24,12 +24,6 @@ static const char mEmptyString[] = "";
 
 /* Object messages (SysMsg.id) */
 
-/* GameObjectRuntime.flags0 */
-#define GOBJ_FLAG_USED 0x20
-#define GOBJ_FLAG_DEAD 0x80
-/* GameObjectRuntime.flags23 */
-#define GOBJ_F23_KEEP_ACTIVE 0x01 /* never deactivated by distance */
-#define GOBJ_F23_DISABLED 0x02    /* not drawn or updated */
 /* ChopperAnim.flags8 */
 #define ANIM_FLAG_HIDDEN 0x08
 /* ChopperGobj.flags1: strafing pass ticks left (low 7 bits) */
@@ -63,8 +57,6 @@ static const char mEmptyString[] = "";
 /* Damage levels (ChopperGobj.state) */
 #define CHOPPER_HEAVY_DAMAGE 3 /* on fire, searchlight out */
 #define CHOPPER_DESTROYED 4
-#define NPC_STATE_NPC 2
-#define NPC_STATE_CHOPPER 8
 
 #define SPOTLIGHT_MAX 4
 
@@ -151,14 +143,12 @@ typedef struct ChopperGobj {
     /* 0x1C */ ChopperNPC *npc;
     /* 0x20 */ u8 unk20;
     /* 0x21 */ u8 unk21;
-    /* 0x22 */ u8 npcState;
+    /* 0x22 */ u8 kind;
     /* 0x23 */ u8 flags23;
 } ChopperGobj;
 
 /* gameObjectsInfo[id], with the scaled index added first */
 #define OBJ_INFO_AT(id) ((GameObjectInfo *)((id) * sizeof(GameObjectInfo) + (u32)gameObjectsInfo))
-/* GameObjectInfo.flags24's low byte: the weapon of an NPC */
-#define OBJ_INFO_WEAPON(info) (*(u8 *)&(info)->flags24)
 
 /* Line of sight request for _LOSPoint2Point (LOSRequest in los.c) */
 typedef struct LOSQuery {
@@ -217,7 +207,6 @@ typedef struct Briefing {
     /* 0x0C */ s32 count;
     /* 0x10 */ char **objectives;
 } Briefing;
-
 
 static char *mPreSwitchBriefingText[2] = {
     "INCOMING FROM LIAN:\n\nGabe, they've found me, and I'm under heavy fire.  These woods are "
@@ -454,8 +443,8 @@ static void ChopperActivate(void) {
     } else {
         EGSDisplayFlashlightOff(&mSearchlight);
     }
-    mChopper->flags23 &= ~GOBJ_F23_DISABLED;
-    mChopper->flags23 |= GOBJ_F23_KEEP_ACTIVE;
+    mChopper->flags23 &= ~GOBJ_FLAG23_DISABLED;
+    mChopper->flags23 |= GOBJ_FLAG23_ALWAYS_ACTIVE;
     CobjAddBulletCollisionBoxGobj(mChopper, 1, 0, 0);
     SysExeTickQueueTimer((void (*)(s32))ChopperStartUpdates, 1, 0);
 }
@@ -470,8 +459,8 @@ static void ChopperActivateAfterRadio(void) {
 }
 
 static void ChopperDeactivate(void) {
-    mChopper->flags23 |= GOBJ_F23_DISABLED;
-    mChopper->flags23 &= ~GOBJ_F23_KEEP_ACTIVE;
+    mChopper->flags23 |= GOBJ_FLAG23_DISABLED;
+    mChopper->flags23 &= ~GOBJ_FLAG23_ALWAYS_ACTIVE;
     CobjRemoveBulletCollisionBoxGobj(mChopper);
 }
 
@@ -486,14 +475,13 @@ static u8 ChopperSpotHasTroops(s32 id) {
     return ret;
 }
 
-
 /* Chopper object init (message 2). */
 static void ChopperObjInit(s32 id) {
     VECTOR box[2];
     s32 pathInfo = 0;
 
     mChopper = (ChopperGobj *)gameObjectsInfo[id].runtime;
-    mChopper->npcState = NPC_STATE_CHOPPER;
+    mChopper->kind = GOBJ_KIND_CHOPPER;
     LevelCreateGOBJ(mChopper->id, 0);
     mChopper->cas = 0;
     mChopper = (ChopperGobj *)gameObjectsInfo[id].runtime;
@@ -606,7 +594,7 @@ static void ChopperLevelStart(void) {
     mGunAim.vx = mGunPos.vx + ofs.vx;
     mGunAim.vy = mGunPos.vy + ofs.vy;
     mGunAim.vz = mGunPos.vz + ofs.vz;
-    OBJ_INFO_WEAPON(&gameObjectsInfo[mChopper->id]) = WEAPON_CHAIN_GUN;
+    GOBJ_INFO_WEAPON(&gameObjectsInfo[mChopper->id]) = WEAPON_CHAIN_GUN;
     WeaponReplace(mChopper);
     EGSFrameUpdateHierarchy(mChopper->anim->frame);
     EGSDisplayFlashlightInit(&mSearchlight);
@@ -622,7 +610,6 @@ static void ChopperLevelStart(void) {
 }
 
 static const s32 strafeTurnStep = 0xB; /* strafing pass: yaw step around the player */
-
 
 /* The zero-initialised VECTOR locals live in .rodata (after strafeTurnStep). The
  * mSpotPosX/mSpotPosY aliases, sched barriers and register pins reproduce the original's
@@ -1240,7 +1227,6 @@ void ChopperTargeting(s32 *mode, u8 *active) {
     ChopperGobj *hit;
     s32 action;
 
-
     *active = mAirborne;
     *mode = mThreat;
     mChopper->target->targetId = gPlayerOffset;
@@ -1300,7 +1286,7 @@ void ChopperTargeting(s32 *mode, u8 *active) {
         }
         if (hitId >= 0) {
             hit = (ChopperGobj *)gameObjectsInfo[hitId].runtime;
-            if (hit->npcState != NPC_STATE_NPC || hit->healthInfo->health <= 0) {
+            if (hit->kind != GOBJ_KIND_NPC || hit->healthInfo->health <= 0) {
                 dmg = gWeaponInfo[WEAPON_CHAIN_GUN].damageNear;
             } else {
                 fire = 0;
@@ -1411,7 +1397,7 @@ static void ChopperDestroyedCallback(s16 id) {
     if (GOBJ_TYPE(id) == CHOPPER_TYPE_RADAR) {
         rt = gameObjectsInfo[id].runtime;
         if (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_DISABLE_RADAR))) {
-            rt->flags0 |= GOBJ_FLAG_USED;
+            rt->flags0 |= GOBJ_FLAG0_USED;
             SysPlayXA(XA_RADAR_DISABLED, 0, 1);
             SysExeTickQueueTimer((void (*)(s32))ChopperActivateAfterRadio, 0x1CC, 0);
             mActivationPending = 1;
@@ -1535,7 +1521,7 @@ void CHOPPERObjDispatch(SysMsg *msg) {
         u8 visible;
 
         ChopperFly(&visible);
-        if (mChopper->flags23 & GOBJ_F23_DISABLED) {
+        if (mChopper->flags23 & GOBJ_FLAG23_DISABLED) {
             break;
         }
         ChopperAimGunAndLight(visible);
@@ -1587,8 +1573,8 @@ void CHOPPERObjDispatch(SysMsg *msg) {
                 p.vz = chopperPos.vz - v.vz;
                 ParticleSmoke(-1, &p, &gExploDir, 0x1000, 1);
             }
-        } else if (!(mChopper->flags0 & GOBJ_FLAG_DEAD)) {
-            mChopper->flags0 |= GOBJ_FLAG_DEAD;
+        } else if (!(mChopper->flags0 & GOBJ_FLAG0_DEAD)) {
+            mChopper->flags0 |= GOBJ_FLAG0_DEAD;
             mChopper->state = CHOPPER_DESTROYED;
             if (gObjectives != NULL) {
                 if (!(gObjectives->unk18 & (1 << OBJ_SHOOT_DOWN_CHOPPER))) {

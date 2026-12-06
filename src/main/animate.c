@@ -1,5 +1,6 @@
 #include "common.h"
 #include "onevector.h"
+#include "gameobj.h"
 #include "scratch.h"
 #include "animate.h"
 
@@ -44,7 +45,7 @@ typedef struct AnimGobj {
     /* 0x10 */ AnimCharState *state;
     /* 0x14 */ s16 *id; /* gameObjectsInfo index */
     /* 0x18 */ u8 unk18[0xA];
-    /* 0x22 */ u8 unk22;
+    /* 0x22 */ u8 kind;
 } AnimGobj;
 
 /* Per-object animation request slot */
@@ -69,14 +70,6 @@ typedef struct AnimSlot {
 
 #define ANIM_SLOT_MAX 7
 
-typedef struct AnimGameObjectInfo {
-    /* 0x00 */ u8 unk00[0x24];
-    /* 0x24 */ u32 flags24; /* low byte: object class */
-    /* 0x28 */ u8 unk28[0xC];
-    /* 0x34 */ void *runtime;
-    /* 0x38 */ u8 unk38[0x14];
-} AnimGameObjectInfo; /* size 0x4C */
-
 /* .bss */
 static MATRIX mElectrocuteHeadPrev; /* taser: bone rotations before the shock */
 static MATRIX mElectrocuteHand1Prev;
@@ -85,7 +78,6 @@ static MATRIX mElectrocuteHeadWorld;
 static MATRIX mElectrocuteHand1World;
 static MATRIX mElectrocuteHand2World;
 static AnimSlot mAnimSlots[ANIM_SLOT_MAX];
-extern AnimGameObjectInfo *gameObjectsInfo;
 
 static const VECTOR sAnimZeroVector = { 0, 0, 0, 0 };
 
@@ -1014,11 +1006,7 @@ void iAnimateAimTrack(AnimSlot *slot) {
     EGSFrameUpdateHierarchy(gobj->anim->frame);
 }
 
-#define OBJ_CLASS(id) (*(u8 *)&gameObjectsInfo[id].flags24)
-#define OBJ_SEX(id) (gameObjectsInfo[id].flags24 & 0x3000)
-/* Weapon an object holds: its class byte, else by the 0x3000 bits (0x1000 -> 0x13, 0x2000 -> 0x14) */
-#define OBJ_WEAPON(id)                                                                                 \
-    (OBJ_CLASS(id) != 0 ? OBJ_CLASS(id) : OBJ_SEX(id) != 0x1000 ? (OBJ_SEX(id) == 0x2000 ? 0x14 : 0) : 0x13)
+#define OBJ_WEAPON(id) GOBJ_INFO_NPC_WEAPON(&gameObjectsInfo[id])
 
 /* Sets the slot's aim type / two-handedness from the character state and held weapon; 0 if it can't aim. */
 u8 iAnimateSlotSetAimType(AnimSlot *slot) {
@@ -1111,7 +1099,7 @@ void AnimateProcess(u8 paused) {
             continue;
         }
         if (mAnimSlots[i].aimRequest) {
-            if ((gobj->unk22 == 1 || gobj->unk22 == 2) && (gobj->anim->master->flags & 0x400000) &&
+            if ((gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) && (gobj->anim->master->flags & 0x400000) &&
                 !(gobj->anim->flags & 0x10) && gobj->runtime) {
                 s32 one = 1;
                 if (mAnimSlots[i].unk14 == one) {
@@ -1208,7 +1196,6 @@ static s32 iAnimateGetSlot(AnimGobj *gobj, u8 *mode) {
     mAnimSlots[i].mode = m;
     return i;
 }
-
 
 void AnimateGobjRequestAim(AnimGobj *gobj, VECTOR *target, u8 arg, u8 mode) {
     VECTOR aim;
@@ -1375,7 +1362,7 @@ void AnimateGobjElectrocute(AnimGobj *gobj) {
     s32 i;
     AnimFrame *bone;
 
-    if ((gobj->unk22 == 1 || gobj->unk22 == 2) && (gobj->anim->master->flags & 0x400000) &&
+    if ((gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) && (gobj->anim->master->flags & 0x400000) &&
         !(gobj->anim->flags & 0x10) && gobj->runtime) {
         i = 0;
         iAnimateRestoreWorldRotation(gobj->anim->bones[14], &mElectrocuteHeadPrev, &mElectrocuteHeadWorld);
@@ -1447,7 +1434,7 @@ void iAnimateAimPose(AnimSlot *slot) {
 
     gobj = slot->gobj;
     moving = slot->unk00;
-    if (!((gobj->unk22 == 1 || gobj->unk22 == 2) && (gobj->anim->master->flags & 0x400000) &&
+    if (!((gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) && (gobj->anim->master->flags & 0x400000) &&
           !(gobj->anim->flags & 0x10) && gobj->runtime)) {
         return;
     }
@@ -1619,5 +1606,4 @@ void iAnimateAimPose(AnimSlot *slot) {
         EGSFrameUpdateHierarchy(gobj->anim->frame);
     }
 }
-
 

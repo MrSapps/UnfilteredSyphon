@@ -76,7 +76,6 @@ typedef struct PlayerCollPhys {
     /* 0xB0 */ s32 unkB0;
 } PlayerCollPhys;
 
-
 /* Collision contact (0x88 bytes) */
 typedef struct PlayerContact {
     /* 0x00 */ u8 unk00[0x88];
@@ -221,23 +220,15 @@ extern WeaponInfo gWeaponInfo[];
 
 #define WEAPON_TASER 0xE
 
-/* GameObjectInfo.flags24 viewed as the NPC weapon word: low byte = weapon, 0x3000 = default kind */
-#define GOBJINFO_WEAPON(info) (*(u8 *)&(info)->flags24)
-#define GOBJINFO_WORD24(info) (*(u32 *)&(info)->flags24)
-/* Weapon an object holds (no player special case), as one expression (see weapon.c) */
-#define GOBJINFO_NPC_WEAPON(info)                                                            \
-    (GOBJINFO_WEAPON(info) != 0                ? GOBJINFO_WEAPON(info)                        \
-     : (GOBJINFO_WORD24(info) & 0x3000) != 0x1000 ? ((GOBJINFO_WORD24(info) & 0x3000) == 0x2000 ? 0x14 : 0) \
-                                               : 0x13)
 
 static inline s32 WeaponOfGobj(Gobj *gobj) {
     s32 weapon;
     s32 kind;
 
     if (gobj->id != gPlayerOffset) {
-        weapon = GOBJINFO_WEAPON(&gameObjectsInfo[gobj->id]);
+        weapon = GOBJ_INFO_WEAPON(&gameObjectsInfo[gobj->id]);
         if (weapon == 0) {
-            kind = GOBJINFO_WORD24(&gameObjectsInfo[gobj->id]) & 0x3000;
+            kind = GOBJ_INFO_WORD(&gameObjectsInfo[gobj->id]) & GOBJ_INFO_WEAPON_KIND;
             if (kind != 0x1000) {
                 weapon = kind == 0x2000 ? 0x14 : 0;
             } else {
@@ -252,8 +243,8 @@ static inline s32 WeaponOfGobj(Gobj *gobj) {
 
 /* Whether the object's weapon is not the taser (NPCs without a weapon byte never have one). */
 #define GOBJ_WEAPON_NOT_TASER(g)                                                                       \
-    ((g)->id != gPlayerOffset ? (GOBJINFO_WEAPON(&gameObjectsInfo[(g)->id]) == 0 ||                     \
-                                 GOBJINFO_WEAPON(&gameObjectsInfo[(g)->id]) != WEAPON_TASER)            \
+    ((g)->id != gPlayerOffset ? (GOBJ_INFO_WEAPON(&gameObjectsInfo[(g)->id]) == 0 ||                     \
+                                 GOBJ_INFO_WEAPON(&gameObjectsInfo[(g)->id]) != WEAPON_TASER)            \
                               : gCurrentWeapon != WEAPON_TASER)
 
 extern s32 gCASJoystickGobjID;
@@ -524,7 +515,7 @@ void PLAYERObjDispatch(SysMsg *msg) {
         gobj->target->unkB4 = 4;
         gobj->target->unkB8 = 0;
         gTargetModeFlag = 0;
-        PlayerCASInit(gobj, gWeaponInfo[gobj->id != gPlayerOffset ? GOBJINFO_NPC_WEAPON(&gameObjectsInfo[gobj->id])
+        PlayerCASInit(gobj, gWeaponInfo[gobj->id != gPlayerOffset ? GOBJ_INFO_NPC_WEAPON(&gameObjectsInfo[gobj->id])
                                                                   : gCurrentWeapon]
                                 .holdType);
         gCASJoystickGobjID = gobj->id;
@@ -634,7 +625,7 @@ void PLAYERObjDispatch(SysMsg *msg) {
         }
         break;
     case MSG_TOUCH:
-        if (GOBJ_TYPE(msg->from) == 0x20 || gameObjectsInfo[msg->from].runtime->npcState == 9) {
+        if (GOBJ_TYPE(msg->from) == 0x20 || gameObjectsInfo[msg->from].runtime->kind == GOBJ_KIND_DOOR) {
             mInHazard = 1;
             gobj->move->collFlags |= 0x40000;
         }
@@ -766,19 +757,19 @@ void PlayerCreate(Gobj *gobj, struct EGSFrame **frameOut, MoveInfo *move) {
         mGrenadeGobj[i]->cas = NULL;
         mGrenadeGobj[i]->id = GOBJ_ID_666;
         /* one u8 v for both constants: after the loop cse2 knows v = 0x13, so the later
-         * npcState/released 1 is a new constant (s1) rather than the in-loop QImode 1 */
+         * kind/released 1 is a new constant (s1) rather than the in-loop QImode 1 */
         v = 1;
         mGrenadeGobj[i]->flags0 = v;
         v = 0x13;
-        mGrenadeGobj[i]->unk04 = v;
+        mGrenadeGobj[i]->typeData = v;
     }
     gobj->flags23 = 0;
     gobj->healthInfo = (GameObjectHealth *)gameObjectsInfo[gobj->id].unk38;
-    /* empty do-while(0): its loop notes are a sched barrier, keeping the npcState store after
+    /* empty do-while(0): its loop notes are a sched barrier, keeping the kind store after
      * the healthInfo computation (it ends up in the jal delay slot) */
     do {
     } while (0);
-    gobj->npcState = 1;
+    gobj->kind = GOBJ_KIND_PLAYER;
     EGSDisplayFlashlightInit(&gPlayerFlashlight);
     EGSDisplayFlashlightFrame(&gPlayerFlashlight, gobj->anim->frames[0], 1);
     EGSDisplayFlashlightParams(&gPlayerFlashlight, gLevData->flashlightR, gLevData->flashlightG, gLevData->flashlightB);
@@ -1047,8 +1038,6 @@ void PlayerJumpCASAnimCB(s16 id, u32 action) {
     PlayerJumpFeet(gameObjectsInfo[id].runtime, action);
 }
 
-
-
 void CollisionGobjSetModeEdgeGrab(Gobj *gobj, EdgeGrabProbe *probe);
 
 void PlayerEdgeGrabCASAnimCB(s16 id, s32 action, s32 frame) {
@@ -1140,7 +1129,7 @@ void PlayerUseStart(Gobj *gobj, Gobj *used, struct GameCamSlot *slot, s32 camera
         pos.vz = used->anim->frame->matrix.t[2];
         pos.vy = -pos.vy;
     }
-    if (used->npcState != 9) {
+    if (used->kind != GOBJ_KIND_DOOR) {
         MovementGobjTeleport_ByXZLookAtPoint(gobj, NULL, &pos, 0);
     }
 }
@@ -1259,16 +1248,16 @@ void PlayerUseCAS(s16 id, s32 action) {
     if (done && id >= 0 && id == gCASJoystickGobjID) {
         if (action == 0x22 && D_801103BE != -1) {
             used = gameObjectsInfo[D_801103BE].runtime;
-            camera = used->unk04;
+            camera = used->typeData;
             if (camera != -1) {
                 if (GOBJ_TYPE(camera) == 0x22) {
-                    ObjectTeleportPlayer(camera, used->npcState != 9 ? -2 : -1);
+                    ObjectTeleportPlayer(camera, used->kind != GOBJ_KIND_DOOR ? -2 : -1);
                     camera = gameObjectsInfo[camera].refId;
                 }
                 if (GOBJ_TYPE(camera) == 0x77) {
                     PlayerUseStart(gobj, used, &mUseCameraSlot, camera);
                 }
-            } else if (used->npcState == 2) {
+            } else if (used->kind == GOBJ_KIND_NPC) {
                 PlayerUseStart(gobj, used, &mUseCameraSlot, ObjectInvisibleMatchToRefID(used->id, 0x77));
             }
             JoystickDirInputDeactivate(-1, 0);
@@ -1300,7 +1289,7 @@ void PlayerChangeWpnCAS(s16 id, s32 action) {
     case 0x25:
         InterfaceWeaponSelect(0, 0);
         WeaponReplace(gobj);
-        hold = gWeaponInfo[GOBJINFO_NPC_WEAPON(&gameObjectsInfo[gobj->id])].holdType;
+        hold = gWeaponInfo[GOBJ_INFO_NPC_WEAPON(&gameObjectsInfo[gobj->id])].holdType;
         if (gPlayerFlashlight.on) {
             PlayerFlashlightSet(0);
         }
@@ -1312,7 +1301,7 @@ void PlayerChangeWpnCAS(s16 id, s32 action) {
             CASRequestAction(id, 0x27);
             break;
         case 1:
-            if (GOBJINFO_NPC_WEAPON(&gameObjectsInfo[gobj->id]) == 0x15) {
+            if (GOBJ_INFO_NPC_WEAPON(&gameObjectsInfo[gobj->id]) == 0x15) {
                 CASRequestAction(gobj->id, 0x2B);
                 PlayerFlashlightSet(1);
             }
@@ -1384,12 +1373,11 @@ void PlayerShootCASAnimCB(s16 id, s32 action, s32 frame) {
     }
 }
 
-
 #define WEAPON_IS_GRENADE(w) ((u32)((w) - 0x13) < 2)
 
 /* Player fire button: action 7 pressed, 8 released. */
 void iPlayerShoot(Gobj *gobj, s32 action) {
-    s32 weapon = gobj->id != gPlayerOffset ? GOBJINFO_NPC_WEAPON(&gameObjectsInfo[gobj->id]) : gCurrentWeapon;
+    s32 weapon = gobj->id != gPlayerOffset ? GOBJ_INFO_NPC_WEAPON(&gameObjectsInfo[gobj->id]) : gCurrentWeapon;
     s32 rounds;
     s32 clips;
     Gobj *target;
@@ -1521,7 +1509,7 @@ void iPlayerShoot(Gobj *gobj, s32 action) {
         }
         if (WEAPON_IS_GRENADE(weapon) && mGrenadeGobj[0]->flags0 != 0 && rounds != 0) {
             mGrenadeGobj[0]->flags0 = 0;
-            mGrenadeGobj[0]->unk04 = weapon;
+            mGrenadeGobj[0]->typeData = weapon;
             CASRequestAction(gobj->id, 0x3A);
             WeaponSubRound(gobj);
             return;
@@ -1634,7 +1622,7 @@ void iWeaponGrenadeCB(Gobj *grenade) {
     void *display = gCamera->display;
 
     pos = grenade->move->pos;
-    kind = grenade->unk04;
+    kind = grenade->typeData;
     if (grenade->flags1++ > 60) {
         EGSDisplayDeleteAnim(display, grenade->anim);
         pos = grenade->move->pos;
@@ -1682,7 +1670,7 @@ void iWeaponGrenadeCB(Gobj *grenade) {
         if (id >= 0) {
             hit = gameObjectsInfo[id].runtime;
         }
-        if (hit == NULL || (u32)(hit->npcState - 1) >= 2 || hit->healthInfo->health == -1) {
+        if (hit == NULL || (u32)(hit->kind - 1) >= 2 || hit->healthInfo->health == -1) {
             npcGrenadeLanded(grenade != mGrenadeGobj[0]);
             push.vx = hitPos.vx - next.vx;
             push.vy = hitPos.vy - next.vy;

@@ -73,8 +73,6 @@ typedef struct JoyMoveView {
     /* 0x1A4 */ u32 edgeFlags;
 } JoyMoveView;
 
-
-
 /* Combined directional input per stick (JoyController.sticks, 0x3C bytes). */
 typedef struct JoyStickState {
     /* 0x00 */ VECTOR dir;
@@ -234,7 +232,6 @@ typedef struct ReactionEntry {
     /* 0xC */ s32 result;        /* 0 terminates the table */
 } ReactionEntry;
 
-
 /* First reaction of btn matching key (moving)/mask (buttons)/CAS flags; returns its action (0 if none). */
 s32 iJoyReactionLookup(JoyBtnInfo *btn, u8 key, u32 mask, GameObjectRuntime *rt) {
     ReactionEntry *e;
@@ -330,7 +327,6 @@ void iJoyInitButtonsMode7(void) {
         mJoyBtnInfo[7][i] = mJoyBtnInfo[0][i];
     }
 }
-
 
 void iJoyInitButtonsMode0(void);
 void iJoyInitButtonsMode1(void);
@@ -755,9 +751,6 @@ void iJoyUpdateDirActive(JoyController *joy) {
     }
 }
 
-
-
-
 void iJoyLoadDirMasks(JoyController *joy) {
     JoyDirInfo *dirs = joy->dirs;
     JoyDirDefault *defaults;
@@ -803,7 +796,6 @@ void iJoyClearTurnOverride(JoyController *joy) {
 }
 
 s32 EGSMathFIXMul(s32 a, s32 b);
-
 
 /* Joystick-side view of a CharacterMovement (movement.c) for turning. */
 typedef struct JoyTurnMove {
@@ -859,7 +851,6 @@ static inline void JoyAngleToForward(VECTOR *angle, VECTOR *fwd) {
 static inline void JoyArctan(s32 y, s32 x, s32 *out) {
     *out = ratan2(y, x);
 }
-
 
 /* Convert between camera-relative stick input and world XZ (toWorld: 1). */
 void iJoyLocalToWorld(VECTOR *local, VECTOR *world, u8 toWorld) {
@@ -945,7 +936,6 @@ typedef struct JoyCollInfo {
      ((JoyCollInfo *)(gobj)->move->coll)->mode == 1)
 
 #define JOY_VEC_NONZERO(v) ((v).vx != 0 || (v).vy != 0 || (v).vz != 0)
-
 
 #define JOY_WRAP_ANGLE(a)          \
     if ((a) > 0x800) {             \
@@ -1439,7 +1429,6 @@ s32 iJoyLookStick(JoyController *joy) {
     }
     return 1;
 }
-
 
 /* Joystick-side view of MovementInfo.charMove (movement.c's CharacterMovement). */
 typedef struct JoyCharMove {

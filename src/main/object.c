@@ -160,10 +160,8 @@ static inline u8 ObjectIsInactive(s32 id) {
     return ret;
 }
 
-
-
-/* Gobj.unk04 as a word (damage state of multi-part objects) */
-#define GOBJ_STATE(g) (*(u32 *)&(g)->unk04)
+/* Gobj.typeData as unsigned (damage state of multi-part objects) */
+#define GOBJ_STATE(g) (*(u32 *)&(g)->typeData)
 
 /* GameObjectHealth with the fields used here */
 typedef struct GobjHealth {
@@ -261,8 +259,8 @@ ObjectCallback ObjectSetMovieDoneCallback(ObjectCallback cb) {
 }
 
 void ObjectRemoveAndIgnoreBulletHoles(Gobj *gobj) {
-    if (gobj->unk20[0] & 0x80) {
-        gobj->unk20[0] &= 0x7F;
+    if (gobj->flags20 & GOBJ_FLAG20_BULLET_HOLES) {
+        gobj->flags20 &= 0x7F;
         EGSDisplayRemoveDamage();
     }
 }
@@ -321,7 +319,7 @@ GameObjectRuntime *ObjectMatchToRefIDByCatID(s16 id, s16 category) {
     for (i = 0; i < gLevelGameObjCount; i++) {
         if (!ObjectIsInactive(i)) {
             gobj = gameObjectsInfo[i].runtime;
-            if (gobj != NULL && category == gobj->npcState && gameObjectsInfo[i].refId == id) {
+            if (gobj != NULL && category == gobj->kind && gameObjectsInfo[i].refId == id) {
                 return gobj;
             }
         }
@@ -395,7 +393,7 @@ void ObjectRefMultiSYSPOSTMSG0(s32 id, s32 msg, s32 priority) {
         ref = gameObjectsInfo[ref].refId;
         if (ref != -1) {
             gobj = gameObjectsInfo[ref].runtime;
-            if (gobj != NULL && gobj->npcState == 4) {
+            if (gobj != NULL && gobj->kind == GOBJ_KIND_LIGHT) {
                 more = 0;
             }
             SysPostMessage(msg, priority, (s16)id, ref, 0, 0, 0, 0);
@@ -463,7 +461,7 @@ void ObjectSetLights(s32 state) {
     for (i = 0; i < gLevelGameObjCount; i++) {
         gobj = gameObjectsInfo[i].runtime;
         type = GOBJ_TYPE(i);
-        if (gobj != NULL && gobj->healthInfo->health > 0 && gobj->npcState == 4 && type != 0x14 &&
+        if (gobj != NULL && gobj->healthInfo->health > 0 && gobj->kind == GOBJ_KIND_LIGHT && type != 0x14 &&
             type != 0x28 && type != 0x6D && type != 0x34) {
             ObjectSetLightState(gobj, state);
         }
@@ -487,21 +485,21 @@ void ObjectSetLightState(Gobj *gobj, s32 on) {
     TerrSectorModel *model;
     s16 type;
 
-    if (on && (gobj->flags0 & 2)) {
+    if (on && (gobj->flags0 & GOBJ_FLAG0_ON)) {
         return;
     }
-    if (!on && !(gobj->flags0 & 2)) {
+    if (!on && !(gobj->flags0 & GOBJ_FLAG0_ON)) {
         return;
     }
     if (on) {
-        gobj->flags0 |= 2;
+        gobj->flags0 |= GOBJ_FLAG0_ON;
         gobj->anim->frames = NULL;
         gobj->anim->unk00[9] = 0x17;
         if (gobj->anim->unk00[0xA] & 8) {
             EGSAnimHideDetailDef(gobj->anim);
         }
     } else {
-        gobj->flags0 &= ~2;
+        gobj->flags0 &= ~GOBJ_FLAG0_ON;
         gobj->anim->unk00[9] = 0x40;
         if (gobj->anim->unk00[0xA] & 8) {
             EGSAnimShowDetailDef(gobj->anim);
@@ -545,7 +543,7 @@ s32 ObjectSetSectorLighting(s32 sector) {
     if (EGSDisplayGetSectorLightArray(lightSector)) {
         for (i = 0; i < gLevelGameObjCount; i++) {
             gobj = gameObjectsInfo[i].runtime;
-            if (gobj != NULL && gobj->npcState == 4 && !(gobj->flags0 & 2)) {
+            if (gobj != NULL && gobj->kind == GOBJ_KIND_LIGHT && !(gobj->flags0 & GOBJ_FLAG0_ON)) {
                 type = GOBJ_TYPE(i);
                 ref = gameObjectsInfo[gobj->id].refId;
                 if (type != 0x14 && type != 0x28 && type != 0x6D && type != 0x34) {
@@ -648,9 +646,9 @@ static inline void ObjectSetAmbient2(s32 id, s32 path, GameObjectInfo *other) {
     GameObjectInfo *info2 = info;
 
     if (path == other->pathStart) {
-        info->flags24 |= 0x20;
+        info->flags24 |= GOBJ_INFO_USED;
     } else {
-        info2->flags24 &= ~0x20;
+        info2->flags24 &= ~GOBJ_INFO_USED;
     }
 }
 
@@ -670,7 +668,7 @@ static inline void ObjectAmbientSndOn(s32 id, s32 path, GameObjectInfo *other) {
     GameObjectInfo *info = &gameObjectsInfo[id];
 
     if (path == other->pathStart) {
-        info->flags24 |= 0x20;
+        info->flags24 |= GOBJ_INFO_USED;
     }
 }
 
@@ -678,7 +676,7 @@ static inline void ObjectAmbientSndOff(s32 id, s32 path, GameObjectInfo *other) 
     GameObjectInfo *info = &gameObjectsInfo[id];
 
     if (path == other->pathStart) {
-        info->flags24 &= ~0x20;
+        info->flags24 &= ~GOBJ_INFO_USED;
     }
 }
 
@@ -717,7 +715,7 @@ void iObjectBlowUp(Gobj *gobj, s16 type, s32 from, u8 *intact) {
     pos.vy = -pos.vy;
     DamageExplosion(from, &pos, 0);
     if (type == 0x3D || type == 0x66) {
-        gobj->flags0 |= 8;
+        gobj->flags0 |= GOBJ_FLAG0_MOVING;
         MovementAddGobj(gobj);
         vel.vz = 0;
         vel.vx = 0;
@@ -814,7 +812,7 @@ void iObjectSetDamageState(Gobj *gobj, u32 state) {
     }
     if (ref != -1) {
         target = gameObjectsInfo[ref].runtime;
-        if (target->flags0 & 2) {
+        if (target->flags0 & GOBJ_FLAG0_ON) {
             SysPostMessage(MSG_TOGGLE, 5, gobj->id, ref, 0, 0, 0, 0);
         }
         if (GOBJ_STATE(target) < state) {
@@ -823,7 +821,7 @@ void iObjectSetDamageState(Gobj *gobj, u32 state) {
                 if (target->anim->unk00[0xA] & 8) {
                     EGSAnimShowDetailDef(target->anim);
                 }
-                target->flags0 |= 0x80;
+                target->flags0 |= GOBJ_FLAG0_DEAD;
                 GOBJ_HEALTH(target)->health = 0;
             }
             GOBJ_HEALTH(target)->unk0C = 0;
@@ -883,7 +881,6 @@ void iObjectUpdateTwoPartDamage(Gobj *gobj, s16 type) {
     }
 }
 
-
 typedef struct ObjectKick {
     s32 up;
     s32 unk04;
@@ -911,12 +908,12 @@ void iObjectDestroyTwoPart(Gobj *gobj, s16 type, s32 from) {
         main = gobj;
         part = ObjectMatchToRefID(main->id, 0x38);
         part->healthInfo->health = main->healthInfo->health;
-        part->flags0 |= 0x80;
+        part->flags0 |= GOBJ_FLAG0_DEAD;
     } else {
         part = gobj;
         main = gameObjectsInfo[gameObjectsInfo[part->id].refId].runtime;
         main->healthInfo->health = part->healthInfo->health;
-        main->flags0 |= 0x80;
+        main->flags0 |= GOBJ_FLAG0_DEAD;
     }
     if (GOBJ_STATE(main) != 0) {
         ParticleFireHide(main->id);
@@ -940,7 +937,7 @@ void iObjectDestroyTwoPart(Gobj *gobj, s16 type, s32 from) {
     ParticleExplosion(-1, &at, &gExploDir, 0x1000, 0);
     DamageExplosion(from, &pos, 0);
     MovementAddGobj(main);
-    main->flags0 |= 8;
+    main->flags0 |= GOBJ_FLAG0_MOVING;
     ObjectRemoveAndIgnoreBulletHoles(main);
     ObjectRemoveAndIgnoreBulletHoles(part);
     ref = gameObjectsInfo[main->id].refId;
@@ -991,7 +988,7 @@ void EFFECTSObjDispatch(SysMsg *msg) {
 
     switch (msg->id) {
     case MSG_ACTIVATE:
-        gobj->flags0 |= 0x40;
+        gobj->flags0 |= GOBJ_FLAG0_ACTIVE;
         if (type != 0x75) {
             pos.vx = gobj->anim->frame->matrix.t[0];
             pos.vy = gobj->anim->frame->matrix.t[1];
@@ -1010,7 +1007,7 @@ void EFFECTSObjDispatch(SysMsg *msg) {
         }
         break;
     case MSG_DEACTIVATE:
-        gobj->flags0 &= ~0x40;
+        gobj->flags0 &= ~GOBJ_FLAG0_ACTIVE;
         if (type != 0x75) {
             ParticleFireHide(gobj->id, type, gobj); /* extra args only match register use */
         } else if (--mScrimEffectCount <= 0) {
@@ -1036,7 +1033,7 @@ void EFFECTS2ObjDispatch(SysMsg *msg) {
 
     switch (msg->id) {
     case MSG_UPDATE:
-        if (gobj->flags0 & 0x40) {
+        if (gobj->flags0 & GOBJ_FLAG0_ACTIVE) {
             pos.vx = gobj->anim->frame->matrix.t[0];
             pos.vy = gobj->anim->frame->matrix.t[1];
             pos.vz = gobj->anim->frame->matrix.t[2];
@@ -1051,7 +1048,7 @@ void EFFECTS2ObjDispatch(SysMsg *msg) {
         }
         break;
     case MSG_ACTIVATE:
-        gobj->flags0 |= 0x40;
+        gobj->flags0 |= GOBJ_FLAG0_ACTIVE;
         at.vx = gobj->anim->frame->matrix.t[0];
         at.vy = gobj->anim->frame->matrix.t[1];
         at.vz = gobj->anim->frame->matrix.t[2];
@@ -1064,16 +1061,16 @@ void EFFECTS2ObjDispatch(SysMsg *msg) {
         SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
         break;
     case MSG_DEACTIVATE:
-        gobj->flags0 &= ~0x40;
+        gobj->flags0 &= ~GOBJ_FLAG0_ACTIVE;
         if (mSparkSoundCount > 0 && --mSparkSoundCount == 0) {
             SysStopSong(1, mSparkSoundHandle);
         }
         break;
     case MSG_SAVE_STATE:
-        *(s32 *)msg->data[0] = gobj->unk04;
+        *(s32 *)msg->data[0] = gobj->typeData;
         break;
     case MSG_RESTORE_STATE:
-        gobj->unk04 = *(s32 *)msg->data[0];
+        gobj->typeData = *(s32 *)msg->data[0];
         break;
     case MSG_INIT:
         EFFECTS2ObjInit(gobj, msg);
@@ -1091,7 +1088,7 @@ void FIREObjDispatch(SysMsg *msg) {
 
     switch (msg->id) {
     case MSG_UPDATE:
-        if (!gUsingSndBigFire && (gobj->flags0 & 0x40)) {
+        if (!gUsingSndBigFire && (gobj->flags0 & GOBJ_FLAG0_ACTIVE)) {
             pos.vx = gobj->anim->frame->matrix.t[0];
             pos.vy = gobj->anim->frame->matrix.t[1];
             pos.vz = gobj->anim->frame->matrix.t[2];
@@ -1132,8 +1129,8 @@ void FIREObjDispatch(SysMsg *msg) {
         break;
     case MSG_DEACTIVATE:
         CobjRemoveCollisionBoxGobj(gobj);
-        gobj->unk04 = 0;
-        gobj->flags0 &= ~0x40;
+        gobj->typeData = 0;
+        gobj->flags0 &= ~GOBJ_FLAG0_ACTIVE;
         if (type == 0x30 || type == 0x25 || type == 0x27 || type == 0x5A) {
             ParticleFireHide(gobj->id);
             iObjectFireSoundStop(gobj, &mFireSoundCount, mFireSoundHandle);
@@ -1149,7 +1146,7 @@ void FIREObjDispatch(SysMsg *msg) {
             break;
         }
     case MSG_TOGGLE:
-        gobj->flags23 |= 2;
+        gobj->flags23 |= GOBJ_FLAG23_DISABLED;
         gobj->healthInfo->health = -1;
         break;
     case MSG_INIT:
@@ -1231,10 +1228,10 @@ void GLASSObjDispatch(SysMsg *msg) {
         }
         gobj->flags1 |= 0x80;
     case MSG_DAMAGED:
-        if (gobj->healthInfo->health <= 0 && !(gobj->flags0 & 0x80)) {
-            gobj->flags0 |= 0x80;
+        if (gobj->healthInfo->health <= 0 && !(gobj->flags0 & GOBJ_FLAG0_DEAD)) {
+            gobj->flags0 |= GOBJ_FLAG0_DEAD;
             if (!(gobj->anim->unk00[0xA] & 8)) {
-                gobj->flags23 |= 2;
+                gobj->flags23 |= GOBJ_FLAG23_DISABLED;
             } else {
                 EGSAnimShowDetailDef(gobj->anim);
             }
@@ -1260,7 +1257,7 @@ void LASERObjDispatch(SysMsg *msg) {
 
     switch (msg->id) {
     case MSG_UPDATE:
-        if (gobj->move != NULL && (gobj->flags0 & 0x40)) {
+        if (gobj->move != NULL && (gobj->flags0 & GOBJ_FLAG0_ACTIVE)) {
             if (PathHandleEx(gobj, (s32)&gObjPathScaleVector, 1, 1, -1, -1, &done) != 1) {
                 EGSDebugAssert(1, 0, mObjectFileName, 0x8BD);
             }
@@ -1282,7 +1279,7 @@ void LASERObjDispatch(SysMsg *msg) {
         mLaserActiveCount--;
         if (gobj->healthInfo->health > 0) {
             CobjRemoveCollisionBoxGobj(gobj);
-            gobj->flags0 &= ~0x40;
+            gobj->flags0 &= ~GOBJ_FLAG0_ACTIVE;
         }
         if (mLaserActiveCount <= 0) {
             SysStopSong(0, 0xA);
@@ -1302,7 +1299,7 @@ void LASERObjDispatch(SysMsg *msg) {
     case MSG_TOGGLE:
     case MSG_USE_COMPUTER:
         if (!(gobj->anim->unk00[0xA] & 8)) {
-            gobj->flags23 |= 2;
+            gobj->flags23 |= GOBJ_FLAG23_DISABLED;
         } else {
             EGSAnimShowDetailDef(gobj->anim);
         }
@@ -1362,10 +1359,10 @@ void LIGHTObjDispatch(SysMsg *msg) {
         if (type == 0x6B || type == 0x6F) {
             if ((*(u32 *)gobj & 0xC8) == 0x48 && gobj->healthInfo->health > 0) {
                 if (--gobj->flags1 == 0) {
-                    gobj->flags1 = gobj->unk04;
+                    gobj->flags1 = gobj->typeData;
                     ObjectSetLightState(gobj, ((gobj->flags0 >> 1) ^ 1) & 1);
                     if (gobj->anim->unk00[0xA] & 8) {
-                        if (!(gobj->flags0 & 2)) {
+                        if (!(gobj->flags0 & GOBJ_FLAG0_ON)) {
                             EGSAnimShowDetailDef(gobj->anim);
                         } else {
                             EGSAnimHideDetailDef(gobj->anim);
@@ -1377,7 +1374,7 @@ void LIGHTObjDispatch(SysMsg *msg) {
         } else if (type == 0x6D) {
             done = 0;
             pos = gobj->move->pos;
-            list = &objActivationList[gobj->unk04];
+            list = &objActivationList[gobj->typeData];
             for (i = 0; i < list->count; i++) {
                 obj = list->infos[i]->runtime;
                 if (obj->healthInfo->health > 0) {
@@ -1405,10 +1402,10 @@ void LIGHTObjDispatch(SysMsg *msg) {
             if (landed) {
                 VECTOR hit;
 
-                if (gobj->flags0 & 2) {
+                if (gobj->flags0 & GOBJ_FLAG0_ON) {
                     ObjectSetLightState(gobj, 0);
                 }
-                gobj->flags0 &= ~8;
+                gobj->flags0 &= ~GOBJ_FLAG0_MOVING;
                 MovementRemoveGobj(gobj);
                 hit.vx = gobj->anim->frame->matrix.t[0];
                 hit.vy = gobj->anim->frame->matrix.t[1];
@@ -1418,7 +1415,7 @@ void LIGHTObjDispatch(SysMsg *msg) {
                 ParticleFire(-1, &hit, 0x1000, -1, 0, 0xA, 0x1E);
                 DamageRadius(-1, &hit, WEAPON_BLAST_DAMAGE(WEAPON_GRENADE), 0x140, 0x140, 0x11, 1);
                 GameCameraShakeStart(NULL, 5, 1, &gExploShakeVector, 0, &hit);
-                gobj->flags23 |= 2;
+                gobj->flags23 |= GOBJ_FLAG23_DISABLED;
                 done = 1;
             }
             if (!done) {
@@ -1427,7 +1424,7 @@ void LIGHTObjDispatch(SysMsg *msg) {
         }
         break;
     case MSG_ACTIVATE:
-        gobj->flags0 |= 0x40;
+        gobj->flags0 |= GOBJ_FLAG0_ACTIVE;
         if (type != 0x6F) {
             if (type != 0x34) {
                 CobjAddWindowGobj(gobj, 1, 0, 0);
@@ -1443,7 +1440,7 @@ void LIGHTObjDispatch(SysMsg *msg) {
         }
         break;
     case MSG_DEACTIVATE:
-        gobj->flags0 &= ~0x40;
+        gobj->flags0 &= ~GOBJ_FLAG0_ACTIVE;
         if (type != 0x6F) {
             if (type != 0x34) {
                 CobjRemoveWindowGobj(gobj);
@@ -1458,15 +1455,15 @@ void LIGHTObjDispatch(SysMsg *msg) {
     case MSG_TOGGLE:
     case MSG_USE_COMPUTER:
         if (gobj->healthInfo->health > 0) {
-            if (gobj->flags0 & 2) {
+            if (gobj->flags0 & GOBJ_FLAG0_ON) {
                 ObjectSetLightState(gobj, 0);
             }
             if (type != 0x6F) {
-                if (!(gobj->flags0 & 2)) {
+                if (!(gobj->flags0 & GOBJ_FLAG0_ON)) {
                     DamageGOBJ(-1, msg->from, gobj->id, gobj->healthInfo->health, 0xF);
                 }
             } else {
-                gobj->flags0 &= ~8;
+                gobj->flags0 &= ~GOBJ_FLAG0_MOVING;
                 if (gobj->anim->unk00[0xA] & 8) {
                     EGSAnimShowDetailDef(gobj->anim);
                 }
@@ -1480,14 +1477,14 @@ void LIGHTObjDispatch(SysMsg *msg) {
         break;
     case MSG_SAVE_STATE:
         if (gobj->healthInfo->health > 0 && type == 0x6B) {
-            *(s32 *)msg->data[0] = gobj->flags0 & 8;
+            *(s32 *)msg->data[0] = gobj->flags0 & GOBJ_FLAG0_MOVING;
         }
         break;
     case MSG_RESTORE_STATE:
         if (gobj->healthInfo->health > 0) {
             if (type == 0x6B) {
                 if (*(s32 *)msg->data[0] != 0) {
-                    gobj->flags0 |= 8;
+                    gobj->flags0 |= GOBJ_FLAG0_MOVING;
                 } else if (gobj->anim->unk00[0xA] & 8) {
                     ObjectSetLightState(gobj, 0);
                     EGSAnimShowDetailDef(gobj->anim);
@@ -1497,57 +1494,57 @@ void LIGHTObjDispatch(SysMsg *msg) {
         }
         gobj->flags1 |= 0x80;
     case MSG_DAMAGED:
-        if (gobj->healthInfo->health <= 0 && !(gobj->flags0 & 0x80)) {
+        if (gobj->healthInfo->health <= 0 && !(gobj->flags0 & GOBJ_FLAG0_DEAD)) {
             if (type != 0x34) {
-                gobj->flags0 |= 0x80;
+                gobj->flags0 |= GOBJ_FLAG0_DEAD;
                 if (type != 0x6D || msg->id != MSG_DAMAGED) {
-                    if (gobj->flags0 & 2) {
+                    if (gobj->flags0 & GOBJ_FLAG0_ON) {
                         ObjectSetLightState(gobj, 0);
                     }
                 }
                 if (type == 0x6B) {
-                    gobj->flags0 &= ~8;
+                    gobj->flags0 &= ~GOBJ_FLAG0_MOVING;
                 }
                 if (type == 0x6D && msg->id != MSG_RESTORE_STATE) {
-                    if (!(gobj->flags0 & 8)) {
+                    if (!(gobj->flags0 & GOBJ_FLAG0_MOVING)) {
                         VECTOR at;
 
-                        gobj->flags0 |= 8;
+                        gobj->flags0 |= GOBJ_FLAG0_MOVING;
                         MovementAddGobj(gobj);
                         PathGetPoint(gobj, PathGetNumPoints(gobj) - 1, &at);
                         gobj->move->unk12C = at.vy;
-                        gobj->unk04 = EGSDisplayGetAnimSector(gobj->anim);
+                        gobj->typeData = EGSDisplayGetAnimSector(gobj->anim);
                         SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
                     }
                 } else {
-                    gobj->flags23 |= 2;
+                    gobj->flags23 |= GOBJ_FLAG23_DISABLED;
                 }
             } else if (msg->id != MSG_RESTORE_STATE) {
-                if (gobj->flags0 & 2) {
+                if (gobj->flags0 & GOBJ_FLAG0_ON) {
                     ObjectSetLightState(gobj, 0);
                 }
-                if (gobj->unk04 == 0) {
-                    gobj->unk04 = 1;
+                if (gobj->typeData == 0) {
+                    gobj->typeData = 1;
                     if (gobj->anim->unk00[0xA] & 8) {
                         EGSAnimShowDetailDef(gobj->anim);
                     }
-                    if (gobj->unk04 == 0) {
+                    if (gobj->typeData == 0) {
                         GOBJ_HEALTH(gobj)->health = GOBJ_HEALTH(gobj)->armor;
                     } else {
-                        gobj->flags0 |= 0x80;
+                        gobj->flags0 |= GOBJ_FLAG0_DEAD;
                     }
                 }
             } else {
-                if (gobj->flags0 & 2) {
+                if (gobj->flags0 & GOBJ_FLAG0_ON) {
                     ObjectSetLightState(gobj, 0);
                 }
-                gobj->flags0 |= 0x80;
+                gobj->flags0 |= GOBJ_FLAG0_DEAD;
                 if (gobj->anim->unk00[0xA] & 8) {
                     EGSAnimShowDetailDef(gobj->anim);
                 }
             }
         } else {
-            gobj->flags23 |= 2;
+            gobj->flags23 |= GOBJ_FLAG23_DISABLED;
         }
         break;
     case MSG_INIT:
@@ -1595,16 +1592,16 @@ void SPECIALObjDispatch(SysMsg *msg) {
         type = GOBJ_TYPE(id);
         switch (type) {
         case 0x5D:
-            if (!(info->flags24 & 0x20) && (mQuipObjectCallback == NULL || ((u8(*)())mQuipObjectCallback)((s16)id, msg))) {
+            if (!(info->flags24 & GOBJ_INFO_USED) && (mQuipObjectCallback == NULL || ((u8(*)())mQuipObjectCallback)((s16)id, msg))) {
                 gAddingObjectiveViaQuip = 0;
-                info->flags24 |= 0x20;
+                info->flags24 |= GOBJ_INFO_USED;
                 ObjectDoQuip(id);
             }
             break;
         case 0x5F:
         case 0x22:
-            if (!(info->flags24 & 0x20)) {
-                info->flags24 |= 0x20;
+            if (!(info->flags24 & GOBJ_INFO_USED)) {
+                info->flags24 |= GOBJ_INFO_USED;
                 if (mSpecialObjectCallback != NULL) {
                     mSpecialObjectCallback((s16)id);
                 }
@@ -1634,8 +1631,8 @@ void SPECIALObjDispatch(SysMsg *msg) {
             }
             break;
         case 0xE:
-            if (!(info->flags24 & 0x20) && LevelDoEOL(0)) {
-                info->flags24 |= 0x20;
+            if (!(info->flags24 & GOBJ_INFO_USED) && LevelDoEOL(0)) {
+                info->flags24 |= GOBJ_INFO_USED;
             }
             break;
         case 0x73:
@@ -1662,7 +1659,7 @@ void SPECIALObjDispatch(SysMsg *msg) {
         break;
     case MSG_MOVIE_DONE:
         kind = GOBJ_TYPE(id);
-        if ((kind == 0x5F || kind == 0x22) && gObjectMovieDoneCallback != NULL && (info->flags24 & 0x20)) {
+        if ((kind == 0x5F || kind == 0x22) && gObjectMovieDoneCallback != NULL && (info->flags24 & GOBJ_INFO_USED)) {
             gObjectMovieDoneCallback((s16)id, msg);
         }
         break;
@@ -1672,12 +1669,12 @@ void SPECIALObjDispatch(SysMsg *msg) {
     case MSG_RESTORE_STATE:
         kind = GOBJ_TYPE(id);
         info->flags24 = *(u8 *)msg->data[0];
-        if ((info->flags24 & 0x20) && ((u32)(kind - 0x68) < 2 || kind == 0x74)) {
+        if ((info->flags24 & GOBJ_INFO_USED) && ((u32)(kind - 0x68) < 2 || kind == 0x74)) {
             SysPostMessage(MSG_TRIGGER, 3, id, id, 0, 0, 0, 0);
         }
         break;
     case MSG_INIT:
-        info->flags24 &= ~0x20;
+        info->flags24 &= ~GOBJ_INFO_USED;
         break;
     }
 }
@@ -1733,7 +1730,7 @@ void TGTObjDispatch(SysMsg *msg) {
             pos.vz = gobj->anim->frame->matrix.t[2];
             pos.vy = -pos.vy;
             SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
-        } else if (gobj->move != NULL && (gobj->flags0 & 8)) {
+        } else if (gobj->move != NULL && (gobj->flags0 & GOBJ_FLAG0_MOVING)) {
             done = 0;
             if (type == 0x3D || type == 0x66) {
                 if ((gExeTick & 3) == (gobj->id & 3)) {
@@ -1752,8 +1749,8 @@ void TGTObjDispatch(SysMsg *msg) {
                     ParticleExplosion(-1, &hit, &gExploDir, 0x1000, 0);
                     done = 1;
                     MovementRemoveGobj(gobj);
-                    gobj->flags23 |= 2;
-                    gobj->flags0 &= ~8;
+                    gobj->flags23 |= GOBJ_FLAG23_DISABLED;
+                    gobj->flags0 &= ~GOBJ_FLAG0_MOVING;
                 }
             } else if (type == 0x2C) {
                 pos.vx = gobj->anim->frame->matrix.t[0];
@@ -1770,18 +1767,18 @@ void TGTObjDispatch(SysMsg *msg) {
                 }
                 if (TGTHasSettled(gobj->move)) {
                     ref = ObjectMatchToRefID(gobj->id, 0x38);
-                    gobj->flags0 &= ~8;
-                    gobj->unk20[0] |= 0x80;
-                    ref->unk20[0] |= 0x80;
+                    gobj->flags0 &= ~GOBJ_FLAG0_MOVING;
+                    gobj->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
+                    ref->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
                     rid = gameObjectsInfo[gobj->id].refId;
                     if (rid != -1) {
                         other = gameObjectsInfo[rid].runtime;
-                        other->unk20[0] |= 0x80;
+                        other->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
                     } else {
                         other = NULL;
                     }
                     MovementRemoveGobj(gobj);
-                    gobj->flags0 &= ~8;
+                    gobj->flags0 &= ~GOBJ_FLAG0_MOVING;
                     iObjectUpdateBurning(gobj);
                     iObjectClearTilt(gobj);
                     done = 1;
@@ -1799,7 +1796,7 @@ void TGTObjDispatch(SysMsg *msg) {
         }
         break;
     case MSG_ACTIVATE:
-        gobj->flags0 |= 0x40;
+        gobj->flags0 |= GOBJ_FLAG0_ACTIVE;
         if ((*(u32 *)gobj & 0x88) == 0x80 && type == 0x2C) {
             iObjectUpdateBurning(gobj);
             SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
@@ -1808,7 +1805,7 @@ void TGTObjDispatch(SysMsg *msg) {
         CobjAddCollisionBoxGobj(gobj, 1, 0, 1, type == 0x2C);
         break;
     case MSG_DEACTIVATE:
-        gobj->flags0 &= ~0x40;
+        gobj->flags0 &= ~GOBJ_FLAG0_ACTIVE;
         if ((*(u32 *)gobj & 0x88) == 0x80 && type == 0x2C) {
             iObjectStopBurning(gobj);
         }
@@ -1816,7 +1813,7 @@ void TGTObjDispatch(SysMsg *msg) {
         CobjRemoveCollisionBoxGobj(gobj);
         break;
     case MSG_TOUCH:
-        if ((gobj->flags0 & 8) && type == 0x2C && gNotKilledByFallingObject) {
+        if ((gobj->flags0 & GOBJ_FLAG0_MOVING) && type == 0x2C && gNotKilledByFallingObject) {
             DamageGOBJ(-1, gobj->id, gPlayerOffset, gObjPlayer->healthInfo->armor + gObjPlayer->healthInfo->health,
                        0x11);
             gNotKilledByFallingObject = 0;
@@ -1824,9 +1821,9 @@ void TGTObjDispatch(SysMsg *msg) {
         break;
     case MSG_DAMAGED:
         if (gobj->healthInfo->health <= 0) {
-            if (!(gobj->flags0 & 0x80)) {
+            if (!(gobj->flags0 & GOBJ_FLAG0_DEAD)) {
                 intact = 1;
-                gobj->flags0 |= 0x80;
+                gobj->flags0 |= GOBJ_FLAG0_DEAD;
                 if (type == 0x45) {
                     intact = 0;
                     ((void (*)())ObjectElectronicDestruction)(gobj, msg->from);
@@ -1851,7 +1848,7 @@ void TGTObjDispatch(SysMsg *msg) {
                 }
                 if (intact) {
                     if (!(gobj->anim->unk00[0xA] & 8)) {
-                        gobj->flags23 |= 2;
+                        gobj->flags23 |= GOBJ_FLAG23_DISABLED;
                         ObjectRemoveAndIgnoreBulletHoles(gobj);
                     } else {
                         EGSAnimShowDetailDef(gobj->anim);
@@ -1866,9 +1863,9 @@ void TGTObjDispatch(SysMsg *msg) {
         break;
     case MSG_RESTORE_STATE:
         if (gobj->healthInfo->health <= 0) {
-            gobj->flags0 |= 0x80;
+            gobj->flags0 |= GOBJ_FLAG0_DEAD;
             if (!(gobj->anim->unk00[0xA] & 8)) {
-                gobj->flags23 |= 2;
+                gobj->flags23 |= GOBJ_FLAG23_DISABLED;
                 ObjectRemoveAndIgnoreBulletHoles(gobj);
             } else {
                 EGSAnimShowDetailDef(gobj->anim);

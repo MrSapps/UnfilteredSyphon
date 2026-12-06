@@ -285,7 +285,6 @@ void InitImages(void)
     gImagePtr = 0;
 }
 
-
 /* Display list node (camera->anims) */
 /* View of EGSCamera */
 typedef struct HMDCamera {

@@ -43,13 +43,6 @@ enum {
 #define XA_WHOUSE_DONE 0xA5
 #define XA_WAREHOUSE_COLLAPSE 0xA8
 
-/* Game object flags */
-#define GOBJ_FLAG0_USED 0x20        /* flags0: used (cache tagged, switch thrown, Erikson questioned) */
-#define GOBJ_FLAG23_DISABLE_OFFSCREEN 8 /* flags23: becomes inactive once off screen */
-#define GOBJ_NPC_STATE_NPC 2        /* GameObjectRuntime.unk20[2] of a live NPC */
-
-/* Message ids (SysPostMessage / ObjDispatch) */
-
 #define LEVEL_MODE_RESTART 3 /* iXxxInit(mode): restarted, no intro movie */
 #define USE_KIND_INTERACT 3  /* SetUseStringCallback kinds */
 #define USE_KIND_SWITCH 4
@@ -386,7 +379,7 @@ void iWhouseInit(void) {
     }
     WhouseUpdateCachesText();
     if (gLevelSpecificNpcID != -1) {
-        if (gameObjectsInfo[gLevelSpecificNpcID].runtime->unk20[2] == GOBJ_NPC_STATE_NPC) {
+        if (gameObjectsInfo[gLevelSpecificNpcID].runtime->kind == GOBJ_KIND_NPC) {
             gLevelSpecificNpcName = mEriksonStr;
             mMeetingTeleportId = gameObjectsInfo[gLevelSpecificNpcID].refId;
         }
@@ -496,10 +489,10 @@ void PLATFORMObjDispatch(SysMsg *msg) {
                 MOVE(m)->rotation.next.accel.vy += v.vy;
                 MOVE(m)->rotation.next.accel.vz += v.vz;
                 PathGetPoint(m, 1, &v);
-                MOVE(m)->unk12C = m->unk04 = v.vy;
+                MOVE(m)->unk12C = m->typeData = v.vy;
             } else if (m->flags0 & 1) {
                 z = 0x4FA4F;
-                if (m->flags0 & 2) {
+                if (m->flags0 & GOBJ_FLAG0_ON) {
                     z = -0x4FA4F;
                 }
                 w.vz = z;
@@ -547,7 +540,7 @@ void PLATFORMObjDispatch(SysMsg *msg) {
     case MSG_ACTIVATE:
         if (PLATFORM_STATE(m) < PLATFORM_TIPPING) {
             m->flags0 = 0;
-            m->unk04 = gExeTick;
+            m->typeData = gExeTick;
         }
         CobjAddCollisionBoxGobj(m, 1, 0, 1, 1);
         break;
@@ -555,7 +548,7 @@ void PLATFORMObjDispatch(SysMsg *msg) {
         CobjRemoveCollisionBoxGobj(m);
         break;
     case MSG_INIT:
-        m->npcState = 0;
+        m->kind = GOBJ_KIND_GENERIC;
         LevelCreateGOBJ(m->id, NULL);
         PathSetupEX(m, 1);
         if (m->move != NULL) {

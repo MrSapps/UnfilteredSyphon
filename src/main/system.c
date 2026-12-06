@@ -17,7 +17,6 @@
 #include "egsdisp.h"
 #include "camera.h"
 
-
 void PLAYERObjDispatch(SysMsg *msg), NPCObjDispatch(SysMsg *msg), COMPUTERObjDispatch(SysMsg *msg);
 void DOORObjDispatch(SysMsg *msg), CAMERAObjDispatch(SysMsg *msg), ELEVATORObjDispatch(SysMsg *msg);
 void SPECIALObjDispatch(SysMsg *msg), FIREObjDispatch(SysMsg *msg), GENObjDispatch(SysMsg *msg);
@@ -132,7 +131,6 @@ static void SysSortMsgQueue(SysMsgQueue *src, SysMsgQueue *dst);
 
 /* Functions missing from siphon.map were static in system.c. */
 static void SysEnterState(u32 state, int push);
-
 
 void SysChangeLevel(u32 level) {
 #line 329

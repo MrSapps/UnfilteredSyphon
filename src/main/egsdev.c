@@ -4,7 +4,6 @@
 #include "main.h"
 #include "egsdev.h"
 
-
 #define CALLBACK_FREE 0xCACACACA
 #define CALLBACK_COUNT 5
 
@@ -135,7 +134,6 @@ Callback *FindFreeCallback(void) {
     }
     return NULL;
 }
-
 
 void EGSDeviceRender(void) {
     volatile s32 *tick;

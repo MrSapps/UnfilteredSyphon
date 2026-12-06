@@ -196,7 +196,6 @@ extern void (*gHitNPCCallback)(s16 id, s32 bones);
 #define DAMAGE_ACTION_KILL 0x58
 #define NEAR_DISTANCE 0x3C0
 
-
 void DamageGOBJ(s16 from, s16 by, s16 target, s16 damage, s16 action);
 void DamageExplosion(s32 from, VECTOR *pos, s32 arg2);
 void DamageGasCloud(s32 from, VECTOR *pos, s32 arg2);
@@ -401,7 +400,7 @@ VECTOR *SniperGetTarget(s32 *outId) {
         if (mTargetHit.type == LOS_HIT_GOBJ) {
             id = LOS_HIT_ID(&mTargetHit);
             if (id >= 0 && id < gLevelGameObjCount &&
-                gameObjectsInfo[id].runtime->npcState == 2 && gSniperBonesHit) {
+                gameObjectsInfo[id].runtime->kind == GOBJ_KIND_NPC && gSniperBonesHit) {
                 result = id;
             }
         }
@@ -434,7 +433,7 @@ void SniperCheckHits(s32 weapon) {
             return;
         }
         obj = gameObjectsInfo[id].runtime;
-        if (obj->npcState != 2) {
+        if (obj->kind != GOBJ_KIND_NPC) {
             return;
         }
         bones = HMDLOSLoop(obj->anim);
@@ -607,7 +606,7 @@ void SniperShoot(void) {
         if (mTargetHit.type == LOS_HIT_GOBJ) {
             do {
                 rt = gameObjectsInfo[LOS_HIT_ID(&mTargetHit)].runtime;
-                if (rt->npcState == 2) {
+                if (rt->kind == GOBJ_KIND_NPC) {
                     if (gSniperBonesHit) {
                         if (rt->healthInfo->health != 0x7FFF) {
                             gObjPlayer->target->targetPos = *SniperGetTarget(NULL);
@@ -619,7 +618,7 @@ void SniperShoot(void) {
                                 damage = WEAPON_INFO(weapon).damageNear * 32;
                             } else if (bones & BONES_HANDS) {
                                 damage = WEAPON_INFO(weapon).damageNear;
-                                if (rt->id == gPlayerOffset || (GOBJ_INFO_WORD(rt->id) & GOBJ_INFO_FRIENDLY)) {
+                                if (rt->id == gPlayerOffset || (GOBJ_INFO_WORD(&gameObjectsInfo[rt->id]) & GOBJ_INFO_FLAK_JACKET)) {
                                     damage = -damage;
                                 }
                             } else if (bones & BONE_ARMOR) {
@@ -654,7 +653,7 @@ void SniperShoot(void) {
                 } else {
                     DamageGOBJ(gPlayerOffset, gPlayerOffset, rt->id, damage, WeaponGetDeathAction(weapon));
                 }
-                if (rt->npcState != 2) {
+                if (rt->kind != GOBJ_KIND_NPC) {
                     return;
                 }
                 gPlayerNumConsecutiveHits = gPlayerNumConsecutiveHits < 0 ? 1 : gPlayerNumConsecutiveHits + 1;

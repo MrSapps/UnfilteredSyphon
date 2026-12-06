@@ -568,7 +568,7 @@ s32 MovementCharacterUpdateBounds(Gobj *gobj) {
     s32 max;
     s32 i;
 
-    if ((gobj->npcState == 1 || gobj->npcState == 2) &&
+    if ((gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) &&
         (gobj->anim->model->flags & GOBJ_MODEL_FLAG_400000) && !(gobj->anim->unk00[8] & 0x10) &&
         gobj->move != NULL) {
         f = gobj->anim->frames[0];
@@ -621,7 +621,7 @@ inline void MovementGobjUpdateBounds(Gobj *gobj) {
     s32 t;
     s32 i;
 
-    if (gobj->npcState == 1 || gobj->npcState == 2) {
+    if (gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) {
         MovementCharacterUpdateBounds(gobj);
         return;
     }
@@ -836,7 +836,7 @@ static inline void iMovementLowest(Gobj *gobj) {
     s32 i;
 
     b = bp.box;
-    if (gobj->npcState == 1 || gobj->npcState == 2) {
+    if (gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) {
         MovementCharacterUpdateBounds(gobj);
         return;
     }
@@ -908,7 +908,7 @@ void iMovementUpdate3(void) {
         if (!frozen) {
             if (move->collides) {
                 if (move->friendly == 0) {
-                    if (gobj->npcState == 1 || gobj->npcState == 2) {
+                    if (gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) {
                         CollisionGobjBasicUpdate_Human(gobj);
                     } else {
                         CollisionGobjBasicUpdate_NonHuman(gobj);

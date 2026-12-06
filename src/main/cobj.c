@@ -17,7 +17,6 @@ extern CobjInfo sectorInfo; /* common: what a line of sight hit in the terrain *
 static struct CobjNode *mCobjFreeList = NULL;
 CobjInfo *sectorCobj = &sectorInfo;
 
-
 /* Entry of a collision box list (0x14 bytes). */
 typedef struct CobjNode {
     /* 0x00 */ Gobj *gobj;
@@ -69,10 +68,10 @@ typedef struct LOSHit {
 s16 losEndPointZ; /* common */
 
 /* Objects the camera may not look through (doors and the like). */
-static inline s32 LOSIsCameraBlocker(s32 type, s32 npcState) {
+static inline s32 LOSIsCameraBlocker(s32 type, s32 kind) {
     s32 ret = 0;
 
-    if (type == 0x2C || type == 0x62 || type == 0x38 || type == 0x1E || npcState == 9) {
+    if (type == 0x2C || type == 0x62 || type == 0x38 || type == 0x1E || kind == 9) {
         ret = 1;
     }
     return ret;
@@ -191,7 +190,6 @@ s32 iCollisionPhysicsGetKineticFrictionForce(VECTOR *v, s32 force, VECTOR *out) 
     }
     return 1;
 }
-
 
 /* Push out along the averaged normal of the floor-like contacts. */
 void iCollisionPhysicsAddFloorPush(CobjPhysics *phys, CobjContact **contacts, s32 count, VECTOR *out) {
@@ -854,7 +852,6 @@ s32 CobjHandleHotBoxXZ(CobjHotBoxModel **box, s32 arg1, u8 *out) {
     return 1;
 }
 
-
 /* Point query handed to CobjHandleHotBox */
 typedef struct CobjHotBoxQuery {
     /* 0x00 */ s32 unk00;
@@ -1282,7 +1279,7 @@ s32 LOSGetCameraBlocker(VECTOR *point, VECTOR *normal) {
         }
         if (hit->type == 1 && (id = hit->owner->id) != 0 &&
             LOSIsCameraBlocker(GOBJ_TYPE(gameObjectsInfo[id & 0x3FF].runtime->id),
-                               gameObjectsInfo[hit->owner->id & 0x3FF].runtime->npcState)) {
+                               gameObjectsInfo[hit->owner->id & 0x3FF].runtime->kind)) {
             blocker = hit;
             break;
         }
@@ -1317,7 +1314,7 @@ s32 LOSGetSortOrder(void) {
             blocks = 1;
             if (hit->type == 1) {
                 gobj = gameObjectsInfo[hit->owner->id & 0x3FF].runtime;
-                blocks = LOSIsCameraBlocker(GOBJ_TYPE(gobj->id), gobj->npcState);
+                blocks = LOSIsCameraBlocker(GOBJ_TYPE(gobj->id), gobj->kind);
             }
             if (blocks) {
                 nearZ = hit->z;
@@ -1633,5 +1630,4 @@ void GTELOSLoop(GTELOSQuery *query, u8 windows, u8 arg2) {
     /* load delay slot after restoring $sp; the shared exit starts with it */
     __asm__ volatile("nop");
 }
-
 
