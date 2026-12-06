@@ -261,7 +261,9 @@ enum {
 /* color plus primitive code, as one word */
 #define setColorCode(p, c) (*(u32 *)&(p)->r = (c))
 
-/* The highlight rectangle words hold two s16 halves (x, y; 10.6 fixed point) */
+/* The highlight rectangle words hold two s16 halves (x, y; 10.6 fixed point). Kept as s32 + this
+ * view: the words are tested/zeroed as plain s32 globals (absolute lw/sw); a union member access
+ * goes through memory_address() and cse turns it into a register base, unlike the original. */
 #define XY(v) (*(DVECTOR *)&(v))
 /* Moves cur a quarter of the way to target, snapping once within half a step */
 #define HILITE_STEP(cur, target, step)          \
@@ -280,9 +282,9 @@ enum {
 /* 20.12 fixed point to int, rounding toward zero */
 #define FIXED_INT(x) ((x) < 0 ? -(-(x) >> 12) : (x) >> 12)
 
-/* libgpu-style semi-transparency bit in a primitive's code byte */
-#define setSemiTrans(p, abe) ((abe) ? ((p)->code |= 2) : ((p)->code &= ~2))
-
+/* EGSLineF / EGSPolyF4 seen with the packed xy words and the colour word split into halves and bytes:
+ * menu reads and writes single s16 coordinates (lh/sh) and the code byte, which the shared u32-word
+ * types cannot express without the same casts. */
 /* Flat line built by EGSDisplayBuildLineF (0x18 bytes) */
 typedef struct MenuLine {
     /* 0x00 */ s32 data; /* nonzero while in the display list */
@@ -1073,14 +1075,14 @@ void MenuSliderBuild(MenuBox *box, s32 y, s32 width, s32 value) {
         }
         x1 = value - half + PANEL_X;
         EGSDisplayBuildLineF(line, BGR_ITEM, xy0, (x1 & 0xFFFF) | top);
-        setSemiTrans(line, 1);
+        setSemiTrans(&line->tag, 1);
         line->z = 5;
         EGSDisplayAddPoly(gInterfaceWindow, line);
     }
     for (i = 0; i < 2; i++, quad++) {
         EGSDisplayBuildPoly4F(quad, BGR_ITEM, 0, 0, 0, 0);
         quad->z = i + 3;
-        setSemiTrans(quad, 1);
+        setSemiTrans(&quad->tag, 1);
         EGSDisplayAddPoly(gInterfaceWindow, quad);
         InterfacePlaceQuad(quad, MAP_XY(x1, y + PANEL_Y), i * 2 + 3, i + 1);
     }
@@ -1100,14 +1102,14 @@ void MenuSliderSelect(MenuBox *box, s32 selected) {
     quad = box->quads;
     trans = selected == 0;
     setColorCode(line, color | CODE_LINE_F2);
-    setSemiTrans(line, trans);
+    setSemiTrans(&line->tag, trans);
     line++;
     setColorCode(line, color | CODE_LINE_F2);
-    setSemiTrans(line, 1);
-    setSemiTrans(quad, 1);
+    setSemiTrans(&line->tag, 1);
+    setSemiTrans(&quad->tag, 1);
     quad++;
     setColorCode(quad, color | CODE_POLY_F4);
-    setSemiTrans(quad, trans);
+    setSemiTrans(&quad->tag, trans);
 }
 
 /* Moves a slider's bar end and knob to `value`. */
@@ -1667,7 +1669,7 @@ void MenuGammaLeave(void) {
     EGSDisplayDeletePoly(gInterfaceWindow, &box->lines[0]);
     EGSDisplayDeletePoly(gInterfaceWindow, line);
     gAmbientLight = (mCursor << 16) + (mCursor << 8) + mCursor;
-    setSemiTrans(mBackground, 1);
+    setSemiTrans(&mBackground->tag, 1);
 }
 
 void MenuCenteringLeave(void) {
@@ -2890,7 +2892,7 @@ void MenuGammaBuilt(void) {
     quad->z = 2;
     EGSDisplayAddPoly(gInterfaceWindow, line);
     EGSDisplayAddPoly(gInterfaceWindow, quad);
-    setSemiTrans(mBackground, 0);
+    setSemiTrans(&mBackground->tag, 0);
     TextSetStringIntensity(*mGammaItems[0].textIds, RGB_SELECTED);
 }
 

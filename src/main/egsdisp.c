@@ -897,7 +897,7 @@ void EGSDisplaySortFade(GsOT *ot) {
             t->y0 = -0x88;
             t->w = 0x1A0;
             t->h = 0x110;
-            t->code |= 2;
+            setSemiTrans(t, 1);
             SetDrawMode(m, 0, 1, GetTPage(1, 2, 0, 0), NULL);
         }
     }
