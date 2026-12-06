@@ -25,6 +25,7 @@ static const char mEmptyString[] = "";
 #include "target.h"
 #include "terrain.h"
 #include "text.h"
+#include "egstex.h"
 
 /*
  * init.ovl: level loading (overlay, data and hog files), game object creation and
@@ -39,25 +40,29 @@ typedef struct InitModel {
     /* 0x24 */ s32 xrayModel; /* drawn with the infrared/x-ray goggles */
     /* 0x28 */ u32 flags;
     /* 0x2C */ u8 unk2C[0xE];
-    /* 0x3A */ s16 unk3A; /* set up by InitBxv */
+    /* 0x3A */ s16 boxRadius; /* collision box (at 0x30, InitBxv) test range */
 } InitModel;
 
 /* GameObjectRuntime.anim as seen by the object init functions. */
 typedef struct InitAnim {
     /* 0x00 */ u8 unk00[8];
     /* 0x08 */ u8 flags08;
-    /* 0x09 */ u8 unk09;
+    /* 0x09 */ u8 lightAttr; /* ANIM_LIGHT_* */
     /* 0x0A */ u8 flags0A;
     /* 0x0B */ u8 flags0B;
     /* 0x0C */ MATRIX *frame;
     /* 0x10 */ InitModel *model;
     /* 0x14 */ s16 owner; /* ANIM_OWNER_GOBJ | gameObjectsInfo index */
     /* 0x16 */ u8 unk16[2];
-    /* 0x18 */ s32 unk18;
+    /* 0x18 */ s32 lightCache; /* ANIM_LIGHT_TERRAIN: terrain colour, 0 until computed */
 } InitAnim;
 
 #define ANIM_OWNER_GOBJ 0x2000 /* InitAnim.owner: the anim belongs to a placed object */
 #define ANIM_HAS_XRAY 8        /* InitAnim.flags0A: model->xrayModel is set */
+
+/* InitAnim.lightAttr (egsdisp.c's model drawing) */
+#define ANIM_LIGHT_FIXED 0x10   /* fixed light level ANIM_LIGHT_FIXED | level (0..15, 12 is normal) */
+#define ANIM_LIGHT_TERRAIN 0x40 /* lit with the terrain colour under it (lightCache) */
 
 /* GameObjectRuntime as seen by the object init functions. */
 typedef struct InitRuntime {
@@ -104,43 +109,18 @@ typedef struct CASAction {
     /* 0x1C */ void (*events)(); /* event list (playcas.c iCallback* tables) */
 } CASAction; /* size 0x20 */
 
-/* Level data loaded from \<LEVEL>\<LEVEL>.DAT */
-typedef struct LevelData {
-    /* 0x00 */ u8 unk00;
-    /* 0x01 */ u8 fogColor;
-    /* 0x02 */ s16 fogDist;
-    /* 0x04 */ u8 unk04[7];
-    /* 0x0B */ u8 terrain;
-    /* 0x0C */ u8 unk0C[0x42];
-    /* 0x4E */ s16 collideX;
-    /* 0x50 */ s16 collideZ;
-    /* 0x52 */ u8 unk52[0x2A];
-    /* 0x7C */ s32 gabeSector;
-} LevelData;
-
 void InterfaceAnimate(void);
 void EGSDisplaySort(s32 arg0, s32 arg1);
 void TextSetStringIntensity(u16 str, s32 r, s32 g, s32 b);
 
 /* main.exe */
 extern u8 initOvlSize[]; /* linker constant: size of init.ovl */
-/* Mission briefing shown while the level loads. */
-typedef struct Briefing {
-    /* 0x00 */ char *lines[3];
-    /* 0x0C */ s32 count;
-    /* 0x10 */ char **objectives;
-} Briefing;
 
-typedef struct EGSSprite {
-    u8 unk00[0x2C];
-} EGSSprite;
-
-extern Briefing *gBriefings;
-extern EGSSprite *gInitHeap;
+extern TextChar *gInitHeap;
 u8 LevelGameObjectIsInvisibleClass(s16 id);
 u8 TextAddWindow(s32 x, s32 y, s32 w, s32 h);
 void TextSetWindowColor(u8 window, s32 r, s32 g, s32 b);
-u16 TextAddString(u8 window, char *str, s32 ticks, EGSSprite *sprites);
+u16 TextAddString(u8 window, char *str, s32 ticks, TextChar *sprites);
 s32 TextStringLength(u16 id, s32 arg1);
 void TextSpriteInitialize(void *buf, s32 count);
 int strlen(const char *);
@@ -148,19 +128,14 @@ int strcmp(const char *, const char *);
 extern u8 gINTRFACEHog[];
 extern u8 gSPFXHog[];
 extern u8 gMultiTextures[];
+/* An open hog file (egshog.c's EGSHog) */
 typedef struct EGSHog {
-    /* 0x00 */ void *data;
-    /* 0x04 */ u8 unk04[0xC];
+    /* 0x00 */ void *data; /* the hog header, the file itself */
+    /* 0x04 */ u8 unk04[0xC]; /* a local one takes 0x10 bytes of LoadCommonHog's frame */
 } EGSHog;
 
-typedef struct EGSTex {
-    /* 0x00 */ u8 unk00[0x30];
-} EGSTex;
-
 s32 EGSHogGetBlockCount(EGSHog *hog);
-s32 EGSHogGetBlock(EGSHog *hog, s32 index, EGSTex *tex);
-void EGSTextureCreate(EGSTex *tex);
-void EGSTextureLoad(EGSTex *tex);
+s32 EGSHogGetBlock(EGSHog *hog, s32 index, void *out);
 void SpriteSetupInterface(EGSHog *hog);
 void SetupMultiTextures(EGSHog *hog, s32 count, void *textures);
 void SpriteCreateFootFx(EGSHog *hog);
@@ -274,33 +249,26 @@ typedef struct WorldBin {
     /* 0x28 */ s32 generatorActivation;
 } WorldBin;
 
-/* Header of \<LEVEL>\DLF.RFF (the level's data file); the fields are offsets from its start. */
-typedef struct LevelLoadHeader {
-    /* 0x00 */ s32 permHog;     /* permanent hog; everything from here on is freed on restart */
-    /* 0x04 */ s32 hanHog;      /* level animations hog ... */
-    /* 0x08 */ s32 hanHogEnd;   /* ... and its end (equal: none) */
-    /* 0x0C */ s32 worldOffset; /* <LEVEL>.BIN */
-    /* 0x10 */ s32 levData;     /* <LEVEL>.DAT */
-    /* 0x14 */ u8 unk14[0x18];
-    /* 0x2C */ s32 headerCopy;  /* where the header is kept once loaded */
-    /* 0x30 */ s32 base;        /* set when loaded: address of the file */
-} LevelLoadHeader;
+/* GameObjectModelInfo: a type and its model (+ the x-ray model) by name; the names are
+ * relocated at load time, the models looked up when the objects are created. */
+typedef struct InitModelInfo {
+    /* 0x00 */ s16 type;
+    /* 0x02 */ u8 pad02[2];
+    /* 0x04 */ char *name;
+    /* 0x08 */ s32 model;
+    /* 0x0C */ char *xname;
+    /* 0x10 */ s32 xmodel;
+} InitModelInfo; /* size 0x14 */
 
-/* GameObjectModelInfo as relocated at load time. */
-typedef struct InitModelRelocs {
-    /* 0x00 */ s32 unk00;
-    /* 0x04 */ s32 name;
-    /* 0x08 */ s32 unk08;
-    /* 0x0C */ s32 unk0C;
-    /* 0x10 */ s32 unk10;
-} InitModelRelocs; /* size 0x14 */
-
+/* NPC generator (npc.c's NPCGenerator) */
 typedef struct NPCGenerator {
-    /* 0x00 */ s32 unk00;
-    /* 0x04 */ u8 count;
-    /* 0x05 */ u8 unk05[3];
-    /* 0x08 */ s32 *list;
-    /* 0x0C */ s32 unk0C;
+    /* 0x00 */ u16 flags;
+    /* 0x02 */ u16 objFlags;
+    /* 0x04 */ u8 numPaths;
+    /* 0x05 */ u8 numVariants;
+    /* 0x06 */ u8 pad06[2];
+    /* 0x08 */ s32 *paths;
+    /* 0x0C */ u8 *models; /* model index per variant */
 } NPCGenerator; /* size 0x10 */
 
 typedef struct InitActivationList {
@@ -326,7 +294,7 @@ static void LevelLoadWorld(u8 preloaded) {
     s32 i;
     s32 j;
     s32 k;
-    InitModelRelocs *mi;
+    InitModelInfo *mi;
     GameObjectInfo *info;
     NPCGenerator *gen;
     InitActivationList *obj;
@@ -348,9 +316,9 @@ static void LevelLoadWorld(u8 preloaded) {
     gPlayerOffset = gWorldBin->playerOffset;
     gameObjectsModelInfo = (GameObjectModelInfo *)(base + gWorldBin->modelInfo);
     for (i = 0; i < gLevelUniqueGameObjCount; i++) {
-        mi = &((InitModelRelocs *)gameObjectsModelInfo)[i];
-        mi->name = base + mi->name;
-        mi->unk0C = base + mi->unk0C;
+        mi = &((InitModelInfo *)gameObjectsModelInfo)[i];
+        mi->name = (char *)(base + (s32)mi->name);
+        mi->xname = (char *)(base + (s32)mi->xname);
     }
     gameObjectsInfo = (GameObjectInfo *)(base + gWorldBin->objInfo);
     for (i = 0; i < gLevelGameObjCount; i++) {
@@ -369,10 +337,10 @@ static void LevelLoadWorld(u8 preloaded) {
     for (i = 0; i < gNPCGeneratorCount; i++) {
         gen = &generatorInfo[i];
         NPCInitTerrainGenerator(i);
-        gen->list = (s32 *)(base + (s32)gen->list);
-        gen->unk0C = base + gen->unk0C;
-        for (j = 0; j < gen->count; j++) {
-            gen->list[j] = base + gen->list[j];
+        gen->paths = (s32 *)(base + (s32)gen->paths);
+        gen->models = (u8 *)(base + (s32)gen->models);
+        for (j = 0; j < gen->numPaths; j++) {
+            gen->paths[j] = base + gen->paths[j];
         }
     }
     for (i = 0; i < gNumSectors; i++) {
@@ -395,21 +363,11 @@ static void LevelLoadDataAndOverlay(void) {
     name = gLevelNames[gSysInfo.level];
     sprintf(path, "\\%s\\%s.DAT;1", name, name);
     gLevData = &levdata;
-    SysLoadData(path, &gLevData, 0x800);
+    SysLoadData(path, &gLevData, sizeof(LevelData));
     sprintf(ovl, "%s.OVL", mLevelOverlayNames[gSysInfo.level]);
     SysLoadOverlay(ovl, _levspec_org, 1);
     EGSDisplaySetCollideXZ(gLevData->collideX, gLevData->collideZ);
 }
-
-/* GameObjectModelInfo as seen by LevelCreateGOBJ. */
-typedef struct InitModelInfo {
-    /* 0x00 */ s16 type;
-    /* 0x02 */ u8 unk02[2];
-    /* 0x04 */ char *name;
-    /* 0x08 */ s32 model;
-    /* 0x0C */ char *xname;
-    /* 0x10 */ s32 xmodel;
-} InitModelInfo;
 
 /* offset + base in that order: the original adds the scaled index first */
 #define GOBJ_MODEL_AT(i) ((GameObjectModelInfo *)((i) * sizeof(GameObjectModelInfo) + (u32)gameObjectsModelInfo))
@@ -580,7 +538,7 @@ static void LevelCreateRuntimes(void) {
 /* Loads every texture of a common hog (\COMMON\INTRFACE or \COMMON\SPFX). */
 static void LoadCommonHog(char *name) {
     char unused[32];
-    EGSTex tex;
+    EGSTexture tex;
     EGSHog hog;
     EGSHog *h;
     s32 count;
@@ -642,27 +600,27 @@ static void LevelShowBriefing(void) {
     s32 i;
     s32 count;
     s32 len;
-    EGSSprite *sprites;
+    TextChar *sprites;
 
     InterfaceSetMode(IFACE_MODE_BRIEFING);
     gSpareTextWindow = TextAddWindow(-150, -100, 300, 200);
     TextSetWindowColor(gSpareTextWindow, 0x50, 0x82, 0xF0);
     for (i = 0; i < 3; i++) {
-        TextAddString(gSpareTextWindow, gBriefings->lines[i], -1, NULL);
+        TextAddString(gSpareTextWindow, gBriefings->heading[i], -1, NULL);
     }
     if (gInitHeap != NULL) {
-        count = gBriefings->count;
+        count = gBriefings->pageCount;
         len = 0;
         if (count >= 3) {
             count = 2;
         }
         for (i = 0; i < count; i++) {
-            len += strlen(gBriefings->objectives[i]);
+            len += strlen(gBriefings->pages[i]);
         }
         sprites = gInitHeap;
         TextSpriteInitialize(sprites, len);
         for (i = 0; i < count; i++) {
-            sprites += TextStringLength(TextAddString(gSpareTextWindow, gBriefings->objectives[i], -1, sprites), 0);
+            sprites += TextStringLength(TextAddString(gSpareTextWindow, gBriefings->pages[i], -1, sprites), 0);
         }
         gInitHeap = sprites;
     }
@@ -697,7 +655,7 @@ extern s16 gGabeSector;
 void LoadPlayerAnimations(s32 arg0, ...);
 void SetupSound(s32 arg0);
 void EGSFileOpenFog(char *path);
-u16 TextAddPersistentString(char *str, EGSSprite *sprites, s32 x, s32 y);
+u16 TextAddPersistentString(char *str, TextChar *sprites, s32 x, s32 y);
 u16 TextReplaceString(u16 id, char *str);
 void EGSDeviceCounterSetPeriodicCallback(void (*cb)(void), s32 period, s32 *id);
 void EGSDeviceCounterUnsetPeriodicCallback(s32 id);
@@ -725,7 +683,7 @@ void ENTEROverlay(SysMsg *msg) {
     s32 page;
     LevelLoadHeader *file;
     u8 reload;
-    EGSSprite *sprites;
+    TextChar *sprites;
 
     callback = 0;
     mode = msg->data[0];
@@ -820,14 +778,14 @@ void ENTEROverlay(SysMsg *msg) {
         }
         file = (LevelLoadHeader *)hog->data;
         levelLoadHeader = (LevelLoadHeader *)((u8 *)file + file->headerCopy);
-        EGSMiscMemcpy(levelLoadHeader, file, 0x2E);
-        levelLoadHeader->base = (s32)file;
-        EGSMiscMemcpy(&levdata, (u8 *)file + file->levData, 0x200);
+        EGSMiscMemcpy(levelLoadHeader, file, sizeof(LevelLoadHeader) / 4);
+        levelLoadHeader->base = (u8 *)file;
+        EGSMiscMemcpy(&levdata, (u8 *)file + file->levData, sizeof(LevelData) / 4);
         gLevData = &levdata;
         EGSDisplaySetCollideXZ(levdata.collideX, levdata.collideZ);
         permHogFile.data = (u8 *)file + file->permHog;
         gPermHogFile = (s32)&permHogFile;
-        if (file->hanHog != file->hanHogEnd) {
+        if (file->hanHog != file->cacheOffset) {
             hanLvlHogFile.data = (u8 *)file + file->hanHog;
             gHanLvlHogFile = &hanLvlHogFile;
             LoadPlayerAnimations(0);
@@ -835,7 +793,7 @@ void ENTEROverlay(SysMsg *msg) {
         gLevelRestartHeap = (void *)(levelLoadHeader->base + levelLoadHeader->permHog);
         EGSMemFree(gLevelRestartHeap);
     }
-    EGSDisplaySetTerrainFog(gLevData->fogDist != 0 ? gLevData->fogDist : 0x7FF, gLevData->fogColor);
+    EGSDisplaySetTerrainFog(gLevData->terrainFogStart != 0 ? gLevData->terrainFogStart : 0x7FF, gLevData->terrainFogShift);
     if (mode != ENTER_FRONT_END) {
         if (mode == ENTER_RESTART) {
             ClearHeapBelow(gLevelRestartHeap);
@@ -856,7 +814,7 @@ void ENTEROverlay(SysMsg *msg) {
         if (mode == ENTER_RESTART) {
             FixupTerrain();
         }
-        gGabeSector = gLevData->gabeSector;
+        gGabeSector = gLevData->sectors.gabeSector;
         CobjInit(0);
         gExeTick = 0;
         SysExeTickQueueInit();
@@ -1105,8 +1063,8 @@ static void ObjectCreateKeycardModel(s16 id) {
         *(s32 *)&info->flags24 = 0;
         EGSAnimSimpleCreate(model, &info->matrix, 0x04010000, &anim);
         if (anim != NULL) {
-            anim->unk18 = 0;
-            anim->unk09 = 0x11;
+            anim->lightCache = 0;
+            anim->lightAttr = ANIM_LIGHT_FIXED | 1;
             anim->owner = id + ANIM_OWNER_GOBJ;
             frame = anim->frame;
             LevelGetGameObjectStartPosition(id, &pos);
@@ -1144,7 +1102,7 @@ void BOMBObjInit(InitRuntime *rt) {
     rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
     TargetInitGobj(rt, target, 0, 0);
-    rt->anim->unk09 = 0x40;
+    rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
     rt->flags0 &= ~GOBJ_FLAG0_USED;
     rt->flags1 &= ~0x80;
     rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
@@ -1155,7 +1113,7 @@ void BOMBObjInit(InitRuntime *rt) {
 void COMPUTERObjInit(InitRuntime *rt, s32 type) {
     rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
-    rt->anim->unk09 = 0x40;
+    rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
     rt->flags0 &= 0x16;
     if (type != 5) {
         rt->flags0 &= ~GOBJ_FLAG0_LOCKED;
@@ -1203,7 +1161,7 @@ void DOORObjInit(InitRuntime *rt, s32 type) {
 
     rt->kind = GOBJ_KIND_DOOR;
     LevelCreateGOBJ(rt->id, 0);
-    rt->anim->unk09 = 0x40;
+    rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
     PathSetupEX(rt, 1);
     if (rt->move != NULL) {
         PathSetPositionToPoint(rt, 0);
@@ -1286,7 +1244,7 @@ void ELEVATORObjInit(InitRuntime *rt, s32 type) {
 
     rt->kind = GOBJ_KIND_ELEVATOR;
     LevelCreateGOBJ(rt->id, 0);
-    rt->anim->unk09 = 0x40;
+    rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
     PathSetupEX(rt, 1);
     if (rt->move != NULL) {
         rt->flags1 |= 0x80;
@@ -1348,16 +1306,16 @@ void GENObjInit(InitRuntime *rt) {
     LevelCreateGOBJ(rt->id, 0);
     switch (type) {
     case 0x11:
-        rt->anim->unk09 = 0x40;
+        rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
         rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         break;
     case 0x4E:
-        rt->anim->unk09 = 0x40;
+        rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
         rt->flags20 |= GOBJ_FLAG20_KEEP_UPRIGHT;
         break;
     case 0x19:
-        rt->anim->unk18 = 0;
-        rt->anim->unk09 = 0x18;
+        rt->anim->lightCache = 0;
+        rt->anim->lightAttr = ANIM_LIGHT_FIXED | 8;
         rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         break;
     }
@@ -1373,7 +1331,7 @@ void GLASSObjInit(InitRuntime *rt, s32 type) {
     rt->flags1 &= 0x7F;
     if (type == 0x20) {
         InitBxv(rt->anim->model);
-        rt->anim->model->unk3A = 0x180;
+        rt->anim->model->boxRadius = 0x180;
     }
     if (type != 0x4D && type != 0x70) {
         if (type != 0x51 && type != 0x52) {
@@ -1381,12 +1339,12 @@ void GLASSObjInit(InitRuntime *rt, s32 type) {
         } else {
             rt->flags0 |= 1;
         }
-        rt->anim->unk18 = 0;
-        rt->anim->unk09 = 0x14;
+        rt->anim->lightCache = 0;
+        rt->anim->lightAttr = ANIM_LIGHT_FIXED | 4;
     } else {
         rt->flags0 |= 1;
-        rt->anim->unk18 = 0;
-        rt->anim->unk09 = 0x17;
+        rt->anim->lightCache = 0;
+        rt->anim->lightAttr = ANIM_LIGHT_FIXED | 7;
         rt->flags20 |= GOBJ_FLAG20_KEEP_UPRIGHT;
     }
     if (rt->anim->flags0A & ANIM_HAS_XRAY) {
@@ -1416,15 +1374,15 @@ void INTERACTObjInit(InitRuntime *rt, s32 type) {
     switch (type) {
     case 0x57:
         ObjectRaiseTopOfBoxIfTooShort(rt, 0x30);
-        rt->anim->unk18 = 0;
-        rt->anim->unk09 = 0x10;
+        rt->anim->lightCache = 0;
+        rt->anim->lightAttr = ANIM_LIGHT_FIXED | 0;
         health = rt->healthInfo;
         health->armor = HEALTH_INVULNERABLE;
         health->health = HEALTH_INVULNERABLE;
         break;
     default:
         anim = rt->anim;
-        anim->unk09 = 0x40;
+        anim->lightAttr = ANIM_LIGHT_TERRAIN;
         health = rt->healthInfo;
         health->armor = HEALTH_INVULNERABLE;
         health->health = HEALTH_INVULNERABLE;
@@ -1444,8 +1402,8 @@ void INTERACTObjInit(InitRuntime *rt, s32 type) {
     case 0x64:
         TargetInitGobj(rt, target, 0, 0);
         if (rt->move != NULL) {
-            rt->anim->unk18 = 0;
-            rt->anim->unk09 = 0x16;
+            rt->anim->lightCache = 0;
+            rt->anim->lightAttr = ANIM_LIGHT_FIXED | 6;
             rt->anim->flags0A |= 0x20;
             rt->anim->model->flags |= 0x8000;
             rt->flags0 |= GOBJ_FLAG0_USED;
@@ -1469,8 +1427,8 @@ void LASERObjInit(InitRuntime *rt) {
     rt->flags0 &= 0x3F;
     health->armor = HEALTH_INVULNERABLE;
     health->health = HEALTH_INVULNERABLE;
-    rt->anim->unk18 = 0;
-    rt->anim->unk09 = 0x17;
+    rt->anim->lightCache = 0;
+    rt->anim->lightAttr = ANIM_LIGHT_FIXED | 7;
 }
 
 void LIGHTObjInit(InitRuntime *rt, s32 type) {
@@ -1481,8 +1439,8 @@ void LIGHTObjInit(InitRuntime *rt, s32 type) {
     rt->kind = GOBJ_KIND_LIGHT;
     rt->activationRange = 0xA0;
     rt->cas = NULL;
-    rt->anim->unk18 = 0;
-    rt->anim->unk09 = 0x17;
+    rt->anim->lightCache = 0;
+    rt->anim->lightAttr = ANIM_LIGHT_FIXED | 7;
     rt->flags0 = (rt->flags0 | 2) & 0x37;
     rt->flags1 &= 0x7F;
     PathSetupEX(rt, type == 0x6D);
@@ -1530,10 +1488,10 @@ void PICKUPObjInit(InitRuntime *rt) {
     if (LevelGameObjectHasModel(rt->id)) {
         LevelCreateGOBJ(rt->id, 0);
         if (GOBJ_TYPE(rt->id) != 0x4F) {
-            rt->anim->unk09 = 0x40;
+            rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
         } else {
-            rt->anim->unk18 = 0;
-            rt->anim->unk09 = 0x10;
+            rt->anim->lightCache = 0;
+            rt->anim->lightAttr = ANIM_LIGHT_FIXED | 0;
         }
         ObjectRaiseTopOfBoxIfTooShort(rt, 0x30);
     }
@@ -1547,7 +1505,7 @@ void PICKUPObjInit(InitRuntime *rt) {
 void ROTATINGObjInit(InitRuntime *rt) {
     rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
-    rt->anim->unk09 = 0x40;
+    rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
     MovementGobjInit(rt, 0, 0, 0, 0);
     PhysicsGobjBasicInit(rt, 0x2000, 1);
     CollisionGobjBasicInit(rt, rt->move->translation.cur.pos.vy, 0x666, 0x1000, 0x800, 0);
@@ -1559,10 +1517,10 @@ void SWITCHObjInit(InitRuntime *rt, s32 type) {
     rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
     if (type != 0x79 && type != 0x7A && type != 0x7B && type != 0x7C) {
-        rt->anim->unk09 = 0x40;
+        rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
     } else {
-        rt->anim->unk18 = 0;
-        rt->anim->unk09 = 0x10;
+        rt->anim->lightCache = 0;
+        rt->anim->lightAttr = ANIM_LIGHT_FIXED | 0;
     }
     rt->flags0 &= 0x9F;
     if (type != 0x1C && type != 0x7A) {
@@ -1667,7 +1625,7 @@ void TGTObjInit(InitRuntime *rt, s32 type) {
         MovementGobjInit(rt, 0, 0, 0, 0);
         PhysicsGobjBasicInit(rt, 0x3000, 1);
         CollisionGobjBasicInit(rt, rt->move->translation.cur.pos.vy, 0x666, 0x1000, 0x800, 0);
-        rt->anim->unk09 = 0x40;
+        rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
         rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         break;
     case OBJ_TYPE_CAR:
@@ -1675,8 +1633,8 @@ void TGTObjInit(InitRuntime *rt, s32 type) {
         rt->typeData = 0;
         rt->flags0 &= ~GOBJ_FLAG0_USED;
         rt->flags1 = (rt->flags1 & 0x80) | 1;
-        rt->anim->unk18 = 0;
-        rt->anim->unk09 = 0x18;
+        rt->anim->lightCache = 0;
+        rt->anim->lightAttr = ANIM_LIGHT_FIXED | 8;
         rt->anim->flags0A |= 0x20;
         rt->anim->model->flags |= 0x8000;
         MovementGobjInit(rt, 0, 0, 0, 0);
@@ -1691,15 +1649,15 @@ void TGTObjInit(InitRuntime *rt, s32 type) {
         rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         break;
     case 0x44:
-        rt->anim->unk09 = 0x40;
+        rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
         rt->flags20 |= GOBJ_FLAG20_KEEP_UPRIGHT;
         break;
     case 0x42:
-        rt->anim->unk09 = 0x40;
+        rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
         break;
     case 0x21:
     default:
-        rt->anim->unk09 = 0x40;
+        rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
         rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         break;
     }

@@ -14,6 +14,7 @@ static const char mEmptyString[] = "";
 #include "save.h"
 #include "camera.h"
 #include "gamecam.h"
+#include "sound.h"
 
 /*
  * baseext.ovl holds the level code for BASEEXT, BASEEXT2 and BUNKER (iBaseextInit,
@@ -44,17 +45,6 @@ static const char mEmptyString[] = "";
 /* BaseextAnim.flags */
 #define ANIM_HIDDEN 0x08
 
-/* XA tracks */
-#define XA_LOCKED_HINT 0x23
-#define XA_SENSORS_DISABLED 0x26
-#define XA_ALARM 0x27
-#define XA_FIRST_CHARGE_PLANTED 0x29
-#define XA_ALL_CHARGES_PLANTED 0x2A
-#define XA_FIRST_MISSILE_CATALOGED 0x2B
-#define XA_ALL_MISSILES_CATALOGED 0x2C
-#define XA_DONT_HIT_TANKS 0x2F
-#define XA_DONT_HIT_MISSILES 0x30
-#define XA_OBJECTIVES_INCOMPLETE 0x64
 
 /* SysPlaySong sounds */
 #define SND_ALERT_MUSIC 0x10
@@ -73,7 +63,6 @@ static const char mEmptyString[] = "";
 #define PARAM_BEAT_TIMER 2
 
 #define AMBIENT_SNOW 2    /* ambient zone setting (GameObjectInfo.pathStart) */
-#define XA_SENSORS_TRIPPED 0x25
 
 #define DAMAGE_EXPLOSION 0x11 /* DamageGOBJ kind */
 #define CAS_ACTION_WATCH 0x5B /* player stands still while a cut-scene XA plays */
@@ -81,13 +70,6 @@ static const char mEmptyString[] = "";
 #define ALERT_DELAY_FIRST 0x2EE0 /* ticks from the first suspicious death to the alert */
 #define ALERT_DELAY_STEP 0x4B0   /* each further one brings it this much closer */
 #define PLAYER_LIT_LEVEL 0xF0B   /* r + g + b of the player's lighting that gets him seen */
-
-/* Mission briefing shown while the level loads (init.ovl reads it through gBriefings). */
-typedef struct Briefing {
-    /* 0x00 */ char *lines[3];
-    /* 0x0C */ s32 count;
-    /* 0x10 */ char **objectives;
-} Briefing;
 
 /* Fog scrim mesh handed to EGSDisplayRegisterFogScrim (an 11x11 vertex grid). */
 typedef struct BaseextFogScrim {
@@ -428,7 +410,7 @@ void iBaseextExplosivesDeath(s16 reason) {
     if (!gMissionFailed) {
         gMissionFailed = 1;
         if (reason != -1) {
-            LevelMissionFailed(reason, -1, 0);
+            LevelMissionFailed(reason, LEVEL_XA_NONE, FAILED_PARAM);
         }
     }
     ParticleFireWaveDeath();
@@ -676,7 +658,7 @@ static void BaseextSpecialObjectCallback(s16 id) {
         } else if (type == BASEEXT_TYPE_SENSOR_POWER) {
             if (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_DISABLE_SENSORS))) {
                 if (!gMissionFailed) {
-                    LevelMissionFailed(OBJ_DISABLE_SENSORS, XA_SENSORS_TRIPPED, 1);
+                    LevelMissionFailed(OBJ_DISABLE_SENSORS, XA_SENSORS_TRIPPED, FAILED_OBJECTIVE);
                 }
                 BaseextAlert();
             }
@@ -745,15 +727,15 @@ void iBaseextInit(s32 mode) {
     snowActive = 1;
     ParticleStartSnow();
     ParticleInitBreath();
-    baseextObjectives.primaryTexts[0] = chargesObjectiveText;
-    baseextObjectives.primaryTexts[4] = missilesObjectiveText;
+    baseextObjectives.objectiveTexts[0] = chargesObjectiveText;
+    baseextObjectives.objectiveTexts[4] = missilesObjectiveText;
     SaveObjectivesNTimersReinit(&baseextObjectives, (s32 *)&alertTime);
-    if (gObjectives->unk18 == 0) {
+    if (gObjectives->objectivesAdded == 0) {
         LevelObjectiveAdd(OBJ_PLANT_CHARGES, -1);
         LevelObjectiveAdd(OBJ_ELIMINATE_GABREK, -1);
         LevelObjectiveAdd(OBJ_REACH_BUNKER, -1);
         if (gObjectives != NULL) {
-            gObjectives->unk24 |= 1 << PARAM_CHARGES_INTACT;
+            gObjectives->parametersAdded |= 1 << PARAM_CHARGES_INTACT;
         }
     }
     skipIntroMovie = mode == 3;
@@ -875,7 +857,7 @@ void iBaseext2Init(s32 mode) {
     BaseextSetAlert((s32)gObjPlayer);
     LevelObjectiveAdd(OBJ_ESCAPE_GATE, -1);
     if (gObjectives != NULL) {
-        gObjectives->unk24 |= (1 << PARAM_CHARGES_INTACT) | (1 << PARAM_BEAT_TIMER);
+        gObjectives->parametersAdded |= (1 << PARAM_CHARGES_INTACT) | (1 << PARAM_BEAT_TIMER);
     }
     DamageSetDamagedCallback(BaseextDamagedCallback);
     DamageSetDestroyedCallback(Baseext2DestroyedCallback);
@@ -924,7 +906,7 @@ static void BunkerObjectiveComplete(s16 objective) {
 
     if (gObjectives != NULL) {
         bit = 1 << objective;
-        if (!(gObjectives->unk18 & bit)) {
+        if (!(gObjectives->objectivesAdded & bit)) {
             LevelObjectiveAdd(objective, -1);
         }
         gObjectives->completed |= bit;
@@ -952,7 +934,7 @@ static void BunkerDestroyedCallback(s16 id) {
             SysStopXA();
         }
         gDeviceDetonated = 1;
-        LevelMissionFailed(PARAM_MISSILES_INTACT, -1, 0);
+        LevelMissionFailed(PARAM_MISSILES_INTACT, LEVEL_XA_NONE, FAILED_PARAM);
         ParticleFireWaveDeath();
         ObjectBigExplosionFX(id, &pos, 0x1000, 5, 10);
         DamageKillAllPeople(gPlayerOffset, DAMAGE_EXPLOSION);
@@ -1044,16 +1026,16 @@ void iBunkerInit(s32 mode) {
     missilesTotal = 0;
     missilesIndexed = 0;
     missileHitWarned = 0;
-    baseextObjectives.primaryTexts[4] = missilesObjectiveText;
+    baseextObjectives.objectiveTexts[4] = missilesObjectiveText;
     SaveObjectivesNTimersReinit(&baseextObjectives, (s32 *)&alertTime);
     SysStopSong(0, SND_WIND);
     skipIntroMovie = mode == 3;
     BaseextSetAlert((s32)gObjPlayer);
-    if (gObjectives->unk18 == 0) {
+    if (gObjectives->objectivesAdded == 0) {
         LevelObjectiveAdd(OBJ_CATALOG_MISSILES, -1);
         LevelObjectiveAdd(OBJ_REACH_ROOF, -1);
         if (gObjectives != NULL) {
-            gObjectives->unk24 |= 1 << PARAM_MISSILES_INTACT;
+            gObjectives->parametersAdded |= 1 << PARAM_MISSILES_INTACT;
         }
     }
     DamageSetDamagedCallback(BunkerDamagedCallback);

@@ -154,11 +154,6 @@ static XARandTable32 mCasAnimXATable = { 0, { 0x285, 0x286, 0x287, -1 } }; /* So
 #define EXCITE_SHOOTING 10
 s8 mExciteLevelModTable[11] = { 10, 6, 6, 6, 10, 0, 1, 25, 25, 75, 25 };
 
-typedef struct SoundNPC {
-    /* 0x00 */ u8 unk00[0x51];
-    /* 0x51 */ u8 unk51;
-} SoundNPC;
-
 s32 WhereIsThisFilePlease(char *name) {
     CdlFILE file;
 
@@ -602,7 +597,7 @@ void SoundPlayXACASAnimCB(s32 id, s32 event) {
     if (event == CAS_EVENT_XA) {
         chance = rand() & 0x63;
         rt = gameObjectsInfo[(s16)id].runtime;
-        if (chance < 10 && rt->npc != NULL && !((SoundNPC *)rt->npc)->unk51) {
+        if (chance < 10 && rt->npc != NULL && !rt->npc->voice) {
             SysSoundPlayRandXA((XARandTable *)&mCasAnimXATable);
         }
     }

@@ -5,6 +5,7 @@ static const char mEmptyString[] = "";
 #include "level.h"
 #include "system.h"
 #include "gobj.h"
+#include "npc.h"
 #include "joystick.h"
 #include "particle.h"
 #include "save.h"
@@ -12,6 +13,7 @@ static const char mEmptyString[] = "";
 #include "egsdisp.h"
 #include "camera.h"
 #include "gamecam.h"
+#include "sound.h"
 
 /*
  * cave.ovl holds the level code for CAVE, CAVE2 and SILO (iCaveInit, iCave2Init,
@@ -53,15 +55,6 @@ static const char mEmptyString[] = "";
 /* CaveMoveInfo.collFlags */
 #define COLL_ON_STEEP 0x100000
 
-/* XA tracks */
-#define XA_NO_POWER_HINT 0x0C
-#define XA_CAVE2_DONE 0x12
-#define XA_DONT_SHOOT_MISSILE 0x30
-#define XA_RHOEMER_TAUNT 0x71
-#define XA_LAUNCHED_WITHOUT_CODES 0x72
-#define XA_COMPUTER_TOO_LATE 0x73
-#define XA_COMMAND_COMPUTER 0x74
-#define XA_LAUNCH_WARNING 0x75
 
 #define SND_RUMBLE 0x18 /* SysPlaySong: falling rocks, missile launch */
 #define DAMAGE_EXPLOSION 0x11
@@ -103,19 +96,10 @@ typedef struct CaveAnim {
     /* 0x00 */ u8 unk00[9];
     /* 0x09 */ u8 lightAttr;
     /* 0x0A */ u8 flags2;
-    /* 0x0B */ u8 unk0B;
+    /* 0x0B */ u8 flagsB;
     /* 0x0C */ EGSFrame *frame;
     /* 0x10 */ GameObjectModel *model;
 } CaveAnim;
-
-typedef struct CaveNPCInfo {
-    /* 0x00 */ u8 unk00[0x2C];
-    /* 0x2C */ s16 unk2C;
-    /* 0x2E */ u8 unk2E[0xA];
-    /* 0x38 */ s16 shotInterval; /* ticks between shots */
-    /* 0x3A */ u8 unk3A[7];
-    /* 0x41 */ u8 unk41;
-} CaveNPCInfo;
 
 /* GameObjectRuntime as seen by the falling objects, the silo missile and Rhoemer. */
 typedef struct CaveRuntime {
@@ -125,11 +109,12 @@ typedef struct CaveRuntime {
     /* 0x04 */ s32 typeData; /* falling object: tick it starts to fall; missile: top of its path */
     /* 0x08 */ CaveAnim *anim;
     /* 0x0C */ CaveMoveInfo *move;
-    /* 0x10 */ u8 unk10[8];
+    /* 0x10 */ struct CASState *cas;
+    /* 0x14 */ struct TargetInfo *target;
     /* 0x18 */ GameObjectHealth *healthInfo;
-    /* 0x1C */ CaveNPCInfo *npc;
-    /* 0x20 */ u8 unk20;
-    /* 0x21 */ u8 drawRange; /* in 32-unit steps */
+    /* 0x1C */ NPC *npc;
+    /* 0x20 */ u8 flags20;
+    /* 0x21 */ u8 activationRange; /* in 32 unit steps, 0: gActivationDistance */
     /* 0x22 */ u8 kind;
     /* 0x23 */ u8 flags23;
 } CaveRuntime;
@@ -141,13 +126,6 @@ typedef struct CaveRuntime {
 #define FALLING_DOWN 4
 #define FALLING_STATE(rt) ((rt)->flags1 & 7)
 #define FALLING_SET_STATE(rt, s) ((rt)->flags1 = ((rt)->flags1 & 0xF8) | (s))
-
-/* Mission briefing shown while the level loads (init.ovl reads it through gBriefings). */
-typedef struct Briefing {
-    /* 0x00 */ char *lines[3];
-    /* 0x0C */ s32 count;
-    /* 0x10 */ char **objectives;
-} Briefing;
 
 static char *caveBriefingText[2] = {
     "INCOMING FROM LIAN:\n\nGabe, you're almost there.  According to Aramov, there's a series of mining "
@@ -221,7 +199,7 @@ static s16 bossDeathCamId;    /* game-cam trigger played when Rhoemer dies */
 static s16 siloMissileId;
 static s16 commandDoorId;     /* unlocked by the destruct codes; the boss fight movie plays at it */
 static s16 launchTriggerId;   /* special object (linked to the missile) that starts the launch movie */
-static u8 missileHitWarned;   /* XA_DONT_SHOOT_MISSILE played */
+static u8 missileHitWarned;   /* XA_DONT_HIT_MISSILES played */
 static u8 missileLaunched;
 static u8 launchMovieRunning;
 static u8 rhoemerTauntPlayed; /* XA_RHOEMER_TAUNT played */
@@ -386,7 +364,7 @@ void iCaveInit(void) {
     powerRerouted = 0;
     lockedHintPlayed = 0;
     SaveObjectivesNTimersReinit(&caveObjectives, NULL);
-    if (gObjectives->unk18 == 0) {
+    if (gObjectives->objectivesAdded == 0) {
         LevelObjectiveAdd(OBJ_FIND_SILO, -1);
     }
     UseSetComputerCallback(CaveComputerCallback);
@@ -434,7 +412,7 @@ void iCave2Init(void) {
 
 static void SiloCountdownExpired(void) {
     if (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_ACCESS_COMPUTER))) {
-        LevelMissionFailed(PARAM_COMPUTER_IN_TIME, XA_COMPUTER_TOO_LATE, 0);
+        LevelMissionFailed(PARAM_COMPUTER_IN_TIME, XA_COMPUTER_TOO_LATE, FAILED_PARAM);
     }
 }
 
@@ -538,7 +516,7 @@ static void SiloMissileLaunch(void) {
         }
         missileLaunched = 1;
         if (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_RETRIEVE_CODES))) {
-            LevelMissionFailed(PARAM_CODES_BEFORE_LAUNCH, XA_LAUNCHED_WITHOUT_CODES, 0);
+            LevelMissionFailed(PARAM_CODES_BEFORE_LAUNCH, XA_LAUNCHED_WITHOUT_CODES, FAILED_PARAM);
         } else if (!burned) {
             InterfaceStartCountdown(COMPUTER_COUNTDOWN, 0, SiloCountdownExpired);
         }
@@ -575,7 +553,7 @@ static void SiloDamagedCallback(s16 id, s16 by) {
     if (by == gPlayerOffset && !missileHitWarned && id != GOBJ_ID_666 &&
         gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == CAVE_TYPE_MISSILE) {
         missileHitWarned = 1;
-        SysPlayXA(XA_DONT_SHOOT_MISSILE, 0, 1);
+        SysPlayXA(XA_DONT_HIT_MISSILES, 0, 1);
     }
 }
 
@@ -595,7 +573,7 @@ static void SiloDestroyedCallback(s16 id) {
     }
     if (id != GOBJ_ID_666 && gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == CAVE_TYPE_MISSILE) {
         gDeviceDetonated = 1;
-        LevelMissionFailed(PARAM_DONT_SHOOT_MISSILE, -1, 0);
+        LevelMissionFailed(PARAM_DONT_SHOOT_MISSILE, LEVEL_XA_NONE, FAILED_PARAM);
         ParticleFireWaveDeath();
         ObjectBigExplosionFX(id, &pos, 0x1000, 5, 10);
         health = ((CaveRuntime *)gObjPlayer)->healthInfo;
@@ -722,15 +700,15 @@ void iSiloInit(void) {
     commandDoorId = -1;
     bossDeathCamId = -1;
     SaveObjectivesNTimersReinit(&siloObjectives, &timer);
-    if (gObjectives->unk18 == 0) {
+    if (gObjectives->objectivesAdded == 0) {
         LevelObjectiveAdd(OBJ_RETRIEVE_CODES, -1);
         LevelObjectiveAdd(OBJ_ACCESS_COMPUTER, -1);
         if (gObjectives != NULL) {
-            gObjectives->unk24 |= (1 << PARAM_DONT_SHOOT_MISSILE) | (1 << PARAM_CODES_BEFORE_LAUNCH) |
+            gObjectives->parametersAdded |= (1 << PARAM_DONT_SHOOT_MISSILE) | (1 << PARAM_CODES_BEFORE_LAUNCH) |
                                   (1 << PARAM_COMPUTER_IN_TIME);
         }
     }
-    siloObjectives.primaryTexts[4] = (char *)gEliminateRhoemerMsg;
+    siloObjectives.objectiveTexts[4] = (char *)gEliminateRhoemerMsg;
     silo = NULL;
     DamageSetDamagedCallback(SiloDamagedCallback);
     DamageSetDestroyedCallback(SiloDestroyedCallback);
@@ -764,7 +742,7 @@ void iSiloInit(void) {
                     siloMissileId = ref;
                     rt->anim->flags2 |= ANIM_FAR_VISIBLE;
                     rt->anim->model->flags |= 0x8000;
-                    rt->drawRange = 0xFA;
+                    rt->activationRange = 0xFA;
                     rt->flags23 |= GOBJ_FLAG23_4;
                     MovementGobjInit(rt, 0, 0, 0, 0);
                     PhysicsGobjBasicInit(rt, 0x1000, 0);
@@ -805,9 +783,9 @@ void iSiloInit(void) {
             if (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_ACCESS_COMPUTER))) {
                 npc->flags23 |= GOBJ_FLAG23_DISABLED;
             }
-            npc->npc->shotInterval = 100;
-            npc->npc->unk2C = 100;
-            npc->npc->unk41 = 0;
+            npc->npc->shotDelay = 100;
+            npc->npc->actionTimer = 100;
+            npc->npc->burstShots = 0;
         }
     }
     if (silo != NULL && !missileLaunched) {

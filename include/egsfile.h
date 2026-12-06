@@ -39,6 +39,17 @@
 #define EGS_STREAM_DATA 0 /* CdRead2 streaming (movies) */
 #define EGS_STREAM_XA 1   /* XA audio; paused just before the end of the file */
 
+/* An open file (0x14 bytes); the EGSFile* API hands it out as an s32 handle. */
+typedef struct EGSFile {
+    /* 0x00 */ CdlLOC pos; /* first sector */
+    /* 0x04 */ u32 size; /* EGS_FILE_FREE when the slot is unused */
+    /* 0x08 */ s32 last; /* last sector on CD; <= 0: -(PC file handle) */
+    /* 0x0C */ CdlLOC cur; /* read position */
+    /* 0x10 */ u32 remaining; /* bytes left to read */
+} EGSFile;
+
+#define EGS_FILE_FREE 0xCACACACA
+
 /* Defined in egsfile.c */
 CdlFILE *EGSFileSearchCD(CdlFILE *fp, char *name);
 extern u8 gIsStreamingFlag;
