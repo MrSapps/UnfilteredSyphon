@@ -357,7 +357,10 @@ void iSndCalcVolPan(s32 type, s32 song, GameObjectRuntime *src, VECTOR *pos, s16
     *panOut = pan;
 }
 
-s32 PlaySoundVolPan(void *block, s16 id, s16 vol, s16 pan); /* s16 in snddrv.c: see there */
+/* snddrv.c returns s16 (its own callers re-extend the result after each call, so an s32 definition
+ * loses those sll/sra); here the result is used unextended while id is still narrowed to s16 before
+ * the call (an implicit declaration loses that sll/sra): the original saw this int-returning prototype */
+s32 PlaySoundVolPan(void *block, s16 id, s16 vol, s16 pan);
 s16 SysPlaySong(s32 type, s32 song, s32 arg2, s32 arg3) {
     s32 handle = -1;
     s16 vol;

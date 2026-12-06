@@ -89,14 +89,20 @@ typedef struct EGSPrim {
     /* 0x10 */ u32 data[1];
 } EGSPrim;
 
+/* A screen vertex in a GPU packet: written as one word (y << 16 | x) or as its s16 halves */
+typedef union EGSPrimXY {
+    u32 packed; /* y << 16 | x */
+    DVECTOR pt;
+} EGSPrimXY;
+
 /* Flat line primitive (EGSDisplayBuildLineF) */
 typedef struct EGSLineF {
     /* 0x00 */ EGSListNode *node; /* in EGSCamera.polys, NULL while not displayed */
     /* 0x04 */ u32 pri;   /* OT depth */
     /* 0x08 */ u32 tag;   /* 3 << 24 */
     /* 0x0C */ u32 color; /* 0x40 << 24 | bgr */
-    /* 0x10 */ u32 xy0;   /* y << 16 | x */
-    /* 0x14 */ u32 xy1;
+    /* 0x10 */ EGSPrimXY xy0;
+    /* 0x14 */ EGSPrimXY xy1;
 } EGSLineF;
 
 /* Gouraud line (particle shots, built in Particle.prim) */
@@ -161,7 +167,7 @@ typedef struct EGSPolyF4 {
     /* 0x04 */ u32 pri;   /* OT depth */
     /* 0x08 */ u32 tag;   /* 5 << 24 */
     /* 0x0C */ u32 color; /* 0x28 << 24 | bgr */
-    /* 0x10 */ u32 xy[4]; /* y << 16 | x */
+    /* 0x10 */ EGSPrimXY xy[4];
     /* 0x20 */ u32 abr;   /* semi-transparency rate, 4: opaque */
 } EGSPolyF4;
 
