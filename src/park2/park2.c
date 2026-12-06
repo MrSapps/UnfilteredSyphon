@@ -14,6 +14,8 @@ static const char mEmptyString[] = "";
 #include "gamecam.h"
 #include "weapon.h"
 #include "sound.h"
+#include "egstex.h"
+#include "sprite.h"
 
 /* Object types */
 #define TYPE_HANS 0x3C /* the boss: killing him ends the level */
@@ -108,18 +110,6 @@ typedef struct FlamePoly {
     /* 0x2E */ u16 pad3;
 } FlamePoly; /* size 0x30 */
 
-/* sprite.c's texture groups */
-typedef struct EGSTexture {
-    u8 unk00[0x2C];
-} EGSTexture;
-
-typedef struct SpriteGroup {
-    /* 0x00 */ s32 count;
-    /* 0x04 */ char **names;
-    /* 0x08 */ EGSTexture *textures;
-} SpriteGroup;
-
-extern SpriteGroup gMultiTextures[];
 extern u8 gPlayerOnFireFlag;
 extern s32 gPlayerNumConsecutiveHits;
 
