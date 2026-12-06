@@ -958,7 +958,6 @@ u32 losSectorHitCount; /* common */
 
 extern CollisionFace losAnimFace; /* the face being tested */
 LOSHit *losBlocker; /* common */
-s32 LOSRotBoxV(void *bxv, s32 z, LOSHit *hit, void *ray);
 
 /* Line of sight against an HMD model's boxes (last box: the held weapon); bit per box hit. */
 s32 HMDLOSLoop(EGSAnim *anim) {
@@ -1226,7 +1225,6 @@ extern u8 losFrame[];
 extern u8 gInvWSMatrix[];
 MATRIX *losInvMatrix; /* common */
 u16 losGCount; /* common */
-s16 EGSFastCalculateZ(s16 x, s16 y, s16 z);
 
 /* GTELOSFinish(q, w, z) called on the scratchpad stack */
 #define GTELOS_FINISH(q, w, z)                                                            \
@@ -1309,7 +1307,7 @@ void GTELOSLoop(CobjQuery *query, u8 windows, u8 arg2) {
     losEndPoint.vx = query->nodeFilter.u.los.ray.origin.vx + query->nodeFilter.u.los.ray.dir.vx;
     losEndPoint.vy = query->nodeFilter.u.los.ray.origin.vy + query->nodeFilter.u.los.ray.dir.vy;
     losEndPoint.vz = query->nodeFilter.u.los.ray.origin.vz + query->nodeFilter.u.los.ray.dir.vz;
-    losEndPointZ = EGSFastCalculateZ(losEndPoint.vx, losEndPoint.vy, losEndPoint.vz);
+    losEndPointZ = EGSFastCalculateZ((s16)losEndPoint.vx, (s16)losEndPoint.vy, (s16)losEndPoint.vz);
     losHitCount = 0;
     losGCount = 0;
     losRay = query->nodeFilter.u.los.ray;

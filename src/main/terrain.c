@@ -96,7 +96,6 @@ extern SectorMapEntry *gSectorMap;
 extern s16 gGabeSector;
 extern VramMapEntry gVRAMMap[2][33];
 extern char gVramFileName[];
-void EGSDisplayGetSectorBox(EMDHeader *emd, EGSMasterAnim *master);
 
 void VramSwap(StreamReq *req) {
     RECT rect = mTexturePageRect;

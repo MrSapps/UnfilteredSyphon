@@ -103,9 +103,6 @@ extern s32 gFlashlightIntensity;
 extern s32 gFlashlightShift;
 extern s32 gEmergencyRA;
 
-void EGSDisplaySetupGTE();
-void EGSDisplayOnScreen();
-u16 *EGSDisplayGetSectorLightArray(s32 info);
 
 extern CollisionFaceNode gFaceList[EGS_FACE_POOL_SIZE]; /* face cache */
 
@@ -2512,7 +2509,7 @@ void EGSDisplaySetAlternateViewpoint(MATRIX *m) {
 
 void EGSAnimOnScreen(EGSAnim *anim) {
     GsSetProjection(gCameraArray[0].projection);
-    EGSDisplaySetupGTE(anim->frame);
+    EGSDisplaySetupGTE(&anim->frame->matrix);
     EGSDisplayOnScreen(0x2000, 0xF0);
 }
 

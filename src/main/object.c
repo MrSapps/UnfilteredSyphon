@@ -76,7 +76,6 @@ static inline u8 ObjectIsInactive(s32 id) {
 #define GOBJ_STATE(g) (*(u32 *)&(g)->typeData)
 
 
-s32 EGSDisplayGetSectorLightArray(s32 sector);
 
 extern s16 gGabeSector;
 

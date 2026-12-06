@@ -476,6 +476,9 @@ void EGSDisplaySortFog(struct EGSFogInfo *info, u32 *ot);
 void SortEMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer);
 
 /* Defined in egsgte.s */
+void EGSDisplaySetupGTE(MATRIX *m); /* rotation/translation registers from m (an EGSFrame's matrix) */
+s32 EGSFastCalculateZ(s32 x, s32 y, s32 z); /* view depth of a point */
+u16 *EGSDisplayGetSectorLightArray(s32 sector); /* NULL if the sector has no lights */
 void EGSDisplayKillAnimatedLight(s32 sector, s32 id);
 void EGSDisplaySectorLight(s32 sector, s32 id, u8 on);
 

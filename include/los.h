@@ -34,6 +34,7 @@ u8 _LOSGobjAlongAngleDirectionYXZ(LOSRequest *req);
 u8 _LOSPoint2PointCollide(LOSRequest *req);
 
 /* Defined in losgte.s */
+s32 LOSRotBoxV(CobjBxv *box, s16 endZ, LOSHit *hit, LOSRay *ray);
 u32 LOSCalculateZ(s32 x, s32 y, s32 z);
 s32 LOSOnScreen(s32 a, s32 b);
 void LOSSetupGTE(MATRIX *mtx);

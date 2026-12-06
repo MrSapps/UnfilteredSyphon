@@ -287,8 +287,6 @@ typedef struct Str7 {
 extern EGSAnim *gHMDSortArray[];
 extern VECTOR gPCGouraudLight;
 
-void EGSDisplaySetupGTE(EGSFrame *frame);
-s32 EGSDisplayOnScreen(s32 dist, s32 arg1);
 
 /* GTE far (back) colour: RBK, GBK, BBK */
 #define gte_SetBackColor(r, g, b) \
@@ -397,7 +395,7 @@ void SortHMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer)
             } else {
                 dist = 4500;
             }
-            EGSDisplaySetupGTE(a->frame);
+            EGSDisplaySetupGTE(&a->frame->matrix);
             if (!index && !isSniffer) {
                 EGSDisplayAnimateHMD(a);
             }

@@ -19,9 +19,6 @@ static EGSMasterAnim **mMasterAnims;
 VECTOR hmdMin = { -48, -100, -32, 0 };
 VECTOR hmdMax = { 48, 100, 128, 0 };
 
-void EGSDisplayGetSectorBox(void *model, EGSMasterAnim *master);
-void EGSDisplaySetupGTE(EGSFrame *frame);
-s32 EGSFastCalculateZ(s32 x, s32 y, s32 z);
 
 EGSMasterAnim *FindMasterAnim(void *model, EGSAnim *anim, u32 flags) {
     s32 idx;
@@ -168,7 +165,7 @@ s32 EGSAnimGetTransformedZ(EGSAnim *anim) {
     if (anim == NULL) {
         return -1;
     }
-    EGSDisplaySetupGTE(anim->frame);
+    EGSDisplaySetupGTE(&anim->frame->matrix);
     return EGSFastCalculateZ(0, 0, 0);
 }
 
