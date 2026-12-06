@@ -587,10 +587,7 @@ static inline s32 iBlendColor(IfaceColor *a, IfaceColor *b, s32 k) {
     u8 mix[4];
     s32 i;
     s32 ik = 0x100 - k;
-    u8 *p;
 
-    p = mix;
-    __asm__("" : : "r"(p));
     mix[3] = 0;
     for (i = 0; i < 3; i++) {
         mix[i] = (k * a->c[i] + ik * b->c[i]) >> 8;
@@ -1280,8 +1277,8 @@ void TextRemoveString();
 /* Not matching yet (3 diff lines; the INCLUDE_ASM below is the build source): in the target
  * block the original loads xy[0] (lh) in the lbu delay slot, ours hoists it above the sw; no
  * statement order tried reproduces it. The empty asm on the edge base pointers (so cse never
- * sees them as constants), the register pins and the iBlendColor pointer asm reproduce the
- * original's addressing and allocation elsewhere. */
+ * sees them as constants) and the register pins reproduce the original's addressing and
+ * allocation elsewhere. */
 /* Status meters: armor/health, target health and danger, each with its caption. The bars
  * move at most 5 pixels a frame toward their value; an empty armor bar or a full danger
  * bar pulses. */

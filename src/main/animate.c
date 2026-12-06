@@ -283,8 +283,7 @@ static inline void AnimUse(VECTOR *v) {
  * slot whose address is taken is promoted one block level outward at each statement end, so
  * it outlives its block. The AnimUse()/AnimSetS32() calls, the doubly/triply nested blocks, the
  * pad AnimVecs and the block-local x/y/z column swaps all exist to reproduce the original
- * 0x380 frame; use tools/nm/slottrace.py to see the allocation order. The empty asm uses of
- * spine/root raise their global-alloc priority (they get lower s-regs than upperArm), the
+ * 0x380 frame; use tools/nm/slottrace.py to see the allocation order. The
  * volatile asm after `crouched = 0` pins that store before the first lw, and AnimMatrixFacing
  * has two dummy locals so its inline frame is 48 bytes like the original's.
  */
@@ -353,13 +352,6 @@ void iAnimateAimTrack(AnimSlot *slot) {
     upperArm = gobj->anim->data.frames[11];
     foreArm = gobj->anim->data.frames[9];
     hand = gobj->anim->data.frames[8];
-    __asm__("" : : "r"(spine));
-    __asm__("" : : "r"(spine));
-    __asm__("" : : "r"(root));
-    __asm__("" : : "r"(root));
-    __asm__("" : : "r"(root));
-    __asm__("" : : "r"(root));
-    __asm__("" : : "r"(root));
     GET_MATRIX_YUP(root, &rootM);
     AnimMatrixFacing(&rootM, &rootAng);
     rest.vx = -gobj->anim->rot[13].vx;

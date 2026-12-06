@@ -925,8 +925,6 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
             } else {
                 amp = swing;
             }
-            __asm__("" : "=r"(line) : "0"(line));
-            __asm__("" : : "r"(amp));
             pos = cur;
             angle += angleStep;
             bx += step.vx;
