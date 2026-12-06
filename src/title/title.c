@@ -525,10 +525,10 @@ static void TitleSelectionStep(void) {
     y = mTitleSelection[SEL_CUR].y >> 6;
     x2 = x + (mTitleSelection[SEL_CUR].w >> 6);
     y2 = y + (mTitleSelection[SEL_CUR].h >> 6);
-    mSelectionHighlight.xy[0] = XY(x, y);
-    mSelectionHighlight.xy[1] = XY(x2, y);
-    mSelectionHighlight.xy[2] = XY(x, y2);
-    mSelectionHighlight.xy[3] = XY(x2, y2);
+    mSelectionHighlight.xy[0].packed = XY(x, y);
+    mSelectionHighlight.xy[1].packed = XY(x2, y);
+    mSelectionHighlight.xy[2].packed = XY(x, y2);
+    mSelectionHighlight.xy[3].packed = XY(x2, y2);
 }
 
 /* Pushes the current mode and switches to a new one. */

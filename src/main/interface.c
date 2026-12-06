@@ -159,9 +159,6 @@ static EGSPolyF4 mWeaponSelectBoxes[2];   /* weapon select boxes */
 static EGSLineF mWeaponSelectLines[2];    /* weapon select frame lines */
 static IfaceMulti mWeaponSelectIcons[7];   /* weapon select icons, [3] is the current weapon */
 
-/* The sniffer gauge reuses the cursor lines with their x halves addressed */
-#define SNIFFER_LINES ((IfaceSnifferLine *)mCursorLines)
-
 #define FIX12(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
 static const IfaceIconDef mWeaponIconDefs[24];
 
@@ -189,8 +186,8 @@ void InterfaceForceOff(void) {
     off = 0x04000400;
     poly = mMeterBrackets;
     for (; i < 6; i++) {
-        (poly++)->xy1 = off;
-        mMeterBrackets[i].xy0 = off;
+        (poly++)->xy1.packed = off;
+        mMeterBrackets[i].xy0.packed = off;
     }
     mMeters[1].xy[0] = mMeters[0].xy[0];
     mMeters[1].xy[2] = mMeters[0].xy[2];
@@ -208,10 +205,10 @@ void InterfacePlaceQuad(EGSPolyF4 *poly, DVECTOR pos, s32 w, s32 h) {
     }
     left = (pos.vx - w) & 0xFFFF;
     right = (pos.vx + w) & 0xFFFF;
-    poly->xy[0] = left | ((pos.vy - h) << 16);
-    poly->xy[1] = right | ((pos.vy - h) << 16);
-    poly->xy[2] = left | ((pos.vy + h) << 16);
-    poly->xy[3] = right | ((pos.vy + h) << 16);
+    poly->xy[0].packed = left | ((pos.vy - h) << 16);
+    poly->xy[1].packed = right | ((pos.vy - h) << 16);
+    poly->xy[2].packed = left | ((pos.vy + h) << 16);
+    poly->xy[3].packed = right | ((pos.vy + h) << 16);
 }
 
 /* A colour word with byte access (r, g, b, code). */
@@ -223,17 +220,6 @@ typedef union IfaceColor {
 extern u8 gTargetModeFlag;
 
 #define PRIM_COLOR(p) (*(s32 *)&((P_TAG *)(p))->r0)
-
-/* Sniffer gauge lines (mCursorLines[10..27]) with the x halves addressable: the gauge moves single
- * s16 x coordinates in place (lh/sh), which EGSLineF's packed u32 xy words cannot express. */
-typedef struct IfaceSnifferLine {
-    /* 0x00 */ s32 link;
-    /* 0x04 */ s32 pri; /* OT depth */
-    /* 0x08 */ u32 tag;
-    /* 0x0C */ s32 color;
-    /* 0x10 */ s16 x0, y0;
-    /* 0x14 */ s16 x1, y1;
-} IfaceSnifferLine;
 
 #define XY(x, y) ((u16)(x) | ((u16)(y) << 16))
 
@@ -715,28 +701,28 @@ void InterfaceRadarPlaceNPC(s32 slot, VECTOR *pos) {
         xy = iRadarXY(XY(cx, cy));
         switch (i) {
         case 0:
-            mRadarNPCBoxes[slot].xy[0] = xy;
+            mRadarNPCBoxes[slot].xy[0].packed = xy;
             break;
         case 1:
-            mRadarNPCBoxes[slot].xy[1] = xy;
+            mRadarNPCBoxes[slot].xy[1].packed = xy;
             break;
         case 2:
-            mRadarNPCBoxes[slot].xy[2] = xy;
+            mRadarNPCBoxes[slot].xy[2].packed = xy;
             break;
         case 3:
-            mRadarNPCBoxes[slot].xy[3] = xy;
+            mRadarNPCBoxes[slot].xy[3].packed = xy;
             break;
         case 4:
-            mRadarTargetBox.xy[0] = xy;
+            mRadarTargetBox.xy[0].packed = xy;
             break;
         case 5:
-            mRadarTargetBox.xy[1] = xy;
+            mRadarTargetBox.xy[1].packed = xy;
             break;
         case 6:
-            mRadarTargetBox.xy[2] = xy;
+            mRadarTargetBox.xy[2].packed = xy;
             break;
         case 7:
-            mRadarTargetBox.xy[3] = xy;
+            mRadarTargetBox.xy[3].packed = xy;
             break;
         }
     }
@@ -829,10 +815,10 @@ void iInterfaceRadarRemove(void) {
     if (mChasePointer.node) {
         EGSDisplayDeletePoly(gInterfaceWindow, &mChasePointer);
     }
-    mBombPoly.xy[0] = 0x04000400;
-    mBombPoly.xy[1] = 0x04000400;
-    mBombPoly.xy[2] = 0x04000400;
-    mBombPoly.xy[3] = 0x04000400;
+    mBombPoly.xy[0].packed = 0x04000400;
+    mBombPoly.xy[1].packed = 0x04000400;
+    mBombPoly.xy[2].packed = 0x04000400;
+    mBombPoly.xy[3].packed = 0x04000400;
 }
 
 void InterfaceRadarTurnOff(void) {
@@ -960,7 +946,7 @@ void InterfaceAddBomb(s32 id) {
 }
 
 void InterfaceDeleteBomb(void) {
-    mBombPoly.xy[0] = mBombPoly.xy[1] = mBombPoly.xy[2] = mBombPoly.xy[3] = 0x04000400;
+    mBombPoly.xy[0].packed = mBombPoly.xy[1].packed = mBombPoly.xy[2].packed = mBombPoly.xy[3].packed = 0x04000400;
     mBombPosition.vx = 0;
     mBombPosition.vy = 0;
     mBombPosition.vz = 0;
@@ -992,9 +978,9 @@ void InterfaceRadarUpdateBombPointer(VECTOR *pos) {
             return;
         }
     }
-    mBombPoly.xy[0] = 0x04000400;
-    mBombPoly.xy[1] = 0x04000400;
-    mBombPoly.xy[2] = 0x04000400;
+    mBombPoly.xy[0].packed = 0x04000400;
+    mBombPoly.xy[1].packed = 0x04000400;
+    mBombPoly.xy[2].packed = 0x04000400;
 }
 
 void InterfaceAddNPC(s32 id) {
@@ -1158,10 +1144,10 @@ void InterfaceRadarUpdate(void) {
         if (box->node == 0) {
             EGSDisplayAddPoly(gInterfaceWindow, box);
             box->color = 0x28FFFFFF;
-            box->xy[0] = iXYAdd(box->xy[0], XY(-2, -2));
-            box->xy[1] = iXYAdd(box->xy[1], XY(2, -2));
-            box->xy[2] = iXYAdd(box->xy[2], XY(-2, 2));
-            box->xy[3] = iXYAdd(box->xy[3], XY(2, 2));
+            box->xy[0].packed = iXYAdd(box->xy[0].packed, XY(-2, -2));
+            box->xy[1].packed = iXYAdd(box->xy[1].packed, XY(2, -2));
+            box->xy[2].packed = iXYAdd(box->xy[2].packed, XY(-2, 2));
+            box->xy[3].packed = iXYAdd(box->xy[3].packed, XY(2, 2));
         }
     }
     if (gTargetModeFlag && gObjPlayer->target->targetId >= 0) {
@@ -1196,15 +1182,15 @@ s32 InterfaceMeterBracketResize(s32 idx, u8 grow) {
     s32 done;
 
     idx *= 2;
-    if (grow || mMeterBrackets[idx].xy0 != mMeterBrackets[idx].xy1) {
-        w = (s16)mMeterBrackets[idx].xy1 - (s16)mMeterBrackets[idx].xy0;
+    if (grow || mMeterBrackets[idx].xy0.packed != mMeterBrackets[idx].xy1.packed) {
+        w = (s16)mMeterBrackets[idx].xy1.packed - (s16)mMeterBrackets[idx].xy0.packed;
         if (grow) {
-            if (mMeterBrackets[idx].xy0 == mMeterBrackets[idx].xy1) {
+            if (mMeterBrackets[idx].xy0.packed == mMeterBrackets[idx].xy1.packed) {
                 s32 j = idx + 1;
                 s32 m = (pt->vx - 3) & 0xFFFF;
-                mMeterBrackets[j].xy0 = m | (pt->vy << 16);
-                mMeterBrackets[j].xy1 = m | ((pt->vy + 4) << 16);
-                mMeterBrackets[idx].xy0 = m | ((pt->vy + 5) << 16);
+                mMeterBrackets[j].xy0.packed = m | (pt->vy << 16);
+                mMeterBrackets[j].xy1.packed = m | ((pt->vy + 4) << 16);
+                mMeterBrackets[idx].xy0.packed = m | ((pt->vy + 5) << 16);
             }
             x = w + 8;
             if (x > 52) {
@@ -1223,16 +1209,16 @@ s32 InterfaceMeterBracketResize(s32 idx, u8 grow) {
         }
         {
             s32 v = pt->vx;
-            mMeterBrackets[idx].xy1 = (u16)(v + (w - 3)) | ((pt->vy + 5) << 16);
+            mMeterBrackets[idx].xy1.packed = (u16)(v + (w - 3)) | ((pt->vy + 5) << 16);
         }
         return done;
     } else {
         EGSLineF *p = mMeterBrackets;
         s32 j = idx + 1;
-        p[j].xy1 = 0x04000400;
-        p[j].xy0 = 0x04000400;
-        p[idx].xy1 = 0x04000400;
-        mMeterBrackets[idx].xy0 = 0x04000400;
+        p[j].xy1.packed = 0x04000400;
+        p[j].xy0.packed = 0x04000400;
+        p[idx].xy1.packed = 0x04000400;
+        mMeterBrackets[idx].xy0.packed = 0x04000400;
         return 1;
     }
 }
@@ -1533,13 +1519,13 @@ void InterfaceRadarUpdatePlayerArrow(MATRIX *m) {
         if (r->x == 0) {
             break;
         }
-        poly->xy[0] = (r->x & 0xFFFF) | ((r->y & 0xFFFF) << 16);
-        poly->xy[1] = ((r->x + r->w) & 0xFFFF) | ((r->y & 0xFFFF) << 16);
-        poly->xy[2] = (r->x & 0xFFFF) | (((r->y + r->h) & 0xFFFF) << 16);
-        poly->xy[3] = ((r->x + r->w) & 0xFFFF) | (((r->y + r->h) & 0xFFFF) << 16);
+        poly->xy[0].packed = (r->x & 0xFFFF) | ((r->y & 0xFFFF) << 16);
+        poly->xy[1].packed = ((r->x + r->w) & 0xFFFF) | ((r->y & 0xFFFF) << 16);
+        poly->xy[2].packed = (r->x & 0xFFFF) | (((r->y + r->h) & 0xFFFF) << 16);
+        poly->xy[3].packed = ((r->x + r->w) & 0xFFFF) | (((r->y + r->h) & 0xFFFF) << 16);
     }
     for (; i < 2; i++, poly++) {
-        poly->xy[0] = poly->xy[1] = poly->xy[2] = poly->xy[3] = 0x04000400;
+        poly->xy[0].packed = poly->xy[1].packed = poly->xy[2].packed = poly->xy[3].packed = 0x04000400;
     }
 }
 
@@ -1636,8 +1622,8 @@ void InterfaceTargetCursorDrawLarge(VECTOR *scr, s32 fresh) {
         }
     } else {
         for (i = 20; i >= 12; i--) {
-            lines[i].xy1 = 0x04000400;
-            lines[i].xy0 = 0x04000400;
+            lines[i].xy1.packed = 0x04000400;
+            lines[i].xy0.packed = 0x04000400;
         }
     }
     if (scr->vz > 0) {
@@ -1652,38 +1638,38 @@ void InterfaceTargetCursorDrawLarge(VECTOR *scr, s32 fresh) {
         len = w;
         w = prod / 4;
         t = w / 3;
-        lines[0].xy0 = XY(scr->vx - w * 2, scr->vy);
-        lines[0].xy1 = XY(scr->vx - w, scr->vy);
-        lines[1].xy0 = XY(scr->vx + w, scr->vy);
-        lines[1].xy1 = XY(scr->vx + w * 2, scr->vy);
-        lines[2].xy0 = XY(scr->vx, scr->vy - len);
-        lines[2].xy1 = XY(scr->vx, scr->vy - half);
-        lines[3].xy0 = XY(scr->vx, scr->vy + half);
-        lines[3].xy1 = XY(scr->vx, scr->vy + len);
-        lines[4].xy0 = XY(scr->vx - t, scr->vy - half);
-        lines[4].xy1 = XY(scr->vx + t, scr->vy - half);
-        lines[5].xy0 = XY(scr->vx - t, scr->vy + half);
-        lines[5].xy1 = XY(scr->vx + t, scr->vy + half);
-        lines[6].xy0 = XY(scr->vx - w, scr->vy - half);
-        lines[6].xy1 = XY(scr->vx - w, scr->vy + half);
-        lines[7].xy0 = XY(scr->vx + w, scr->vy - half);
-        lines[7].xy1 = XY(scr->vx + w, scr->vy + half);
-        lines[8].xy0 = XY(scr->vx - w, scr->vy - half);
-        lines[8].xy1 = XY(scr->vx - (w - t), scr->vy - half);
-        lines[9].xy0 = XY(scr->vx - w, scr->vy + half);
-        lines[9].xy1 = XY(scr->vx - (w - t), scr->vy + half);
-        lines[10].xy0 = XY(scr->vx + w, scr->vy - half);
-        lines[10].xy1 = XY(scr->vx + (w - t), scr->vy - half);
-        lines[11].xy0 = XY(scr->vx + w, scr->vy + half);
-        lines[11].xy1 = XY(scr->vx + (w - t), scr->vy + half);
+        lines[0].xy0.packed = XY(scr->vx - w * 2, scr->vy);
+        lines[0].xy1.packed = XY(scr->vx - w, scr->vy);
+        lines[1].xy0.packed = XY(scr->vx + w, scr->vy);
+        lines[1].xy1.packed = XY(scr->vx + w * 2, scr->vy);
+        lines[2].xy0.packed = XY(scr->vx, scr->vy - len);
+        lines[2].xy1.packed = XY(scr->vx, scr->vy - half);
+        lines[3].xy0.packed = XY(scr->vx, scr->vy + half);
+        lines[3].xy1.packed = XY(scr->vx, scr->vy + len);
+        lines[4].xy0.packed = XY(scr->vx - t, scr->vy - half);
+        lines[4].xy1.packed = XY(scr->vx + t, scr->vy - half);
+        lines[5].xy0.packed = XY(scr->vx - t, scr->vy + half);
+        lines[5].xy1.packed = XY(scr->vx + t, scr->vy + half);
+        lines[6].xy0.packed = XY(scr->vx - w, scr->vy - half);
+        lines[6].xy1.packed = XY(scr->vx - w, scr->vy + half);
+        lines[7].xy0.packed = XY(scr->vx + w, scr->vy - half);
+        lines[7].xy1.packed = XY(scr->vx + w, scr->vy + half);
+        lines[8].xy0.packed = XY(scr->vx - w, scr->vy - half);
+        lines[8].xy1.packed = XY(scr->vx - (w - t), scr->vy - half);
+        lines[9].xy0.packed = XY(scr->vx - w, scr->vy + half);
+        lines[9].xy1.packed = XY(scr->vx - (w - t), scr->vy + half);
+        lines[10].xy0.packed = XY(scr->vx + w, scr->vy - half);
+        lines[10].xy1.packed = XY(scr->vx + (w - t), scr->vy - half);
+        lines[11].xy0.packed = XY(scr->vx + w, scr->vy + half);
+        lines[11].xy1.packed = XY(scr->vx + (w - t), scr->vy + half);
         for (i = 0; i < 12; i++) {
             lines[i].pri = (scr->vz >> 3) - 10;
         }
         return;
     }
     for (i = 0; i < 12; i++) {
-        lines[i].xy1 = 0x04000400;
-        lines[i].xy0 = 0x04000400;
+        lines[i].xy1.packed = 0x04000400;
+        lines[i].xy0.packed = 0x04000400;
     }
 }
 
@@ -1710,8 +1696,8 @@ void InterfaceTargetCursorDrawSmall(VECTOR *scr, s32 fresh) {
         }
     } else {
         for (i = 17; i >= 12; i--) {
-            lines[i].xy1 = 0x04000400;
-            lines[i].xy0 = 0x04000400;
+            lines[i].xy1.packed = 0x04000400;
+            lines[i].xy0.packed = 0x04000400;
         }
     }
     if (scr->vz > 0) {
@@ -1723,42 +1709,42 @@ void InterfaceTargetCursorDrawSmall(VECTOR *scr, s32 fresh) {
         len = size * mTargetCursorSize / 4;
         q = len * 2;
         t = len * mTargetCursorSize / 4;
-        lines[0].xy0 = XY(scr->vx - q, scr->vy);
-        lines[0].xy1 = XY(scr->vx - len, scr->vy);
-        lines[1].xy0 = XY(scr->vx + len, scr->vy);
-        lines[1].xy1 = XY(scr->vx + q, scr->vy);
+        lines[0].xy0.packed = XY(scr->vx - q, scr->vy);
+        lines[0].xy1.packed = XY(scr->vx - len, scr->vy);
+        lines[1].xy0.packed = XY(scr->vx + len, scr->vy);
+        lines[1].xy1.packed = XY(scr->vx + q, scr->vy);
         h2 = t / 2;
-        lines[2].xy0 = XY(scr->vx, scr->vy - t);
-        lines[2].xy1 = XY(scr->vx, scr->vy - h2);
-        lines[3].xy0 = XY(scr->vx, scr->vy + h2);
-        lines[3].xy1 = XY(scr->vx, scr->vy + t);
-        lines[4].xy0 = XY(scr->vx - len, scr->vy - h2);
-        lines[4].xy1 = XY(scr->vx + len, scr->vy - h2);
-        lines[5].xy0 = XY(scr->vx - len, scr->vy + h2);
-        lines[5].xy1 = XY(scr->vx + len, scr->vy + h2);
+        lines[2].xy0.packed = XY(scr->vx, scr->vy - t);
+        lines[2].xy1.packed = XY(scr->vx, scr->vy - h2);
+        lines[3].xy0.packed = XY(scr->vx, scr->vy + h2);
+        lines[3].xy1.packed = XY(scr->vx, scr->vy + t);
+        lines[4].xy0.packed = XY(scr->vx - len, scr->vy - h2);
+        lines[4].xy1.packed = XY(scr->vx + len, scr->vy - h2);
+        lines[5].xy0.packed = XY(scr->vx - len, scr->vy + h2);
+        lines[5].xy1.packed = XY(scr->vx + len, scr->vy + h2);
         t = h2 / 2;
-        lines[6].xy0 = XY(scr->vx - len, scr->vy - h2);
-        lines[6].xy1 = XY(scr->vx - len, scr->vy - t);
-        lines[7].xy0 = XY(scr->vx - len, scr->vy + h2);
-        lines[7].xy1 = XY(scr->vx - len, scr->vy + t);
-        lines[8].xy0 = XY(scr->vx + len, scr->vy - h2);
-        lines[8].xy1 = XY(scr->vx + len, scr->vy - t);
-        lines[9].xy0 = XY(scr->vx + len, scr->vy + h2);
-        lines[9].xy1 = XY(scr->vx + len, scr->vy + t);
+        lines[6].xy0.packed = XY(scr->vx - len, scr->vy - h2);
+        lines[6].xy1.packed = XY(scr->vx - len, scr->vy - t);
+        lines[7].xy0.packed = XY(scr->vx - len, scr->vy + h2);
+        lines[7].xy1.packed = XY(scr->vx - len, scr->vy + t);
+        lines[8].xy0.packed = XY(scr->vx + len, scr->vy - h2);
+        lines[8].xy1.packed = XY(scr->vx + len, scr->vy - t);
+        lines[9].xy0.packed = XY(scr->vx + len, scr->vy + h2);
+        lines[9].xy1.packed = XY(scr->vx + len, scr->vy + t);
         prod = len / 8;
         t = h2 / 6;
-        lines[10].xy0 = XY(scr->vx, scr->vy - t);
-        lines[10].xy1 = XY(scr->vx, scr->vy + t);
-        lines[11].xy0 = XY(scr->vx - prod, scr->vy);
-        lines[11].xy1 = XY(scr->vx + prod, scr->vy);
+        lines[10].xy0.packed = XY(scr->vx, scr->vy - t);
+        lines[10].xy1.packed = XY(scr->vx, scr->vy + t);
+        lines[11].xy0.packed = XY(scr->vx - prod, scr->vy);
+        lines[11].xy1.packed = XY(scr->vx + prod, scr->vy);
         for (i = 0; i < 12; i++) {
             lines[i].pri = (scr->vz >> 3) - 10;
         }
         return;
     }
     for (i = 0; i < 12; i++) {
-        lines[i].xy1 = 0x04000400;
-        lines[i].xy0 = 0x04000400;
+        lines[i].xy1.packed = 0x04000400;
+        lines[i].xy0.packed = 0x04000400;
     }
 }
 
@@ -2407,22 +2393,22 @@ u8 InterfaceModeNormalAnimate(u8 active) {
 
     w = lvl * 2;
     h = lvl * 20 / 12;
-    mRadarFrame[0].xy[0] = iRadarXY(XY(-w, -h));
-    mRadarFrame[0].xy[1] = iRadarXY(XY(w, -h));
-    mRadarFrame[0].xy[2] = iRadarXY(XY(-w, h));
-    mRadarFrame[0].xy[3] = iRadarXY(XY(w, h));
+    mRadarFrame[0].xy[0].packed = iRadarXY(XY(-w, -h));
+    mRadarFrame[0].xy[1].packed = iRadarXY(XY(w, -h));
+    mRadarFrame[0].xy[2].packed = iRadarXY(XY(-w, h));
+    mRadarFrame[0].xy[3].packed = iRadarXY(XY(w, h));
     mRadarCone.xy1 = iRadarXY(XY(-w, -h));
     mRadarCone.xy2 = iRadarXY(XY(w, -h));
     line = mRadarLines;
-    line->xy0 = iRadarXY(XY(-w, 0));
-    line->xy1 = iRadarXY(XY(w - 1, 0));
+    line->xy0.packed = iRadarXY(XY(-w, 0));
+    line->xy1.packed = iRadarXY(XY(w - 1, 0));
 
     w = lvl * 18 / 12 * lvl / 12;
     h = lvl * 15 / 12 * lvl / 12;
-    mRadarFrame[1].xy[0] = iRadarXY(XY(-w, -h));
-    mRadarFrame[1].xy[1] = iRadarXY(XY(w, -h));
-    mRadarFrame[1].xy[2] = iRadarXY(XY(-w, h));
-    mRadarFrame[1].xy[3] = iRadarXY(XY(w, h));
+    mRadarFrame[1].xy[0].packed = iRadarXY(XY(-w, -h));
+    mRadarFrame[1].xy[1].packed = iRadarXY(XY(w, -h));
+    mRadarFrame[1].xy[2].packed = iRadarXY(XY(-w, h));
+    mRadarFrame[1].xy[3].packed = iRadarXY(XY(w, h));
 
     h -= 7;
     if (h < 0) {
@@ -2430,22 +2416,22 @@ u8 InterfaceModeNormalAnimate(u8 active) {
     }
     w = h ? 9 : 0;
     for (i = 1; i < 5; i++) {
-        line[i].xy0 = iRadarXY(XY((i & 1) ? w : -w, (i & 1) ? h : -h));
-        line[i].xy1 = iRadarXY(XY((i & 2) ? w : -w, (i & 2) ? -h : h));
+        line[i].xy0.packed = iRadarXY(XY((i & 1) ? w : -w, (i & 1) ? h : -h));
+        line[i].xy1.packed = iRadarXY(XY((i & 2) ? w : -w, (i & 2) ? -h : h));
     }
 
     line = mFrameLines;
-    line->xy0 = XY(-182, -94);
-    line->xy1 = XY(-182, lvl * 30 / 12 - 94);
+    line->xy0.packed = XY(-182, -94);
+    line->xy1.packed = XY(-182, lvl * 30 / 12 - 94);
     for (i = 1; i < 4; i++) {
         len = mMeterOrigins[i].vx;
         len += 178;
         len = len * lvl / 12 * 4 - len * 3;
         if (len > 0) {
-            line[i].xy0 = XY(-181, mMeterOrigins[i].vy);
-            line[i].xy1 = XY(len - 182, mMeterOrigins[i].vy);
+            line[i].xy0.packed = XY(-181, mMeterOrigins[i].vy);
+            line[i].xy1.packed = XY(len - 182, mMeterOrigins[i].vy);
         } else {
-            line[i].xy0 = line[i].xy1 = 0x04000400;
+            line[i].xy0.packed = line[i].xy1.packed = 0x04000400;
         }
     }
 
@@ -2612,74 +2598,74 @@ u8 InterfaceModeScopeAnimate(u8 active) {
             }
         }
         p = &mScopePolys[i * 2];
-        p[0].xy[0] = p[1].xy[0] = XY32(x, y);
-        p[0].xy[1] = p[1].xy[2] = XY32(x3, y3);
-        p[1].xy[3] = XYB(x2, y3);
-        p[0].xy[2] = XY32(x, y2);
-        p[0].xy[3] = XY32(x3, y2);
-        p[1].xy[1] = XYB(x2, y);
+        p[0].xy[0].packed = p[1].xy[0].packed = XY32(x, y);
+        p[0].xy[1].packed = p[1].xy[2].packed = XY32(x3, y3);
+        p[1].xy[3].packed = XYB(x2, y3);
+        p[0].xy[2].packed = XY32(x, y2);
+        p[0].xy[3].packed = XY32(x3, y2);
+        p[1].xy[1].packed = XYB(x2, y);
     }
 
     {
         s32 top = mSniperViewTop + mSniperViewHeight;
         s32 m = mSniperViewMax;
 
-        mScopePolys[8].xy[0] = XY32(cx, top + 15);
-        mScopePolys[8].xy[1] = XY32(cx + w + 1, top + 15);
-        mScopePolys[8].xy[2] = XY32(cx, top + 16);
-        mScopePolys[8].xy[3] = XY32(cx + w + 1, top + 16);
-        mScopePolys[9].xy[0] = XY32(cx, top + 9);
-        mScopePolys[9].xy[1] = XY32(cx + 2, top + 9);
-        mScopePolys[9].xy[2] = XY32(cx, top + 15);
-        mScopePolys[9].xy[3] = XY32(cx + 2, top + 15);
-        mScopePolys[10].xy[0] = XY32(cx + w - 1, top + 9);
-        mScopePolys[10].xy[1] = XY32(cx + w + 1, top + 9);
-        mScopePolys[10].xy[2] = XY32(cx + w - 1, top + 15);
-        mScopePolys[10].xy[3] = XY32(cx + w + 1, top + 15);
-        mScopePolys[11].xy[0] = XY32(m - 19, cy);
-        mScopePolys[11].xy[1] = XY32(m - 17, cy);
-        mScopePolys[11].xy[2] = XY32(m - 19, cy + h + 1);
-        mScopePolys[11].xy[3] = XY32(m - 17, cy + h + 1);
-        mScopePolys[12].xy[0] = XY32(m - 17, cy);
-        mScopePolys[12].xy[1] = XY32(m - 10, cy);
-        mScopePolys[12].xy[2] = XY32(m - 17, cy + 1);
-        mScopePolys[12].xy[3] = XY32(m - 10, cy + 1);
-        mScopePolys[13].xy[0] = XY32(m - 17, cy + h);
-        mScopePolys[13].xy[1] = XY32(m - 10, cy + h);
-        mScopePolys[13].xy[2] = XY32(m - 17, cy + h + 1);
-        mScopePolys[13].xy[3] = XY32(m - 10, cy + h + 1);
+        mScopePolys[8].xy[0].packed = XY32(cx, top + 15);
+        mScopePolys[8].xy[1].packed = XY32(cx + w + 1, top + 15);
+        mScopePolys[8].xy[2].packed = XY32(cx, top + 16);
+        mScopePolys[8].xy[3].packed = XY32(cx + w + 1, top + 16);
+        mScopePolys[9].xy[0].packed = XY32(cx, top + 9);
+        mScopePolys[9].xy[1].packed = XY32(cx + 2, top + 9);
+        mScopePolys[9].xy[2].packed = XY32(cx, top + 15);
+        mScopePolys[9].xy[3].packed = XY32(cx + 2, top + 15);
+        mScopePolys[10].xy[0].packed = XY32(cx + w - 1, top + 9);
+        mScopePolys[10].xy[1].packed = XY32(cx + w + 1, top + 9);
+        mScopePolys[10].xy[2].packed = XY32(cx + w - 1, top + 15);
+        mScopePolys[10].xy[3].packed = XY32(cx + w + 1, top + 15);
+        mScopePolys[11].xy[0].packed = XY32(m - 19, cy);
+        mScopePolys[11].xy[1].packed = XY32(m - 17, cy);
+        mScopePolys[11].xy[2].packed = XY32(m - 19, cy + h + 1);
+        mScopePolys[11].xy[3].packed = XY32(m - 17, cy + h + 1);
+        mScopePolys[12].xy[0].packed = XY32(m - 17, cy);
+        mScopePolys[12].xy[1].packed = XY32(m - 10, cy);
+        mScopePolys[12].xy[2].packed = XY32(m - 17, cy + 1);
+        mScopePolys[12].xy[3].packed = XY32(m - 10, cy + 1);
+        mScopePolys[13].xy[0].packed = XY32(m - 17, cy + h);
+        mScopePolys[13].xy[1].packed = XY32(m - 10, cy + h);
+        mScopePolys[13].xy[2].packed = XY32(m - 17, cy + h + 1);
+        mScopePolys[13].xy[3].packed = XY32(m - 10, cy + h + 1);
     }
 
     /* cross hairs: long arms when the view is big enough, jittering otherwise */
     if (w > 100) {
-        mCursorLines[0].xy0 = XY32(cx + 40, cy);
-        mCursorLines[0].xy1 = XY32(cx + w - 40, cy);
-        mCursorLines[1].xy0 = XY32(cx + 40, cy + h);
-        mCursorLines[1].xy1 = XY32(cx + w - 40, cy + h);
+        mCursorLines[0].xy0.packed = XY32(cx + 40, cy);
+        mCursorLines[0].xy1.packed = XY32(cx + w - 40, cy);
+        mCursorLines[1].xy0.packed = XY32(cx + 40, cy + h);
+        mCursorLines[1].xy1.packed = XY32(cx + w - 40, cy + h);
     } else {
         s32 r;
 
         r = rand() % (h + 1) - h / 2;
-        mCursorLines[0].xy0 = XY32(cx, r);
-        mCursorLines[0].xy1 = XY32(cx + w, r);
+        mCursorLines[0].xy0.packed = XY32(cx, r);
+        mCursorLines[0].xy1.packed = XY32(cx + w, r);
         r = rand() % (h + 1) - h / 2;
-        mCursorLines[1].xy0 = XY32(cx, r);
-        mCursorLines[1].xy1 = XY32(cx + w, r);
+        mCursorLines[1].xy0.packed = XY32(cx, r);
+        mCursorLines[1].xy1.packed = XY32(cx + w, r);
     }
     if (h > 70) {
-        mCursorLines[2].xy0 = XY32(cx, cy + 30);
-        mCursorLines[2].xy1 = XY32(cx, cy + h - 30);
-        mCursorLines[3].xy0 = XY32(cx + w, cy + 30);
-        mCursorLines[3].xy1 = XY32(cx + w, cy + h - 30);
+        mCursorLines[2].xy0.packed = XY32(cx, cy + 30);
+        mCursorLines[2].xy1.packed = XY32(cx, cy + h - 30);
+        mCursorLines[3].xy0.packed = XY32(cx + w, cy + 30);
+        mCursorLines[3].xy1.packed = XY32(cx + w, cy + h - 30);
     } else {
         s32 r;
 
         r = rand() % (h + 1) - h / 2;
-        mCursorLines[2].xy0 = XY32(cx, r);
-        mCursorLines[2].xy1 = XY32(cx + w, r);
+        mCursorLines[2].xy0.packed = XY32(cx, r);
+        mCursorLines[2].xy1.packed = XY32(cx + w, r);
         r = rand() % (h + 1) - h / 2;
-        mCursorLines[3].xy0 = XY32(cx, r);
-        mCursorLines[3].xy1 = XY32(cx + w, r);
+        mCursorLines[3].xy0.packed = XY32(cx, r);
+        mCursorLines[3].xy1.packed = XY32(cx + w, r);
     }
 
     /* rangefinder ticks */
@@ -2689,9 +2675,9 @@ u8 InterfaceModeScopeAnimate(u8 active) {
 
         for (i = 0, j = -4; i < 9; i++, j++) {
             line = &mCursorLines[4 + i];
-            line->xy0 = XY32(mSniperViewMax - 18 + lvl * ((i & 1) ? 5 : 7) / 12, j * h / 10);
+            line->xy0.packed = XY32(mSniperViewMax - 18 + lvl * ((i & 1) ? 5 : 7) / 12, j * h / 10);
             d = lvl / 3 + 18;
-            line->xy1 = XY32(mSniperViewMax - d, j * h / 10);
+            line->xy1.packed = XY32(mSniperViewMax - d, j * h / 10);
         }
     }
     for (i = 0, line = &mCursorLines[13]; i < 9; i++, line++) {
@@ -2700,8 +2686,8 @@ u8 InterfaceModeScopeAnimate(u8 active) {
 
         d = lvl / 4 + 15;
         __asm__ volatile("" : "=r"(line) : "0"(line));
-        line->xy0 = XY32(x, top + d);
-        line->xy1 = XY32(x, top + 15 - ((i & 1) ? lvl / 3 : lvl / 2));
+        line->xy0.packed = XY32(x, top + d);
+        line->xy1.packed = XY32(x, top + 15 - ((i & 1) ? lvl / 3 : lvl / 2));
     }
 
     {
@@ -2724,42 +2710,42 @@ u8 InterfaceModeScopeAnimate(u8 active) {
 
     switch (lvl) {
     case 0:
-        mCursorLines[22].xy0 = 0;
+        mCursorLines[22].xy0.packed = 0;
         break;
     case 3:
-        mCursorLines[23].xy0 = mCursorLines[23].xy1 = 0x04000400;
+        mCursorLines[23].xy0.packed = mCursorLines[23].xy1.packed = 0x04000400;
         /* fallthrough */
     case 1:
     case 2:
-        mCursorLines[22].xy1 = ((mSniperViewTop - 20) * lvl / 4) << 16;
+        mCursorLines[22].xy1.packed = ((mSniperViewTop - 20) * lvl / 4) << 16;
         break;
     case 4:
-        mCursorLines[22].xy1 = (mSniperViewTop - 20) << 16;
-        mCursorLines[23].xy0 = mCursorLines[23].xy1 = mCursorLines[22].xy1 | 1;
+        mCursorLines[22].xy1.packed = (mSniperViewTop - 20) << 16;
+        mCursorLines[23].xy0.packed = mCursorLines[23].xy1.packed = mCursorLines[22].xy1.packed | 1;
         break;
     case 6:
-        mCursorLines[24].xy0 = mCursorLines[24].xy1 = 0x04000400;
+        mCursorLines[24].xy0.packed = mCursorLines[24].xy1.packed = 0x04000400;
         /* fallthrough */
     case 5:
-        mCursorLines[23].xy1 = XY32((lvl - 4) * 25, mSniperViewTop - 20);
+        mCursorLines[23].xy1.packed = XY32((lvl - 4) * 25, mSniperViewTop - 20);
         break;
     case 7:
-        mCursorLines[23].xy1 = XY32(mSniperViewMax + (s16)mSniperViewWidth + 16, mSniperViewTop - 20);
-        mCursorLines[24].xy0 = mCursorLines[24].xy1 = XY32(mSniperViewMax + (s16)mSniperViewWidth + 16, mSniperViewTop - 19);
+        mCursorLines[23].xy1.packed = XY32(mSniperViewMax + (s16)mSniperViewWidth + 16, mSniperViewTop - 20);
+        mCursorLines[24].xy0.packed = mCursorLines[24].xy1.packed = XY32(mSniperViewMax + (s16)mSniperViewWidth + 16, mSniperViewTop - 19);
         break;
     case 8:
-        mCursorLines[25].xy0 = mCursorLines[25].xy1 = 0x04000400;
-        mCursorLines[24].xy1 = XY32(mSniperViewMax + (s16)mSniperViewWidth + 16, (mSniperViewTop - 20) / 2);
+        mCursorLines[25].xy0.packed = mCursorLines[25].xy1.packed = 0x04000400;
+        mCursorLines[24].xy1.packed = XY32(mSniperViewMax + (s16)mSniperViewWidth + 16, (mSniperViewTop - 20) / 2);
         break;
     case 9:
-        mCursorLines[24].xy1 = mCursorLines[25].xy0 = mCursorLines[25].xy1 = XY32(mSniperViewMax + (s16)mSniperViewWidth + 16, -6);
+        mCursorLines[24].xy1.packed = mCursorLines[25].xy0.packed = mCursorLines[25].xy1.packed = XY32(mSniperViewMax + (s16)mSniperViewWidth + 16, -6);
         break;
     case 10:
-        mCursorLines[25].xy0 = XY32(mSniperViewMax + (s16)mSniperViewWidth + 11, -5);
-        mCursorLines[25].xy1 = XY32(mSniperViewMax + (s16)mSniperViewWidth + 41, -5);
+        mCursorLines[25].xy0.packed = XY32(mSniperViewMax + (s16)mSniperViewWidth + 11, -5);
+        mCursorLines[25].xy1.packed = XY32(mSniperViewMax + (s16)mSniperViewWidth + 41, -5);
         break;
     }
-    mCursorLines[22].xy0 = XY32(0, cy - 1);
+    mCursorLines[22].xy0.packed = XY32(0, cy - 1);
     return 1;
 }
 #else
@@ -2914,20 +2900,20 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
         ty = i ? lvl * 31 / 12 : -(lvl * 31) / 12;
         ty2 = i ? lvl * 50 / 12 : -(lvl * 50) / 12;
         p = &mScopePolys[i * 4];
-        p[0].xy[0] = XY32(i ? -1 : 1, y);
-        p[0].xy[1] = p[1].xy[3] = XY32(x0, y);
-        p[0].xy[2] = XY32(i ? -1 : 1, y2);
-        p[0].xy[3] = XY32(x0, y2);
-        p[2].xy[3] = XY32(x2, -y);
-        p[1].xy[2] = XY32(x1, y);
-        p[1].xy[0] = p[2].xy[2] = XY32(x1, -y);
-        p[2].xy[0] = XY32(x1, -y2);
-        p[2].xy[1] = XY32(x2, -y2);
-        p[3].xy[1] = XY32(dx, ty);
-        p[1].xy[1] = XY32(x0, -y);
-        p[3].xy[0] = XY32(tx, ty);
-        p[3].xy[3] = XY32(dx, ty2);
-        p[3].xy[2] = XY32(tx, ty2);
+        p[0].xy[0].packed = XY32(i ? -1 : 1, y);
+        p[0].xy[1].packed = p[1].xy[3].packed = XY32(x0, y);
+        p[0].xy[2].packed = XY32(i ? -1 : 1, y2);
+        p[0].xy[3].packed = XY32(x0, y2);
+        p[2].xy[3].packed = XY32(x2, -y);
+        p[1].xy[2].packed = XY32(x1, y);
+        p[1].xy[0].packed = p[2].xy[2].packed = XY32(x1, -y);
+        p[2].xy[0].packed = XY32(x1, -y2);
+        p[2].xy[1].packed = XY32(x2, -y2);
+        p[3].xy[1].packed = XY32(dx, ty);
+        p[1].xy[1].packed = XY32(x0, -y);
+        p[3].xy[0].packed = XY32(tx, ty);
+        p[3].xy[3].packed = XY32(dx, ty2);
+        p[3].xy[2].packed = XY32(tx, ty2);
     }
 
     /* rangefinder ticks */
@@ -2941,14 +2927,14 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
         __asm__ volatile("" : "=r"(b) : "0"(b));
         line = &b[i];
         __asm__ volatile("" : "=r"(line) : "0"(line));
-        line->xy0 = XY32(139 - lvl * ((i & 1) ? 5 : 8) / 12, j * l10 / 12);
-        line->xy1 = XY32(lvl / 3 + 139, j * l10 / 12);
+        line->xy0.packed = XY32(139 - lvl * ((i & 1) ? 5 : 8) / 12, j * l10 / 12);
+        line->xy1.packed = XY32(lvl / 3 + 139, j * l10 / 12);
     }
     }
     for (i = 0; i < 9; i++) {
         line = &mCursorLines[9 + i];
-        line->xy0 = XY32((i + 1) * -140 / 10, lvl * -55 / 12);
-        line->xy1 = XY32((i + 1) * -140 / 10, (i & 1) ? -(lvl * 48) / 12 : -(lvl * 46) / 12);
+        line->xy0.packed = XY32((i + 1) * -140 / 10, lvl * -55 / 12);
+        line->xy1.packed = XY32((i + 1) * -140 / 10, (i & 1) ? -(lvl * 48) / 12 : -(lvl * 46) / 12);
     }
 
     /* zoom bars */
@@ -2961,10 +2947,10 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
         __asm__("" : "=r"(i) : "0"(i));
         h = i * 2 + 4;
         zy -= h + 2;
-        p->xy[0] = XY32(-149, zy);
-        p->xy[1] = XY32(-144, zy);
-        p->xy[2] = XY32(-149, zy + h * lvl / 12);
-        p->xy[3] = XY32(-144, zy + h * lvl / 12);
+        p->xy[0].packed = XY32(-149, zy);
+        p->xy[1].packed = XY32(-144, zy);
+        p->xy[2].packed = XY32(-149, zy + h * lvl / 12);
+        p->xy[3].packed = XY32(-144, zy + h * lvl / 12);
     }
     }
 
@@ -3134,8 +3120,8 @@ u8 InterfaceModeMenuAnimate(u8 active) {
             if (mCursorLines[1].node == 0) {
                 EGSDisplayAddPoly(gInterfaceWindow, &mCursorLines[1]);
             }
-            mCursorLines[1].xy0 = XY32(115, 4);
-            mCursorLines[1].xy1 = XY32(-((to - 26) * 56) / 4 + 115, 4);
+            mCursorLines[1].xy0.packed = XY32(115, 4);
+            mCursorLines[1].xy1.packed = XY32(-((to - 26) * 56) / 4 + 115, 4);
             /* fallthrough */
         case 10:
         case 11:
@@ -3156,31 +3142,31 @@ u8 InterfaceModeMenuAnimate(u8 active) {
             if (mCursorLines[3].node == 0) {
                 EGSDisplayAddPoly(gInterfaceWindow, &mCursorLines[3]);
             }
-            mCursorLines[3].xy0 = XY32(-54, 98);
-            mCursorLines[3].xy1 = XY32((to - 10) * -115 / 20 - 54, 98);
+            mCursorLines[3].xy0.packed = XY32(-54, 98);
+            mCursorLines[3].xy1.packed = XY32((to - 10) * -115 / 20 - 54, 98);
             /* fallthrough */
         case 8:
         case 9:
             if (mCursorLines[4].node == 0) {
                 EGSDisplayAddPoly(gInterfaceWindow, &mCursorLines[4]);
             }
-            mCursorLines[4].xy0 = XY32(-169, 90);
-            mCursorLines[4].xy1 = XY32(-169, (to - 8) * 8 / 22 + 90);
+            mCursorLines[4].xy0.packed = XY32(-169, 90);
+            mCursorLines[4].xy1.packed = XY32(-169, (to - 8) * 8 / 22 + 90);
             /* fallthrough */
         case 6:
         case 7:
             if (mCursorLines[5].node == 0) {
                 EGSDisplayAddPoly(gInterfaceWindow, &mCursorLines[5]);
             }
-            mCursorLines[5].xy0 = XY32(-169, 51);
-            mCursorLines[5].xy1 = XY32(-169, -((to - 6) * 81) / 24 + 51);
+            mCursorLines[5].xy0.packed = XY32(-169, 51);
+            mCursorLines[5].xy1.packed = XY32(-169, -((to - 6) * 81) / 24 + 51);
             break;
         }
         if (mCursorLines[2].node == 0) {
             EGSDisplayAddPoly(gInterfaceWindow, &mCursorLines[2]);
         }
-        mCursorLines[2].xy0 = XY32(35, -94);
-        mCursorLines[2].xy1 = XY32(to * 78 / 30 + 35, -94);
+        mCursorLines[2].xy0.packed = XY32(35, -94);
+        mCursorLines[2].xy1.packed = XY32(to * 78 / 30 + 35, -94);
 
         for (j = tick0, line = &gMenuLines[60 + tick0]; j <= tick1; line++, j++) {
             y = j < 18 ? j * 10 - 89 : -10 - (j - 18) * 10;
@@ -3321,8 +3307,8 @@ u8 InterfaceModeMenuAnimate(u8 active) {
     case 29:
     case 30:
         i = -((to - 26) * 56) / 4;
-        mCursorLines[1].xy0 = XY32(115, 4);
-        mCursorLines[1].xy1 = XY32(i + 115, 4);
+        mCursorLines[1].xy0.packed = XY32(115, 4);
+        mCursorLines[1].xy1.packed = XY32(i + 115, 4);
         goto show3;
     case 10:
     case 11:
@@ -3345,20 +3331,20 @@ u8 InterfaceModeMenuAnimate(u8 active) {
         }
     show3:
         i = (to - 10) * -115 / 20;
-        mCursorLines[3].xy0 = XY32(-54, 98);
-        mCursorLines[3].xy1 = XY32(i - 54, 98);
+        mCursorLines[3].xy0.packed = XY32(-54, 98);
+        mCursorLines[3].xy1.packed = XY32(i - 54, 98);
         /* fallthrough */
     case 8:
     case 9:
         i = (to - 8) * 8 / 22;
-        mCursorLines[4].xy0 = XY32(-169, 90);
-        mCursorLines[4].xy1 = XY32(-169, i + 90);
+        mCursorLines[4].xy0.packed = XY32(-169, 90);
+        mCursorLines[4].xy1.packed = XY32(-169, i + 90);
         /* fallthrough */
     case 6:
     case 7:
         i = -((to - 6) * 81) / 24;
-        mCursorLines[5].xy0 = XY32(-169, 51);
-        mCursorLines[5].xy1 = XY32(-169, i + 51);
+        mCursorLines[5].xy0.packed = XY32(-169, 51);
+        mCursorLines[5].xy1.packed = XY32(-169, i + 51);
         break;
     default:
         line = &mCursorLines[3];
@@ -3373,8 +3359,8 @@ u8 InterfaceModeMenuAnimate(u8 active) {
             EGSDisplayDeletePoly(gInterfaceWindow, &mCursorLines[2]);
         }
     } else {
-        mCursorLines[2].xy0 = XY32(35, -94);
-        mCursorLines[2].xy1 = XY32(i + 35, -94);
+        mCursorLines[2].xy0.packed = XY32(35, -94);
+        mCursorLines[2].xy1.packed = XY32(i + 35, -94);
     }
     for (i = tick1, line = &gMenuLines[60 + tick1]; i < tick0; i++, line++) {
         EGSDisplayDeletePoly(gInterfaceWindow, line);
@@ -3438,10 +3424,10 @@ u8 InterfaceModeScannerAnimate(u8 active) {
                 EGSDisplayBuildLineF(&mCursorLines[i], 0x4DAEFF, 0, 0);
                 EGSDisplayAddPoly(gInterfaceWindow, &mCursorLines[i]);
             }
-            mCursorLines[0].xy0 = XY(0, 120);
-            mCursorLines[1].xy0 = XY(0, -120);
-            mCursorLines[6].xy0 = XY(192, 0);
-            mCursorLines[7].xy0 = XY(-192, 0);
+            mCursorLines[0].xy0.packed = XY(0, 120);
+            mCursorLines[1].xy0.packed = XY(0, -120);
+            mCursorLines[6].xy0.packed = XY(192, 0);
+            mCursorLines[7].xy0.packed = XY(-192, 0);
         } else {
             EGSDisplayInfraredOff(gCamera->display);
             InterfaceSetViewColors(0x503028, 0xE77E6B, 0xD0D0D0);
@@ -3453,24 +3439,24 @@ u8 InterfaceModeScannerAnimate(u8 active) {
     }
 
     y = iMax(120 - lvl * 10, 26);
-    mCursorLines[0].xy1 = XY(0, y);
-    mCursorLines[1].xy1 = XY(0, -y);
-    mCursorLines[2].xy0 = XY(-42, y);
-    mCursorLines[2].xy1 = XY(42, y);
-    mCursorLines[3].xy0 = XY(-42, -y);
-    mCursorLines[3].xy1 = XY(42, -y);
-    mCursorLines[4].xy0 = XY(-42, y);
-    mCursorLines[4].xy1 = XY(-42, y + 8);
-    mCursorLines[5].xy0 = XY(-42, y + 8);
-    mCursorLines[5].xy1 = XY(-32, y + 8);
+    mCursorLines[0].xy1.packed = XY(0, y);
+    mCursorLines[1].xy1.packed = XY(0, -y);
+    mCursorLines[2].xy0.packed = XY(-42, y);
+    mCursorLines[2].xy1.packed = XY(42, y);
+    mCursorLines[3].xy0.packed = XY(-42, -y);
+    mCursorLines[3].xy1.packed = XY(42, -y);
+    mCursorLines[4].xy0.packed = XY(-42, y);
+    mCursorLines[4].xy1.packed = XY(-42, y + 8);
+    mCursorLines[5].xy0.packed = XY(-42, y + 8);
+    mCursorLines[5].xy1.packed = XY(-32, y + 8);
 
     x = iMax(192 - lvl * 16, 36);
-    mCursorLines[6].xy1 = XY(x, 0);
-    mCursorLines[7].xy1 = XY(-x, 0);
-    mCursorLines[8].xy0 = XY(x, 10);
-    mCursorLines[8].xy1 = XY(x, -10);
-    mCursorLines[9].xy0 = XY(-x, 10);
-    mCursorLines[9].xy1 = XY(-x, -10);
+    mCursorLines[6].xy1.packed = XY(x, 0);
+    mCursorLines[7].xy1.packed = XY(-x, 0);
+    mCursorLines[8].xy0.packed = XY(x, 10);
+    mCursorLines[8].xy1.packed = XY(x, -10);
+    mCursorLines[9].xy0.packed = XY(-x, 10);
+    mCursorLines[9].xy1.packed = XY(-x, -10);
 
     bx = lvl * 58 / 12 - 29;
     if (bx < 0) {
@@ -3482,24 +3468,24 @@ u8 InterfaceModeScannerAnimate(u8 active) {
     }
     by2 = by - 7;
     if (bx != 0 || by != 0) {
-        mCursorLines[10].xy0 = XY(-bx, -by2);
-        mCursorLines[10].xy1 = mCursorLines[11].xy0 = XY(-bx, -by);
-        mCursorLines[11].xy1 = mCursorLines[12].xy0 = XY(bx, -by);
-        mCursorLines[12].xy1 = mCursorLines[13].xy0 = XY(bx, by);
-        mCursorLines[13].xy1 = mCursorLines[14].xy0 = XY(-bx, by);
-        mCursorLines[14].xy1 = XY(-bx, by2);
-        mCursorLines[15].xy0 = XY(bx, -by2);
-        mCursorLines[15].xy1 = mCursorLines[16].xy0 = XY(bx, -by);
-        mCursorLines[16].xy1 = mCursorLines[17].xy0 = XY(-bx, -by);
-        mCursorLines[17].xy1 = mCursorLines[18].xy0 = XY(-bx, by);
-        mCursorLines[18].xy1 = mCursorLines[19].xy0 = XY(bx, by);
-        mCursorLines[19].xy1 = XY(bx, by2);
+        mCursorLines[10].xy0.packed = XY(-bx, -by2);
+        mCursorLines[10].xy1.packed = mCursorLines[11].xy0.packed = XY(-bx, -by);
+        mCursorLines[11].xy1.packed = mCursorLines[12].xy0.packed = XY(bx, -by);
+        mCursorLines[12].xy1.packed = mCursorLines[13].xy0.packed = XY(bx, by);
+        mCursorLines[13].xy1.packed = mCursorLines[14].xy0.packed = XY(-bx, by);
+        mCursorLines[14].xy1.packed = XY(-bx, by2);
+        mCursorLines[15].xy0.packed = XY(bx, -by2);
+        mCursorLines[15].xy1.packed = mCursorLines[16].xy0.packed = XY(bx, -by);
+        mCursorLines[16].xy1.packed = mCursorLines[17].xy0.packed = XY(-bx, -by);
+        mCursorLines[17].xy1.packed = mCursorLines[18].xy0.packed = XY(-bx, by);
+        mCursorLines[18].xy1.packed = mCursorLines[19].xy0.packed = XY(bx, by);
+        mCursorLines[19].xy1.packed = XY(bx, by2);
     } else {
-        mCursorLines[10].xy0 = mCursorLines[10].xy1 = mCursorLines[11].xy0 = mCursorLines[11].xy1 =
-        mCursorLines[12].xy0 = mCursorLines[12].xy1 = mCursorLines[13].xy0 = mCursorLines[13].xy1 =
-        mCursorLines[14].xy0 = mCursorLines[14].xy1 = mCursorLines[15].xy0 = mCursorLines[15].xy1 =
-        mCursorLines[16].xy0 = mCursorLines[16].xy1 = mCursorLines[17].xy0 = mCursorLines[17].xy1 =
-        mCursorLines[18].xy0 = mCursorLines[18].xy1 = mCursorLines[19].xy0 = mCursorLines[19].xy1 = 0x04000400;
+        mCursorLines[10].xy0.packed = mCursorLines[10].xy1.packed = mCursorLines[11].xy0.packed = mCursorLines[11].xy1.packed =
+        mCursorLines[12].xy0.packed = mCursorLines[12].xy1.packed = mCursorLines[13].xy0.packed = mCursorLines[13].xy1.packed =
+        mCursorLines[14].xy0.packed = mCursorLines[14].xy1.packed = mCursorLines[15].xy0.packed = mCursorLines[15].xy1.packed =
+        mCursorLines[16].xy0.packed = mCursorLines[16].xy1.packed = mCursorLines[17].xy0.packed = mCursorLines[17].xy1.packed =
+        mCursorLines[18].xy0.packed = mCursorLines[18].xy1.packed = mCursorLines[19].xy0.packed = mCursorLines[19].xy1.packed = 0x04000400;
     }
 
     ox = lvl * 11;
@@ -3512,18 +3498,18 @@ u8 InterfaceModeScannerAnimate(u8 active) {
     if (oy - MIN(lvl * 16 / 12, 8) < 0) {
         iy = 0;
     }
-    mCursorLines[20].xy0 = mCursorLines[21].xy0 = XY(-ox, -oy);
-    mCursorLines[20].xy1 = XY(-ox, -iy);
-    mCursorLines[21].xy1 = XY(-ix, -oy);
-    mCursorLines[22].xy0 = mCursorLines[23].xy0 = XY(ox, -oy);
-    mCursorLines[22].xy1 = XY(ox, -iy);
-    mCursorLines[23].xy1 = XY(ix, -oy);
-    mCursorLines[24].xy0 = mCursorLines[25].xy0 = XY(ox, oy);
-    mCursorLines[24].xy1 = XY(ox, iy);
-    mCursorLines[25].xy1 = XY(ix, oy);
-    mCursorLines[26].xy0 = mCursorLines[27].xy0 = XY(-ox, oy);
-    mCursorLines[26].xy1 = XY(-ox, iy);
-    mCursorLines[27].xy1 = XY(-ix, oy);
+    mCursorLines[20].xy0.packed = mCursorLines[21].xy0.packed = XY(-ox, -oy);
+    mCursorLines[20].xy1.packed = XY(-ox, -iy);
+    mCursorLines[21].xy1.packed = XY(-ix, -oy);
+    mCursorLines[22].xy0.packed = mCursorLines[23].xy0.packed = XY(ox, -oy);
+    mCursorLines[22].xy1.packed = XY(ox, -iy);
+    mCursorLines[23].xy1.packed = XY(ix, -oy);
+    mCursorLines[24].xy0.packed = mCursorLines[25].xy0.packed = XY(ox, oy);
+    mCursorLines[24].xy1.packed = XY(ox, iy);
+    mCursorLines[25].xy1.packed = XY(ix, oy);
+    mCursorLines[26].xy0.packed = mCursorLines[27].xy0.packed = XY(-ox, oy);
+    mCursorLines[26].xy1.packed = XY(-ox, iy);
+    mCursorLines[27].xy1.packed = XY(-ix, oy);
     return 1;
 }
 
@@ -3803,7 +3789,7 @@ void iInterfaceDoSniffer(void) {
     s32 dist;
     s32 half;
     s32 i;
-    IfaceSnifferLine *lines;
+    EGSLineF *lines;
 
     if (mBombPosition.vx != 0 || mBombPosition.vy != 0 || mBombPosition.vz != 0) {
         EGSDisplayTransformWorldPointToScreen(&mBombPosition, gCamera->display, &scr);
@@ -3814,8 +3800,8 @@ void iInterfaceDoSniffer(void) {
     } else {
         dist = 0;
     }
-    lines = &SNIFFER_LINES[10];
-    half = (s16)(mCursorLines[10].xy0 - mCursorLines[17].xy0) / 2;
+    lines = &mCursorLines[10];
+    half = (s16)(mCursorLines[10].xy0.packed - mCursorLines[17].xy0.packed) / 2;
     if (half + 5 < dist) {
         dist = half + 5;
     }
@@ -3834,18 +3820,19 @@ void iInterfaceDoSniffer(void) {
     }
     if (dist != 0) {
         for (i = 0; i < 5; i++) {
-            lines[i].x0 += dist;
-            lines[i].x1 += dist;
+            lines[i].xy0.pt.vx += dist;
+            lines[i].xy1.pt.vx += dist;
         }
         for (i = 5; i < 10; i++) {
-            lines[i].x0 -= dist;
-            lines[i].x1 -= dist;
+            lines[i].xy0.pt.vx -= dist;
+            lines[i].xy1.pt.vx -= dist;
         }
-        SNIFFER_LINES[6].x1 += dist;
-        SNIFFER_LINES[7].x1 -= dist;
-        SNIFFER_LINES[8].x0 += dist;
-        SNIFFER_LINES[8].x1 += dist;
-        SNIFFER_LINES[9].x0 -= dist;
-        SNIFFER_LINES[9].x1 -= dist;
+        /* pointer form (as mCursorLines[6] the offset folds whole and cse keeps the first address in a register) */
+        (mCursorLines + 6)->xy1.pt.vx += dist;
+        (mCursorLines + 7)->xy1.pt.vx -= dist;
+        (mCursorLines + 8)->xy0.pt.vx += dist;
+        (mCursorLines + 8)->xy1.pt.vx += dist;
+        (mCursorLines + 9)->xy0.pt.vx -= dist;
+        (mCursorLines + 9)->xy1.pt.vx -= dist;
     }
 }

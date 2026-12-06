@@ -4214,10 +4214,10 @@ void ParticleUpdateShell(ParticleGroup *g) {
         p->angle += p->spin;
         EGSDisplayTransformWorldToScreen(&p->pos, &screen);
         if (screen.vz > 0) {
-            line->xy1 = (u16)screen.vx - (screen.vy << 16);
+            line->xy1.packed = (u16)screen.vx - (screen.vy << 16);
             EGSDisplayTransformWorldToScreen(&tip, &screen);
             if (screen.vz > 0) {
-                line->xy0 = (u16)screen.vx - (screen.vy << 16);
+                line->xy0.packed = (u16)screen.vx - (screen.vy << 16);
                 depth = (screen.vz >> 2) - (screen.vz >> 4);
                 depth += (bias = g->depthBias - 16);
                 if (depth >= 0) {

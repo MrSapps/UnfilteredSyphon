@@ -502,8 +502,8 @@ void EGSDisplayBuildLineF(EGSLineF *p, u32 color, u32 v0, u32 v1) {
     p->tag = 0x03000000;
     p->pri = 0;
     p->color = color | 0x40000000;
-    p->xy0 = v0;
-    p->xy1 = v1;
+    p->xy0.packed = v0;
+    p->xy1.packed = v1;
 }
 
 void EGSDisplayBuildTile1(EGSPrim *p, u32 color, u32 xy) {

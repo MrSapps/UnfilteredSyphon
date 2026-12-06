@@ -258,13 +258,6 @@ enum {
 /* Packs a map position into the two s16 halves of a screen xy word. */
 #define MAP_XY(x, y) (((x) & 0xFFFF) | ((y) << 16))
 
-/* color plus primitive code, as one word */
-#define setColorCode(p, c) (*(u32 *)&(p)->r = (c))
-
-/* The highlight rectangle words hold two s16 halves (x, y; 10.6 fixed point). Kept as s32 + this
- * view: the words are tested/zeroed as plain s32 globals (absolute lw/sw); a union member access
- * goes through memory_address() and cse turns it into a register base, unlike the original. */
-#define XY(v) (*(DVECTOR *)&(v))
 /* Moves cur a quarter of the way to target, snapping once within half a step */
 #define HILITE_STEP(cur, target, step)          \
     if (ABS((step) / 2) < ABS((target) - (cur))) { \
@@ -282,40 +275,14 @@ enum {
 /* 20.12 fixed point to int, rounding toward zero */
 #define FIXED_INT(x) ((x) < 0 ? -(-(x) >> 12) : (x) >> 12)
 
-/* EGSLineF / EGSPolyF4 seen with the packed xy words and the colour word split into halves and bytes:
- * menu reads and writes single s16 coordinates (lh/sh) and the code byte, which the shared u32-word
- * types cannot express without the same casts. */
-/* Flat line built by EGSDisplayBuildLineF (0x18 bytes) */
-typedef struct MenuLine {
-    /* 0x00 */ s32 data; /* nonzero while in the display list */
-    /* 0x04 */ s32 z;
-    /* 0x08 */ u32 tag;
-    /* 0x0C */ u8 r, g, b, code; /* written as one word by setColorCode */
-    /* 0x10 */ s16 x0, y0;
-    /* 0x14 */ s16 x1, y1;
-} MenuLine;
-
-/* Flat quad built by EGSDisplayBuildPoly4F (0x24 bytes) */
-typedef struct MenuQuad {
-    /* 0x00 */ s32 data;
-    /* 0x04 */ s32 z;
-    /* 0x08 */ u32 tag;
-    /* 0x0C */ u8 r, g, b, code; /* written as one word by setColorCode */
-    /* 0x10 */ s16 x0, y0;
-    /* 0x14 */ s16 x1, y1;
-    /* 0x18 */ s16 x2, y2;
-    /* 0x1C */ s16 x3, y3;
-    /* 0x20 */ s32 abr; /* EGSPolyF4.abr (never set here) */
-} MenuQuad;
-
 /* A slider/frame on screen: two lines and two quads */
 typedef struct MenuBox {
-    /* 0x00 */ MenuLine lines[2];
-    /* 0x30 */ MenuQuad quads[2];
+    /* 0x00 */ EGSLineF lines[2];
+    /* 0x30 */ EGSPolyF4 quads[2];
 } MenuBox; /* size 0x78 */
 
 typedef struct MenuQuadPair {
-    MenuQuad q[2];
+    EGSPolyF4 q[2];
 } MenuQuadPair;
 
 /* A file extension, copied as one 4-byte block */
@@ -339,11 +306,11 @@ typedef struct MenuChars {
 
 typedef struct MenuPrims {
     /* 0x0000 */ u32 savedClut[0x80];
-    /* 0x0200 */ MenuQuad background[BACKGROUND_QUADS];
-    /* 0x041C */ MenuQuad mapArrow[2];
-    /* 0x0464 */ MenuQuad polys[MENU_POLYS];
+    /* 0x0200 */ EGSPolyF4 background[BACKGROUND_QUADS];
+    /* 0x041C */ EGSPolyF4 mapArrow[2];
+    /* 0x0464 */ EGSPolyF4 polys[MENU_POLYS];
     /* 0x08C0 */ MenuQuadPair mapMarkers[MAP_MARKERS];
-    /* 0x0B00 */ MenuLine lines[MENU_LINES];
+    /* 0x0B00 */ EGSLineF lines[MENU_LINES];
     /* 0x1760 */ u8 unused[0x800];
 } MenuPrims; /* size 0x1F60 */
 
@@ -364,10 +331,10 @@ typedef struct MapLocation {
 
 /* main.exe */
 extern s32 gAmbientLight;
-extern MenuLine *gMenuLines;
-extern MenuQuad *gMenuPolys;
+extern EGSLineF *gMenuLines;
+extern EGSPolyF4 *gMenuPolys;
 /* interface.c defines it with a DVECTOR pos; menu passes the packed word (one register) */
-void InterfacePlaceQuad(MenuQuad *quad, s32 xy, s32 w, s32 h);
+void InterfacePlaceQuad(EGSPolyF4 *quad, s32 xy, s32 w, s32 h);
 
 /* The game view (display camera 0) behind the menu.  Through a pointer, the flags
  * access keeps its constant address (gCameraArray[0].flags gets it cse'd into a register). */
@@ -396,20 +363,20 @@ static void *mWorkBuffer;        /* [WORK_BUFFER_SIZE]: TIM loads, slider boxes 
 static RECT mSavedClutRect;      /* the CLUT the menu images overwrite, */
 static u32 *mSavedClut;          /* and its saved contents */
 static s32 mMenuHogHeader;
-/* The highlight box (words of two s16, 10.6 fixed point): target, current, step per frame
+/* The highlight box (x, y pairs in 10.6 fixed point): target, current, step per frame
  * and remaining distance (zero: start a new move) */
-static s32 mHighlightPos;
-static s32 mHighlightSize;
-static s32 mHighlightCurPos;
-static s32 mHighlightCurSize;
-static s32 mHighlightPosStep;
-static s32 mHighlightSizeStep;
-static s32 mHighlightPosDelta;
-static s32 mHighlightSizeDelta;
+static EGSPrimXY mHighlightPos;
+static EGSPrimXY mHighlightSize;
+static EGSPrimXY mHighlightCurPos;
+static EGSPrimXY mHighlightCurSize;
+static EGSPrimXY mHighlightPosStep;
+static EGSPrimXY mHighlightSizeStep;
+static EGSPrimXY mHighlightPosDelta;
+static EGSPrimXY mHighlightSizeDelta;
 static s32 mUnused[4]; /* never referenced */
-static MenuQuad *mMapArrow;        /* [2] the player's arrow and its outline */
+static EGSPolyF4 *mMapArrow;        /* [2] the player's arrow and its outline */
 static MenuQuadPair *mMapMarkers;  /* [8] objective markers */
-static MenuQuad *mBackground;      /* [15] backdrop; [0] covers the screen */
+static EGSPolyF4 *mBackground;      /* [15] backdrop; [0] covers the screen */
 static u16 mMainMenuTextIds[MAIN_ROWS];
 static MenuStackEntry mMenuStack[MENU_STACK_SIZE];
 /* commons */
@@ -847,14 +814,6 @@ s32 MapLocateSilo(s32 map, VECTOR *pos, u32 *xy) {
     return 1;
 }
 
-/* The quad colour word as a struct member: unlike setColorCode, the store can be
- * scheduled past the blend's stack stores. */
-typedef struct MenuQuadColour {
-    /* 0x00 */ u32 head[3]; /* data, z, tag */
-    /* 0x0C */ u32 rgbc;
-} MenuQuadColour;
-#define setQuadColour(p, c) (((MenuQuadColour *)(p))->rgbc = (c))
-
 /* Blends two colours (0x00BBGGRR) with a cosine pulse on the system tick. */
 static inline u32 MenuBlendColour(u32 a, u32 b) {
     u8 out[4];
@@ -872,11 +831,11 @@ static inline u32 MenuBlendColour(u32 a, u32 b) {
 /* Pulses the colour of quad mCursor - 1 (if any) and of mMapArrow. */
 void MenuMapPulseMarkers(void) {
     if (mCursor > 0) {
-        setQuadColour(&mMapMarkers[mCursor - 1].q[0], MenuBlendColour(0x5C5CFF, 0xFFFF) | CODE_POLY_F4);
-        setQuadColour(mMapArrow, MenuBlendColour(0xA4A45C, 0xC05C00) | CODE_POLY_F4);
+        mMapMarkers[mCursor - 1].q[0].color = MenuBlendColour(0x5C5CFF, 0xFFFF) | CODE_POLY_F4;
+        mMapArrow->color = MenuBlendColour(0xA4A45C, 0xC05C00) | CODE_POLY_F4;
         return;
     }
-    setQuadColour(mMapArrow, MenuBlendColour(BGR_ARROW, 0x5CFF) | CODE_POLY_F4);
+    mMapArrow->color = MenuBlendColour(BGR_ARROW, 0x5CFF) | CODE_POLY_F4;
 }
 
 void MenuSetHelp(s32 help) {
@@ -903,10 +862,10 @@ void MenuSetHelp(s32 help) {
 }
 
 void MenuSetHighlight(s32 x, s32 y, s32 w, s32 h) {
-    mHighlightPos = ((x << 6) & 0xFFFF) | (y << 22);
-    mHighlightSize = ((w << 6) & 0xFFFF) | (h << 22);
-    mHighlightSizeDelta = 0;
-    mHighlightPosDelta = 0;
+    mHighlightPos.packed = ((x << 6) & 0xFFFF) | (y << 22);
+    mHighlightSize.packed = ((w << 6) & 0xFFFF) | (h << 22);
+    mHighlightSizeDelta.packed = 0;
+    mHighlightPosDelta.packed = 0;
 }
 
 void MenuSwitch(s32 menu) {
@@ -1055,8 +1014,8 @@ void MenuSetToggleColors(MenuItem *item, s32 on, s32 enabled) {
  * item panel.  (half = width; half /= 2: the two sets give it the refs to outrank
  * x1/quad/top for s3.) */
 void MenuSliderBuild(MenuBox *box, s32 y, s32 width, s32 value) {
-    MenuQuad *quad = box->quads;
-    MenuLine *line = box->lines;
+    EGSPolyF4 *quad = box->quads;
+    EGSLineF *line = box->lines;
     s32 i = 0;
     s32 top = (y + PANEL_Y) << 16;
     s32 half = width;
@@ -1073,12 +1032,12 @@ void MenuSliderBuild(MenuBox *box, s32 y, s32 width, s32 value) {
         x1 = value - half + PANEL_X;
         EGSDisplayBuildLineF(line, BGR_ITEM, xy0, (x1 & 0xFFFF) | top);
         setSemiTrans(&line->tag, 1);
-        line->z = 5;
+        line->pri = 5;
         EGSDisplayAddPoly(gInterfaceWindow, line);
     }
     for (i = 0; i < 2; i++, quad++) {
         EGSDisplayBuildPoly4F(quad, BGR_ITEM, 0, 0, 0, 0);
-        quad->z = i + 3;
+        quad->pri = i + 3;
         setSemiTrans(&quad->tag, 1);
         EGSDisplayAddPoly(gInterfaceWindow, quad);
         InterfacePlaceQuad(quad, MAP_XY(x1, y + PANEL_Y), i * 2 + 3, i + 1);
@@ -1088,8 +1047,8 @@ void MenuSliderBuild(MenuBox *box, s32 y, s32 width, s32 value) {
 /* Colours a slider as selected or not. */
 void MenuSliderSelect(MenuBox *box, s32 selected) {
     u32 color = BGR_ITEM;
-    MenuLine *line;
-    MenuQuad *quad;
+    EGSLineF *line;
+    EGSPolyF4 *quad;
     s32 trans;
 
     if (selected) {
@@ -1098,45 +1057,45 @@ void MenuSliderSelect(MenuBox *box, s32 selected) {
     line = box->lines;
     quad = box->quads;
     trans = selected == 0;
-    setColorCode(line, color | CODE_LINE_F2);
+    line->color = color | CODE_LINE_F2;
     setSemiTrans(&line->tag, trans);
     line++;
-    setColorCode(line, color | CODE_LINE_F2);
+    line->color = color | CODE_LINE_F2;
     setSemiTrans(&line->tag, 1);
     setSemiTrans(&quad->tag, 1);
     quad++;
-    setColorCode(quad, color | CODE_POLY_F4);
+    quad->color = color | CODE_POLY_F4;
     setSemiTrans(&quad->tag, trans);
 }
 
 /* Moves a slider's bar end and knob to `value`. */
 void MenuSliderSetValue(MenuBox *box, s32 value) {
     s32 xy;
-    s32 x = box->lines[0].x0 + value;
+    s32 x = box->lines[0].xy0.pt.vx + value;
 
-    xy = (x & 0xFFFF) | (box->lines[0].y0 << 16);
-    box->lines[0].x1 = x;
-    box->lines[1].x1 = x;
+    xy = (x & 0xFFFF) | (box->lines[0].xy0.pt.vy << 16);
+    box->lines[0].xy1.pt.vx = x;
+    box->lines[1].xy1.pt.vx = x;
     InterfacePlaceQuad(&box->quads[0], xy, 3, 1);
     InterfacePlaceQuad(&box->quads[1], xy, 5, 2);
 }
 
 void MenuSliderRemove(MenuBox *box) {
-    MenuQuad *quad = box->quads;
-    MenuLine *line;
+    EGSPolyF4 *quad = box->quads;
+    EGSLineF *line;
 
-    if (box->lines[0].data != 0) {
+    if (box->lines[0].node != NULL) {
         EGSDisplayDeletePoly(gInterfaceWindow, &box->lines[0]);
     }
     line = &box->lines[1];
-    if (box->lines[1].data != 0) {
+    if (box->lines[1].node != NULL) {
         EGSDisplayDeletePoly(gInterfaceWindow, line);
     }
-    if (box->quads[0].data != 0) {
+    if (box->quads[0].node != NULL) {
         EGSDisplayDeletePoly(gInterfaceWindow, quad);
     }
     quad = &box->quads[1];
-    if (box->quads[1].data != 0) {
+    if (box->quads[1].node != NULL) {
         EGSDisplayDeletePoly(gInterfaceWindow, quad);
     }
 }
@@ -1384,7 +1343,7 @@ void MenuMainMove(s32 cursor) {
     s32 i;
     s32 first = MAIN_FRAME_LINES;
     s32 row;
-    MenuLine *lines;
+    EGSLineF *lines;
 
     if (cursor < 0) {
         cursor = MAIN_ROWS - 1;
@@ -1402,7 +1361,7 @@ void MenuMainMove(s32 cursor) {
         row = mCursor * 4;
         lines = gMenuLines;
         for (i = 0; i < 4; i++) {
-            setColorCode(&lines[row + (first + i)], CODE_LINE_F2 | BGR_ITEM);
+            lines[row + (first + i)].color = CODE_LINE_F2 | BGR_ITEM;
         }
         mCursor = cursor;
         TextRemoveWindow(mItemWindow);
@@ -1413,7 +1372,7 @@ void MenuMainMove(s32 cursor) {
     row = mCursor * 4;
     lines = gMenuLines;
     for (i = 0; i < 4; i++) {
-        setColorCode(&lines[row + (first + i)], CODE_LINE_F2 | BGR_SELECTED);
+        lines[row + (first + i)].color = CODE_LINE_F2 | BGR_SELECTED;
     }
     MenuSetHighlight(MAIN_MENU_X, mCursor * MAIN_ROW_HEIGHT + MAIN_MENU_Y, 0x6E, 0xB);
 }
@@ -1524,7 +1483,7 @@ void MenuMapMove(s32 cursor) {
     TextChar *chars;
 
     if (mCursor > 0 && mCursor < mItemCounts[MENU_MAP]) {
-        setColorCode(&mMapMarkers[mCursor - 1].q[0], CODE_POLY_F4 | BGR_MARKER);
+        mMapMarkers[mCursor - 1].q[0].color = CODE_POLY_F4 | BGR_MARKER;
     }
     old = mCursor;
     MenuObjectivesMove(cursor);
@@ -1543,14 +1502,14 @@ void MenuMapMove(s32 cursor) {
                     xy = MAP_XY(loc->x + PANEL_X, loc->y + PANEL_Y);
                     if (i != 0 && OBJECTIVE_ON_MAP(i)) {
                         if (mCursor == i) {
-                            mMapMarkers[i - 1].q[0].z = 0;
+                            mMapMarkers[i - 1].q[0].pri = 0;
                         } else {
-                            setColorCode(&mMapMarkers[i - 1].q[0], CODE_POLY_F4 | BGR_MARKER);
-                            mMapMarkers[i - 1].q[0].z = 1;
+                            mMapMarkers[i - 1].q[0].color = CODE_POLY_F4 | BGR_MARKER;
+                            mMapMarkers[i - 1].q[0].pri = 1;
                         }
                         InterfacePlaceQuad(&mMapMarkers[i - 1].q[0], xy, 1, 1);
                         InterfacePlaceQuad(&mMapMarkers[i - 1].q[1], xy, 2, 2);
-                    } else if (mMapArrow->data == 0) {
+                    } else if (mMapArrow->node == NULL) {
                         EGSDisplayAddPoly(gInterfaceWindow, &mMapArrow[0]);
                         EGSDisplayAddPoly(gInterfaceWindow, &mMapArrow[1]);
                     }
@@ -1587,8 +1546,8 @@ void MenuGammaMove(s32 cursor) {
 
     if ((u32)cursor < GAMMA_LEVELS) {
         mCursor = cursor;
-        *(s32 *)&box->lines[0].x0 = MAP_XY(-0x91, (u32)cursor * 5 - 0x5F);
-        *(s32 *)&box->lines[0].x1 = MAP_XY(0x1F, (u32)cursor * 5 - 0x5F);
+        box->lines[0].xy0.packed = MAP_XY(-0x91, (u32)cursor * 5 - 0x5F);
+        box->lines[0].xy1.packed = MAP_XY(0x1F, (u32)cursor * 5 - 0x5F);
     }
 }
 
@@ -1637,12 +1596,12 @@ void MenuMapLeave(void) {
             EGSDisplayDeleteSprite(gInterfaceWindow, &mMap[i]);
         }
     }
-    if (mMapArrow->data != 0) {
+    if (mMapArrow->node != NULL) {
         EGSDisplayDeletePoly(gInterfaceWindow, &mMapArrow[0]);
         EGSDisplayDeletePoly(gInterfaceWindow, &mMapArrow[1]);
     }
     for (i = 0; i < MAP_MARKERS; i++) {
-        if (mMapMarkers[i].q[0].data != 0) {
+        if (mMapMarkers[i].q[0].node != NULL) {
             EGSDisplayDeletePoly(gInterfaceWindow, &mMapMarkers[i].q[0]);
             EGSDisplayDeletePoly(gInterfaceWindow, &mMapMarkers[i].q[1]);
         }
@@ -1655,7 +1614,7 @@ void MenuMapLeave(void) {
 
 void MenuGammaLeave(void) {
     MenuBox *box = mWorkBuffer;
-    MenuLine *line = &box->lines[1];
+    EGSLineF *line = &box->lines[1];
 
     EGSDisplayDeletePoly(gInterfaceWindow, &box->lines[0]);
     EGSDisplayDeletePoly(gInterfaceWindow, line);
@@ -1667,10 +1626,10 @@ void MenuCenteringLeave(void) {
     s32 i;
 
     InterfaceSetMode(IFACE_MODE_MENU);
-    *(s32 *)&mBackground->x0 = MAP_XY(-0xC0, -0x78);
-    *(s32 *)&mBackground->x1 = MAP_XY(0xC0, -0x78);
-    *(s32 *)&mBackground->x2 = MAP_XY(-0xC0, 0x78);
-    *(s32 *)&mBackground->x3 = MAP_XY(0xC0, 0x78);
+    mBackground->xy[0].packed = MAP_XY(-0xC0, -0x78);
+    mBackground->xy[1].packed = MAP_XY(0xC0, -0x78);
+    mBackground->xy[2].packed = MAP_XY(-0xC0, 0x78);
+    mBackground->xy[3].packed = MAP_XY(0xC0, 0x78);
     for (i = 1; i < BACKGROUND_QUADS; i++) {
         EGSDisplayAddPoly(gInterfaceWindow, &mBackground[i]);
     }
@@ -2509,7 +2468,7 @@ void MenuMapBuild(void) {
     s32 j;
     s32 k;
     s32 angle;
-    MenuQuad *quad;
+    EGSPolyF4 *quad;
     EGSFrame *frame;
     s32 cursor;
 
@@ -2528,12 +2487,12 @@ void MenuMapBuild(void) {
         }
         EGSDisplayBuildPoly4F(&mMapArrow[0], BGR_ARROW, 0, 0, 0, 0);
         EGSDisplayBuildPoly4F(&mMapArrow[1], 0, 0, 0, 0, 0);
-        mMapArrow[0].z = 1;
-        mMapArrow[1].z = 2;
+        mMapArrow[0].pri = 1;
+        mMapArrow[1].pri = 2;
         for (i = 0; i < MAP_MARKERS; i++) {
             EGSDisplayBuildPoly4F(&mMapMarkers[i].q[0], 0, 0, 0, 0, 0);
             EGSDisplayBuildPoly4F(&mMapMarkers[i].q[1], 0, 0, 0, 0, 0);
-            mMapMarkers[i].q[1].z = 2;
+            mMapMarkers[i].q[1].pri = 2;
         }
         tex.tim = mWorkBuffer;
         FlushAllStreamRequests();
@@ -2581,10 +2540,10 @@ void MenuMapBuild(void) {
                     }
                     /* the arrow, then its outline one pixel larger */
                     for (k = 0; k < 2; k++) {
-                        *(s32 *)&quad[k].x0 = MAP_XY(pt[0].vx + arrow[2] + PANEL_X, pt[0].vy + arrow[3] + PANEL_Y);
-                        *(s32 *)&quad[k].x1 = MAP_XY(pt[0].vx + arrow[0] + PANEL_X, pt[0].vy + arrow[1] + PANEL_Y);
-                        *(s32 *)&quad[k].x2 = MAP_XY(pt[0].vx + PANEL_X, pt[0].vy + PANEL_Y);
-                        *(s32 *)&quad[k].x3 = MAP_XY(pt[0].vx + arrow[4] + PANEL_X, pt[0].vy + arrow[5] + PANEL_Y);
+                        quad[k].xy[0].packed = MAP_XY(pt[0].vx + arrow[2] + PANEL_X, pt[0].vy + arrow[3] + PANEL_Y);
+                        quad[k].xy[1].packed = MAP_XY(pt[0].vx + arrow[0] + PANEL_X, pt[0].vy + arrow[1] + PANEL_Y);
+                        quad[k].xy[2].packed = MAP_XY(pt[0].vx + PANEL_X, pt[0].vy + PANEL_Y);
+                        quad[k].xy[3].packed = MAP_XY(pt[0].vx + arrow[4] + PANEL_X, pt[0].vy + arrow[5] + PANEL_Y);
                         for (j = 0; j < 6; j++) {
                             if (arrow[j] > 0) {
                                 arrow[j]++;
@@ -2603,7 +2562,7 @@ void MenuMapBuild(void) {
             mPlayerMapLocation.map = MAP_NONE;
         }
     } else {
-        setColorCode(mMapArrow, CODE_POLY_F4 | BGR_ARROW);
+        mMapArrow->color = CODE_POLY_F4 | BGR_ARROW;
     }
     if (mObjectiveMapLocations[gSysInfo.level] != NULL) {
         for (i = 0; i < gObjectives->objectiveCount; i++) {
@@ -2752,10 +2711,10 @@ void MenuBriefingBuild(void) {
         one = 1;
         ids = mTextIds.item;
         names = gBriefings->heading;
-        mHighlightSize = 0;
-        mHighlightPos = 0;
-        mHighlightSizeDelta = 0;
-        mHighlightPosDelta = 0;
+        mHighlightSize.packed = 0;
+        mHighlightPos.packed = 0;
+        mHighlightSizeDelta.packed = 0;
+        mHighlightPosDelta.packed = 0;
         for (; i < 3; i++) {
             items[i].textIds = ids++;
             items[i].strings = names++;
@@ -2787,10 +2746,10 @@ void MenuCenteringBuild(void) {
     TextSetStringJustification(id, 0);
     TextSetStringIntensity(id, RGB_HELP);
     rect = TextStringRect(id, 0);
-    *(s32 *)&mBackground->x0 = MAP_XY(rect->x - 5, rect->y - 4);
-    *(s32 *)&mBackground->x1 = MAP_XY(rect->x + rect->w + 5, rect->y - 4);
-    *(s32 *)&mBackground->x2 = MAP_XY(rect->x - 5, rect->y + rect->h + 4);
-    *(s32 *)&mBackground->x3 = MAP_XY(rect->x + rect->w + 5, rect->y + rect->h + 4);
+    mBackground->xy[0].packed = MAP_XY(rect->x - 5, rect->y - 4);
+    mBackground->xy[1].packed = MAP_XY(rect->x + rect->w + 5, rect->y - 4);
+    mBackground->xy[2].packed = MAP_XY(rect->x - 5, rect->y + rect->h + 4);
+    mBackground->xy[3].packed = MAP_XY(rect->x + rect->w + 5, rect->y + rect->h + 4);
     mTextIds.status = id;
     ((DVECTOR *)&mCursor)->vx = POSITION.offx;
     ((DVECTOR *)&mCursor)->vy = POSITION.offy;
@@ -2865,8 +2824,8 @@ void MenuControllerBuilt(void) {
 /* Gamma menu: the level bar over a dark-to-light ramp; the game is shown at full
  * ambient light while adjusting (mCursor holds the level). */
 void MenuGammaBuilt(void) {
-    MenuLine *line = mWorkBuffer;
-    MenuQuad *quad;
+    EGSLineF *line = mWorkBuffer;
+    EGSPolyG4 *quad;
     s32 level;
 
     MenuListMove(0);
@@ -2876,15 +2835,21 @@ void MenuGammaBuilt(void) {
     gAmbientLight = 0;
     mCursor = level;
     EGSDisplayBuildLineF(line, 0xFF5C00, 0, 0);
-    quad = (MenuQuad *)(line + 1);
+    quad = (EGSPolyG4 *)(line + 1);
     EGSDisplayBuildPoly4G(quad, 0x5A1E1E, MAP_XY(-0x89, -0x5F), MAP_XY(0x17, -0x5F), MAP_XY(-0x89, 0x37),
                           MAP_XY(0x17, 0x37), 0x5A1E1E, 0, 0);
-    line->z = 1;
-    quad->z = 2;
+    line->pri = 1;
+    quad->pri = 2;
     EGSDisplayAddPoly(gInterfaceWindow, line);
     EGSDisplayAddPoly(gInterfaceWindow, quad);
     setSemiTrans(&mBackground->tag, 0);
     TextSetStringIntensity(*mGammaItems[0].textIds, RGB_SELECTED);
+}
+
+/* Sets a highlight move's distance */
+static inline void MenuHighlightSetDelta(EGSPrimXY *delta, s32 x, s32 y) {
+    delta->pt.vx = x;
+    delta->pt.vy = y;
 }
 
 /* Eases the highlight box toward its target. The same four locals hold the deltas and then the
@@ -2892,35 +2857,36 @@ void MenuGammaBuilt(void) {
  * copy, as the /4 operands); the corner sums are inline. */
 void MenuHighlightUpdate(void) {
     s32 x, y, w, h;
-    MenuQuad *quad;
+    EGSPolyF4 *quad;
 
-    if (*(s32 *)&XY(mHighlightPosDelta) == 0 && mHighlightSizeDelta == 0) {
-        x = XY(mHighlightPos).vx - XY(mHighlightCurPos).vx;
-        y = XY(mHighlightPos).vy - XY(mHighlightCurPos).vy;
-        w = XY(mHighlightSize).vx - XY(mHighlightCurSize).vx;
-        h = XY(mHighlightSize).vy - XY(mHighlightCurSize).vy;
-        XY(mHighlightPosDelta).vx = x;
-        XY(mHighlightPosDelta).vy = y;
-        XY(mHighlightSizeDelta).vx = w;
-        XY(mHighlightSizeDelta).vy = h;
-        XY(mHighlightPosStep).vx = x / 4;
-        XY(mHighlightPosStep).vy = y / 4;
-        XY(mHighlightSizeStep).vx = w / 4;
-        XY(mHighlightSizeStep).vy = h / 4;
+    if (mHighlightPosDelta.packed == 0 && mHighlightSizeDelta.packed == 0) {
+        x = mHighlightPos.pt.vx - mHighlightCurPos.pt.vx;
+        y = mHighlightPos.pt.vy - mHighlightCurPos.pt.vy;
+        w = mHighlightSize.pt.vx - mHighlightCurSize.pt.vx;
+        h = mHighlightSize.pt.vy - mHighlightCurSize.pt.vy;
+        mHighlightPosDelta.pt.vx = x;
+        mHighlightPosDelta.pt.vy = y;
+        /* through the inline (its address a constant argument), as the original's absolute
+         * lw/sh of mHighlightSizeDelta; set in place, cse shares one register as for the pos */
+        MenuHighlightSetDelta(&mHighlightSizeDelta, w, h);
+        mHighlightPosStep.pt.vx = x / 4;
+        mHighlightPosStep.pt.vy = y / 4;
+        mHighlightSizeStep.pt.vx = w / 4;
+        mHighlightSizeStep.pt.vy = h / 4;
     }
-    HILITE_STEP(XY(mHighlightCurPos).vx, XY(mHighlightPos).vx, XY(mHighlightPosStep).vx);
-    HILITE_STEP(((s16 *)&mHighlightCurPos)[1], XY(mHighlightPos).vy, XY(mHighlightPosStep).vy);
-    HILITE_STEP(XY(mHighlightCurSize).vx, XY(mHighlightSize).vx, XY(mHighlightSizeStep).vx);
-    HILITE_STEP(((s16 *)&mHighlightCurSize)[1], XY(mHighlightSize).vy, XY(mHighlightSizeStep).vy);
-    x = XY(mHighlightCurPos).vx >> 6;
-    y = XY(mHighlightCurPos).vy >> 6;
-    w = XY(mHighlightCurSize).vx >> 6;
-    h = XY(mHighlightCurSize).vy >> 6;
+    HILITE_STEP(mHighlightCurPos.pt.vx, mHighlightPos.pt.vx, mHighlightPosStep.pt.vx);
+    HILITE_STEP(mHighlightCurPos.pt.vy, mHighlightPos.pt.vy, mHighlightPosStep.pt.vy);
+    HILITE_STEP(mHighlightCurSize.pt.vx, mHighlightSize.pt.vx, mHighlightSizeStep.pt.vx);
+    HILITE_STEP(mHighlightCurSize.pt.vy, mHighlightSize.pt.vy, mHighlightSizeStep.pt.vy);
+    x = mHighlightCurPos.pt.vx >> 6;
+    y = mHighlightCurPos.pt.vy >> 6;
+    w = mHighlightCurSize.pt.vx >> 6;
+    h = mHighlightCurSize.pt.vy >> 6;
     quad = &gMenuPolys[HIGHLIGHT_POLY];
-    *(s32 *)&quad->x0 = MAP_XY(x, y);
-    *(s32 *)&quad->x1 = MAP_XY(x + w, y);
-    *(s32 *)&quad->x2 = MAP_XY(x, y + h);
-    *(s32 *)&quad->x3 = MAP_XY(x + w, y + h);
+    quad->xy[0].packed = MAP_XY(x, y);
+    quad->xy[1].packed = MAP_XY(x + w, y);
+    quad->xy[2].packed = MAP_XY(x, y + h);
+    quad->xy[3].packed = MAP_XY(x + w, y + h);
 }
 
 /* the original's padding byte after the terminator is 0x01 */
@@ -2932,7 +2898,7 @@ void MenuOpen(void) {
     char path[32];
     MenuChars *mem;
     TextChar *chars;
-    MenuLine *lines;
+    EGSLineF *lines;
     MenuItem *item;
     u32 i;
     s32 j;
@@ -2961,7 +2927,7 @@ void MenuOpen(void) {
     gMenuLines = prims->lines;
     lines = &prims->lines[MAIN_FRAME_LINES];
     mMenuHogHeader = LevelGetMenuHogHeader();
-    InterfaceBuildMenuBackgroundPolys((EGSPolyF4 *)mBackground);
+    InterfaceBuildMenuBackgroundPolys(mBackground);
     TextSpriteInitialize(mMainMenuChars, MAIN_MENU_CHARS);
     TextSpriteInitialize(mItemChars, ITEM_CHARS);
     TextSpriteInitialize(mHelpChars, HELP_CHARS);
@@ -2994,18 +2960,18 @@ void MenuOpen(void) {
         }
     }
     EGSDisplayBuildPoly4F(&gMenuPolys[HIGHLIGHT_POLY], 0, 0, 0, 0, 0);
-    gMenuPolys[HIGHLIGHT_POLY].z = 5;
+    gMenuPolys[HIGHLIGHT_POLY].pri = 5;
     sprintf(path, mHogPathFormat, gLevelNames[gSysInfo.level]);
     OpenHogForStreaming(path, mMenuHogHeader);
     MenuMainMove(0);
-    XY(mHighlightCurPos).vx = MAIN_MENU_X;
-    XY(mHighlightCurPos).vy = 0x17;
-    mHighlightSizeStep = 0;
-    mHighlightPosStep = 0;
-    mHighlightSizeDelta = 0;
-    mHighlightPosDelta = 0;
-    XY(mHighlightCurSize).vx = 0;
-    XY(mHighlightCurSize).vy = 0xB;
+    mHighlightCurPos.pt.vx = MAIN_MENU_X;
+    mHighlightCurPos.pt.vy = 0x17;
+    mHighlightSizeStep.packed = 0;
+    mHighlightPosStep.packed = 0;
+    mHighlightSizeDelta.packed = 0;
+    mHighlightPosDelta.packed = 0;
+    mHighlightCurSize.pt.vx = 0;
+    mHighlightCurSize.pt.vy = 0xB;
     EGSDisplayFadeOff();
 }
 
@@ -3031,8 +2997,8 @@ void MenuReset(void) {
  * game view and pops back to the game state. */
 void MenuClose(void) {
     void (*leave)(void);
-    MenuQuad *quad;
-    MenuLine *line;
+    EGSPolyF4 *quad;
+    EGSLineF *line;
 
     if (mTextIds.status != TEXT_NONE) {
         TextRemoveString(TextReplaceString(mTextIds.status, (char *)mEmptyString));
@@ -3164,7 +3130,7 @@ void MenuExecute(void) {
         if (mMenu == MENU_MAP) {
             MenuMapPulseMarkers();
         }
-        if (mHighlightCurPos != mHighlightPos || mHighlightCurSize != mHighlightSize) {
+        if (mHighlightCurPos.packed != mHighlightPos.packed || mHighlightCurSize.packed != mHighlightSize.packed) {
             MenuHighlightUpdate();
         }
         MenuInput();

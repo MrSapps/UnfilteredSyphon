@@ -281,10 +281,10 @@ void iTextPlaceMarker(TextString *s, s32 index) {
             head.vy = (pos.vy < 0x52) ? 0x52 : pos.vy;
         }
         if (s->endTick > gSystemTick) {
-            line[0].xy0 = (u16)head.vx | (-head.vy << 16);
-            line[0].xy1 = (x & 0xFFFF) | (-at.vy << 16);
-            line[1].xy0 = ((x + arrow) & 0xFFFF) | (-at.vy << 16);
-            line[1].xy1 = ((x - (6 - arrow)) & 0xFFFF) | (-at.vy << 16);
+            line[0].xy0.packed = (u16)head.vx | (-head.vy << 16);
+            line[0].xy1.packed = (x & 0xFFFF) | (-at.vy << 16);
+            line[1].xy0.packed = ((x + arrow) & 0xFFFF) | (-at.vy << 16);
+            line[1].xy1.packed = ((x - (6 - arrow)) & 0xFFFF) | (-at.vy << 16);
             color = ((chars[0].b << 16) + (chars[0].g << 8) + chars[0].r) | 0x40000000;
             line[1].color = color;
             line[0].color = color;
@@ -571,8 +571,8 @@ void TextActivateAllWindows(u8 active) {
         }
         for (i = 0; i < TEXT_MARKER_LINES; i++) {
             line = &mTextMarkerLines[i];
-            line->xy1 = 0x4000400;
-            mTextMarkerLines[i].xy0 = 0x4000400;
+            line->xy1.packed = 0x4000400;
+            mTextMarkerLines[i].xy0.packed = 0x4000400;
         }
     } else {
         EGSListNode *mnode;
