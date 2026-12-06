@@ -23,6 +23,7 @@
 #include "strings.h"
 #include "egsdebug.h"
 #include "interface.h"
+#include "init.h"
 
 /* object.c's data, defined in original order (docs/data_layout.md). */
 
@@ -52,19 +53,13 @@ VECTOR gExploDir = { 0, -0x1000, 0, 0 };
 
 extern MovieInfo gObjectMovieInfo;
 
-void GENObjInit(Gobj *gobj);
 
-void ROTATINGObjInit(Gobj *gobj);
 
-void EFFECTS2ObjInit(Gobj *gobj, SysMsg *msg);
 
-void LASERObjInit(Gobj *gobj);
 static const char mObjectFileName[11]; /* "s/object.c", defined below */
 
 extern u8 gPlayerOnFireFlag;
-void FIREObjInit(Gobj *gobj, s16 type);
 
-void GLASSObjInit(Gobj *gobj, s16 type);
 
 static inline u8 ObjectIsInactive(s32 id) {
     Gobj *gobj = gameObjectsInfo[(s16)id].runtime;
@@ -79,7 +74,6 @@ static inline u8 ObjectIsInactive(s32 id) {
 /* Gobj.typeData as unsigned (damage state of multi-part objects) */
 #define GOBJ_STATE(g) (*(u32 *)&(g)->typeData)
 
-void EFFECTSObjInit(Gobj *gobj);
 
 s32 EGSDisplayGetSectorLightArray(s32 sector);
 
@@ -953,7 +947,7 @@ void EFFECTS2ObjDispatch(SysMsg *msg) {
         gobj->typeData = *(s32 *)msg->data[0];
         break;
     case MSG_INIT:
-        EFFECTS2ObjInit(gobj, msg);
+        EFFECTS2ObjInit(gobj);
         break;
     }
 }
@@ -1191,7 +1185,6 @@ void LASERObjDispatch(SysMsg *msg) {
     }
 }
 
-void LIGHTObjInit(Gobj *gobj, s16 type);
 
 static inline u8 LightHasLanded(MoveInfo *move) {
     if (!((move->moved != 0 && (move->edgeFlags & 0x100000)) || move->gravity == 0)) {
@@ -1551,7 +1544,6 @@ void SPECIALObjDispatch(SysMsg *msg) {
     }
 }
 
-void TGTObjInit(Gobj *gobj, s16 type);
 
 static inline u8 TGTHasSettled(MoveInfo *move) {
     if (!((move->moved != 0 && (move->edgeFlags & 0x100000)) || move->gravity == 0)) {

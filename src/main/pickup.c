@@ -26,6 +26,7 @@
 #include "player.h"
 #include "sound.h"
 #include "egsdebug.h"
+#include "init.h"
 
 /* pickup.c's data is defined below its types */
 
@@ -84,16 +85,7 @@ s32 gLevelKeycards;
 s32 gLevelKeycardsTaken;
 u32 gNextTickAllowMsgLongText;
 
-void PICKUPObjInit(Gobj *obj, SysMsg *msg); /* init.ovl */
-void SWITCHObjInit(Gobj *obj, s16 type); /* init.ovl */
-void BOMBObjInit(Gobj *obj); /* init.ovl */
-void DOORObjInit(Gobj *obj, s32 type); /* init.ovl */
-void ELEVATORObjInit(Gobj *obj, s32 type); /* init.ovl */
-void SiloMissileAction(Gobj *obj); /* cave.ovl (silo level) */
-void INTERACTObjInit(Gobj *obj, s16 type); /* init.ovl */
-void AUTOPICKUPObjInit(Gobj *obj); /* init.ovl */
 
-void COMPUTERObjInit(Gobj *obj, s16 type); /* init.ovl */
 
 /* flags1 bits 0-6: countdown timer */
 #define GOBJ_TIMER(obj) ((obj)->flags1 & 0x7F)
@@ -1957,7 +1949,7 @@ void PICKUPObjDispatch(SysMsg *msg) {
         break;
     }
     case MSG_INIT:
-        PICKUPObjInit(obj, msg);
+        PICKUPObjInit(obj);
         break;
     }
 }
