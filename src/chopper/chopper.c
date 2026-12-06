@@ -205,13 +205,6 @@ static s32 mAttackMode;
 static u8 mStrafeLeft;
 static u8 mRestored;             /* position set by MSG_RESTORE_STATE */
 static s32 mUnused;              /* never referenced, but the original .bss has it */
-/*
- * Required: mSpotPos.vx under a second name (chopper.manual.txt) for one store in ChopperFly.
- * The original stores it absolutely while a register holds &mSpotPos for the loads and the
- * call around it; any C access to mSpotPos itself is cse'd onto that register (cse compares
- * symbols by name pointer, so only a distinct symbol escapes it). No C shape found yet.
- */
-extern s32 mSpotPosX;
 VECTOR chopperPos; /* common: psylink lays it out after the .bss */
 
 /* main.exe */
@@ -459,10 +452,23 @@ static void ChopperLevelStart(void) {
 
 static const s32 strafeTurnStep = 0xB; /* strafing pass: yaw step around the player */
 
-/* The zero-initialised VECTOR locals live in .rodata (after strafeTurnStep). The
- * mSpotPosX alias, sched barriers and register pins reproduce the original's address
- * sharing and schedule (TODO: find the original shape). vp, set to each spotlight vector
- * in turn, is why &mSpotPos is not kept in a register across the spot pick. */
+/* Spotlight position / facing from its object matrix. As inlines, the stores go to the
+ * constant addresses directly (an inlined constant argument is never forced into a register
+ * for cse), so they stay absolute while ChopperFly keeps &mSpotPos in a register. */
+static inline void iSpotSet(VECTOR *v, GameObjectInfo *info) {
+    v->vx = info->matrix.t[0];
+    v->vy = info->matrix.t[1];
+    v->vz = info->matrix.t[2];
+}
+
+static inline void iSpotDirSet(VECTOR *v, GameObjectInfo *info) {
+    v->vx = info->matrix.m[0][2];
+    v->vy = info->matrix.m[1][2];
+    v->vz = info->matrix.m[2][2];
+}
+
+/* The zero-initialised VECTOR locals live in .rodata (after strafeTurnStep). The info
+ * register pin reproduces the original's allocation in the spotlight loop. */
 /* Per-frame flight logic: patrol, spotlight runs and strafing passes. */
 static void ChopperFly(u8 *facingOut) {
     VECTOR savedPos;
@@ -473,7 +479,6 @@ static void ChopperFly(u8 *facingOut) {
     VECTOR tmp;
     VECTOR pt;
     VECTOR v;
-    VECTOR *vp; /* the spotlight vector being filled in */
     s32 d[2]; /* distance, d[1] */
     u8 inBoxA;
     u8 inBoxB;
@@ -485,7 +490,7 @@ static void ChopperFly(u8 *facingOut) {
     u8 prevLight;
     u8 light;
     u8 wasUp;
-    register s32 mode __asm__("$4");
+    s32 mode;
     s32 speed;
     s32 bank;
     s32 best;
@@ -552,14 +557,8 @@ static void ChopperFly(u8 *facingOut) {
                 }
                 id = spot;
                 info = OBJ_INFO_AT((s16)id);
-                vp = &mSpotPos;
-                vp->vx = info->matrix.t[0];
-                vp->vy = info->matrix.t[1];
-                vp->vz = info->matrix.t[2];
-                vp = &mSpotDir;
-                vp->vx = info->matrix.m[0][2];
-                vp->vy = info->matrix.m[1][2];
-                vp->vz = info->matrix.m[2][2];
+                iSpotSet(&mSpotPos, info);
+                iSpotDirSet(&mSpotDir, info);
                 mSpotPos.vy = mAltHidden;
                 ChopperFacePoint(&mSpotPos);
                 mSpotTargetId = gameObjectsInfo[id].refId;
@@ -723,15 +722,8 @@ static void ChopperFly(u8 *facingOut) {
                     EGSGeometryFIX_VectorGetAngleFromXZPlane(&mHeading, &mChopper->move->rotation.next.pos.vx);
                     mChopper->move->rotation.next.pos.vy = ratan2(mHeading.vx, mHeading.vz);
                     mChopper->move->rotation.next.pos.vz = 0;
-                    {
-                        s32 k = (s16)mSpotTargetId;
-                        __asm__ volatile("");
-                        info = OBJ_INFO_AT(k);
-                    }
-                    mSpotPosX = info->matrix.t[0];
-                    __asm__ volatile("");
-                    mSpotPos.vy = info->matrix.t[1];
-                    mSpotPos.vz = info->matrix.t[2];
+                    info = OBJ_INFO_AT((s16)mSpotTargetId);
+                    iSpotSet(&mSpotPos, info);
                     mSpotPos.vy = mAltMax;
                     ChopperFacePoint(&mSpotPos);
                 } else if (mSpotHover) {
