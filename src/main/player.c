@@ -1095,7 +1095,6 @@ void PlayerShootCASAnimCB(s16 id, s32 action, s32 frame) {
 
 #define WEAPON_IS_GRENADE(w) ((u32)((w) - 0x13) < 2)
 
-void WeaponDoFiredCallback(s32 id, s32 weapon);
 
 
 /* Player fire button: action 7 pressed, 8 released. */

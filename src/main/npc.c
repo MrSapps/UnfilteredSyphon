@@ -3731,7 +3731,6 @@ void NPCLosUpdateOtherStuff(s32 id) {
     }
 }
 
-void WeaponDoFiredCallback(s16 id, s32 weapon);
 void NPCTakeShot(Gobj *obj, s32 dist) {
     NPC *npc = (obj)->npc;
     s32 restore = -1;

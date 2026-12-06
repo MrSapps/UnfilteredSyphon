@@ -611,7 +611,10 @@ void WeaponPlayReloadSndCASAnimCB(s16 id, s32 arg1, s32 quiet) {
     }
 }
 
-void WeaponDoFiredCallback(s16 id, s16 weapon) {
+void WeaponDoFiredCallback(id, weapon)
+s16 id;
+s16 weapon;
+{
     if (mWeaponFiredCallback != NULL) {
         mWeaponFiredCallback(id, weapon);
     }

@@ -119,5 +119,6 @@ extern u32 gWeaponsAvailable[1];
 
 EGSAnim *iWeaponAllocateAnim(s32 owner, s32 *slotOut);
 u8 WeaponHasMaxAmmo(s32 weapon);
+void WeaponDoFiredCallback(); /* (s16 id, s16 weapon): the level's weapon-fired callback; old-style, callers pass ints */
 
 #endif /* WEAPON_H */

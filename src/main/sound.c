@@ -357,7 +357,7 @@ void iSndCalcVolPan(s32 type, s32 song, GameObjectRuntime *src, VECTOR *pos, s16
     *panOut = pan;
 }
 
-s32 PlaySoundVolPan(s32 block, s16 id, s16 vol, s16 pan);
+s32 PlaySoundVolPan(void *block, s16 id, s16 vol, s16 pan); /* s16 in snddrv.c: see there */
 s16 SysPlaySong(s32 type, s32 song, s32 arg2, s32 arg3) {
     s32 handle = -1;
     s16 vol;
