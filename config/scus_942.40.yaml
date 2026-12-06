@@ -293,7 +293,7 @@ segments:
       - { type: sbss, vram: 0x80110228, name: sbss_80110228 }
       - { type: .bss, vram: 0x801104A0, name: system }
       - { type: .bss, vram: 0x80111EB8, name: game }
-      - { type: bss, vram: 0x80112D40, name: bss_80112D40 }   # camera.c's .bss
+      - { type: .bss, vram: 0x80112D40, name: camera }
       - { type: .bss, vram: 0x80112DD0, name: gamecam }
       - { type: bss, vram: 0x80113D88, name: bss_80113D88 }
       - { type: .bss, vram: 0x80115638, name: cas }

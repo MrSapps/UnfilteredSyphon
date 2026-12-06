@@ -3,6 +3,44 @@
 
 #include "common.h"
 
+/* Game camera modes (GameCameraSetMode*, GameCameraCheckMode); the active mode with
+ * the highest number wins. */
+#define GAMECAM_MODE_NONE -1
+#define GAMECAM_MODE_DEFAULT 0
+#define GAMECAM_MODE_FIXED_DIRECTION 1
+#define GAMECAM_MODE_FOLLOW_AND_WATCH 2
+#define GAMECAM_MODE_GET_BEHIND 3
+#define GAMECAM_MODE_SNAP_TO_WALL 4
+#define GAMECAM_MODE_HANG 5
+#define GAMECAM_MODE_WAIST 6
+#define GAMECAM_MODE_HEAD 7
+#define GAMECAM_MODE_STRAFE 8
+#define GAMECAM_MODE_TARGET 9
+#define GAMECAM_MODE_FIRST_PERSON 10
+#define GAMECAM_MODE_RAIL 11
+#define GAMECAM_MODE_ELEVATOR 12
+#define GAMECAM_MODE_FIXED 13
+#define GAMECAM_MODE_LOOK 14
+#define GAMECAM_MODE_AIM 15
+#define GAMECAM_MODE_SNIPER 16
+#define GAMECAM_MODE_GRENADE 17
+#define GAMECAM_MODE_INTERACTION 18
+#define GAMECAM_MODE_SCRIPTED 19
+#define GAMECAM_MODE_DEATH 20
+#define GAMECAM_MODE_COUNT 21
+
+/* GameCameraSetAction / GameCameraGetAction */
+#define GAMECAM_ACTION_NONE 0
+#define GAMECAM_ACTION_GET_BEHIND 5 /* swing behind the player */
+#define GAMECAM_ACTION_AIM 7        /* aiming: the camera follows without easing */
+
+/* How a scripted or death mode places the camera (GameCameraSetMode's scriptType) */
+#define GAMECAM_SCRIPT_NONE 0
+#define GAMECAM_SCRIPT_FOLLOW 1 /* follow the primary at the given lead/watch offsets */
+#define GAMECAM_SCRIPT_FIXED 2  /* look from a fixed position (lead) */
+#define GAMECAM_SCRIPT_HOLD 3   /* keep the current angle, no collision */
+#define GAMECAM_SCRIPT_ORBIT 9  /* circle the primary */
+
 /* Defined in gamecam.c */
 u8 GameCameraCheckMode(s32 mode);
 void GameCameraCurrentModeGetDefaultDistance(s32 *out);

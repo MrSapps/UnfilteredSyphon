@@ -2,180 +2,92 @@
 #include "game.h"
 #include "gobj.h"
 #include "scratch.h"
-
-
-
-/* Display-side camera owned by the EGS display code (EGSCameraCreate). */
-typedef struct EGSCamera {
-    /* 0x00 */ EGSFrame *frame;
-    /* 0x04 */ u16 projection; /* projection distance */
-    /* 0x06 */ u16 flags; /* 1: displayed, 8: game camera */
-    /* 0x08 */ u8 priority;
-    /* 0x09 */ u8 unk09[3];
-    /* 0x0C */ void *region;
-    /* 0x10 */ u8 unk10[4];
-    /* 0x14 */ s32 id;
-} EGSCamera;
-
-/* A value with its per-frame velocity and acceleration (0x30 bytes). */
-typedef struct CameraMotion {
-    /* 0x00 */ VECTOR32 value;
-    /* 0x10 */ VECTOR32 vel;
-    /* 0x20 */ VECTOR32 accel;
-} CameraMotion;
-
-/* A frame the camera tracks: its own, the lead frame or the watch frame (0x8C bytes). */
-typedef struct CameraFrameInfo {
-    /* 0x00 */ EGSFrame *frame;
-    /* 0x04 */ CameraMotion pos;
-    /* 0x34 */ CameraMotion angle;
-    /* 0x64 */ VECTOR32 orientation;
-    /* 0x74 */ VECTOR32 offset;
-    /* 0x84 */ EGSFrame *parent;
-    /* 0x88 */ u8 unk88[4];
-} CameraFrameInfo; /* size 0x8C */
-
-/* Request passed to the move/frame accessors (Camera.access). */
-typedef struct CameraAccess {
-    /* 0x00 */ s32 value;
-    /* 0x04 */ s32 *ptr;
-    /* 0x08 */ VECTOR32 vec;
-    /* 0x18 */ void *src;
-    /* 0x1C */ s32 mask[3]; /* which of vec's components to use */
-    /* 0x28 */ u8 unk28[4];
-    /* 0x2C */ u8 apply;
-    /* 0x2D */ u8 unk2D[3];
-    /* 0x30 */ struct CameraModeParams *params; /* current mode's parameters */
-} CameraAccess; /* size 0x34 */
-
-/* One animated camera parameter (0x144 bytes). */
-typedef struct CameraMoveInfo {
-    /* 0x000 */ u8 active;
-    /* 0x001 */ u8 unk001[3];
-    /* 0x004 */ s32 type; /* 0: scalar, else vector */
-    /* 0x008 */ s32 unk008;
-    /* 0x00C */ CameraMotion input;
-    /* 0x03C */ VECTOR32 value;
-    /* 0x04C */ VECTOR32 target;
-    /* 0x05C */ CameraMotion motion;
-    /* 0x08C */ s32 changed[3];
-    /* 0x098 */ u8 unk098[4];
-    /* 0x09C */ VECTOR32 min;
-    /* 0x0AC */ VECTOR32 max;
-    /* 0x0BC */ VECTOR32 nextMin;
-    /* 0x0CC */ VECTOR32 nextMax;
-    /* 0x0DC */ VECTOR32 limit[3];
-    /* 0x10C */ VECTOR32 nextLimit[3];
-    /* 0x13C */ VECTOR32 *origin;
-    /* 0x140 */ EGSFrame **frameRef;
-} CameraMoveInfo; /* size 0x144 */
-
-#define CAMERA_MOVE_MAX 9
-
-struct Camera;
-
-/* How a camera mode drives one of the CameraMoveInfo slots (0x1C bytes). */
-typedef struct CameraModeMove {
-    /* 0x00 */ u8 active;
-    /* 0x04 */ s32 type;
-    /* 0x08 */ s32 unk08;
-    /* 0x0C */ s32 moveIndex; /* move slot whose value is the origin, if moveKind < 2 */
-    /* 0x10 */ u32 moveKind;
-    /* 0x14 */ s32 frameIndex; /* -1: none */
-    /* 0x18 */ s32 frameKind; /* -1: none, 0: frame reference, else origin */
-} CameraModeMove;
-
-/* A camera mode: hooks plus the setup of every move slot. */
-typedef struct CameraModeFuncs {
-    /* 0x00 */ u8 (*init)(struct Camera *cam);
-    /* 0x04 */ void (*preUpdate)(struct Camera *cam);
-    /* 0x08 */ void (*update)(struct Camera *cam);
-    /* 0x0C */ CameraModeMove moves[9];
-} CameraModeFuncs;
-
-/* Per-mode parameters (Camera.access.params). */
-typedef struct CameraModeParams {
-    /* 0x00 */ s32 fov;
-    /* 0x04 */ s32 unk04;
-    /* 0x08 */ VECTOR32 limit[9][3];
-} CameraModeParams;
-
-typedef struct Camera {
-    /* 0x000 */ EGSCamera *display;
-    /* 0x004 */ s32 mode;
-    /* 0x008 */ CameraModeFuncs *funcs;
-    /* 0x00C */ CameraFrameInfo self;
-    /* 0x098 */ CameraFrameInfo lead;
-    /* 0x124 */ CameraFrameInfo watch;
-    /* 0x1B0 */ CameraMoveInfo move[CAMERA_MOVE_MAX];
-    /* 0xD14 */ CameraAccess access;
-} Camera; /* size 0xD48 */
+#include "camera.h"
 
 /*
- * camera.c's .data and .sdata, defined in original order (docs/data_migration.md).
- * Its .bss (0x80112D40..0x80112DD0) stays in the splat blob for now. The main camera
- * (0x80112DE4), gCamera and func_8001ACA0/func_8001AF98 are gamecam.c's: gamecam code
- * uses the 0x80112DD0 static right before the camera, and those two functions use the
- * game camera state.
+ * camera.c's data in original order (docs/data_migration.md). The main camera
+ * (0x80112DE4) and gCamera are gamecam.c's.
  */
 
 /* .data */
 VECTOR32 gDefaultPosition = { 0, 0, 0, 0 };
 VECTOR32 gDefaultAngle = { 0, 0, 0, 0 };
-u8 gDefaultInitParams[0x1B8] = { 0xFF, 0xFF, 0xFF, 0xFF }; /* CameraModeParams, fov -1 */
+CameraModeParams gDefaultInitParams = { -1 };
 
 /* .sdata */
-Camera *gCameraList[2] = { NULL, NULL };
+Camera *gCameraList[CAMERA_COUNT] = { NULL, NULL };
 u8 gDefaultDisplayPriority = 2;
-static u16 D_8010F70A = 0; /* next camera id */
-static s32 D_8010F70C = 0; /* unreferenced */
-/* gCamera (0x8010F710) is gamecam.c's */
+static u16 mCameraNextId = 0;
+static s32 mCameraUnused = 0; /* unreferenced */
 
-u8 CameraActivate(Camera *cam, u8 on);
-u8 CameraDisplay(Camera *cam, u8 on);
-u8 func_80018BF8(CameraMoveInfo *move, CameraAccess *access);
-u8 func_80018C6C(CameraMoveInfo *move, CameraAccess *access);
-u8 func_80018E30(CameraMoveInfo *move, CameraAccess *access);
-u8 func_8001893C(VECTOR32 *src, VECTOR32 *unused, u32 count, CameraAccess *access);
-u8 func_8001902C(CameraMoveInfo *move, CameraAccess *access);
-u8 func_80019324(CameraMoveInfo *move, s32 *mask);
-void func_80019270(s32 angle, s32 *out);
-void func_800192EC(s32 a, s32 b, s32 *out);
-u8 func_800186B0(s32 op, CameraMoveInfo *move, u32 which, CameraAccess *access);
-u8 func_8001884C(s32 op, VECTOR32 *a1, VECTOR32 *a2, u32 a3, CameraAccess *access);
-u8 func_800188AC(s32 op, CameraMoveInfo *move, CameraAccess *access);
-u8 func_8001880C(s32 op, s32 *src, VECTOR32 *arg2, u32 count, CameraAccess *access);
-u8 func_800193A8(s32 op, CameraFrameInfo *info, u32 which, CameraAccess *access);
-u8 func_800194BC(s32 op, s32 *p, u8 dir, CameraAccess *access);
-u8 func_8001950C(s32 op, VECTOR32 *p, u8 dir, CameraAccess *access);
-u8 func_800189A8(VECTOR32 *dst, VECTOR32 *dst2, u32 count, CameraAccess *access);
-u8 func_80018AB8(CameraMoveInfo *move, CameraAccess *access);
-u8 func_80018B34(CameraMoveInfo *move, CameraAccess *access);
-u8 func_80018B7C(CameraMoveInfo *move, CameraAccess *access);
-u8 func_80019190(CameraMoveInfo *move, CameraAccess *access);
-u8 func_800191C0(CameraMoveInfo *move, CameraAccess *access);
-u8 func_80019218(CameraMoveInfo *move, CameraAccess *access);
-void func_800197D4(Camera *cam);
-void func_80019834(Camera *cam);
-void func_8001967C(CameraMotion *m, VECTOR32 *value, u8 full);
+/* One component of a move's current value, sprung towards its goal (CameraMoveStep). */
+typedef struct CameraSpring {
+    /* 0x00 */ s32 value;
+    /* 0x04 */ s32 vel;
+    /* 0x08 */ s32 accel;
+    /* 0x0C */ s32 target;
+    /* 0x10 */ s32 targetVel;
+    /* 0x14 */ s32 targetAccel;
+    /* 0x18 */ s32 maxVel;
+    /* 0x1C */ s32 maxAccel;
+    /* 0x20 */ s32 gain;
+} CameraSpring; /* size 0x24 */
+
+/* A whole vector sprung towards its goal (CameraSpringStepXZ works in the XZ plane). */
+typedef struct CameraSpringVec {
+    /* 0x00 */ VECTOR32 value;
+    /* 0x10 */ VECTOR32 vel;
+    /* 0x20 */ VECTOR32 accel;
+    /* 0x30 */ VECTOR32 target;
+    /* 0x40 */ VECTOR32 targetVel;
+    /* 0x50 */ VECTOR32 targetAccel;
+    /* 0x60 */ s32 maxVel;
+    /* 0x64 */ s32 maxAccel;
+    /* 0x68 */ s32 gain;
+} CameraSpringVec;
+
+/* .bss: CameraMoveStep's spring work areas */
+static CameraSpring mCameraSpring;
+static CameraSpringVec mCameraSpringVec;
+
+/* .rdata */
+static const s32 mCameraOnes[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
+
+u8 CameraMoveSetGoalScalar(CameraMoveInfo *move, CameraAccess *access);
+u8 CameraMoveSetGoalVector(CameraMoveInfo *move, CameraAccess *access);
+u8 CameraMoveSetGoalAngle(CameraMoveInfo *move, CameraAccess *access);
+u8 CameraAccessGetVector(VECTOR32 *src, VECTOR32 *unused, u32 type, CameraAccess *access);
+u8 CameraMoveSetGoalAngleFromDirection(CameraMoveInfo *move, CameraAccess *access);
+u8 CameraMoveHoldGoal(CameraMoveInfo *move, s32 *mask);
+void CameraWrapAngle(s32 angle, s32 *out);
+void CameraUnwrapAngleNear(s32 angle, s32 ref, s32 *out);
+u8 CameraMoveInfoAccess(s32 op, CameraMoveInfo *move, u32 field, CameraAccess *access);
+u8 CameraAccessVector(s32 op, VECTOR32 *p, VECTOR32 *next, u32 type, CameraAccess *access);
+u8 CameraMoveAccessGoal(s32 op, CameraMoveInfo *move, CameraAccess *access);
+u8 CameraAccessReadOnlyVector(s32 op, s32 *src, VECTOR32 *next, u32 type, CameraAccess *access);
+u8 CameraFrameInfoAccess(s32 op, CameraFrameInfo *info, u32 field, CameraAccess *access);
+u8 CameraAccessFramePointer(s32 op, EGSFrame **p, u8 writable, CameraAccess *access);
+u8 CameraAccessFrameVector(s32 op, VECTOR32 *p, u8 writable, CameraAccess *access);
+u8 CameraAccessSetVector(VECTOR32 *dst, VECTOR32 *next, u32 type, CameraAccess *access);
+u8 CameraMoveSetGoal(CameraMoveInfo *move, CameraAccess *access);
+u8 CameraMoveSetGoalDirection(CameraMoveInfo *move, CameraAccess *access);
+u8 CameraMoveAddGoal(CameraMoveInfo *move, CameraAccess *access);
+u8 CameraMoveAddGoalScalar(CameraMoveInfo *move, CameraAccess *access);
+u8 CameraMoveAddGoalVector(CameraMoveInfo *move, CameraAccess *access);
+u8 CameraMoveAddGoalAngle(CameraMoveInfo *move, CameraAccess *access);
+void CameraUpdateLeadFrame(Camera *cam);
+void CameraUpdateWatchFrame(Camera *cam);
+void CameraMotionUpdate(CameraMotion *m, VECTOR32 *value, u8 full);
 
 void EGSMath_ValueModulus(s32 value, s32 mod, s32 *out);
 void EGSFrameTransformPoint(VECTOR32 *point, EGSFrame *frame, s32 arg2, VECTOR32 *out);
 void EGSFrameGetOrientation(EGSFrame *frame, s32 arg1, VECTOR32 *out);
-
-
-
 void *memset(void *dst, s32 c, u32 n);
 void EGSDisplayProjectionAngleToDistance(s32 angle, u16 *dist);
-void EGSCameraCreate(s32 arg0, VECTOR32 *pos, u16 dist, s32 arg3, u8 priority, s32 arg5, s32 arg6, Camera *cam);
+void EGSCameraCreate(EGSFrame *parent, VECTOR32 *pos, u16 dist, void *region, u8 priority, s32 otShift, s32 unused, EGSCamera **out);
 void EGSFrameSetRotationYXZ(EGSFrame *frame, s32 arg1, VECTOR32 *angle);
-void CameraSetLeadFrame(Camera *cam, EGSFrame *frame, VECTOR32 *offset);
-void CameraSetWatchFrame(Camera *cam, EGSFrame *frame, VECTOR32 *offset);
-u8 CameraSetMode(Camera *cam, CameraModeFuncs *funcs, CameraModeParams *params);
-u8 CameraAccessFrameInfo(Camera *cam, s32 op, s32 which, s32 arg3);
-u8 CameraAccessMoveInfo(Camera *cam, s32 op, s32 index, s32 arg3);
-extern GOBJ_MATRIX gCameraOriginalMatrices[2];
-extern s32 gCameraOriginalProjections[2];
+extern GOBJ_MATRIX gCameraOriginalMatrices[CAMERA_COUNT];
+extern s32 gCameraOriginalProjections[CAMERA_COUNT];
 
 void EGSFrameGetMatrix(EGSFrame *frame, s32 arg1, GOBJ_MATRIX *m);
 void EGSFrameSetMatrix(EGSFrame *frame, s32 arg1, GOBJ_MATRIX *m);
@@ -187,24 +99,24 @@ void EGSGeometryFIX_VectorGetAngleFromXZPlane(VECTOR32 *v, s32 *out);
 void EGSGeometry_VectorGetXZAngleFromZAxis(VECTOR32 *v, s32 *out);
 void EGSMath_VectorINTtoFIX(VECTOR32 *in, VECTOR32 *out);
 s32 EGSMathFIXMul(s32 a, s32 b);
-u8 func_8001AB9C(Camera *cam);
-void func_80019594(Camera *cam);
-u8 func_80019B20(CameraMoveInfo *move);
+u8 CameraScaleForDisplay(Camera *cam);
+void CameraUpdate(Camera *cam);
+u8 CameraMoveStep(CameraMoveInfo *move);
 void EGSMiscMemcpy(void *dst, void *src, s32 size);
 void EGSGeometry_ReverseTransformVector(VECTOR32 *in, GOBJ_MATRIX *m, VECTOR32 *out);
 
 void SYSCameraInit(void) {
-    D_8010F70A = 0;
+    mCameraNextId = 0;
 }
 
-u8 CameraInit(Camera *cam, EGSCamera *display, VECTOR32 *pos, VECTOR32 *angle, s32 fov, s32 arg5,
-              u8 priority, s32 arg7, s32 mode, void *params, u8 activate, u8 show) {
+u8 CameraInit(Camera *cam, EGSCamera *display, VECTOR32 *pos, VECTOR32 *angle, s32 fov, void *region,
+              u8 priority, s32 unused, CameraModeFuncs *funcs, CameraModeParams *params, u8 activate, u8 show) {
     u8 ret = 1;
     u16 dist;
     s32 id;
     s32 next;
 
-    if (cam == NULL || arg5 == 0) {
+    if (cam == NULL || region == NULL) {
         ret = 0;
     } else {
         memset(cam, 0, sizeof(Camera));
@@ -225,12 +137,12 @@ u8 CameraInit(Camera *cam, EGSCamera *display, VECTOR32 *pos, VECTOR32 *angle, s
         }
         EGSDisplayProjectionAngleToDistance(fov, &dist);
         if (display == NULL) {
-            EGSCameraCreate(0, pos, dist, arg5, priority, 11, arg7, cam);
-            id = D_8010F70A;
+            EGSCameraCreate(NULL, pos, dist, region, priority, 11, unused, &cam->display);
+            id = mCameraNextId;
             next = id + 1;
             cam->display->id = (s16)id;
-            cam->display->flags |= 8;
-            D_8010F70A = next;
+            cam->display->flags |= EGS_CAMERA_GAME;
+            mCameraNextId = next;
             EGSFrameSetRotationYXZ(cam->display->frame, 0, angle);
         } else {
             cam->display = display;
@@ -252,12 +164,12 @@ u8 CameraInit(Camera *cam, EGSCamera *display, VECTOR32 *pos, VECTOR32 *angle, s
         cam->self.angle.accel.vz = 0;
         CameraSetLeadFrame(cam, NULL, NULL);
         CameraSetWatchFrame(cam, NULL, NULL);
-        CameraSetMode(cam, (CameraModeFuncs *)mode, params);
+        CameraSetMode(cam, funcs, params);
         cam->access.vec.vx = fov;
-        CameraAccessMoveInfo(cam, 1, 8, 0);
+        CameraAccessMoveInfo(cam, CAMERA_ACCESS_SET, CAMERA_MOVE_FOV, CAMERA_MOVE_FIELD_CURRENT);
         cam->access.vec.vx = fov;
         cam->access.apply = 1;
-        CameraAccessMoveInfo(cam, 1, 8, 1);
+        CameraAccessMoveInfo(cam, CAMERA_ACCESS_SET, CAMERA_MOVE_FOV, CAMERA_MOVE_FIELD_GOAL);
         if (activate == 1) {
             CameraActivate(cam, 1);
         }
@@ -277,7 +189,7 @@ u8 CameraActivate(Camera *cam, u8 on) {
     if (cam == NULL) {
         ret = 0;
     } else {
-        for (; i < 2; i++) {
+        for (; i < CAMERA_COUNT; i++) {
             if (on == 1) {
                 if (gCameraList[i] == NULL) {
                     gCameraList[i] = cam;
@@ -288,7 +200,7 @@ u8 CameraActivate(Camera *cam, u8 on) {
                 break;
             }
         }
-        if (i >= 2) {
+        if (i >= CAMERA_COUNT) {
             ret = 0;
         }
     }
@@ -302,9 +214,9 @@ u8 CameraDisplay(Camera *cam, u8 on) {
     if (cam == NULL || (display = cam->display) == NULL) {
         ret = 0;
     } else if (on == 1) {
-        display->flags |= 1;
+        display->flags |= EGS_CAMERA_DISPLAYED;
     } else {
-        display->flags &= ~1;
+        display->flags &= ~EGS_CAMERA_DISPLAYED;
     }
     return ret;
 }
@@ -367,12 +279,12 @@ u8 CameraSetMode(Camera *cam, CameraModeFuncs *funcs, CameraModeParams *params) 
     s32 i;
     CameraMoveInfo *move;
     CameraModeMove *mm;
-    VECTOR32 *limit;
+    CameraSpringParams *limit;
     u8 ok1;
     u8 ok2;
-    void *src;
-    void *frameSrc;
-    s32 *ptr;
+    VECTOR32 *src;
+    VECTOR32 *frameSrc;
+    EGSFrame **framePtr;
 
     if (params == NULL) {
         ret = cam->access.params != NULL;
@@ -384,13 +296,13 @@ u8 CameraSetMode(Camera *cam, CameraModeFuncs *funcs, CameraModeParams *params) 
         cam->funcs = funcs;
         for (i = 0; i < CAMERA_MOVE_MAX; i++) {
             move = &cam->move[i];
-            limit = cam->access.params->limit[i];
+            limit = &cam->access.params->spring[i];
             mm = &cam->funcs->moves[i];
             if (move != NULL && limit != NULL && mm != NULL) {
                 move->active = mm->active;
                 move->type = mm->type;
-                move->unk008 = mm->unk08;
-                if (move->type == 0) {
+                move->springMode = mm->springMode;
+                if (move->type == CAMERA_VALUE_SCALAR) {
                     move->min.vx = move->nextMin.vx = 0x80000001;
                     move->max.vx = move->nextMax.vx = 0x7FFFFFFF;
                 } else {
@@ -401,49 +313,49 @@ u8 CameraSetMode(Camera *cam, CameraModeFuncs *funcs, CameraModeParams *params) 
                     move->max.vy = move->nextMax.vy = 0x7FFFFFFF;
                     move->max.vz = move->nextMax.vz = 0x7FFFFFFF;
                 }
-                EGSMiscMemcpy(move->limit, limit, 0xC);
-                EGSMiscMemcpy(move->nextLimit, limit, 0xC);
-                if (move->type == 0) {
-                    move->changed[0] = 0;
+                EGSMiscMemcpy(&move->spring, limit, sizeof(CameraSpringParams) / sizeof(s32));
+                EGSMiscMemcpy(&move->nextSpring, limit, sizeof(CameraSpringParams) / sizeof(s32));
+                if (move->type == CAMERA_VALUE_SCALAR) {
+                    move->goalSet[0] = 0;
                 } else {
-                    move->changed[0] = 0;
-                    move->changed[1] = 0;
-                    move->changed[2] = 0;
+                    move->goalSet[0] = 0;
+                    move->goalSet[1] = 0;
+                    move->goalSet[2] = 0;
                 }
             } else {
                 ret = 0;
             }
         }
         if (ret == 1) {
-            if (cam->move[5].active == ret) {
-                cam->access.vec.vx = cam->access.params->fov;
+            if (cam->move[CAMERA_MOVE_DISTANCE].active == ret) {
+                cam->access.vec.vx = cam->access.params->distance;
                 cam->access.apply = 1;
-                CameraAccessMoveInfo(cam, 1, 5, 1);
+                CameraAccessMoveInfo(cam, CAMERA_ACCESS_SET, CAMERA_MOVE_DISTANCE, CAMERA_MOVE_FIELD_GOAL);
             }
             for (i = 0; i < CAMERA_MOVE_MAX; i++) {
                 move = &cam->move[i];
                 mm = &cam->funcs->moves[i];
-                if (mm->moveKind < 2) {
-                    ok1 = CameraAccessMoveInfo(cam, 0, mm->moveIndex, mm->moveKind);
+                if (mm->moveField <= CAMERA_MOVE_FIELD_GOAL) {
+                    ok1 = CameraAccessMoveInfo(cam, CAMERA_ACCESS_GET, mm->moveIndex, mm->moveField);
                 } else {
                     ok1 = 0;
                 }
                 src = cam->access.src;
                 ok2 = 0;
-                if (mm->frameIndex != -1 && mm->frameKind != -1) {
-                    ok2 = CameraAccessFrameInfo(cam, 0, mm->frameIndex, mm->frameKind);
+                if (mm->frameIndex != -1 && mm->frameField != -1) {
+                    ok2 = CameraAccessFrameInfo(cam, CAMERA_ACCESS_GET, mm->frameIndex, mm->frameField);
                 }
                 frameSrc = cam->access.src;
-                ptr = cam->access.ptr;
+                framePtr = cam->access.framePtr;
                 if (ok1 == 1) {
                     move->origin = src;
-                } else if (ok2 == 1 && mm->frameKind != 0) {
+                } else if (ok2 == 1 && mm->frameField != CAMERA_FRAME_FIELD_FRAME) {
                     move->origin = frameSrc;
                 } else {
                     move->origin = NULL;
                 }
-                if (ok2 == 1 && mm->frameKind == 0) {
-                    move->frameRef = (EGSFrame **)ptr;
+                if (ok2 == 1 && mm->frameField == CAMERA_FRAME_FIELD_FRAME) {
+                    move->frameRef = framePtr;
                 } else {
                     move->frameRef = NULL;
                 }
@@ -462,7 +374,7 @@ void CameraSetLeadFrame(Camera *cam, EGSFrame *frame, VECTOR32 *offset) {
         if (offset != NULL) {
             cam->lead.offset = *offset;
         }
-        func_800197D4(cam);
+        CameraUpdateLeadFrame(cam);
         cam->lead.pos.vel.vx = 0;
         cam->lead.pos.vel.vy = 0;
         cam->lead.pos.vel.vz = 0;
@@ -484,7 +396,7 @@ void CameraSetWatchFrame(Camera *cam, EGSFrame *frame, VECTOR32 *offset) {
         if (offset != NULL) {
             cam->watch.offset = *offset;
         }
-        func_80019834(cam);
+        CameraUpdateWatchFrame(cam);
         cam->watch.pos.vel.vx = 0;
         cam->watch.pos.vel.vy = 0;
         cam->watch.pos.vel.vz = 0;
@@ -522,31 +434,31 @@ u8 CameraSetParent(Camera *cam, Camera *parent) {
     return ret;
 }
 
-u8 CameraAccessMoveInfo(Camera *cam, s32 op, s32 index, s32 arg3) {
+u8 CameraAccessMoveInfo(Camera *cam, s32 op, s32 index, s32 field) {
     CameraMoveInfo *move = &cam->move[index];
     u8 ret;
 
     if (move != NULL && move->active == 1) {
-        ret = func_800186B0(op, move, arg3, &cam->access);
+        ret = CameraMoveInfoAccess(op, move, field, &cam->access);
     } else {
         ret = 0;
     }
     return ret;
 }
 
-u8 CameraAccessFrameInfo(Camera *cam, s32 op, s32 which, s32 arg3) {
+u8 CameraAccessFrameInfo(Camera *cam, s32 op, s32 which, s32 field) {
     u8 ret;
 
-    cam->access.value = (s32)cam->self.frame;
+    cam->access.frame = cam->self.frame;
     switch (which) {
-    case 0:
-        ret = func_800193A8(op, &cam->self, arg3, &cam->access);
+    case CAMERA_FRAME_SELF:
+        ret = CameraFrameInfoAccess(op, &cam->self, field, &cam->access);
         break;
-    case 1:
-        ret = func_800193A8(op, &cam->lead, arg3, &cam->access);
+    case CAMERA_FRAME_LEAD:
+        ret = CameraFrameInfoAccess(op, &cam->lead, field, &cam->access);
         break;
-    case 2:
-        ret = func_800193A8(op, &cam->watch, arg3, &cam->access);
+    case CAMERA_FRAME_WATCH:
+        ret = CameraFrameInfoAccess(op, &cam->watch, field, &cam->access);
         break;
     default:
         ret = 0;
@@ -555,43 +467,41 @@ u8 CameraAccessFrameInfo(Camera *cam, s32 op, s32 which, s32 arg3) {
     return ret;
 }
 
-INCLUDE_RODATA("asm/main/nonmatchings/camera", D_8001018C);
-
-u8 func_800186B0(s32 op, CameraMoveInfo *move, u32 which, CameraAccess *access) {
+u8 CameraMoveInfoAccess(s32 op, CameraMoveInfo *move, u32 field, CameraAccess *access) {
     u8 ret;
 
-    switch (which) {
-    case 0:
-        ret = func_8001884C(op, &move->input.value, NULL, move->type, access);
-        if (op == 1) {
-            move->input.vel.vx = 0;
-            move->input.vel.vy = 0;
-            move->input.vel.vz = 0;
-            move->input.accel.vx = 0;
-            move->input.accel.vy = 0;
-            move->input.accel.vz = 0;
+    switch (field) {
+    case CAMERA_MOVE_FIELD_CURRENT:
+        ret = CameraAccessVector(op, &move->current.value, NULL, move->type, access);
+        if (op == CAMERA_ACCESS_SET) {
+            move->current.vel.vx = 0;
+            move->current.vel.vy = 0;
+            move->current.vel.vz = 0;
+            move->current.accel.vx = 0;
+            move->current.accel.vy = 0;
+            move->current.accel.vz = 0;
         }
         return ret;
-    case 1:
-        ret = func_800188AC(op, move, access);
+    case CAMERA_MOVE_FIELD_GOAL:
+        ret = CameraMoveAccessGoal(op, move, access);
         break;
-    case 2:
-        ret = func_8001884C(op, &move->min, &move->nextMin, move->type, access);
+    case CAMERA_MOVE_FIELD_MIN:
+        ret = CameraAccessVector(op, &move->min, &move->nextMin, move->type, access);
         break;
-    case 3:
-        ret = func_8001884C(op, &move->max, &move->nextMax, move->type, access);
+    case CAMERA_MOVE_FIELD_MAX:
+        ret = CameraAccessVector(op, &move->max, &move->nextMax, move->type, access);
         break;
-    case 4:
-        ret = func_8001884C(op, &move->limit[0], &move->nextLimit[0], move->type, access);
+    case CAMERA_MOVE_FIELD_MAX_VEL:
+        ret = CameraAccessVector(op, &move->spring.maxVel, &move->nextSpring.maxVel, move->type, access);
         break;
-    case 5:
-        ret = func_8001884C(op, &move->limit[1], &move->nextLimit[1], move->type, access);
+    case CAMERA_MOVE_FIELD_MAX_ACCEL:
+        ret = CameraAccessVector(op, &move->spring.maxAccel, &move->nextSpring.maxAccel, move->type, access);
         break;
-    case 6:
-        ret = func_8001884C(op, &move->limit[2], &move->nextLimit[2], move->type, access);
+    case CAMERA_MOVE_FIELD_GAIN:
+        ret = CameraAccessVector(op, &move->spring.gain, &move->nextSpring.gain, move->type, access);
         break;
-    case 7:
-        ret = func_8001880C(op, move->changed, NULL, move->type, access);
+    case CAMERA_MOVE_FIELD_GOAL_SET:
+        ret = CameraAccessReadOnlyVector(op, move->goalSet, NULL, move->type, access);
         break;
     default:
         ret = 0;
@@ -600,26 +510,26 @@ u8 func_800186B0(s32 op, CameraMoveInfo *move, u32 which, CameraAccess *access) 
     return ret;
 }
 
-u8 func_8001880C(s32 op, s32 *src, VECTOR32 *arg2, u32 count, CameraAccess *access) {
+u8 CameraAccessReadOnlyVector(s32 op, s32 *src, VECTOR32 *next, u32 type, CameraAccess *access) {
     u8 ret;
 
-    if (op == 0) {
-        ret = func_8001893C((VECTOR32 *)src, arg2, count, access);
+    if (op == CAMERA_ACCESS_GET) {
+        ret = CameraAccessGetVector((VECTOR32 *)src, next, type, access);
     } else {
         ret = 0;
     }
     return ret;
 }
 
-u8 func_8001884C(s32 op, VECTOR32 *a1, VECTOR32 *a2, u32 a3, CameraAccess *access) {
+u8 CameraAccessVector(s32 op, VECTOR32 *p, VECTOR32 *next, u32 type, CameraAccess *access) {
     u8 ret;
 
     switch ((u32)op) {
-    case 0:
-        ret = func_8001893C(a1, a2, a3, access);
+    case CAMERA_ACCESS_GET:
+        ret = CameraAccessGetVector(p, next, type, access);
         break;
-    case 1:
-        ret = func_800189A8(a1, a2, a3, access);
+    case CAMERA_ACCESS_SET:
+        ret = CameraAccessSetVector(p, next, type, access);
         break;
     default:
         ret = 0;
@@ -628,21 +538,21 @@ u8 func_8001884C(s32 op, VECTOR32 *a1, VECTOR32 *a2, u32 a3, CameraAccess *acces
     return ret;
 }
 
-u8 func_800188AC(s32 op, CameraMoveInfo *move, CameraAccess *access) {
+u8 CameraMoveAccessGoal(s32 op, CameraMoveInfo *move, CameraAccess *access) {
     u8 ret;
 
     switch ((u32)op) {
-    case 0:
-        ret = func_8001893C(&move->value, NULL, move->type, access);
+    case CAMERA_ACCESS_GET:
+        ret = CameraAccessGetVector(&move->goal, NULL, move->type, access);
         break;
-    case 1:
-        ret = func_80018AB8(move, access);
+    case CAMERA_ACCESS_SET:
+        ret = CameraMoveSetGoal(move, access);
         break;
-    case 2:
-        ret = func_80018B34(move, access);
+    case CAMERA_ACCESS_SET_DIRECTION:
+        ret = CameraMoveSetGoalDirection(move, access);
         break;
-    case 3:
-        ret = func_80018B7C(move, access);
+    case CAMERA_ACCESS_ADD:
+        ret = CameraMoveAddGoal(move, access);
         break;
     default:
         ret = 0;
@@ -651,16 +561,16 @@ u8 func_800188AC(s32 op, CameraMoveInfo *move, CameraAccess *access) {
     return ret;
 }
 
-u8 func_8001893C(VECTOR32 *src, VECTOR32 *unused, u32 count, CameraAccess *access) {
+u8 CameraAccessGetVector(VECTOR32 *src, VECTOR32 *unused, u32 type, CameraAccess *access) {
     s8 ok = 1;
     u8 ret;
 
-    switch (count) {
-    case 0:
+    switch (type) {
+    case CAMERA_VALUE_SCALAR:
         access->vec.vx = src->vx;
         break;
-    case 1:
-    case 2:
+    case CAMERA_VALUE_VECTOR:
+    case CAMERA_VALUE_ANGLE:
         access->vec = *src;
         break;
     default:
@@ -674,36 +584,36 @@ u8 func_8001893C(VECTOR32 *src, VECTOR32 *unused, u32 count, CameraAccess *acces
     return ret;
 }
 
-u8 func_800189A8(VECTOR32 *dst, VECTOR32 *dst2, u32 count, CameraAccess *access) {
+u8 CameraAccessSetVector(VECTOR32 *dst, VECTOR32 *next, u32 type, CameraAccess *access) {
     u8 ret = 1;
 
-    switch (count) {
-    case 0:
+    switch (type) {
+    case CAMERA_VALUE_SCALAR:
         dst->vx = access->vec.vx;
-        if (access->apply == 1 && dst2 != NULL) {
-            dst2->vx = access->vec.vx;
+        if (access->apply == 1 && next != NULL) {
+            next->vx = access->vec.vx;
         }
         break;
-    case 1:
-    case 2:
-        if (access->mask[0] == 1) {
+    case CAMERA_VALUE_VECTOR:
+    case CAMERA_VALUE_ANGLE:
+        if (access->mask.vx == 1) {
             dst->vx = access->vec.vx;
         }
-        if (access->mask[1] == 1) {
+        if (access->mask.vy == 1) {
             dst->vy = access->vec.vy;
         }
-        if (access->mask[2] == 1) {
+        if (access->mask.vz == 1) {
             dst->vz = access->vec.vz;
         }
-        if (access->apply == 1 && dst2 != NULL) {
-            if (access->mask[0] == 1) {
-                dst2->vx = access->vec.vx;
+        if (access->apply == 1 && next != NULL) {
+            if (access->mask.vx == 1) {
+                next->vx = access->vec.vx;
             }
-            if (access->mask[1] == 1) {
-                dst2->vy = access->vec.vy;
+            if (access->mask.vy == 1) {
+                next->vy = access->vec.vy;
             }
-            if (access->mask[2] == 1) {
-                dst2->vz = access->vec.vz;
+            if (access->mask.vz == 1) {
+                next->vz = access->vec.vz;
             }
         }
         break;
@@ -714,18 +624,18 @@ u8 func_800189A8(VECTOR32 *dst, VECTOR32 *dst2, u32 count, CameraAccess *access)
     return ret;
 }
 
-u8 func_80018AB8(CameraMoveInfo *move, CameraAccess *access) {
+u8 CameraMoveSetGoal(CameraMoveInfo *move, CameraAccess *access) {
     u8 ret = 1;
 
     switch ((u32)move->type) {
-    case 0:
-        func_80018BF8(move, access);
+    case CAMERA_VALUE_SCALAR:
+        CameraMoveSetGoalScalar(move, access);
         break;
-    case 1:
-        func_80018C6C(move, access);
+    case CAMERA_VALUE_VECTOR:
+        CameraMoveSetGoalVector(move, access);
         break;
-    case 2:
-        func_80018E30(move, access);
+    case CAMERA_VALUE_ANGLE:
+        CameraMoveSetGoalAngle(move, access);
         break;
     default:
         ret = 0;
@@ -734,29 +644,29 @@ u8 func_80018AB8(CameraMoveInfo *move, CameraAccess *access) {
     return ret;
 }
 
-u8 func_80018B34(CameraMoveInfo *move, CameraAccess *access) {
+u8 CameraMoveSetGoalDirection(CameraMoveInfo *move, CameraAccess *access) {
     u8 ret = 1;
 
-    if (move->type == 2) {
-        func_8001902C(move, access);
+    if (move->type == CAMERA_VALUE_ANGLE) {
+        CameraMoveSetGoalAngleFromDirection(move, access);
     } else {
         ret = 0;
     }
     return ret;
 }
 
-u8 func_80018B7C(CameraMoveInfo *move, CameraAccess *access) {
+u8 CameraMoveAddGoal(CameraMoveInfo *move, CameraAccess *access) {
     u8 ret = 1;
 
     switch ((u32)move->type) {
-    case 0:
-        func_80019190(move, access);
+    case CAMERA_VALUE_SCALAR:
+        CameraMoveAddGoalScalar(move, access);
         break;
-    case 1:
-        func_800191C0(move, access);
+    case CAMERA_VALUE_VECTOR:
+        CameraMoveAddGoalVector(move, access);
         break;
-    case 2:
-        func_80019218(move, access);
+    case CAMERA_VALUE_ANGLE:
+        CameraMoveAddGoalAngle(move, access);
         break;
     default:
         ret = 0;
@@ -765,19 +675,19 @@ u8 func_80018B7C(CameraMoveInfo *move, CameraAccess *access) {
     return ret;
 }
 
-u8 func_80018BF8(CameraMoveInfo *move, CameraAccess *access) {
+u8 CameraMoveSetGoalScalar(CameraMoveInfo *move, CameraAccess *access) {
     s32 v = access->vec.vx;
     u8 ret = 1;
 
-    move->value.vx = v < move->min.vx ? move->min.vx : (v > move->max.vx ? move->max.vx : v);
-    move->changed[0] = 1;
+    move->goal.vx = v < move->min.vx ? move->min.vx : (v > move->max.vx ? move->max.vx : v);
+    move->goalSet[0] = 1;
     if (access->apply == 1) {
-        ret = func_80019324(move, NULL);
+        ret = CameraMoveHoldGoal(move, NULL);
     }
     return ret;
 }
 
-u8 func_80018C6C(CameraMoveInfo *move, CameraAccess *access) {
+u8 CameraMoveSetGoalVector(CameraMoveInfo *move, CameraAccess *access) {
     u8 ret = 1;
     GOBJ_MATRIX m;
     s32 v;
@@ -786,20 +696,20 @@ u8 func_80018C6C(CameraMoveInfo *move, CameraAccess *access) {
         EGSFrameGetMatrix(*move->frameRef, 0, &m);
         EGSGeometry_ReverseTransformVector(&access->vec, &m, &access->vec);
     }
-    if (access->mask[0] == 1) {
+    if (access->mask.vx == 1) {
         v = access->vec.vx;
-        move->value.vx = v < move->min.vx ? move->min.vx : (v > move->max.vx ? move->max.vx : v);
-        move->changed[0] = 1;
+        move->goal.vx = v < move->min.vx ? move->min.vx : (v > move->max.vx ? move->max.vx : v);
+        move->goalSet[0] = 1;
     }
-    if (access->mask[1] == 1) {
+    if (access->mask.vy == 1) {
         v = access->vec.vy;
-        move->value.vy = v < move->min.vy ? move->min.vy : (v > move->max.vy ? move->max.vy : v);
-        move->changed[1] = 1;
+        move->goal.vy = v < move->min.vy ? move->min.vy : (v > move->max.vy ? move->max.vy : v);
+        move->goalSet[1] = 1;
     }
-    if (access->mask[2] == 1) {
+    if (access->mask.vz == 1) {
         v = access->vec.vz;
-        move->value.vz = v < move->min.vz ? move->min.vz : (v > move->max.vz ? move->max.vz : v);
-        move->changed[2] = 1;
+        move->goal.vz = v < move->min.vz ? move->min.vz : (v > move->max.vz ? move->max.vz : v);
+        move->goalSet[2] = 1;
     }
     if (move->origin != NULL) {
         access->vec.vx -= move->origin->vx;
@@ -807,52 +717,52 @@ u8 func_80018C6C(CameraMoveInfo *move, CameraAccess *access) {
         access->vec.vz -= move->origin->vz;
     }
     if (access->apply == 1) {
-        ret = func_80019324(move, access->mask);
+        ret = CameraMoveHoldGoal(move, &access->mask.vx);
     }
     return ret;
 }
 
-u8 func_80018E30(CameraMoveInfo *move, CameraAccess *access) {
+u8 CameraMoveSetGoalAngle(CameraMoveInfo *move, CameraAccess *access) {
     u8 ret = 1;
     s32 v;
 
-    if (access->mask[0] == 1) {
+    if (access->mask.vx == 1) {
         v = access->vec.vx;
         access->vec.vx = v < move->min.vx ? move->min.vx : (v > move->max.vx ? move->max.vx : v);
-        if (access->vec.vx != move->value.vx) {
-            func_80019270(access->vec.vx, &move->value.vx);
-            func_80019270(move->input.value.vx, &move->input.value.vx);
-            func_800192EC(move->input.value.vx, move->value.vx, &move->input.value.vx);
+        if (access->vec.vx != move->goal.vx) {
+            CameraWrapAngle(access->vec.vx, &move->goal.vx);
+            CameraWrapAngle(move->current.value.vx, &move->current.value.vx);
+            CameraUnwrapAngleNear(move->current.value.vx, move->goal.vx, &move->current.value.vx);
         }
-        move->changed[0] = 1;
+        move->goalSet[0] = 1;
     }
-    if (access->mask[1] == 1) {
+    if (access->mask.vy == 1) {
         v = access->vec.vy;
         access->vec.vy = v < move->min.vy ? move->min.vy : (v > move->max.vy ? move->max.vy : v);
-        if (access->vec.vy != move->value.vy) {
-            func_80019270(access->vec.vy, &move->value.vy);
-            func_80019270(move->input.value.vy, &move->input.value.vy);
-            func_800192EC(move->input.value.vy, move->value.vy, &move->input.value.vy);
+        if (access->vec.vy != move->goal.vy) {
+            CameraWrapAngle(access->vec.vy, &move->goal.vy);
+            CameraWrapAngle(move->current.value.vy, &move->current.value.vy);
+            CameraUnwrapAngleNear(move->current.value.vy, move->goal.vy, &move->current.value.vy);
         }
-        move->changed[1] = 1;
+        move->goalSet[1] = 1;
     }
-    if (access->mask[2] == 1) {
+    if (access->mask.vz == 1) {
         v = access->vec.vz;
         access->vec.vz = v < move->min.vz ? move->min.vz : (v > move->max.vz ? move->max.vz : v);
-        if (access->vec.vz != move->value.vz) {
-            func_80019270(access->vec.vz, &move->value.vz);
-            func_80019270(move->input.value.vz, &move->input.value.vz);
-            func_800192EC(move->input.value.vz, move->value.vz, &move->input.value.vz);
+        if (access->vec.vz != move->goal.vz) {
+            CameraWrapAngle(access->vec.vz, &move->goal.vz);
+            CameraWrapAngle(move->current.value.vz, &move->current.value.vz);
+            CameraUnwrapAngleNear(move->current.value.vz, move->goal.vz, &move->current.value.vz);
         }
-        move->changed[2] = 1;
+        move->goalSet[2] = 1;
     }
     if (access->apply == 1) {
-        ret = func_80019324(move, access->mask);
+        ret = CameraMoveHoldGoal(move, &access->mask.vx);
     }
     return ret;
 }
 
-u8 func_8001902C(CameraMoveInfo *move, CameraAccess *access) {
+u8 CameraMoveSetGoalAngleFromDirection(CameraMoveInfo *move, CameraAccess *access) {
     GOBJ_MATRIX m;
     VECTOR32 v;
 
@@ -862,47 +772,48 @@ u8 func_8001902C(CameraMoveInfo *move, CameraAccess *access) {
     } else {
         v = access->vec;
     }
-    if (access->mask[0] == 1) {
+    if (access->mask.vx == 1) {
         EGSGeometryFIX_VectorGetAngleFromXZPlane(&v, &access->vec.vx);
     }
-    if (access->mask[1] == 1) {
+    if (access->mask.vy == 1) {
         if (v.vx == 0 && v.vz == 0) {
-            access->vec.vy = move->value.vy;
+            access->vec.vy = move->goal.vy;
         } else {
             EGSGeometry_VectorGetXZAngleFromZAxis(&v, &access->vec.vy);
         }
     }
-    if (access->mask[2] == 1) {
-        access->vec.vz = move->value.vz;
+    if (access->mask.vz == 1) {
+        access->vec.vz = move->goal.vz;
     }
     if (move->origin != NULL) {
         access->vec.vx -= move->origin->vx;
         access->vec.vy -= move->origin->vy;
         access->vec.vz -= move->origin->vz;
     }
-    return func_80018E30(move, access);
+    return CameraMoveSetGoalAngle(move, access);
 }
 
-u8 func_80019190(CameraMoveInfo *move, CameraAccess *access) {
-    access->vec.vx += move->value.vx;
-    return func_80018BF8(move, access);
+u8 CameraMoveAddGoalScalar(CameraMoveInfo *move, CameraAccess *access) {
+    access->vec.vx += move->goal.vx;
+    return CameraMoveSetGoalScalar(move, access);
 }
 
-u8 func_800191C0(CameraMoveInfo *move, CameraAccess *access) {
-    access->vec.vx += move->value.vx;
-    access->vec.vy += move->value.vy;
-    access->vec.vz += move->value.vz;
-    return func_80018C6C(move, access);
+u8 CameraMoveAddGoalVector(CameraMoveInfo *move, CameraAccess *access) {
+    access->vec.vx += move->goal.vx;
+    access->vec.vy += move->goal.vy;
+    access->vec.vz += move->goal.vz;
+    return CameraMoveSetGoalVector(move, access);
 }
 
-u8 func_80019218(CameraMoveInfo *move, CameraAccess *access) {
-    access->vec.vx += move->value.vx;
-    access->vec.vy += move->value.vy;
-    access->vec.vz += move->value.vz;
-    return func_80018E30(move, access);
+u8 CameraMoveAddGoalAngle(CameraMoveInfo *move, CameraAccess *access) {
+    access->vec.vx += move->goal.vx;
+    access->vec.vy += move->goal.vy;
+    access->vec.vz += move->goal.vz;
+    return CameraMoveSetGoalAngle(move, access);
 }
 
-void func_80019270(s32 angle, s32 *out) {
+/* An angle wrapped into -0x800..0x800 (a full turn is 0x1000). */
+void CameraWrapAngle(s32 angle, s32 *out) {
     if ((angle < 0 ? -angle : angle) > 0x1000) {
         EGSMath_ValueModulus(angle, 0x1000, &angle);
     }
@@ -914,32 +825,33 @@ void func_80019270(s32 angle, s32 *out) {
     *out = angle;
 }
 
-void func_800192EC(s32 a, s32 b, s32 *out) {
-    s32 d = a - b;
+/* angle, moved by a full turn if that brings it within half a turn of ref. */
+void CameraUnwrapAngleNear(s32 angle, s32 ref, s32 *out) {
+    s32 d = angle - ref;
 
     if (d > 0x800) {
-        *out = a - 0x1000;
+        *out = angle - 0x1000;
     } else if (d < -0x800) {
-        *out = a + 0x1000;
+        *out = angle + 0x1000;
     } else {
-        *out = a;
+        *out = angle;
     }
 }
 
-u8 func_80019324(CameraMoveInfo *move, s32 *mask) {
+u8 CameraMoveHoldGoal(CameraMoveInfo *move, s32 *mask) {
     u8 ret = 1;
 
-    if (move->type == 0) {
-        move->target.vx = move->value.vx;
+    if (move->type == CAMERA_VALUE_SCALAR) {
+        move->heldGoal.vx = move->goal.vx;
     } else if (mask != NULL) {
         if (mask[0] == 1) {
-            move->target.vx = move->value.vx;
+            move->heldGoal.vx = move->goal.vx;
         }
         if (mask[1] == 1) {
-            move->target.vy = move->value.vy;
+            move->heldGoal.vy = move->goal.vy;
         }
         if (mask[2] == 1) {
-            move->target.vz = move->value.vz;
+            move->heldGoal.vz = move->goal.vz;
         }
     } else {
         ret = 0;
@@ -947,47 +859,47 @@ u8 func_80019324(CameraMoveInfo *move, s32 *mask) {
     return ret;
 }
 
-u8 func_800193A8(s32 op, CameraFrameInfo *info, u32 which, CameraAccess *access) {
+u8 CameraFrameInfoAccess(s32 op, CameraFrameInfo *info, u32 field, CameraAccess *access) {
     u8 ret = 1;
 
-    if (info->frame != NULL || which == 0) {
-        switch (which) {
-        case 0:
-            func_800194BC(op, (s32 *)&info->frame, 0, access);
+    if (info->frame != NULL || field == CAMERA_FRAME_FIELD_FRAME) {
+        switch (field) {
+        case CAMERA_FRAME_FIELD_FRAME:
+            CameraAccessFramePointer(op, &info->frame, 0, access);
             break;
-        case 1:
-            func_8001950C(op, &info->pos.value, 0, access);
+        case CAMERA_FRAME_FIELD_POS:
+            CameraAccessFrameVector(op, &info->pos.value, 0, access);
             break;
-        case 2:
-            func_8001950C(op, &info->pos.vel, 0, access);
+        case CAMERA_FRAME_FIELD_VEL:
+            CameraAccessFrameVector(op, &info->pos.vel, 0, access);
             break;
-        case 3:
-            func_8001950C(op, &info->pos.accel, 0, access);
+        case CAMERA_FRAME_FIELD_ACCEL:
+            CameraAccessFrameVector(op, &info->pos.accel, 0, access);
             break;
-        case 7:
-            func_8001950C(op, &info->orientation, 0, access);
+        case CAMERA_FRAME_FIELD_ORIENTATION:
+            CameraAccessFrameVector(op, &info->orientation, 0, access);
             break;
-        case 9:
-            func_800194BC(op, (s32 *)&info->parent, 1, access);
+        case CAMERA_FRAME_FIELD_PARENT:
+            CameraAccessFramePointer(op, &info->parent, 1, access);
             break;
         default:
-            if ((s32)info->frame == access->value) {
-                switch ((s32)which) {
-                case 4:
-                    func_8001950C(op, &info->angle.value, 0, access);
+            if (info->frame == access->frame) { /* the camera's own frame */
+                switch ((s32)field) {
+                case CAMERA_FRAME_FIELD_ANGLE:
+                    CameraAccessFrameVector(op, &info->angle.value, 0, access);
                     break;
-                case 5:
-                    func_8001950C(op, &info->angle.vel, 0, access);
+                case CAMERA_FRAME_FIELD_ANGLE_VEL:
+                    CameraAccessFrameVector(op, &info->angle.vel, 0, access);
                     break;
-                case 6:
-                    func_8001950C(op, &info->angle.accel, 0, access);
+                case CAMERA_FRAME_FIELD_ANGLE_ACCEL:
+                    CameraAccessFrameVector(op, &info->angle.accel, 0, access);
                     break;
                 default:
                     ret = 0;
                     break;
                 }
-            } else if (which == 8) {
-                func_8001950C(op, &info->offset, 0, access);
+            } else if (field == CAMERA_FRAME_FIELD_OFFSET) {
+                CameraAccessFrameVector(op, &info->offset, 0, access);
             } else {
                 ret = 0;
             }
@@ -999,17 +911,17 @@ u8 func_800193A8(s32 op, CameraFrameInfo *info, u32 which, CameraAccess *access)
     return ret;
 }
 
-u8 func_800194BC(s32 op, s32 *p, u8 dir, CameraAccess *access) {
+u8 CameraAccessFramePointer(s32 op, EGSFrame **p, u8 writable, CameraAccess *access) {
     u8 ret = 1;
 
     switch (op) {
-    case 0:
-        access->value = *p;
-        access->ptr = p;
+    case CAMERA_ACCESS_GET:
+        access->frame = *p;
+        access->framePtr = p;
         break;
-    case 1:
-        if (dir == 1) {
-            *p = access->value;
+    case CAMERA_ACCESS_SET:
+        if (writable == 1) {
+            *p = access->frame;
         } else {
             ret = 0;
         }
@@ -1021,16 +933,16 @@ u8 func_800194BC(s32 op, s32 *p, u8 dir, CameraAccess *access) {
     return ret;
 }
 
-u8 func_8001950C(s32 op, VECTOR32 *p, u8 dir, CameraAccess *access) {
+u8 CameraAccessFrameVector(s32 op, VECTOR32 *p, u8 writable, CameraAccess *access) {
     u8 ret = 1;
 
     switch (op) {
-    case 0:
+    case CAMERA_ACCESS_GET:
         access->vec = *p;
         access->src = p;
         break;
-    case 1:
-        if (dir == 1) {
+    case CAMERA_ACCESS_SET:
+        if (writable == 1) {
             *p = access->vec;
         } else {
             ret = 0;
@@ -1043,17 +955,18 @@ u8 func_8001950C(s32 op, VECTOR32 *p, u8 dir, CameraAccess *access) {
     return ret;
 }
 
-void func_80019594(Camera *cam) {
-    SCRATCH_CALL1(func_800197D4, cam);
-    SCRATCH_CALL1(func_80019834, cam);
+/* Per-frame update: follow the lead and watch frames, run the mode, spring every move. */
+void CameraUpdate(Camera *cam) {
+    SCRATCH_CALL1(CameraUpdateLeadFrame, cam);
+    SCRATCH_CALL1(CameraUpdateWatchFrame, cam);
     cam->funcs->preUpdate(cam);
-    SCRATCH_CALL1(func_800199A0, cam);
+    SCRATCH_CALL1(CameraUpdateMoves, cam);
     cam->funcs->update(cam);
-    SCRATCH_CALL1(func_80019894, cam);
+    SCRATCH_CALL1(CameraUpdateSelfFrame, cam);
     __asm__ volatile("nop"); /* load delay after restoring $sp */
 }
 
-void func_8001967C(CameraMotion *m, VECTOR32 *value, u8 full) {
+void CameraMotionUpdate(CameraMotion *m, VECTOR32 *value, u8 full) {
     VECTOR32 oldValue;
     VECTOR32 oldVel;
 
@@ -1077,27 +990,27 @@ void func_8001967C(CameraMotion *m, VECTOR32 *value, u8 full) {
     }
 }
 
-void func_800197D4(Camera *cam) {
+void CameraUpdateLeadFrame(Camera *cam) {
     VECTOR32 p;
 
     if (cam->lead.frame != NULL) {
         EGSFrameTransformPoint(&cam->lead.offset, cam->lead.frame, 0, &p);
-        func_8001967C(&cam->lead.pos, &p, 1);
+        CameraMotionUpdate(&cam->lead.pos, &p, 1);
         EGSFrameGetOrientation(cam->lead.frame, 0, &cam->lead.orientation);
     }
 }
 
-void func_80019834(Camera *cam) {
+void CameraUpdateWatchFrame(Camera *cam) {
     VECTOR32 p;
 
     if (cam->watch.frame != NULL) {
         EGSFrameTransformPoint(&cam->watch.offset, cam->watch.frame, 0, &p);
-        func_8001967C(&cam->watch.pos, &p, 1);
+        CameraMotionUpdate(&cam->watch.pos, &p, 1);
         EGSFrameGetOrientation(cam->watch.frame, 0, &cam->watch.orientation);
     }
 }
 
-void func_80019894(Camera *cam) {
+void CameraUpdateSelfFrame(Camera *cam) {
     VECTOR32 pos;
     VECTOR32 angle;
     VECTOR32 y;
@@ -1106,7 +1019,7 @@ void func_80019894(Camera *cam) {
     pos.vy = cam->self.frame->pos.vy;
     pos.vz = cam->self.frame->pos.vz;
     pos.vy = -pos.vy;
-    func_8001967C(&cam->self.pos, &pos, 1);
+    CameraMotionUpdate(&cam->self.pos, &pos, 1);
     EGSFrameGetLocalZ(cam->self.frame, 0, &cam->self.orientation);
     EGSGeometryFIX_VectorGetAngleFromXZPlane(&cam->self.orientation, &angle.vx);
     EGSGeometry_VectorGetXZAngleFromZAxis(&cam->self.orientation, &angle.vy);
@@ -1124,10 +1037,10 @@ void func_80019894(Camera *cam) {
             angle.vy += 0x800;
         }
     }
-    func_8001967C(&cam->self.angle, &angle, 1);
+    CameraMotionUpdate(&cam->self.angle, &angle, 1);
 }
 
-u8 func_800199A0(Camera *cam) {
+u8 CameraUpdateMoves(Camera *cam) {
     u8 ret = 1;
     s32 i;
     CameraMoveInfo *move;
@@ -1136,119 +1049,92 @@ u8 func_800199A0(Camera *cam) {
     for (i = 0; i < CAMERA_MOVE_MAX; i++) {
         move = &cam->move[i];
         if (move != NULL && move->active == 1) {
-            full = move->type != 0;
-            func_8001967C(&move->motion, &move->value, full);
-            func_80019B20(move);
+            full = move->type != CAMERA_VALUE_SCALAR;
+            CameraMotionUpdate(&move->goalMotion, &move->goal, full);
+            CameraMoveStep(move);
             if (!full) {
-                if (move->changed[0] == 0) {
-                    move->value.vx = move->target.vx;
+                if (move->goalSet[0] == 0) {
+                    move->goal.vx = move->heldGoal.vx;
                 } else {
-                    move->changed[0] = 0;
+                    move->goalSet[0] = 0;
                 }
             } else {
-                if (move->changed[0] == 0) {
-                    move->value.vx = move->target.vx;
+                if (move->goalSet[0] == 0) {
+                    move->goal.vx = move->heldGoal.vx;
                 } else {
-                    move->changed[0] = 0;
+                    move->goalSet[0] = 0;
                 }
-                if (move->changed[1] == 0) {
-                    move->value.vy = move->target.vy;
+                if (move->goalSet[1] == 0) {
+                    move->goal.vy = move->heldGoal.vy;
                 } else {
-                    move->changed[1] = 0;
+                    move->goalSet[1] = 0;
                 }
-                if (move->changed[2] == 0) {
-                    move->value.vz = move->target.vz;
+                if (move->goalSet[2] == 0) {
+                    move->goal.vz = move->heldGoal.vz;
                 } else {
-                    move->changed[2] = 0;
+                    move->goalSet[2] = 0;
                 }
             }
             move->min = move->nextMin;
             move->max = move->nextMax;
-            EGSMiscMemcpy(move->limit, move->nextLimit, 0xC);
+            EGSMiscMemcpy(&move->spring, &move->nextSpring, sizeof(CameraSpringParams) / sizeof(s32));
         }
     }
     return ret;
 }
 
-/* One component of an animated camera parameter, stepped towards its target. */
-typedef struct CameraSpring {
-    /* 0x00 */ s32 value;
-    /* 0x04 */ s32 vel;
-    /* 0x08 */ s32 accel;
-    /* 0x0C */ s32 target;
-    /* 0x10 */ s32 unk10;
-    /* 0x14 */ s32 unk14;
-    /* 0x18 */ s32 maxVel;
-    /* 0x1C */ s32 maxAccel;
-    /* 0x20 */ s32 gain;
-} CameraSpring; /* size 0x24 */
 
-/* A vector parameter stepped towards its target (func_8001A3A0 works in the XZ plane). */
-typedef struct CameraSpringVec {
-    /* 0x00 */ VECTOR32 value;
-    /* 0x10 */ VECTOR32 vel;
-    /* 0x20 */ VECTOR32 accel;
-    /* 0x30 */ VECTOR32 target;
-    /* 0x40 */ VECTOR32 unk40;
-    /* 0x50 */ VECTOR32 unk50;
-    /* 0x60 */ s32 maxVel;
-    /* 0x64 */ s32 maxAccel;
-    /* 0x68 */ s32 gain;
-} CameraSpringVec;
-
-extern CameraSpring D_80112D40;
-extern CameraSpringVec D_80112D64;
-void func_8001A228(CameraSpring *s);
-void func_8001A3A0(CameraSpringVec *s);
-void func_8001A660(CameraSpringVec *s);
+void CameraSpringStep(CameraSpring *s);
+void CameraSpringStepXZ(CameraSpringVec *s);
+void CameraSpringStepVector(CameraSpringVec *s);
 
 /* Step one component of a move towards its motion target. */
 #define CAMERA_SPRING1(move, c)                          \
-    D_80112D40.value = (move)->input.value.c;            \
-    D_80112D40.vel = (move)->input.vel.c;                \
-    D_80112D40.accel = (move)->input.accel.c;            \
-    D_80112D40.target = (move)->motion.value.c;          \
-    D_80112D40.unk10 = (move)->motion.vel.c;             \
-    D_80112D40.unk14 = (move)->motion.accel.c;           \
-    D_80112D40.maxVel = (move)->limit[0].c;              \
-    D_80112D40.maxAccel = (move)->limit[1].c;            \
-    D_80112D40.gain = (move)->limit[2].c;                \
-    func_8001A228(&D_80112D40);                          \
-    (move)->input.value.c = D_80112D40.value;            \
-    (move)->input.vel.c = D_80112D40.vel;                \
-    (move)->input.accel.c = D_80112D40.accel
+    mCameraSpring.value = (move)->current.value.c;            \
+    mCameraSpring.vel = (move)->current.vel.c;                \
+    mCameraSpring.accel = (move)->current.accel.c;            \
+    mCameraSpring.target = (move)->goalMotion.value.c;          \
+    mCameraSpring.targetVel = (move)->goalMotion.vel.c;             \
+    mCameraSpring.targetAccel = (move)->goalMotion.accel.c;           \
+    mCameraSpring.maxVel = (move)->spring.maxVel.c;              \
+    mCameraSpring.maxAccel = (move)->spring.maxAccel.c;            \
+    mCameraSpring.gain = (move)->spring.gain.c;                \
+    CameraSpringStep(&mCameraSpring);                          \
+    (move)->current.value.c = mCameraSpring.value;            \
+    (move)->current.vel.c = mCameraSpring.vel;                \
+    (move)->current.accel.c = mCameraSpring.accel
 
 #define CAMERA_SPRING_VEC(move, fn)                      \
-    D_80112D64.value = (move)->input.value;              \
-    D_80112D64.vel = (move)->input.vel;                  \
-    D_80112D64.accel = (move)->input.accel;              \
-    D_80112D64.target = (move)->motion.value;            \
-    D_80112D64.unk40 = (move)->motion.vel;               \
-    D_80112D64.unk50 = (move)->motion.accel;             \
-    D_80112D64.maxVel = (move)->limit[0].vx;             \
-    D_80112D64.maxAccel = (move)->limit[1].vx;           \
-    D_80112D64.gain = (move)->limit[2].vx;               \
-    fn(&D_80112D64);                                     \
-    (move)->input.value = D_80112D64.value;              \
-    (move)->input.vel = D_80112D64.vel;                  \
-    (move)->input.accel = D_80112D64.accel
+    mCameraSpringVec.value = (move)->current.value;              \
+    mCameraSpringVec.vel = (move)->current.vel;                  \
+    mCameraSpringVec.accel = (move)->current.accel;              \
+    mCameraSpringVec.target = (move)->goalMotion.value;            \
+    mCameraSpringVec.targetVel = (move)->goalMotion.vel;               \
+    mCameraSpringVec.targetAccel = (move)->goalMotion.accel;             \
+    mCameraSpringVec.maxVel = (move)->spring.maxVel.vx;             \
+    mCameraSpringVec.maxAccel = (move)->spring.maxAccel.vx;           \
+    mCameraSpringVec.gain = (move)->spring.gain.vx;               \
+    fn(&mCameraSpringVec);                                     \
+    (move)->current.value = mCameraSpringVec.value;              \
+    (move)->current.vel = mCameraSpringVec.vel;                  \
+    (move)->current.accel = mCameraSpringVec.accel
 
-u8 func_80019B20(CameraMoveInfo *move) {
+u8 CameraMoveStep(CameraMoveInfo *move) {
     u8 ret = 1;
 
     if (move->active == 1) {
-        if (move->type == 0) {
+        if (move->type == CAMERA_VALUE_SCALAR) {
             CAMERA_SPRING1(move, vx);
         } else {
-            switch (move->unk008) {
-            case 0:
-                CAMERA_SPRING_VEC(move, func_8001A660);
+            switch (move->springMode) {
+            case CAMERA_SPRING_VECTOR:
+                CAMERA_SPRING_VEC(move, CameraSpringStepVector);
                 break;
-            case 1:
-                CAMERA_SPRING_VEC(move, func_8001A3A0);
+            case CAMERA_SPRING_XZ_Y:
+                CAMERA_SPRING_VEC(move, CameraSpringStepXZ);
                 CAMERA_SPRING1(move, vy);
                 break;
-            case 2:
+            case CAMERA_SPRING_AXES:
                 CAMERA_SPRING1(move, vx);
                 CAMERA_SPRING1(move, vy);
                 CAMERA_SPRING1(move, vz);
@@ -1283,7 +1169,7 @@ static inline void CameraClampAbsAlways(s32 *v, s32 max) {
     }
 }
 
-void func_8001A228(CameraSpring *s) {
+void CameraSpringStep(CameraSpring *s) {
     s32 accel;
     s32 vel;
     s32 want;
@@ -1331,7 +1217,7 @@ static inline s32 CameraFixRound(s32 x) {
 }
 
 
-void func_8001A3A0(CameraSpringVec *s) {
+void CameraSpringStepXZ(CameraSpringVec *s) {
     VECTOR32 d;
     VECTOR32 dir;
     VECTOR32 step;
@@ -1353,7 +1239,7 @@ void func_8001A3A0(CameraSpringVec *s) {
         sp.maxVel = s->maxVel;
         sp.maxAccel = s->maxAccel;
         sp.gain = s->gain;
-        func_8001A228(&sp);
+        CameraSpringStep(&sp);
         step.vx = EGSMathFIXMul(dir.vx, sp.vel);
         step.vy = dir.vy;
         step.vz = EGSMathFIXMul(dir.vz, sp.vel);
@@ -1376,7 +1262,7 @@ void func_8001A3A0(CameraSpringVec *s) {
     s->value.vz += step.vz;
 }
 
-void func_8001A660(CameraSpringVec *s) {
+void CameraSpringStepVector(CameraSpringVec *s) {
     VECTOR32 d;
     VECTOR32 dir;
     VECTOR32 step;
@@ -1401,7 +1287,7 @@ void func_8001A660(CameraSpringVec *s) {
         sp.maxVel = s->maxVel;
         sp.maxAccel = s->maxAccel;
         sp.gain = s->gain;
-        func_8001A228(&sp);
+        CameraSpringStep(&sp);
         step.vx = EGSMathFIXMul(dir.vx, sp.vel);
         step.vy = EGSMathFIXMul(dir.vy, sp.vel);
         step.vz = EGSMathFIXMul(dir.vz, sp.vel);
@@ -1426,16 +1312,16 @@ s32 CameraUpdateBeforeDisplay(void) {
     s32 i;
     EGSFrame *frame;
 
-    for (i = 0; i < 2; i++) {
+    for (i = 0; i < CAMERA_COUNT; i++) {
         if (gCameraList[i] != NULL) {
             frame = gCameraList[i]->display->frame;
             EGSFrameGetMatrix(frame, 0, &gCameraOriginalMatrices[i]);
             gCameraOriginalProjections[i] = gCameraList[i]->display->projection;
         }
     }
-    for (i = 0; i < 2; i++) {
+    for (i = 0; i < CAMERA_COUNT; i++) {
         if (gCameraList[i] != NULL) {
-            func_8001AB9C(gCameraList[i]);
+            CameraScaleForDisplay(gCameraList[i]);
         }
     }
     return 1;
@@ -1444,34 +1330,39 @@ s32 CameraUpdateBeforeDisplay(void) {
 s32 CameraUpdateAfterDisplay(void) {
     s32 i;
 
-    for (i = 0; i < 2; i++) {
+    for (i = 0; i < CAMERA_COUNT; i++) {
         if (gCameraList[i] != NULL) {
             EGSFrameSetMatrix(gCameraList[i]->display->frame, 0, &gCameraOriginalMatrices[i]);
             gCameraList[i]->display->projection = gCameraOriginalProjections[i];
         }
     }
-    for (i = 0; i < 2; i++) {
+    for (i = 0; i < CAMERA_COUNT; i++) {
         if (gCameraList[i] != NULL) {
-            func_80019594(gCameraList[i]);
+            CameraUpdate(gCameraList[i]);
         }
     }
     return 1;
 }
 
-u8 func_8001AB9C(Camera *cam) {
+/* Display scale (6.75 in 20.12 fixed point). */
+#define CAMERA_DISPLAY_SCALE 0x6C00
+
+/* Scales the display frame's x and y axes up, and the projection distance down, for the
+ * duration of the display (CameraUpdateAfterDisplay restores them). */
+u8 CameraScaleForDisplay(Camera *cam) {
     VECTOR32 x;
     VECTOR32 y;
     VECTOR32 z;
     EGSFrame *frame = cam->display->frame;
 
     EGSFrameGetLocalAxes(frame, 0, &x, &y, &z);
-    x.vx = EGSMathFIXMul(x.vx, 0x6C00);
-    x.vy = EGSMathFIXMul(x.vy, 0x6C00);
-    x.vz = EGSMathFIXMul(x.vz, 0x6C00);
-    y.vx = EGSMathFIXMul(y.vx, 0x6C00);
-    y.vy = EGSMathFIXMul(y.vy, 0x6C00);
-    y.vz = EGSMathFIXMul(y.vz, 0x6C00);
+    x.vx = EGSMathFIXMul(x.vx, CAMERA_DISPLAY_SCALE);
+    x.vy = EGSMathFIXMul(x.vy, CAMERA_DISPLAY_SCALE);
+    x.vz = EGSMathFIXMul(x.vz, CAMERA_DISPLAY_SCALE);
+    y.vx = EGSMathFIXMul(y.vx, CAMERA_DISPLAY_SCALE);
+    y.vy = EGSMathFIXMul(y.vy, CAMERA_DISPLAY_SCALE);
+    y.vz = EGSMathFIXMul(y.vz, CAMERA_DISPLAY_SCALE);
     EGSFrameSetLocalAxes(frame, 0, &x, &y, &z);
-    cam->display->projection = (cam->display->projection << 12) / 0x6C00;
+    cam->display->projection = (cam->display->projection << 12) / CAMERA_DISPLAY_SCALE;
     return 1;
 }

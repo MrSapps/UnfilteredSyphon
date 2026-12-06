@@ -153,7 +153,7 @@ s32 func_800319FC(void);
 s32 func_80031A04(void);
 s32 func_80031A0C(SniperCamera *cam);
 
-/* .data: the scope camera's mode tables (CameraInit arg8/arg9, cf. gamecam's D_800FE238) */
+/* .data: the scope camera's mode tables (CameraInit arg8/arg9, cf. gamecam's mGameCamCameraMode) */
 static struct {
     void *callbacks[3];
     s32 params[63];
