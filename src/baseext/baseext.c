@@ -81,17 +81,6 @@ static const char mEmptyString[] = "";
 #define ALERT_DELAY_STEP 0x4B0   /* each further one brings it this much closer */
 #define PLAYER_LIT_LEVEL 0xF0B   /* r + g + b of the player's lighting that gets him seen */
 
-/* Fog scrim mesh handed to EGSDisplayRegisterFogScrim (an 11x11 vertex grid). */
-typedef struct BaseextFogScrim {
-    /* 0x00 */ s16 (*verts)[4];
-    /* 0x04 */ u8 (*colors)[4];
-    /* 0x08 */ u8 (*faces)[4];
-    /* 0x0C */ s16 numFaces;
-    /* 0x0E */ s16 numVerts;
-    /* 0x10 */ s32 abr; /* EGSFogInfo.abr: 4, no scrim tile */
-    /* 0x14 */ u8 r, g, b, pad; /* fog colour */
-} BaseextFogScrim;
-
 static char *baseextBriefingText[2] = {
     "AGENCY DIRECTIVE:\n\nYou're objectives on this mission are threefold:\nplant C4 charges at key "
     "locations for delayed detonation, catalog Rhoemer's missile arsenal for further assessment, and "
@@ -155,7 +144,7 @@ static DVECTOR bunkerTexAnimSource[1] = {{0x2F0, 0x40}};
 static DVECTOR bunkerTexAnimFrames[6] = {{0x2F0, 0x50}, {0x2F0, 0x60}, {0x2F0, 0x70}, {0x2F0, 0x80}, {0x2F0, 0x90}, {0x2F8, 0x90}};
 static LevelObjectives baseextObjectives = {7, baseextObjectiveTexts, 3, baseextParameterTexts};
 static u8 playerLitOnce = 0; /* the player was brightly lit at the previous check */
-static s16 fogScrimVerts[121][4] = {
+static SVECTOR fogScrimVerts[121] = {
     {-34, -4095, 60, 0}, {489, -3809, -1423, 0}, {422, -2940, -2820, 0}, {-124, -1620, -3760, 0},
     {-867, -51, -4003, 0}, {-1452, 1529, -3513, 0}, {-1567, 2874, -2464, 0}, {-1055, 3776, -1187, 0},
     {34, 4095, -60, 0}, {-78, -3805, -1512, 0}, {-638, -2931, -2788, 0}, {-1478, -1605, -3467, 0},
@@ -188,7 +177,7 @@ static s16 fogScrimVerts[121][4] = {
     {1331, -1629, -3514, 0}, {731, -64, -4030, 0}, {-4, 1512, -3807, 0}, {-519, 2859, -2888, 0},
     {-540, 3767, -1515, 0},
 };
-static u8 fogScrimColors[121][4] = {
+static CVECTOR fogScrimColors[121] = {
     {0x85, 0x9C, 0x86, 0x3A}, {0x82, 0x99, 0x83, 0x3A}, {0x81, 0x98, 0x82, 0x3A}, {0x63, 0x75, 0x63, 0x3A},
     {0x19, 0x1F, 0x1A, 0x3A}, {0x0A, 0x0C, 0x0A, 0x3A}, {0x06, 0x07, 0x06, 0x3A}, {0x05, 0x06, 0x05, 0x3A},
     {0x04, 0x04, 0x04, 0x3A}, {0x82, 0x99, 0x83, 0x3A}, {0x77, 0x8C, 0x78, 0x3A}, {0x5F, 0x70, 0x5F, 0x3A},
@@ -257,7 +246,7 @@ static u8 fogScrimFaces[136][4] = {
     {0, 0, 114, 1}, {114, 1, 115, 2}, {115, 2, 116, 3}, {116, 3, 117, 4},
     {117, 4, 118, 5}, {118, 5, 119, 6}, {119, 6, 120, 7}, {120, 7, 8, 8},
 };
-static BaseextFogScrim fogScrim = {fogScrimVerts, fogScrimColors, fogScrimFaces, 136, 121, 0, 0x2F, 0x4D, 0x70, 0};
+static EGSFogInfo fogScrim = {fogScrimVerts, fogScrimColors, fogScrimFaces, 136, 121, 0, 0x2F, 0x4D, 0x70}; /* 11x11 vertex grid */
 
 static char chargesObjectiveText[0x40];
 static char missilesObjectiveText[0x40];

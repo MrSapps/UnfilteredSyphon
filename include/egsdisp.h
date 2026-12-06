@@ -230,12 +230,12 @@ typedef struct BillboardAnim {
  * Gouraud quads. */
 typedef struct EGSFogInfo {
     /* 0x00 */ SVECTOR *verts;
-    /* 0x04 */ u32 *colors; /* one GPU colour word per vertex (code 0x3A: POLY_G4) */
-    /* 0x08 */ u32 *quads;  /* 4 vertex indices per quad, one per byte */
+    /* 0x04 */ CVECTOR *colors; /* per vertex; cd is the GPU code 0x3A (POLY_G4) */
+    /* 0x08 */ u8 (*quads)[4];  /* 4 vertex indices per quad */
     /* 0x0C */ s16 quadCount;
     /* 0x0E */ s16 vertCount;
-    /* 0x10 */ s32 abr; /* 4: no scrim */
-    /* 0x14 */ u8 r, g, b;
+    /* 0x10 */ s32 abr; /* semi-transparency mode of the scrim tile, 4: no scrim tile */
+    /* 0x14 */ u8 r, g, b; /* scrim tile colour */
 } EGSFogInfo;
 
 /* Terrain sector model data (EGSMasterAnim.model.sector): header of its first streamed part. */
@@ -361,7 +361,7 @@ s32 EGSDisplayTMDOnScreen(s32 maxDepth, s32 halfWidth);
 void EGSDisplaySortGMD(void *tmd, u8 flags, u32 *ot, s8 attr);
 s32 EGSDisplayCameraMalloc(EGSCamera *camera, s32 packets);
 void EGSDisplayNoSort(void);
-void EGSDisplayRegisterFogScrim(void *info);
+void EGSDisplayRegisterFogScrim(EGSFogInfo *info);
 void EGSDisplaySetAlternateViewpoint(MATRIX *m);
 void EGSDisplaySetCollideXZ(s32 xz, s32 fineXZ);
 void EGSDisplaySetFlashTime(s32 effect);

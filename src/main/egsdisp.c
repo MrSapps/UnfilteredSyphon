@@ -2726,7 +2726,7 @@ void EGSDisplayFlushCamera(EGSCamera *camera) {
     EGSListFlush(&camera->polys);
 }
 
-void EGSDisplayRegisterFogScrim(void *info) {
+void EGSDisplayRegisterFogScrim(EGSFogInfo *info) {
     gFogInfo = info;
     gFogScrimFlag = 1;
 }

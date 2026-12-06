@@ -43,8 +43,6 @@ enum {
     PARAM_COMM_ARRAY
 };
 
-
-
 /* Game object flags */
 /* the runtime's first word: flags0 | flags1 << 8 | id << 16 */
 #define GOBJ_FLAGS_WORD(rt) (*(u32 *)(rt))
@@ -60,25 +58,6 @@ enum {
 #define NAME_MSG_MARCOS 0xB
 
 #define GOBJ_IS_TYPE(id, t) ((id) != GOBJ_ID_666 && gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == (t))
-
-typedef struct FogScrimColor {
-    u8 r, g, b, code; /* code 0x3A: POLY_G4 */
-} FogScrimColor;
-
-typedef struct FogScrimQuad {
-    u8 v[4]; /* vertex indices */
-} FogScrimQuad;
-
-/* Fog scrim mesh handed to EGSDisplayRegisterFogScrim (egsdisp.c's EGSFogInfo). */
-typedef struct FogScrim {
-    /* 0x00 */ SVECTOR *verts;
-    /* 0x04 */ FogScrimColor *colors;
-    /* 0x08 */ FogScrimQuad *quads;
-    /* 0x0C */ s16 quadCount;
-    /* 0x0E */ s16 vertCount;
-    /* 0x10 */ s32 abr;    /* semi-transparency mode, 4: no scrim tile */
-    /* 0x14 */ u8 r, g, b; /* scrim tile colour */
-} FogScrim;
 
 /* First .rdata word of every level overlay; being 0 it doubles as "". */
 
@@ -149,7 +128,7 @@ static SVECTOR mFogScrimVerts[121] = {
     {1331, -1629, -3514, 0}, {731, -64, -4030, 0}, {-4, 1512, -3807, 0}, {-519, 2859, -2888, 0},
     {-540, 3767, -1515, 0},
 };
-static FogScrimColor mFogScrimColors[121] = {
+static CVECTOR mFogScrimColors[121] = {
     {0x85, 0x9C, 0x86, 0x3A}, {0x82, 0x99, 0x83, 0x3A}, {0x81, 0x98, 0x82, 0x3A}, {0x63, 0x75, 0x63, 0x3A},
     {0x19, 0x1F, 0x1A, 0x3A}, {0x0A, 0x0C, 0x0A, 0x3A}, {0x06, 0x07, 0x06, 0x3A}, {0x05, 0x06, 0x05, 0x3A},
     {0x04, 0x04, 0x04, 0x3A}, {0x82, 0x99, 0x83, 0x3A}, {0x77, 0x8C, 0x78, 0x3A}, {0x5F, 0x70, 0x5F, 0x3A},
@@ -182,7 +161,7 @@ static FogScrimColor mFogScrimColors[121] = {
     {0x63, 0x74, 0x63, 0x3A}, {0x19, 0x1E, 0x1A, 0x3A}, {0x0B, 0x0D, 0x0B, 0x3A}, {0x06, 0x07, 0x06, 0x3A},
     {0x05, 0x06, 0x05, 0x3A},
 };
-static FogScrimQuad mFogScrimQuads[136] = {
+static u8 mFogScrimQuads[136][4] = {
     {0, 0, 1, 9}, {1, 9, 2, 10}, {2, 10, 3, 11}, {3, 11, 4, 12}, {4, 12, 5, 13}, {5, 13, 6, 14},
     {6, 14, 7, 15}, {7, 15, 8, 8}, {0, 0, 9, 16}, {9, 16, 10, 17}, {10, 17, 11, 18}, {11, 18, 12, 19},
     {12, 19, 13, 20}, {13, 20, 14, 21}, {14, 21, 15, 22}, {15, 22, 8, 8}, {0, 0, 16, 23}, {16, 23, 17, 24},
@@ -207,7 +186,7 @@ static FogScrimQuad mFogScrimQuads[136] = {
     {112, 119, 113, 120}, {113, 120, 8, 8}, {0, 0, 114, 1}, {114, 1, 115, 2}, {115, 2, 116, 3}, {116, 3, 117, 4},
     {117, 4, 118, 5}, {118, 5, 119, 6}, {119, 6, 120, 7}, {120, 7, 8, 8},
 };
-static FogScrim mFogScrim = {mFogScrimVerts, mFogScrimColors, mFogScrimQuads, 136, 121, 0, 0x2F, 0x70, 0x4D};
+static EGSFogInfo mFogScrim = {mFogScrimVerts, mFogScrimColors, mFogScrimQuads, 136, 121, 0, 0x2F, 0x70, 0x4D};
 
 static char mBombsObjectiveText[0x60];
 static GameObjectRuntime *mHostageTaker; /* terrorist holding the CBDC hostage */
@@ -219,12 +198,9 @@ static u8 mHostageLost;
 
 extern void *gHitNPCCallback;
 
-
-
 /* Written as separate tests so cc1 doesn't merge the bit checks into one mask. */
 #define OBJECTIVE_DONE(n) (gObjectives != NULL && (gObjectives->completed & OBJ_BIT(n)))
 #define PARAM_FAILED(n) (gObjectives != NULL ? (gObjectives->parametersFailed & OBJ_BIT(n)) : 0)
-
 
 static void ParkUpdateBombsText(void);
 static void ParkPointToExit(void);
