@@ -4,6 +4,8 @@
 #include "common.h"
 #include "egsmath.h"
 #include "egsmisc.h"
+#include "egsframe.h"
+#include "egsanim.h"
 
 /* Display camera (gCameraArray, 0xF4 bytes). */
 typedef struct EGSCamera {
@@ -25,7 +27,7 @@ typedef struct EGSCamera {
     /* 0x90 */ EGSListNode *sprites;
     /* 0x94 */ EGSListNode *glines;
     /* 0x98 */ EGSListNode *polys;
-    /* 0x9C */ void *refAnim;
+    /* 0x9C */ EGSAnim *refAnim; /* the player: lights and sorts are relative to it */
     /* 0xA0 */ u16 polysSorted;
     /* 0xA2 */ u16 unkA2;
     /* 0xA4 */ u8 unkA4[0x3C];
@@ -45,6 +47,157 @@ typedef struct EGSCamera {
 #define EGS_CAMERA_MOVIE 2
 #define EGS_CAMERA_TEXT_OVER_MOVIE 4
 #define EGS_CAMERA_GAME 8
+#define EGS_CAMERA_INFRARED 0x10 /* infrared/sniffer goggles view */
+
+/* Point light source (0x2C bytes; gPointSourceArray holds per-frame copies). */
+typedef struct EGSPointSource {
+    /* 0x00 */ EGSListNode *node;
+    /* 0x04 */ EGSFrame *frame;
+    /* 0x08 */ EGSAnim *anim; /* lit anim (per-frame copies) */
+    /* 0x0C */ s32 color;
+    /* 0x10 */ s16 pos[3];
+    /* 0x16 */ s16 radius;
+    /* 0x18 */ s32 count; /* terrain light accumulated at pos: samples */
+    /* 0x1C */ s32 sum[3]; /* and their r, g, b sums */
+    /* 0x28 */ EGSAnim *anim2; /* anim whose light colour is set from the sums */
+} EGSPointSource; /* size 0x2C */
+
+/* Flashlight (cone light, 0x40 bytes, EGSDisplayRegisterFlashlight). */
+typedef struct EGSFlashlight {
+    /* 0x00 */ EGSListNode *node;
+    /* 0x04 */ s32 headFlag; /* bit 0: mounted on the head (follows gFlashlightFrame) */
+    /* 0x08 */ EGSFrame *frame;
+    /* 0x0C */ s32 range;
+    /* 0x10 */ s32 width;
+    /* 0x14 */ s32 shift;
+    /* 0x18 */ s32 unk18; /* zeroed on create, otherwise unused */
+    /* 0x1C */ s32 color; /* 0x00BBGGRR, 0xFF: wide beam */
+    /* 0x20 */ MATRIX ws; /* world-screen matrix seen from the light */
+} EGSFlashlight; /* size 0x40 */
+
+/* Display primitive packets (EGSDisplayBuildPoly*, gLines): list node, then a GPU packet. */
+typedef struct EGSPrim {
+    /* 0x00 */ EGSListNode *node; /* in EGSCamera.polys, NULL while not displayed */
+    /* 0x04 */ u32 tag;
+    /* 0x08 */ u32 len;
+    /* 0x0C */ u32 code;
+    /* 0x10 */ u32 data[1];
+} EGSPrim;
+
+/* Texture animation: copies frames of a strip to a VRAM rectangle (0x18 bytes). */
+typedef struct EGSTexAnim {
+    /* 0x00 */ EGSListNode *node; /* in gTextureAnimationList */
+    /* 0x04 */ u8 numFrames;
+    /* 0x05 */ u8 delay; /* in dTicks, 0: stopped */
+    /* 0x06 */ u16 frame;
+    /* 0x08 */ u8 w; /* VRAM rectangle size */
+    /* 0x09 */ u8 h;
+    /* 0x0A */ u8 pad0A[2];
+    /* 0x0C */ s32 lastTick;
+    /* 0x10 */ s16 *dest; /* VRAM x, y the frames are copied to */
+    /* 0x14 */ s16 (*frames)[2]; /* VRAM x, y of each frame */
+} EGSTexAnim; /* size 0x18 */
+
+/* Billboard texture animation (EGSAnim.data.billboard, 0xC bytes). */
+typedef struct BillboardAnim {
+    /* 0x00 */ u8 numFrames;
+    /* 0x01 */ u8 delay;
+    /* 0x02 */ u16 frame;
+    /* 0x04 */ s32 lastTick;
+    /* 0x08 */ s16 *frames; /* u, v pairs */
+} BillboardAnim;
+
+/* Fog scrim description (gFogInfo). */
+typedef struct EGSFogInfo {
+    /* 0x00 */ u8 unk00[0x10];
+    /* 0x10 */ s32 abr; /* 4: no scrim */
+    /* 0x14 */ u8 r, g, b;
+} EGSFogInfo;
+
+/* Terrain sector model data (EGSMasterAnim.model.sector): header of its first streamed part. */
+typedef struct EGSSectorModel {
+    /* 0x00 */ u8 bank; /* VRAM bank in the high nibble */
+    /* 0x01 */ u8 unk01;
+    /* 0x02 */ s16 id; /* sector, -1/0xF0: none */
+    /* 0x04 */ u8 unk04[0x80];
+    /* 0x84 */ s32 *rotBoxes; /* count, then the rotated collision boxes */
+    /* 0x88 */ u32 pages; /* texture pages used, bit per page of the bank */
+} EGSSectorModel;
+
+/* Hierarchical (HMD bone) animation (gHAnimationArray, 0xAC bytes). The keyframe stream
+ * at cur starts with an 0xFn marker byte and a frame code (0xFC = end, 1 = translation
+ * included), then a big-endian 16-bit bone mask, then per masked bone a delta-packed
+ * rotation. */
+typedef struct HAnimation {
+    /* 0x00 */ EGSListNode *node; /* in EGSAnim.haList, NULL when free */
+    /* 0x04 */ s16 id; /* animation index, -1 when free */
+    /* 0x06 */ s16 speed;
+    /* 0x08 */ union {
+        u32 all; /* HA_* */
+        u8 steps; /* blend steps left */
+    } flags;
+    /* 0x0C */ u8 *data; /* keyframe stream */
+    /* 0x10 */ u8 *cur;
+    /* 0x14 */ s32 frame; /* frame code at cur */
+    /* 0x18 */ s32 unk18; /* -1 on start */
+    /* 0x1C */ void (*callback)(EGSAnim *anim, s32 event, s32 arg);
+    /* 0x20 */ s32 callbackFlags; /* HA_CB_FRAME | frame code, HA_CB_LOOP, < 0: on stop */
+    /* 0x24 */ s32 callbackArg;
+    /* 0x28 */ s32 type; /* starting one stops the running ones of the same type (0: all) */
+    /* 0x2C */ s32 loops;
+    /* 0x30 */ s32 unk30;
+    /* 0x34 */ SVECTOR saved[15]; /* blend target rotation per bone */
+} HAnimation; /* size 0xAC */
+
+#define HANIM_MAX 14
+
+/* HAnimation.flags */
+#define HA_LOOP 0x10000000
+#define HA_BLEND 0x20000000
+#define HA_ACTIVE 0x40000000
+
+/* HAnimation.callbackFlags */
+#define HA_CB_FRAME 0x04000000 /* call on the frame in the low byte */
+#define HA_CB_LOOP 0x10000000  /* call on each loop */
+#define HA_CB_STOP 0x80000000  /* call on stop (also the event passed) */
+
+/* Collision polygon of a face list node (0x24 bytes). */
+typedef struct EGSCollPoly {
+    /* 0x00 */ s32 count; /* vertices, 3 or 4 */
+    /* 0x04 */ u8 *flags;
+    /* 0x08 */ SVECTOR *normal;
+    /* 0x0C */ s16 normalStore[3];
+    /* 0x12 */ u16 info; /* bits 4-13: gameObjectsInfo index + 1, 0 for none */
+    /* 0x14 */ SVECTOR *verts[4];
+} EGSCollPoly; /* size 0x24 */
+
+/* Collision face gathered into an anim's face list (EGSAnim.faceList; pool gFaceList). */
+typedef struct EGSFaceNode {
+    /* 0x00 */ struct EGSFaceNode *prev;
+    /* 0x04 */ struct EGSFaceNode *next;
+    /* 0x08 */ EGSCollPoly poly;
+} EGSFaceNode; /* size 0x2C */
+
+#define EGS_FACE_POOL_SIZE 150
+
+/* Damage decal (gDamagePolys, 0x38 bytes). */
+typedef struct EGSDamagePoly {
+    /* 0x00 */ SVECTOR v[4];
+    /* 0x20 */ s32 active;
+    /* 0x24 */ void *owner;
+    /* 0x28 */ u32 uv[4]; /* uv0+clut, uv1+tpage, uv2, uv3 */
+} EGSDamagePoly; /* size 0x38 */
+
+#define DAMAGE_MAX 60
+
+/* Interrupt-queue entry (gDisplayInterruptArray). */
+typedef struct DisplayInterrupt {
+    /* 0x00 */ void (*func)();
+    /* 0x04 */ s32 delay; /* in vsyncs */
+    /* 0x08 */ s32 arg;
+} DisplayInterrupt;
+
+#define DISPLAY_IRQ_MAX 12
 
 /* Defined in egsdisp.c */
 extern EGSCamera gCameraArray[]; /* by EGSCamera.id */

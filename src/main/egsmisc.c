@@ -1,5 +1,7 @@
 #include "common.h"
 #include "egsmisc.h"
+#include "egsanim.h"
+#include "egsgeom.h"
 #include "game.h"
 
 /* This TU's data is defined below in original order (docs/data_migration.md):
@@ -12,21 +14,7 @@ static EGSListNode mListNodePool[EGS_LIST_POOL_SIZE]; /* node pool */
 static EGSListNode *mListFreeNodes = NULL; /* free-node list */
 static u16 mListNodesUsed = 0; /* nodes in use */
 
-/* Collision box: min corner, then max corner (4 words each) */
-typedef struct EGSBox {
-    /* 0x00 */ s32 min[4];
-    /* 0x10 */ s32 max[4];
-} EGSBox;
-
-typedef struct EGSObject {
-    /* 0x00 */ u8 unk00[0xC];
-    /* 0x0C */ void *frame;
-} EGSObject;
-
-s32 EGSAnimGetBox(EGSObject *obj, s32 arg1, EGSBox *box);
-void EGSFrameGetMatrix(void *frame, s32 arg1, MATRIX *mtx);
-void EGSGeometry_TransformPoint(void *point, void *mtx, void *out);
-s32 EGSMathFIXMul(s32 a, s32 b);
+int EGSFrameGetMatrix(EGSFrame *frame, EGSFrame *ref, MATRIX *out); /* egsframe.c */
 
 void EGSListInit(void) {
     s32 i;
@@ -160,15 +148,15 @@ void EGSMiscMemset(s32 *dst, s32 unused, u32 size) {
     }
 }
 
-s32 EGSCollideGetUntransformedBox(EGSObject *obj, EGSBox *box) {
+s32 EGSCollideGetUntransformedBox(EGSAnim *anim, EGSBox *box) {
     s32 ret;
     s32 t;
 
-    ret = EGSAnimGetBox(obj, 0, box);
+    ret = EGSAnimGetBox(anim, 0, box);
     if (ret == 0) {
-        t = box->min[1];
-        box->min[1] = -box->max[1];
-        box->max[1] = -t;
+        t = box->min.vy;
+        box->min.vy = -box->max.vy;
+        box->max.vy = -t;
         return 0;
     }
     return ret;
@@ -177,21 +165,21 @@ s32 EGSCollideGetUntransformedBox(EGSObject *obj, EGSBox *box) {
 /* Halve rounding towards zero, written out by hand */
 #define HALF(x) ((x) >= 0 ? (x) >> 1 : -(-(x) >> 1))
 
-s32 EGSCollideGetTransformedCenterBottom(EGSObject *obj, s32 unused, s32 *out) {
+s32 EGSCollideGetTransformedCenterBottom(EGSAnim *anim, s32 unused, VECTOR *out) {
     EGSBox box;
     s32 half[3];
-    s32 point[4];
+    VECTOR point;
     MATRIX mtx;
 
-    EGSCollideGetUntransformedBox(obj, &box);
-    half[0] = HALF(box.max[0] - box.min[0]);
+    EGSCollideGetUntransformedBox(anim, &box);
+    half[0] = HALF(box.max.vx - box.min.vx);
     half[1] = 0;
-    half[2] = HALF(box.max[2] - box.min[2]);
-    point[0] = box.min[0] + half[0];
-    point[1] = box.min[1] + half[1];
-    point[2] = box.min[2] + half[2];
-    EGSFrameGetMatrix(obj->frame, 0, &mtx);
-    EGSGeometry_TransformPoint(point, &mtx, out);
+    half[2] = HALF(box.max.vz - box.min.vz);
+    point.vx = box.min.vx + half[0];
+    point.vy = box.min.vy + half[1];
+    point.vz = box.min.vz + half[2];
+    EGSFrameGetMatrix(anim->frame, NULL, &mtx);
+    EGSGeometry_TransformPoint(&point, &mtx, out);
     return 0;
 }
 
@@ -199,38 +187,38 @@ s32 EGSCollideGetTransformedCenterBottom(EGSObject *obj, s32 unused, s32 *out) {
  * Turns a box into a transformed corner (row 0, by EGSGeometry_TransformPoint)
  * plus the three rotated edge vectors (rows 1..3).
  */
-static s32 EGSCollideBoxToAxes(EGSBox *box, MATRIX *mtx, s32 out[4][4]) {
-    s32 axes[3][4];
+static s32 EGSCollideBoxToAxes(EGSBox *box, MATRIX *mtx, VECTOR out[4]) {
+    VECTOR axes[3];
 
-    axes[0][0] = mtx->m[0][0];
-    axes[0][1] = mtx->m[1][0];
-    axes[0][2] = mtx->m[2][0];
-    axes[1][0] = mtx->m[0][1];
-    axes[1][1] = mtx->m[1][1];
-    axes[1][2] = mtx->m[2][1];
-    axes[2][0] = mtx->m[0][2];
-    axes[2][1] = mtx->m[1][2];
-    axes[2][2] = mtx->m[2][2];
-    out[1][0] = EGSMathFIXMul(axes[0][0], box->max[0] - box->min[0]);
-    out[1][1] = EGSMathFIXMul(axes[0][1], box->max[0] - box->min[0]);
-    out[1][2] = EGSMathFIXMul(axes[0][2], box->max[0] - box->min[0]);
-    out[2][0] = EGSMathFIXMul(axes[1][0], box->max[1] - box->min[1]);
-    out[2][1] = EGSMathFIXMul(axes[1][1], box->max[1] - box->min[1]);
-    out[2][2] = EGSMathFIXMul(axes[1][2], box->max[1] - box->min[1]);
-    out[3][0] = EGSMathFIXMul(axes[2][0], box->max[2] - box->min[2]);
-    out[3][1] = EGSMathFIXMul(axes[2][1], box->max[2] - box->min[2]);
-    out[3][2] = EGSMathFIXMul(axes[2][2], box->max[2] - box->min[2]);
-    EGSGeometry_TransformPoint(box, mtx, out);
+    axes[0].vx = mtx->m[0][0];
+    axes[0].vy = mtx->m[1][0];
+    axes[0].vz = mtx->m[2][0];
+    axes[1].vx = mtx->m[0][1];
+    axes[1].vy = mtx->m[1][1];
+    axes[1].vz = mtx->m[2][1];
+    axes[2].vx = mtx->m[0][2];
+    axes[2].vy = mtx->m[1][2];
+    axes[2].vz = mtx->m[2][2];
+    out[1].vx = EGSMathFIXMul(axes[0].vx, box->max.vx - box->min.vx);
+    out[1].vy = EGSMathFIXMul(axes[0].vy, box->max.vx - box->min.vx);
+    out[1].vz = EGSMathFIXMul(axes[0].vz, box->max.vx - box->min.vx);
+    out[2].vx = EGSMathFIXMul(axes[1].vx, box->max.vy - box->min.vy);
+    out[2].vy = EGSMathFIXMul(axes[1].vy, box->max.vy - box->min.vy);
+    out[2].vz = EGSMathFIXMul(axes[1].vz, box->max.vy - box->min.vy);
+    out[3].vx = EGSMathFIXMul(axes[2].vx, box->max.vz - box->min.vz);
+    out[3].vy = EGSMathFIXMul(axes[2].vy, box->max.vz - box->min.vz);
+    out[3].vz = EGSMathFIXMul(axes[2].vz, box->max.vz - box->min.vz);
+    EGSGeometry_TransformPoint(&box->min, mtx, &out[0]);
     return 0;
 }
 
-s32 EGSCollideGetTransformedBox(EGSObject *obj, s32 unused, s32 out[4][4]) {
+s32 EGSCollideGetTransformedBox(EGSAnim *anim, s32 unused, VECTOR out[4]) {
     EGSBox box;
     MATRIX mtx;
-    void *frame = obj->frame;
+    EGSFrame *frame = anim->frame;
 
-    EGSCollideGetUntransformedBox(obj, &box);
-    EGSFrameGetMatrix(frame, 0, &mtx);
+    EGSCollideGetUntransformedBox(anim, &box);
+    EGSFrameGetMatrix(frame, NULL, &mtx);
     EGSCollideBoxToAxes(&box, &mtx, out);
     return 0;
 }

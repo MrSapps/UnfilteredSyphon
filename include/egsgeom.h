@@ -3,32 +3,6 @@
 
 #include "egsmath.h"
 
-/* Axis-aligned ("unrotated") box. */
-typedef struct EGSBox {
-    /* 0x00 */ VECTOR min;
-    /* 0x10 */ VECTOR max;
-} EGSBox; /* size 0x20 */
-
-/* Segment / line / ray: a point and a second point or direction. */
-typedef struct EGSSegment {
-    /* 0x00 */ VECTOR p0;
-    /* 0x10 */ VECTOR p1;
-} EGSSegment; /* size 0x20 */
-
-/* Plane through a point with a (unit) normal. */
-typedef struct EGSPlane {
-    /* 0x00 */ VECTOR point;
-    /* 0x10 */ VECTOR normal;
-} EGSPlane; /* size 0x20 */
-
-/* Triangle (type 3) or quad (type 4) face with a cached normal. */
-typedef struct EGSFace {
-    /* 0x00 */ s32 type;
-    /* 0x04 */ VECTOR v[4];
-    /* 0x44 */ VECTOR normal;
-    /* 0x54 */ u8 normalIsUnit;
-} EGSFace;
-
 /* Defined in egsgeom.c */
 int EGSGeometryINT_GetDistancePointToPoint(VECTOR *a, VECTOR *b, s32 *out);
 int EGSGeometryINT_GetXZDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *out);

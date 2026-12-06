@@ -3,7 +3,7 @@
 
 #include "common.h"
 
-/* libgs GsSPRITE plus one extra word */
+/* libgs GsSPRITE plus the OT depth and the camera sprite list link */
 typedef struct EGSSprite {
     /* 0x00 */ u32 attribute;
     /* 0x04 */ s16 x, y;
@@ -15,8 +15,9 @@ typedef struct EGSSprite {
     /* 0x18 */ s16 mx, my;
     /* 0x1C */ s16 scalex, scaley;
     /* 0x20 */ s32 rotate;
-    /* 0x24 */ s32 unk24;
-} EGSSprite; /* size 0x28 */
+    /* 0x24 */ u32 pri; /* OT depth */
+    /* 0x28 */ struct EGSListNode *node; /* in EGSCamera.sprites, NULL while not displayed */
+} EGSSprite; /* size 0x2C */
 
 /* A VRAM location an animated texture is moved to (pool of 50). */
 typedef struct VramSlot {

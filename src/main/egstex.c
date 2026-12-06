@@ -175,7 +175,7 @@ s32 EGSTextureCreateSprite(EGSTexture *tex, EGSSprite *sprite, s16 x, s16 y, s16
     sprite->rotate = 0;
     sprite->scalex = 0x1000;
     sprite->scaley = 0x1000;
-    sprite->unk24 = 0;
+    sprite->pri = 0;
     return 0;
 }
 

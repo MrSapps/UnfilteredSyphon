@@ -92,21 +92,8 @@ typedef struct EGSDisplayObj {
     /* 0x1C */ void **dla;
 } EGSDisplayObj;
 
-/* Infrared image slots (0x44 bytes): packets of up to 6 models drawn into a private area. */
-typedef struct EGSImage {
-    /* 0x00 */ u8 unk00[4];
-    /* 0x04 */ u8 *start;
-    /* 0x08 */ u8 *end;
-    /* 0x0C */ u8 *packets;
-    /* 0x10 */ u8 *marks[6]; /* packet start per model */
-    /* 0x28 */ s32 depths[6];
-    /* 0x40 */ s32 levels; /* models in the image */
-} EGSImage;
-
-#define EGS_IMAGE_MAX 5
 
 extern GsOT hmdOtbl[24];
-extern EGSImage gImages[EGS_IMAGE_MAX];
 extern DamageCache gGabeCache;
 
 /* .data */
