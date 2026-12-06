@@ -33,7 +33,6 @@ static CameraSpringVec mCameraSpringVec;
 
 /* .rdata */
 
-void EGSCameraCreate(EGSFrame *parent, VECTOR *pos, u16 dist, void *region, u8 priority, s32 otShift, s32 unused, EGSCamera **out);
 extern MATRIX gCameraOriginalMatrices[CAMERA_COUNT];
 extern s32 gCameraOriginalProjections[CAMERA_COUNT];
 

@@ -503,5 +503,6 @@ HAnimation *FindFreeHAnimation(void);
 void EGSDisplayFlushCamera(EGSCamera *camera);
 void InitGabeDamage(void);
 void InitDamagePolys(void);
+s32 EGSCameraCreate(EGSFrame *parent, VECTOR *pos, u16 dist, void *region, u16 priority, u8 otShift, s32 unused, EGSCamera **out);
 
 #endif /* EGSDISP_H */

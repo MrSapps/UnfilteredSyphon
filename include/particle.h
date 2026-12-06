@@ -118,5 +118,6 @@ void ParticleNPCFireShow(s32 id, VECTOR *pos, s32 size);
 void ParticleNPCFireHide(s32 id);
 void ParticleNPCFireFade(s32 id);
 s32 ParticleNPCFireMove(); /* (u16 id, VECTOR *pos, s32 unused); old-style: npc.c passes an s16 id unmasked */
+void ParticleFireHide(); /* (s16 id); old-style: EFFECTSObjDispatch passes extra arguments */
 
 #endif /* PARTICLE_H */

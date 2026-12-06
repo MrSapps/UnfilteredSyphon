@@ -111,7 +111,6 @@ static void iFriendlyGobjCollectEdges(Gobj *gobj);
 static void iFriendlyGobjSortFoundFaces(Gobj *gobj);
 
 extern u16 gGabeSector;
-void CobjHandleHotBoxXZ();
 
 /* Build the six faces (two per axis) of every collision box. */
 /* The vertex/face/flag tables are [box][x][y][z] / [box][axis][side] (as in gtegeo.c); flat

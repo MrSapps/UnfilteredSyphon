@@ -662,7 +662,6 @@ void iObjectUpdateBurning(Gobj *gobj) {
     }
 }
 
-void ParticleFireHide(); /* (s16 id); unprototyped: EFFECTSObjDispatch passes extra args */
 void iObjectStopBurning(Gobj *gobj) {
     if (!(gobj->flags1 & 0x7F)) {
         ParticleFireHide(gobj->id);

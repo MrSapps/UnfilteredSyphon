@@ -364,7 +364,6 @@ static inline s32 iRadarOrigin(void) {
  * at sp+0x48. */
 
 const VECTOR mIfaceZeroVector = {0, 0, 0};
-void EGSCameraCreate(s32 arg0, VECTOR *pos, s32 arg2, void *arg3, s32 arg4, s32 arg5, s32 arg6, void **out);
 
 #define OFFSCREEN 0x04000400
 

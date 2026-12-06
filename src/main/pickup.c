@@ -375,7 +375,13 @@ void PickUpInventory(s16 objId) {
     }
 }
 
-void PickupObjectSet(s16 objId, u8 armor, u8 weapon, s16 amount, u8 showMsg) {
+void PickupObjectSet(objId, armor, weapon, amount, showMsg)
+s16 objId;
+u8 armor;
+u8 weapon;
+s16 amount;
+u8 showMsg;
+{
     if (gObjPlayer->healthInfo->health > 0 && mPickupPendingCount < PICKUP_PENDING_MAX) {
         mPickupPending[mPickupPendingCount].objId = objId;
         mPickupPending[mPickupPendingCount].armor = armor;

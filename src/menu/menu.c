@@ -366,8 +366,8 @@ typedef struct MapLocation {
 extern s32 gAmbientLight;
 extern MenuLine *gMenuLines;
 extern MenuQuad *gMenuPolys;
-void InterfacePlaceQuad(MenuQuad *quad, s32 xy, s32 arg2, s32 arg3);
-void InterfaceBuildMenuBackgroundPolys(MenuQuad *polys);
+/* interface.c defines it with a DVECTOR pos; menu passes the packed word (one register) */
+void InterfacePlaceQuad(MenuQuad *quad, s32 xy, s32 w, s32 h);
 
 /* The game view (display camera 0) behind the menu.  Through a pointer, the flags
  * access keeps its constant address (gCameraArray[0].flags gets it cse'd into a register). */
@@ -2961,7 +2961,7 @@ void MenuOpen(void) {
     gMenuLines = prims->lines;
     lines = &prims->lines[MAIN_FRAME_LINES];
     mMenuHogHeader = LevelGetMenuHogHeader();
-    InterfaceBuildMenuBackgroundPolys(mBackground);
+    InterfaceBuildMenuBackgroundPolys((EGSPolyF4 *)mBackground);
     TextSpriteInitialize(mMainMenuChars, MAIN_MENU_CHARS);
     TextSpriteInitialize(mItemChars, ITEM_CHARS);
     TextSpriteInitialize(mHelpChars, HELP_CHARS);

@@ -90,7 +90,6 @@ static EGSLineF mTextMarkerLines[TEXT_MARKER_LINES];
         w = &mTextWindows[id];       \
     }
 
-void EGSCameraCreate(s32 arg0, void *arg1, s32 arg2, void *arg3, s32 arg4, s32 arg5, s32 arg6, void **out);
 static void iTextFree(TextString *s);
 static void iTextFadeOut(TextString *s);
 static void iTextFadeToColor(TextString *s);

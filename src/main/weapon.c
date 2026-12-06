@@ -184,7 +184,6 @@ void WeaponInit(void) {
     mTaserReady = 1;
 }
 
-void PickupObjectSet(); /* (s16 objId, u8 armor, u8 weapon, s16 amount, u8 showMsg), called unprototyped */
 
 /* Dropped weapons: show them while their sector is visible, and let the player walk over them. */
 void WeaponUpdate(void) {

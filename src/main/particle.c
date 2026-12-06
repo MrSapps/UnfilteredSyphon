@@ -1747,7 +1747,9 @@ void ParticleFireShow(s16 id, VECTOR *pos, s32 size, s32 type) {
     }
 }
 
-void ParticleFireHide(s16 id) {
+void ParticleFireHide(id)
+s16 id;
+{
     ParticleGroup *g = ParticleFindGroup(id);
     s32 i;
     s32 next;
