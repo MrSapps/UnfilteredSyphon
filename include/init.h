@@ -23,7 +23,7 @@ void AUTOPICKUPObjInit(Gobj *rt);
 void BOMBObjInit(Gobj *rt);
 void COMPUTERObjInit(Gobj *rt, s32 type);
 void DOORObjInit(Gobj *rt, s32 type);
-void EFFECTSObjInit(); /* (Gobj *rt, s32 type): object.c calls it without the type */
+void EFFECTSObjInit(Gobj *rt, s32 type);
 void EFFECTS2ObjInit(Gobj *rt);
 void ELEVATORObjInit(Gobj *rt, s32 type);
 void FIREObjInit(Gobj *rt, s32 type);

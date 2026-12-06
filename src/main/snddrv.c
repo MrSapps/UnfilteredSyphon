@@ -139,8 +139,7 @@ static void iXACdReadyCB(s32 status);
 extern u8 gSeqTable[];
 extern u8 gMusicPID[]; /* SEPs paused by PauseMusicUnderscore */
 
-/* PlaySoundVolPan is not in snddrv.h: sound.c's SysPlaySong keeps its result as an int and
- * narrows it only at its own return (the s16 return type here would extend it at the call). */
+/* PlaySoundVolPan is not in snddrv.h: sound.c declares it returning an int (see there). */
 
 s32 SetupSound(s32 hasCD) {
     s16 i;

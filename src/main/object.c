@@ -887,7 +887,7 @@ void EFFECTSObjDispatch(SysMsg *msg) {
         }
         break;
     case MSG_INIT:
-        EFFECTSObjInit(gobj);
+        EFFECTSObjInit(gobj, type);
         break;
     }
 }
