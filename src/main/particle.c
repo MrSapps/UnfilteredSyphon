@@ -1433,14 +1433,6 @@ void ParticleFootSplash(s32 foot) {
     }
 }
 
-/* View of GameObjectHealth past health. */
-typedef struct HealthView {
-    /* 0x00 */ u8 unk00[8];
-    /* 0x08 */ s16 health;
-    /* 0x0A */ u8 unk0A[2];
-    /* 0x0C */ s16 unk0C;
-} HealthView;
-
 /* Blood (and dust or a floor splash) where object id was hit. */
 ParticleGroup *ParticleHitGobj(s32 arg0, s32 id, VECTOR *pos, VECTOR *normal) {
     VECTOR n;
@@ -1497,9 +1489,9 @@ ParticleGroup *ParticleHitGobj(s32 arg0, s32 id, VECTOR *pos, VECTOR *normal) {
         if (arg0 >= 0) {
             g->gobjId = id;
             if (id != gPlayerOffset) {
-                unk0C = ((HealthView *)gobj->healthInfo)->unk0C;
+                unk0C = gobj->healthInfo->damage;
                 g->depthBias = side;
-                if (unk0C < 0x33 && unk0C < ((HealthView *)gobj->healthInfo)->health) {
+                if (unk0C < 0x33 && unk0C < gobj->healthInfo->health) {
                     return g;
                 }
                 if (mDefaultFloorY < at.vy) {

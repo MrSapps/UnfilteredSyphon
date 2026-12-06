@@ -163,16 +163,6 @@ static inline u8 ObjectIsInactive(s32 id) {
 /* Gobj.typeData as unsigned (damage state of multi-part objects) */
 #define GOBJ_STATE(g) (*(u32 *)&(g)->typeData)
 
-/* GameObjectHealth with the fields used here */
-typedef struct GobjHealth {
-    /* 0x00 */ u8 unk00[4];
-    /* 0x04 */ s16 lastAttacker;
-    /* 0x06 */ s16 armor;
-    /* 0x08 */ s16 health;
-    /* 0x0A */ u8 unk0A[2];
-    /* 0x0C */ s16 unk0C;
-} GobjHealth;
-#define GOBJ_HEALTH(g) ((GobjHealth *)(g)->healthInfo)
 
 void GameCameraSetScrimScrollRate(u8 rate);
 void EFFECTSObjInit(Gobj *gobj);
@@ -822,11 +812,11 @@ void iObjectSetDamageState(Gobj *gobj, u32 state) {
                     EGSAnimShowDetailDef(target->anim);
                 }
                 target->flags0 |= GOBJ_FLAG0_DEAD;
-                GOBJ_HEALTH(target)->health = 0;
+                target->healthInfo->health = 0;
             }
-            GOBJ_HEALTH(target)->unk0C = 0;
-            GOBJ_HEALTH(target)->lastAttacker = gobj->id;
-            DamageGOBJ(-1, gobj->id, target->id, GOBJ_HEALTH(target)->health, 0xF);
+            target->healthInfo->damage = 0;
+            target->healthInfo->lastAttacker = gobj->id;
+            DamageGOBJ(-1, gobj->id, target->id, target->healthInfo->health, 0xF);
         }
     }
 }
@@ -1529,7 +1519,7 @@ void LIGHTObjDispatch(SysMsg *msg) {
                         EGSAnimShowDetailDef(gobj->anim);
                     }
                     if (gobj->typeData == 0) {
-                        GOBJ_HEALTH(gobj)->health = GOBJ_HEALTH(gobj)->armor;
+                        gobj->healthInfo->health = gobj->healthInfo->armor;
                     } else {
                         gobj->flags0 |= GOBJ_FLAG0_DEAD;
                     }

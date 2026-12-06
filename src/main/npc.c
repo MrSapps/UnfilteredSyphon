@@ -26,16 +26,6 @@ typedef struct PathPoint {
     /* 0xB */ u8 pad;
 } PathPoint;
 
-/* GameObjectHealth with the fields gameobj.h doesn't have yet */
-typedef struct NPCHealth {
-    /* 0x00 */ u8 unk00[6];
-    /* 0x06 */ s16 armor;
-    /* 0x08 */ s16 health;
-    /* 0x0A */ s16 unkA;
-    /* 0x0C */ s16 unkC; /* damage taken */
-    /* 0x0E */ s16 unkE; /* damage type */
-} NPCHealth;
-
 /* Random XA lines, mNPCXALines[voice][kind] */
 typedef struct NPCXALines {
     /* 0x0 */ s16 *tracks;
@@ -3508,7 +3498,7 @@ void NPCDropGun(s32 id) {
 }
 
 void NPCDoDamage(Gobj *obj) {
-    NPCHealth *health = (NPCHealth *)obj->healthInfo;
+    GameObjectHealth *health = obj->healthInfo;
     s32 id = obj->id;
     NPC *npc = NPC_OF(obj);
     s32 amount = health->health * 64000;
@@ -3518,7 +3508,7 @@ void NPCDoDamage(Gobj *obj) {
         armor = 100;
     }
     NPCSoundGobj(4, id, NULL, amount / armor + 0x280);
-    if (obj->healthInfo->health > 0 && npc->hitTimer == 0 && ((NPCHealth *)obj->healthInfo)->unkC != 0) {
+    if (obj->healthInfo->health > 0 && npc->hitTimer == 0 && obj->healthInfo->damage != 0) {
         if (GOBJ_TYPE(obj->id) == 0x5C) {
             PickupRemoveUseMsg(obj->id);
         }
@@ -3543,7 +3533,7 @@ void NPCDoDamage(Gobj *obj) {
     } else if (npc->flags & 2) {
         SysStopXA();
         return;
-    } else if (obj->healthInfo->health <= 0 || ((NPCHealth *)obj->healthInfo)->unkE == 0x58) {
+    } else if (obj->healthInfo->health <= 0 || obj->healthInfo->damageType == 0x58) {
         return;
     }
     NPCPlayRandXA(obj, 1);

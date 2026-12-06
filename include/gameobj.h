@@ -3,6 +3,17 @@
 
 #include "common.h"
 
+typedef struct GameObjectHealth {
+    /* 0x00 */ u8 unk00[2];
+    /* 0x02 */ s16 material; /* bullet texture kind (BulletTextureGet) */
+    /* 0x04 */ s16 lastAttacker; /* gobj id of the last attacker */
+    /* 0x06 */ s16 armor; /* flak jacket, 600 when undamaged */
+    /* 0x08 */ s16 health; /* 0x7FFF: invulnerable, -1: dead */
+    /* 0x0A */ s16 lastAttackerBy; /* what the last attacker hit with */
+    /* 0x0C */ s16 damage; /* of the last hit */
+    /* 0x0E */ s16 damageType; /* DAMAGE_TYPE_* of the last hit */
+} GameObjectHealth; /* size 0x10 */
+
 typedef struct GameObjectInfo {
     /* 0x00 */ s32 modelIndex; /* index into gameObjectsModelInfo */
     /* 0x04 */ MATRIX matrix; /* placement; t[] is the start position */
@@ -12,7 +23,8 @@ typedef struct GameObjectInfo {
     /* 0x2C */ s32 path;
     /* 0x30 */ s32 refId; /* linked object id, -1 if none */
     /* 0x34 */ struct GameObjectRuntime *runtime;
-    /* 0x38 */ u8 unk38[0x14];
+    /* 0x38 */ GameObjectHealth health; /* GameObjectRuntime.healthInfo points here */
+    /* 0x48 */ u8 unk48[4];
 } GameObjectInfo; /* size 0x4C */
 
 /* Per-level model/type table (gameObjectsModelInfo[], 0x14 bytes each). */
@@ -44,12 +56,6 @@ typedef struct GameObjectAnim {
     /* 0x1C */ u8 unk1C[0xC];
     /* 0x28 */ void *faceList; /* collision faces gathered this frame */
 } GameObjectAnim;
-
-typedef struct GameObjectHealth {
-    /* 0x00 */ u8 unk00[6];
-    /* 0x06 */ s16 armor; /* flak jacket, 600 when undamaged */
-    /* 0x08 */ s16 health;
-} GameObjectHealth;
 
 /* Live game object ("gobj"): GameObjectInfo.runtime, pooled by GameGetGobj (0x24 bytes). */
 typedef struct GameObjectRuntime {

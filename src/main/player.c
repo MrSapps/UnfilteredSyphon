@@ -464,12 +464,6 @@ typedef struct PlayerAnimView {
     /* 0x16 */ s16 riding; /* set while the object rides an elevator */
 } PlayerAnimView;
 
-/* GameObjectHealth fields used here */
-typedef struct PlayerHealth {
-    /* 0x00 */ u8 unk00[0xC];
-    /* 0x0C */ s16 damage; /* damage taken by the last hit */
-} PlayerHealth;
-
 void PLAYERObjDispatch(SysMsg *msg) {
     Gobj *gobj = gameObjectsInfo[msg->to].runtime;
     struct EGSFrame *frame = NULL;
@@ -572,7 +566,7 @@ void PLAYERObjDispatch(SysMsg *msg) {
         r = rand();
         ticks = r - r / 5 * 5; /* rand() % 5, spelled out: the % form reuses ticks for the quotient */
         shortTicks = ticks + 5;
-        if (((PlayerHealth *)gobj->healthInfo)->damage < 50) {
+        if (gobj->healthInfo->damage < 50) {
             rumble = 0x7F;
         }
         EGSDeviceControllerVibrate(0, 1, (u8)shortTicks);
@@ -743,7 +737,7 @@ void PlayerCreate(Gobj *gobj, struct EGSFrame **frameOut, MoveInfo *move) {
         mGrenadeGobj[i]->typeData = v;
     }
     gobj->flags23 = 0;
-    gobj->healthInfo = (GameObjectHealth *)gameObjectsInfo[gobj->id].unk38;
+    gobj->healthInfo = &gameObjectsInfo[gobj->id].health;
     /* empty do-while(0): its loop notes are a sched barrier, keeping the kind store after
      * the healthInfo computation (it ends up in the jal delay slot) */
     do {

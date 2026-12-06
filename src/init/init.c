@@ -482,7 +482,7 @@ void LevelCreateGOBJ(s16 id, s32 hmd) {
         anim->model->xrayModel = xmodel;
         rt->anim->flags0A |= ANIM_HAS_XRAY;
     }
-    rt->healthInfo = (GameObjectHealth *)gameObjectsInfo[rt->id].unk38;
+    rt->healthInfo = &gameObjectsInfo[rt->id].health;
 }
 
 void EGSDisplayRegisterInfraredModel(s32 model);
@@ -557,7 +557,7 @@ static void LevelCreateRuntimes(void) {
         rt->target = NULL;
         rt->anim = NULL;
         rt->move = NULL;
-        rt->healthInfo = (GameObjectHealth *)gameObjectsInfo[i].unk38;
+        rt->healthInfo = &gameObjectsInfo[i].health;
         if (!LevelGameObjectIsInvisibleClass(i)) {
             rt->id = i;
             rt->flags0 = 0;
@@ -1127,7 +1127,7 @@ static void ObjectCreateKeycardModel(s16 id) {
         anim->model->xrayModel = xmodel;
         rt->anim->flags0A |= ANIM_HAS_XRAY;
     }
-    rt->healthInfo = (GameObjectHealth *)gameObjectsInfo[rt->id].unk38;
+    rt->healthInfo = &gameObjectsInfo[rt->id].health;
 }
 
 void AUTOPICKUPObjInit(InitRuntime *rt) {
