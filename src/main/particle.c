@@ -1181,7 +1181,7 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR *target) {
         return;
     }
     CameraGetDisplay(gCamera, &display);
-    if ((gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) && *(s32 *)gobj->anim != 0) {
+    if ((gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) && gobj->anim->node[0] != NULL) {
         WeaponGetTip(gobj, &mGunTip);
     } else if (GOBJ_TYPE(id) == GOBJ_TYPE_CHOPPER) {
         VECTOR dir;

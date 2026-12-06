@@ -181,7 +181,7 @@ void DamagePacketUpdate(void) {
                 iDamageShowParticle(packet->from, 0, packet->kind, &pos, &normal);
             } else {
                 gobj = gameObjectsInfo[packet->target].runtime;
-                if ((*(s32 *)gobj->anim != 0 || packet->target == gPlayerOffset) &&
+                if ((gobj->anim->node[0] != NULL || packet->target == gPlayerOffset) &&
                     (gobj->kind != GOBJ_KIND_NPC || (gobj->npc->flags & 0x200))) {
                     DamageGobjCAS2(packet->target, packet->from, packet->by, packet->damage, packet->kind,
                                    packet->aimed, &pos, &normal);
@@ -787,7 +787,7 @@ void DamageGobjCAS(s16 id, s32 action) {
     TargetInfo *target;
     s32 delay;
 
-    if (((s32 *)gobj->anim)[gCamera->display->id] != 0 || gobj->id == gPlayerOffset) {
+    if (gobj->anim->node[gCamera->display->id] != NULL || gobj->id == gPlayerOffset) {
         if (health->damageType == 0x892) {
             mDamageHitPos.vx = gobj->anim->frame->matrix.t[0];
             mDamageHitPos.vy = gobj->anim->frame->matrix.t[1];

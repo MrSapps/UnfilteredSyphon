@@ -534,7 +534,7 @@ inline void MovementGobjUpdateBounds(Gobj *gobj) {
         return;
     }
     low = &lowest;
-    src = (MATRIX *)gobj->anim->frame;
+    src = &gobj->anim->frame->matrix;
     m.m[0][0] = src->m[0][0];
     m.m[0][1] = -src->m[0][1];
     m.m[0][2] = src->m[0][2];
@@ -749,7 +749,7 @@ static inline void iMovementLowest(Gobj *gobj) {
         return;
     }
     low = &lowest;
-    src = (MATRIX *)gobj->anim->frame;
+    src = &gobj->anim->frame->matrix;
     m.m[0][0] = src->m[0][0];
     m.m[0][1] = -src->m[0][1];
     m.m[0][2] = src->m[0][2];

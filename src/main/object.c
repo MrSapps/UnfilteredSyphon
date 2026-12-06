@@ -913,12 +913,12 @@ void iObjectDestroyTwoPart(Gobj *gobj, s16 type, s32 from) {
 }
 
 void iObjectClearTilt(Gobj *gobj) {
-    s16 *m = (s16 *)gobj->anim->frame;
+    MATRIX *m = &gobj->anim->frame->matrix;
 
-    m[1] = 0;
-    m[7] = 0;
-    m[3] = 0;
-    m[5] = 0;
+    m->m[0][1] = 0;
+    m->m[2][1] = 0;
+    m->m[1][0] = 0;
+    m->m[1][2] = 0;
     MatrixNormal_0(m, m);
 }
 

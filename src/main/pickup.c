@@ -670,7 +670,7 @@ void KeyDroppedByNPC(Gobj *npc) {
         key = ObjectMatchToRefID(ref, 0x63);
         if (key->id != npc->id && !(*(u32 *)key & 0x22)) {
             key->flags0 |= GOBJ_FLAG0_ON;
-            gameObjectsInfo[key->id].matrix = *(MATRIX *)npc->anim->data.frames[2];
+            gameObjectsInfo[key->id].matrix = npc->anim->data.frames[2]->matrix;
             info = &gameObjectsInfo[key->id];
             info->matrix.m[0][0] = 0;
             info->matrix.m[2][0] = 0;
@@ -781,10 +781,10 @@ void *UseSetComputerCallback(void (*cb)()) {
 }
 
 s32 IsWideDoor(Gobj *obj) {
-    s32 *box = (s32 *)obj->anim->master;
+    EGSBox *box = &obj->anim->master->box;
     s32 wide = 0;
 
-    if (box[4] - box[0] > 0xE0 || box[6] - box[2] > 0xE0) {
+    if (box->max.vx - box->min.vx > 0xE0 || box->max.vz - box->min.vz > 0xE0) {
         wide = 1;
     }
     return wide;
