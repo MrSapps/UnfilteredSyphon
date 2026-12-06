@@ -54,11 +54,6 @@ extern MovieInfo gObjectMovieInfo;
 
 void GENObjInit(Gobj *gobj);
 
-typedef struct ActivationList {
-    /* 0x00 */ s32 count;
-    /* 0x04 */ GameObjectInfo **infos;
-} ActivationList;
-
 void ROTATINGObjInit(Gobj *gobj);
 
 void EFFECTS2ObjInit(Gobj *gobj, SysMsg *msg);
@@ -89,7 +84,6 @@ void EFFECTSObjInit(Gobj *gobj);
 s32 EGSDisplayGetSectorLightArray(s32 sector);
 
 extern s16 gGabeSector;
-extern ActivationList *objActivationList;
 
 void ObjectTextureAnimationsHack(void) {
 }
@@ -1136,7 +1130,6 @@ void GLASSObjDispatch(SysMsg *msg) {
         break;
     }
 }
-
 
 /* Laser tripwire: moves along its path and hurts the player on contact (message 26). */
 void LASERObjDispatch(SysMsg *msg) {

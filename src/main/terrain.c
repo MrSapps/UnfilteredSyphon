@@ -37,12 +37,6 @@ typedef struct SectorMapEntry {
 
 #define VRAM_PAGES_PER_BANK 32
 
-/* Objects/generators placed in a sector (objActivationList[], generatorActivationList[]). */
-typedef struct ActivationList {
-    /* 0x00 */ s32 count;
-    /* 0x04 */ GameObjectInfo **infos;
-} ActivationList;
-
 /* One block of the terrain stream cache (gTerrainCache[], 0x14 bytes each). */
 typedef struct TerrainCacheEntry {
     /* 0x00 */ void *data;
@@ -96,8 +90,6 @@ TerrSector *gTerrSector; /* per sector */
 s32 gSectorsPerBlock;
 HogHeader *gTerrainDirectory;
 u8 *gCache;
-extern ActivationList *objActivationList;
-extern ActivationList *generatorActivationList;
 extern u8 mFaceCollisionSectors[];
 extern SHRequest gSHArray[];
 extern SectorMapEntry *gSectorMap;

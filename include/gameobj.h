@@ -28,6 +28,15 @@ typedef struct GameObjectInfo {
     /* 0x48 */ u8 unused48[4];
 } GameObjectInfo; /* size 0x4C */
 
+/* Objects placed in a terrain sector (objActivationList[sector]). In the level file infos
+ * is an offset to gameObjectsInfo indices; LevelLoadWorld turns both into pointers. */
+typedef struct ActivationList {
+    /* 0x00 */ s32 count;
+    /* 0x04 */ GameObjectInfo **infos;
+} ActivationList;
+
+extern ActivationList *objActivationList;
+
 /* Per-level model/type table (gameObjectsModelInfo[], 0x14 bytes each). */
 typedef struct GameObjectModelInfo {
     /* 0x00 */ s16 type; /* index into gDispatchFunctions */

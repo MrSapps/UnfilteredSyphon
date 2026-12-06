@@ -128,12 +128,6 @@ s16 npcGrenadeThrowerID;
 u16 grenadeWeaponRestore;
 u16 npcNumGenerators;
 
-/* Generators to try per terrain sector (generatorActivationList[]) */
-typedef struct NPCGenActivation {
-    /* 0x0 */ s32 count;
-    /* 0x4 */ u8 *gens;
-} NPCGenActivation;
-
 /* NPCGenerator.flags as bitfields */
 typedef struct NPCGenBits {
     u16 count : 11;
@@ -144,7 +138,6 @@ typedef struct NPCGenBits {
 
 extern Gobj *mGrenadeGobj[]; /* player.c; unsized, as npc.c reaches it without $gp */
 extern s16 gGabeSector;
-extern NPCGenActivation *generatorActivationList;
 
 static inline void *TerrGetSector(s32 id) {
     return (id < gTerrSectorCount && id >= 0) ? (u8 *)gTerrSector + id * 0x3C : NULL;

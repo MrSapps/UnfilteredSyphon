@@ -145,19 +145,11 @@ typedef struct InitModelInfo {
     /* 0x08 */ s32 model;
     /* 0x0C */ char *xname;
     /* 0x10 */ s32 xmodel;
-} InitModelInfo; /* size 0x14 */
-
-typedef struct InitActivationList {
-    /* 0x00 */ s32 count;
-    /* 0x04 */ s32 *ids;
-} InitActivationList;
-
+} InitModelInfo; 
 extern WorldBin *gWorldBin;
 extern s32 gNumSectors;
 extern s32 gLevelUniqueGameObjCount;
 extern s32 gNPCGeneratorCount;
-extern InitActivationList *objActivationList;
-extern InitActivationList *generatorActivationList;
 
 static const char mWorldBinPathFmt[16] = "\\%s\\%s.BIN;1";
 
@@ -171,8 +163,8 @@ static void LevelLoadWorld(u8 preloaded) {
     InitModelInfo *mi;
     GameObjectInfo *info;
     NPCGenerator *gen;
-    InitActivationList *obj;
-    InitActivationList *genAct;
+    ActivationList *obj;
+    NPCGenActivation *genAct;
     char *name;
 
     if (preloaded) {
@@ -201,9 +193,9 @@ static void LevelLoadWorld(u8 preloaded) {
             info->path = base + info->path;
         }
     }
-    objActivationList = (InitActivationList *)(base + gWorldBin->objActivation);
+    objActivationList = (ActivationList *)(base + gWorldBin->objActivation);
     generatorInfo = NULL;
-    generatorActivationList = (InitActivationList *)(base + gWorldBin->generatorActivation);
+    generatorActivationList = (NPCGenActivation *)(base + gWorldBin->generatorActivation);
     gNPCGeneratorCount = gWorldBin->generatorCount;
     if (gNPCGeneratorCount > 0) {
         generatorInfo = (NPCGenerator *)(base + gWorldBin->generators);
@@ -220,10 +212,10 @@ static void LevelLoadWorld(u8 preloaded) {
     for (i = 0; i < gNumSectors; i++) {
         obj = &objActivationList[i];
         genAct = &generatorActivationList[i];
-        obj->ids = (s32 *)(base + (s32)obj->ids);
-        genAct->ids = (s32 *)(base + (s32)genAct->ids);
+        obj->infos = (GameObjectInfo **)(base + (s32)obj->infos);
+        genAct->gens = (u8 *)(base + (s32)genAct->gens);
         for (k = 0; k < obj->count; k++) {
-            obj->ids[k] = (s32)&gameObjectsInfo[obj->ids[k]];
+            obj->infos[k] = &gameObjectsInfo[(s32)obj->infos[k]];
         }
     }
 }

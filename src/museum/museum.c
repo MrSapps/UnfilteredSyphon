@@ -135,12 +135,6 @@ static u8 phaganShot;
 
 extern void *gHitNPCCallback;
 
-/* Objects per display sector */
-typedef struct ActivationList {
-    /* 0x00 */ s32 count;
-    /* 0x04 */ GameObjectInfo **infos;
-} ActivationList;
-
 #define MOVER_STATE(m) ((m)->flags1 & 7)
 #define MOVER_SET_STATE(m, s) ((m)->flags1 = ((m)->flags1 & 0xF8) | (s))
 #define IN_RANGE(x) ((u32)((x) + 0x2000) <= 0x4000)
@@ -152,8 +146,6 @@ static inline u8 PathIsStopped(MoveInfo *path) {
     }
     return 0;
 }
-
-extern ActivationList *objActivationList;
 
 /* museum passes no movement vector ($a3 is left unset) */
 
@@ -840,7 +832,6 @@ void TGTMUSEUMObjDispatch(SysMsg *msg) {
         break;
     }
 }
-
 
 /* Message handler of the breakable windows. */
 void TGTMUSEUM2ObjDispatch(SysMsg *msg) {

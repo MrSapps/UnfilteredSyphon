@@ -81,6 +81,13 @@ typedef struct NPCGenerator {
 } NPCGenerator; /* size 0x10 */
 
 /* NPC generator table, set up by init.c from the world file */
+/* Generators to try per terrain sector (generatorActivationList[sector]) */
+typedef struct NPCGenActivation {
+    /* 0x0 */ s32 count;
+    /* 0x4 */ u8 *gens;
+} NPCGenActivation;
+
+extern NPCGenActivation *generatorActivationList;
 extern NPCGenerator *generatorInfo;
 
 /* Defined in npc.c */
