@@ -64,6 +64,7 @@ typedef struct EGSImage {
 /* Defined in egshmd.c */
 extern EGSImage gImages[EGS_IMAGE_MAX];
 extern s32 gImagePtr;
+extern u32 gImageColors[6]; /* GPU code + colour word of each infrared image layer */
 void EGSDisplayRegisterSnifferAnim(void *anim);
 s32 HMDInitOT(void);
 void InitImages(void);

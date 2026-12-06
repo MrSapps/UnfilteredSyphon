@@ -23,7 +23,7 @@ typedef struct CollisionFace {
 #define COLL_FACE_OWNER_SHIFT 4 /* bits 4-13: gameObjectsInfo index + 1 of a box face's owner, 0: none */
 #define COLL_FACE_OWNER_MASK 0x3FF
 
-/* Entry of a GameObjectAnim.faceList (0x2C bytes). */
+/* Entry of a EGSAnim.faceList (0x2C bytes). */
 typedef struct CollisionFaceNode {
     /* 0x00 */ struct CollisionFaceNode *prev;
     /* 0x04 */ struct CollisionFaceNode *next;

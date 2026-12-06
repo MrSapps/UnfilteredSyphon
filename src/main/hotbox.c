@@ -77,16 +77,16 @@ s32 HotboxCallback(Hotbox **event) {
             return 1;
         }
         spark = rand() % 15;
-        pos.vx = player->anim->frames[spark]->matrix.t[0];
-        pos.vy = player->anim->frames[spark]->matrix.t[1];
-        pos.vz = player->anim->frames[spark]->matrix.t[2];
+        pos.vx = player->anim->data.frames[spark]->matrix.t[0];
+        pos.vy = player->anim->data.frames[spark]->matrix.t[1];
+        pos.vz = player->anim->data.frames[spark]->matrix.t[2];
         pos.vy = -pos.vy;
         ParticleSparkFence(&pos, SPARK_FENCE_COLOR);
         spark2 = rand() % 15;
         if (spark != spark2) {
-            pos.vx = player->anim->frames[spark2]->matrix.t[0];
-            pos.vy = player->anim->frames[spark2]->matrix.t[1];
-            pos.vz = player->anim->frames[spark2]->matrix.t[2];
+            pos.vx = player->anim->data.frames[spark2]->matrix.t[0];
+            pos.vy = player->anim->data.frames[spark2]->matrix.t[1];
+            pos.vz = player->anim->data.frames[spark2]->matrix.t[2];
             pos.vy = -pos.vy;
             ParticleSparkFence(&pos, SPARK_FENCE_COLOR);
         }

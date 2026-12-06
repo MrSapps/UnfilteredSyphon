@@ -40,8 +40,6 @@ static const char mEmptyString[] = "";
 
 /* Object messages (SysMsg.id) */
 
-/* ChopperAnim.flags8 */
-#define ANIM_FLAG_HIDDEN 0x08
 /* ChopperGobj.flags1: strafing pass ticks left (low 7 bits) */
 #define STRAFE_TICKS_MASK 0x7F
 #define STRAFE_TICKS 0x5A
@@ -91,31 +89,12 @@ typedef struct ChopperMove {
     /* 0x190 */ s32 pathSpeed;
 } ChopperMove;
 
-typedef struct ChopperModel {
-    /* 0x00 */ u8 unk00[0x28];
-    /* 0x28 */ u32 flags;
-} ChopperModel;
-
-/* The chopper model's frames (EGSAnim+0x18) */
-typedef struct ChopperFrames {
-    EGSFrame *body;
-    EGSFrame *gunTurret;
-    EGSFrame *lightTurret;
-    EGSFrame *light;
-    EGSFrame *gun;
-} ChopperFrames;
-
-typedef struct ChopperAnim {
-    /* 0x00 */ u8 unk00[8];
-    /* 0x08 */ u8 flags8;
-    /* 0x09 */ u8 lightAttr;
-    /* 0x0A */ u8 flagsA;
-    /* 0x0B */ u8 flagsB;
-    /* 0x0C */ EGSFrame *frame;
-    /* 0x10 */ ChopperModel *model;
-    /* 0x14 */ u8 unk14[4];
-    /* 0x18 */ ChopperFrames *frames;
-} ChopperAnim;
+/* The chopper model's bones (EGSAnim.data.frames) */
+#define CHOPPER_BONE_BODY 0
+#define CHOPPER_BONE_GUN_TURRET 1
+#define CHOPPER_BONE_LIGHT_TURRET 2
+#define CHOPPER_BONE_LIGHT 3
+#define CHOPPER_BONE_GUN 4
 
 /* GameObjectRuntime as used by this overlay */
 typedef struct ChopperGobj {
@@ -123,7 +102,7 @@ typedef struct ChopperGobj {
     /* 0x01 */ u8 flags1;
     /* 0x02 */ s16 id;
     /* 0x04 */ u32 state; /* damage level 0..3, 4 = destroyed */
-    /* 0x08 */ ChopperAnim *anim;
+    /* 0x08 */ EGSAnim *anim;
     /* 0x0C */ ChopperMove *move;
     /* 0x10 */ struct CASState *cas;
     /* 0x14 */ TargetInfo *target;
@@ -138,18 +117,6 @@ typedef struct ChopperGobj {
 /* gameObjectsInfo[id], with the scaled index added first */
 #define OBJ_INFO_AT(id) ((GameObjectInfo *)((id) * sizeof(GameObjectInfo) + (u32)gameObjectsInfo))
 
-/* EGSDisplay flashlight (EGSFlashlight in egsdisp.c) */
-typedef struct ChopperFlashlight {
-    /* 0x00 */ EGSListNode *node;
-    /* 0x04 */ s32 headFlag;
-    /* 0x08 */ EGSFrame *frame;
-    /* 0x0C */ s32 range;
-    /* 0x10 */ s32 width;
-    /* 0x14 */ s32 shift;
-    /* 0x18 */ s32 unk18;
-    /* 0x1C */ s32 color;
-    /* 0x20 */ MATRIX ws;
-} ChopperFlashlight; /* size 0x40 */
 
 typedef struct SVec3 {
     s16 vx, vy, vz;
@@ -213,7 +180,7 @@ static VECTOR mInnerBox[2]; /* attack area */
 static VECTOR mOuterBox[2]; /* approach area */
 static s32 mSpotlightIds[SPOTLIGHT_MAX];
 static ChopperGobj *mChopper;
-static ChopperFlashlight mSearchlight;
+static EGSFlashlight mSearchlight;
 static VECTOR mSavedPos;    /* saved / restored chopper position */
 static VECTOR mPlayerPos;
 static VECTOR mHeading;
@@ -320,7 +287,7 @@ static void ChopperAppear(void) {
     VECTOR pos;
 
     EGSDisplayFlashlightOn(&mSearchlight);
-    mChopper->anim->flags8 &= ~ANIM_FLAG_HIDDEN;
+    mChopper->anim->flags &= ~EGS_ANIM_HIDDEN;
     chopperPos = mSavedPos;
     mAirborne = 1;
     mChopper->move->pos = chopperPos;
@@ -380,7 +347,7 @@ void LevelGetPathInfo(s32 id, void *info, s32 *arg2);
 
 /* Chopper object init (message 2). */
 static void ChopperObjInit(s32 id) {
-    VECTOR box[2];
+    EGSBox box;
     s32 pathInfo = 0;
 
     mChopper = (ChopperGobj *)gameObjectsInfo[id].runtime;
@@ -390,10 +357,10 @@ static void ChopperObjInit(s32 id) {
     mChopper = (ChopperGobj *)gameObjectsInfo[id].runtime;
     mChopper->flags1 &= 0x80;
     mChopper->flags1 |= 0;
-    mChopper->anim->flagsA |= 0x20;
-    mChopper->anim->model->flags |= 0x8000;
+    mChopper->anim->flags2 |= EGS_ANIM2_FAR_VISIBLE;
+    mChopper->anim->master->flags |= EGS_MASTER_BXV_WIDE;
     mChopper->activationRange = 0xFF;
-    mChopper->anim->flagsA |= 0x40;
+    mChopper->anim->flags2 |= EGS_ANIM2_NO_CULL;
     pathInfo = 0;
     LevelGetPathInfo(mChopper->id, &mMaxSpeed, &pathInfo);
     mRadarSlot = NPCAddGobjToRadar(mChopper->id);
@@ -401,11 +368,11 @@ static void ChopperObjInit(s32 id) {
     mChopper->target->kind = 1;
     MovementGobjInit(mChopper, 0, &chopperPos, &mHeading, 0);
     MovementAddGobj(mChopper);
-    mBodyFrame = mChopper->anim->frames->body;
-    mGunTurretFrame = mChopper->anim->frames->gunTurret;
-    mLightTurretFrame = mChopper->anim->frames->lightTurret;
-    mLightFrame = mChopper->anim->frames->light;
-    mGunFrame = mChopper->anim->frames->gun;
+    mBodyFrame = mChopper->anim->data.frames[CHOPPER_BONE_BODY];
+    mGunTurretFrame = mChopper->anim->data.frames[CHOPPER_BONE_GUN_TURRET];
+    mLightTurretFrame = mChopper->anim->data.frames[CHOPPER_BONE_LIGHT_TURRET];
+    mLightFrame = mChopper->anim->data.frames[CHOPPER_BONE_LIGHT];
+    mGunFrame = mChopper->anim->data.frames[CHOPPER_BONE_GUN];
     mLightTurretRot.vy = 0x1E9;
     mGunTurretRot.vx = 0;
     mGunTurretRot.vy = 0;
@@ -415,13 +382,13 @@ static void ChopperObjInit(s32 id) {
     mChopper->npc = &mNpc;
     mNpc.lastShotTick = gSystemTick;
     mNpc.shots = gWeaponInfo[WEAPON_CHAIN_GUN].clipSize * (gWeaponInfo[WEAPON_CHAIN_GUN].spareClips + 1);
-    box[0].vx = -0xE0;
-    box[0].vy = -0x1A0;
-    box[0].vz = -0x6E0;
-    box[1].vx = 0xE0;
-    box[1].vy = 0x60;
-    box[1].vz = 0x300;
-    EGSAnimSetBox(mChopper->anim, 0, box);
+    box.min.vx = -0xE0;
+    box.min.vy = -0x1A0;
+    box.min.vz = -0x6E0;
+    box.max.vx = 0xE0;
+    box.max.vy = 0x60;
+    box.max.vz = 0x300;
+    EGSAnimSetBox(mChopper->anim, 0, &box);
 }
 
 /* Level start: place the chopper and set up its flight envelope. */
@@ -479,7 +446,7 @@ static void ChopperLevelStart(void) {
     if (!mRestored) {
         if (mAttackMode == ATTACK_STRAFE) {
             chopperPos.vy = mAltHidden;
-            mChopper->anim->flags8 |= ANIM_FLAG_HIDDEN;
+            mChopper->anim->flags |= EGS_ANIM_HIDDEN;
         } else {
             EGSGeometryINT_GetDistancePointToPoint(&chopperPos, &mPlayerPos, &dist);
             chopperPos.vy = mAltBase + dist / 5;
@@ -872,7 +839,7 @@ static void ChopperFly(u8 *facingOut) {
             if (facing) {
                 if (chopperPos.vy > mAltHidden && !mAirborne) {
                     mAirborne = 1;
-                    mChopper->anim->flags8 &= ~ANIM_FLAG_HIDDEN;
+                    mChopper->anim->flags &= ~EGS_ANIM_HIDDEN;
                 }
                 if (chopperPos.vy >= mAltMax || (chopperPos.vy += mClimbRate, mAltMax < chopperPos.vy)) {
                     chopperPos.vy = mAltMax;
@@ -938,10 +905,10 @@ static void ChopperFly(u8 *facingOut) {
             if (wasUp != mAirborne) {
                 if (mEngaged) {
                     if (mAirborne) {
-                        mChopper->anim->flags8 &= ~ANIM_FLAG_HIDDEN;
+                        mChopper->anim->flags &= ~EGS_ANIM_HIDDEN;
                         ChopperPlaySong(SONG_CHOPPER_NEAR);
                     } else {
-                        mChopper->anim->flags8 |= ANIM_FLAG_HIDDEN;
+                        mChopper->anim->flags |= EGS_ANIM_HIDDEN;
                     }
                 } else if (mActivationPending || gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_DISABLE_RADAR))) {
                     mAirborne = 0;
@@ -955,7 +922,7 @@ static void ChopperFly(u8 *facingOut) {
             }
             if (!mAirborne && chopperPos.vy > mAltHidden) {
                 mAirborne = 1;
-                mChopper->anim->flags8 &= ~ANIM_FLAG_HIDDEN;
+                mChopper->anim->flags &= ~EGS_ANIM_HIDDEN;
             }
             v.vx = mLightFrame->matrix.t[0];
             v.vy = mLightFrame->matrix.t[1];
@@ -1177,7 +1144,7 @@ void ChopperTargeting(s32 *mode, u8 *active) {
             tgt->targetPos = hitPos;
             if (blk != NULL) {
                 if (blk->type == 1) {
-                    hitId = blk->owner->id & 0x3FF;
+                    hitId = blk->owner->owner & EGS_ANIM_OWNER_INDEX;
                 } else {
                     hitId = -1;
                 }

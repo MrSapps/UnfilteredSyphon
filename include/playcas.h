@@ -5,7 +5,7 @@
 #include "cas.h"
 
 /* Defined in playcas.c */
-extern CASModelData gBoxStand;
+extern EGSBox gBoxStand;
 extern CASEvent iCallbackAIM[];
 extern CASEvent iCallbackCW[];
 extern CASEvent iCallbackCWLOB[];

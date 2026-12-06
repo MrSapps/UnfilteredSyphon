@@ -59,6 +59,10 @@ static inline int FlipY(MATRIX *mat)
 
 MATRIX *MatrixNormal_0(MATRIX *m0, MATRIX *m1);
 
+/* .data: the last game data before the libraries' (egsmath.c, linked just before, has none
+ * in .data, so which of the two defined it is a guess; egsframe is its main user) */
+MATRIX gEGSIdentityMatrix = { { { 0x1000, 0, 0 }, { 0, 0x1000, 0 }, { 0, 0, 0x1000 } }, { 0, 0, 0 } };
+
 int EGSFrameCreate(EGSFrame **out)
 {
     *out = EGSMemMalloc(sizeof(EGSFrame));

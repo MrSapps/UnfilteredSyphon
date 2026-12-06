@@ -6,7 +6,7 @@
 #include "egsframe.h"
 #include "egsdebug.h"
 
-/* This TU's data is defined below in original order (docs/data_migration.md):
+/* This TU's data is defined below in original order (docs/data_layout.md):
  * .sdata mListFreeNodes, mListNodesUsed; .bss mListNodePool.
  * Keep the line count: ASSERT bakes __LINE__ into .text. */
 

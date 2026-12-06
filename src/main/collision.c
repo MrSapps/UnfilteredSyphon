@@ -40,12 +40,6 @@ typedef struct CollPoly2D {
 #define MAXF(a, b) ((a) > (b) ? (a) : (b))
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 
-/* Axis-aligned box swept by a probe. */
-typedef struct CollBox {
-    VECTOR min;
-    VECTOR max;
-} CollBox;
-
 /* Scratch for the 2/3-plane solve in CollisionSolveContactPlanes (bss). */
 static VECTOR mSolvePlanes[4];
 static s32 mSolveParams[6];
@@ -332,7 +326,7 @@ void CollisionProbeTestPoly(CollisionProbe *p) {
 }
 
 /* Box covering a sphere of radius rad/radY moving by move (<< 12), grown by r. */
-void CollisionGetSweptBox(VECTOR *pos, s32 r, s32 bottom, s32 top, VECTOR *move, s32 rad, s32 radY, CollBox *box) {
+void CollisionGetSweptBox(VECTOR *pos, s32 r, s32 bottom, s32 top, VECTOR *move, s32 rad, s32 radY, EGSBox *box) {
     box->min.vx = pos->vx + FIX_TO_INT(EXTEND_DOWN(move->vx, rad)) - r;
     box->min.vy = bottom + FIX_TO_INT(EXTEND_DOWN(move->vy, radY));
     box->min.vz = pos->vz + FIX_TO_INT(EXTEND_DOWN(move->vz, rad)) - r;
@@ -341,7 +335,7 @@ void CollisionGetSweptBox(VECTOR *pos, s32 r, s32 bottom, s32 top, VECTOR *move,
     box->max.vz = pos->vz + FIX_TO_INT(MAX(move->vz, 0) + rad) + r;
 }
 
-u8 CollBoxOverlapsPoly(CollBox *box, CollisionFace *poly) {
+u8 CollBoxOverlapsPoly(EGSBox *box, CollisionFace *poly) {
     SVECTOR *a = poly->verts[0];
     SVECTOR *b = poly->verts[1];
     SVECTOR *c = poly->verts[2];
@@ -398,7 +392,7 @@ void CollisionDetectorCollideFaces(Gobj *obj, CollisionDetector *det, s32 slideL
     VECTOR mv;
     VECTOR lowPos;
     VECTOR highPos;
-    CollBox box;
+    EGSBox box;
     CollisionProbe probe;
     VECTOR sum;
     VECTOR d;
@@ -1119,7 +1113,7 @@ static s32 CollisionGobjUpdateModeGrab(Gobj *obj) {
         if (grab->bone == -1) {
             frame = obj->anim->frame;
         } else {
-            frame = obj->anim->frames[grab->bone];
+            frame = obj->anim->data.frames[grab->bone];
         }
         fpos.vx = frame->matrix.t[0];
         fpos.vy = frame->matrix.t[1];
@@ -1190,7 +1184,7 @@ s32 CollisionGobjSetModeEdgeGrab(Gobj *obj, CollisionEdgeGrab *eg) {
         }
     }
     if (eg->isEdge == 1) {
-        frame = obj->anim->frames[eg->grab.bone];
+        frame = obj->anim->data.frames[eg->grab.bone];
         zero = eg->grab.offset.vx == 0 && eg->grab.offset.vy == 0 && eg->grab.offset.vz == 0;
         if (zero == 1) {
             p.vx = frame->matrix.t[0];

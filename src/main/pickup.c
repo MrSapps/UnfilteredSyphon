@@ -249,7 +249,7 @@ void PickupAddUseMsg(s16 objId, s16 msgId) {
         state = obj->kind;
         if (state != 0xB) {
             if ((state != 0xD || (*(u32 *)obj & 0xA) != 0xA) &&
-                (gPlayerFlashlight.on ||
+                (gPlayerFlashlight.node != NULL ||
                  (type != 0x78 && type != 0x57 && type != 0x79 && type != 0x7A && type != 0x7B && type != 0x7C))) {
                 if (state != 9 || !(obj->flags0 & GOBJ_FLAG0_LOCKED)) {
                     if (mUseStringCallback != NULL) {
@@ -261,7 +261,7 @@ void PickupAddUseMsg(s16 objId, s16 msgId) {
             } else {
                 str = mEmptyUseString;
             }
-        } else if (!gPlayerFlashlight.on && type == 0x4F) {
+        } else if (gPlayerFlashlight.node == NULL && type == 0x4F) {
             str = mEmptyUseString;
         }
         if (str == NULL) {
@@ -398,7 +398,7 @@ void PickUpInventory(s16 objId) {
     if (!(obj->flags0 & GOBJ_FLAG0_USED)) {
         obj->flags0 |= GOBJ_FLAG0_USED;
         UseObject(objId);
-        if (LevelGameObjectHasModel(obj->id) && (obj->anim->unk00[0xA] & 8) && obj->kind == GOBJ_KIND_PICKUP) {
+        if (LevelGameObjectHasModel(obj->id) && (obj->anim->flags2 & EGS_ANIM2_HAS_DETAIL) && obj->kind == GOBJ_KIND_PICKUP) {
             EGSDisplayRemoveDamage(obj);
             EGSAnimShowDetailDef(obj->anim);
         }
@@ -643,7 +643,7 @@ void KeyDroppedByNPC(Gobj *npc) {
         key = ObjectMatchToRefID(ref, 0x63);
         if (key->id != npc->id && !(*(u32 *)key & 0x22)) {
             key->flags0 |= GOBJ_FLAG0_ON;
-            gameObjectsInfo[key->id].matrix = *(MATRIX *)npc->anim->frames[2];
+            gameObjectsInfo[key->id].matrix = npc->anim->data.frames[2]->matrix;
             info = &gameObjectsInfo[key->id];
             info->matrix.m[0][0] = 0;
             info->matrix.m[2][0] = 0;
@@ -656,7 +656,7 @@ void KeyDroppedByNPC(Gobj *npc) {
             pos.vy = -info->matrix.t[1];
             pos.vz = info->matrix.t[2];
             EGSFrameSetPosition(key->anim->frame, 0, &pos);
-            key->anim->unk00[8] &= ~8;
+            key->anim->flags &= ~EGS_ANIM_HIDDEN;
             SysPostMessage(MSG_ACTIVATE, 5, key->id, key->id, 0, 0, 0, 0);
         }
     }
@@ -736,7 +736,7 @@ void ObjectDetonateBomb(Gobj *obj) {
     if (obj->healthInfo->health > 0) {
         obj->healthInfo->health = 0;
     }
-    if (obj->anim->unk00[0xA] & 8) {
+    if (obj->anim->flags2 & EGS_ANIM2_HAS_DETAIL) {
         EGSAnimShowDetailDef(obj->anim);
     }
 }
@@ -754,10 +754,10 @@ void *UseSetComputerCallback(void (*cb)()) {
 }
 
 u8 IsWideDoor(Gobj *obj) {
-    s32 *box = (s32 *)obj->anim->model;
+    EGSBox *box = &obj->anim->master->box;
     s32 wide = 0;
 
-    if (box[4] - box[0] > 0xE0 || box[6] - box[2] > 0xE0) {
+    if (box->max.vx - box->min.vx > 0xE0 || box->max.vz - box->min.vz > 0xE0) {
         wide = 1;
     }
     return wide;
@@ -946,7 +946,7 @@ void AUTOPICKUPObjDispatch(SysMsg *msg) {
             EGSGeometry_GetFuzzyDistancePoint2Point(&playerPos, &keyPos, &dist);
             if (dist <= 0xC0) {
                 key->flags0 = (key->flags0 & ~GOBJ_FLAG0_ON) | 0x20;
-                key->anim->unk00[8] |= 8;
+                key->anim->flags |= EGS_ANIM_HIDDEN;
                 PickupObjectSet(key->id, 2, 0, 0, 0);
                 PickupObjectTake(0);
                 gLevelKeycardsTaken++;
@@ -996,7 +996,7 @@ void AUTOPICKUPObjDispatch(SysMsg *msg) {
             if (gameObjectsInfo[key->id].refId != -1) {
                 SysExeTickQueueTimer(iKeyRestore, 1, key);
             }
-            key->anim->unk00[8] |= 8;
+            key->anim->flags |= EGS_ANIM_HIDDEN;
             break;
         }
         up.vx = 0;
@@ -1008,7 +1008,7 @@ void AUTOPICKUPObjDispatch(SysMsg *msg) {
         pos.vz = saved.vz;
         EGSFrameSetPosition(key->anim->frame, 0, &pos);
         key->flags0 = (key->flags0 | 2) & ~0x20;
-        key->anim->unk00[8] &= ~8;
+        key->anim->flags &= ~EGS_ANIM_HIDDEN;
     }
     case MSG_ACTIVATE:
         key->flags0 |= GOBJ_FLAG0_ACTIVE;
@@ -1092,7 +1092,7 @@ void BOMBObjDispatch(SysMsg *msg) {
                 UseBeaconUpdate(bomb);
                 NPCHazmatStop(msg->from);
                 InterfaceDeleteBomb();
-                if (bomb->anim->unk00[0xA] & 8) {
+                if (bomb->anim->flags2 & EGS_ANIM2_HAS_DETAIL) {
                     EGSAnimShowDetailDef(bomb->anim);
                 }
             }
@@ -1115,7 +1115,7 @@ void BOMBObjDispatch(SysMsg *msg) {
         bomb->flags1 = ((u8 *)msg->data[1])[1];
         if (bomb->flags1 & 0x80) {
             bomb->flags23 |= GOBJ_FLAG23_DISABLED;
-            if ((bomb->flags1 & 0x80) && (bomb->anim->unk00[0xA] & 8)) {
+            if ((bomb->flags1 & 0x80) && (bomb->anim->flags2 & EGS_ANIM2_HAS_DETAIL)) {
                 EGSAnimShowDetailDef(bomb->anim);
             }
         }
@@ -1174,7 +1174,7 @@ void COMPUTERObjDispatch(SysMsg *msg) {
             if (!(pc->flags0 & GOBJ_FLAG0_DEAD)) {
                 pc->flags0 |= GOBJ_FLAG0_DEAD;
                 ((void (*)())ObjectElectronicDestruction)(pc, msg->from); /* the original passes an extra argument here (only matches that way) */
-            } else if (pc->anim->unk00[0xA] & 8) {
+            } else if (pc->anim->flags2 & EGS_ANIM2_HAS_DETAIL) {
                 EGSAnimShowDetailDef(pc->anim);
             }
         }
@@ -1401,7 +1401,7 @@ void DOORObjDispatch(SysMsg *msg) {
         break;
     case MSG_DAMAGED:
         if (door->healthInfo->health <= 0 && (door->flags20 & GOBJ_FLAG20_IGNORE_OBJECT_DAMAGE)) {
-            if (door->anim->unk00[0xA] & 8) {
+            if (door->anim->flags2 & EGS_ANIM2_HAS_DETAIL) {
                 EGSAnimShowDetailDef(door->anim);
                 EGSDisplayRemoveDamage(door);
             } else {
@@ -1526,7 +1526,7 @@ void DOORObjDispatch(SysMsg *msg) {
     case MSG_RESTORE_STATE:
         if (*(s16 *)msg->data[0] != 0) {
             door->flags23 |= GOBJ_FLAG23_DISABLED;
-        } else if (door->healthInfo->health <= 0 && (door->anim->unk00[0xA] & 8)) {
+        } else if (door->healthInfo->health <= 0 && (door->anim->flags2 & EGS_ANIM2_HAS_DETAIL)) {
             EGSAnimShowDetailDef(door->anim);
         }
         door->flags0 = ((u8 *)msg->data[1])[0];
@@ -1846,7 +1846,7 @@ void INTERACTObjDispatch(SysMsg *msg) {
             pos.vy = -pos.vy;
             SysPlaySong(1, 0x14, 0, (s32)&pos);
             if (type != 0x58) {
-                if (obj->anim->unk00[0xA] & 8) {
+                if (obj->anim->flags2 & EGS_ANIM2_HAS_DETAIL) {
                     EGSAnimShowDetailDef(obj->anim);
                 }
                 EGSDisplayRemoveDamage(obj);
@@ -1854,7 +1854,7 @@ void INTERACTObjDispatch(SysMsg *msg) {
                     UseBeaconUpdate(obj);
                 }
             } else {
-                obj->anim->unk00[8] &= ~8;
+                obj->anim->flags &= ~EGS_ANIM_HIDDEN;
                 CobjAddBulletCollisionBoxGobj(obj, 1, 0, 1);
                 CobjAddCollisionBoxGobj(obj, 1, 0, 1, 0);
             }
@@ -1899,7 +1899,7 @@ void INTERACTObjDispatch(SysMsg *msg) {
             other.vy = *(s32 *)msg->data[0];
             EGSFrameSetPosition(obj->anim->frame, 0, &other);
         }
-        if (type != 0x58 && (obj->anim->unk00[0xA] & 8)) {
+        if (type != 0x58 && (obj->anim->flags2 & EGS_ANIM2_HAS_DETAIL)) {
             show = (*(u32 *)obj & 0x28) == 0x20;
             if (type == 0x64 && show && obj->move != NULL && !PathObjectIsAtPoint(obj, PathGetNumPoints(obj) - 1)) {
                 show = 0;
@@ -1972,7 +1972,7 @@ void PICKUPObjDispatch(SysMsg *msg) {
         s32 flags = *(s32 *)msg->data[0];
 
         obj->flags0 = flags;
-        if ((flags & 0x20) && LevelGameObjectHasModel(msg->to) && (obj->anim->unk00[0xA] & 8)) {
+        if ((flags & 0x20) && LevelGameObjectHasModel(msg->to) && (obj->anim->flags2 & EGS_ANIM2_HAS_DETAIL)) {
             EGSAnimShowDetailDef(obj->anim);
         }
         break;
@@ -2048,7 +2048,7 @@ void SWITCHObjDispatch(SysMsg *msg) {
                     if (other != NULL) {
                         if (other->kind == GOBJ_KIND_LIGHT) {
                             more = 0;
-                        } else if (other->kind == GOBJ_KIND_DOOR && (other->anim->unk00[0xA] & 8)) {
+                        } else if (other->kind == GOBJ_KIND_DOOR && (other->anim->flags2 & EGS_ANIM2_HAS_DETAIL)) {
                             EGSAnimShowDetailDef(other->anim);
                         }
                     }
@@ -2057,7 +2057,7 @@ void SWITCHObjDispatch(SysMsg *msg) {
                     more = 0;
                 }
             } while (more);
-            if (!(sw->anim->unk00[0xA] & 8)) {
+            if (!(sw->anim->flags2 & EGS_ANIM2_HAS_DETAIL)) {
                 sw->flags23 |= GOBJ_FLAG23_DISABLED;
             } else {
                 EGSAnimShowDetailDef(sw->anim);
@@ -2130,8 +2130,8 @@ void SWITCHObjDispatch(SysMsg *msg) {
                     }
                     sw->flags0 &= ~GOBJ_FLAG0_USED;
                 }
-                if (sw->anim->unk00[0xA] & 8) {
-                    sw->anim->unk00[0xA] ^= 4;
+                if (sw->anim->flags2 & EGS_ANIM2_HAS_DETAIL) {
+                    sw->anim->flags2 ^= EGS_ANIM2_DETAIL;
                 }
                 break;
             }
@@ -2154,7 +2154,7 @@ void SWITCHObjDispatch(SysMsg *msg) {
     case MSG_RESTORE_STATE:
         flags = *(u16 *)msg->data[1];
         sw->flags0 = flags;
-        if ((flags & 0x20) && (sw->anim->unk00[0xA] & 8)) {
+        if ((flags & 0x20) && (sw->anim->flags2 & EGS_ANIM2_HAS_DETAIL)) {
             EGSAnimShowDetailDef(sw->anim);
         }
         if (*(s32 *)msg->data[0] != 0) {
@@ -2169,7 +2169,7 @@ void SWITCHObjDispatch(SysMsg *msg) {
                         if (other != NULL) {
                             if (other->kind == GOBJ_KIND_LIGHT) {
                                 linked = 0;
-                            } else if (other->kind == GOBJ_KIND_DOOR && (other->anim->unk00[0xA] & 8)) {
+                            } else if (other->kind == GOBJ_KIND_DOOR && (other->anim->flags2 & EGS_ANIM2_HAS_DETAIL)) {
                                 EGSAnimShowDetailDef(other->anim);
                             }
                         }

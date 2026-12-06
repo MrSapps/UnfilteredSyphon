@@ -17,10 +17,10 @@ static const VECTOR sLOSForward = { 0, 0, 0x1000, 0 };
 
 void LOSGetGobjLOSTestPoint(Gobj *gobj, VECTOR *out) {
     if ((gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) &&
-        (gobj->anim->model->flags & GOBJ_MODEL_FLAG_400000) && !(gobj->anim->unk00[8] & 0x10) && gobj->move != NULL) {
-        out->vx = gobj->anim->frames[0]->matrix.t[0]; /* the head */
-        out->vy = gobj->anim->frames[0]->matrix.t[1];
-        out->vz = gobj->anim->frames[0]->matrix.t[2];
+        (gobj->anim->master->flags & EGS_MASTER_HMD) && !(gobj->anim->flags & EGS_ANIM_UNPOSED) && gobj->move != NULL) {
+        out->vx = gobj->anim->data.frames[0]->matrix.t[0]; /* the head */
+        out->vy = gobj->anim->data.frames[0]->matrix.t[1];
+        out->vz = gobj->anim->data.frames[0]->matrix.t[2];
         out->vy = -out->vy - 8;
     } else {
         out->vx = gobj->anim->frame->matrix.t[0];

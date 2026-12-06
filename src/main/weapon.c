@@ -27,13 +27,8 @@
 #include "text.h"
 #include "egsdebug.h"
 
-/* weapon.c's data, defined in original order (docs/data_migration.md). */
+/* weapon.c's data, defined in original order (docs/data_layout.md). */
 
-/* Master anim of a weapon model, with its dropped ("X") variant */
-typedef struct WeaponMasterAnim {
-    /* 0x00 */ u8 unk00[0x24];
-    /* 0x24 */ void *dropModel;
-} WeaponMasterAnim;
 
 /* Per-weapon ammo (gWeaponState[]). */
 typedef struct WeaponState {
@@ -92,7 +87,7 @@ static char mRoundsSeparator[2] = " "; /* first used by WeaponMakeRoundsString (
 /* 0x8010F938 (unreferenced, weapon or movement) stays in the blob */
 /* .sbss */
 static u8 mTaserReady;
-static WeaponMasterAnim *mVestMasterAnim; /* body armour (VEST.GMD) */
+static EGSMasterAnim *mVestMasterAnim; /* body armour (VEST.GMD) */
 
 extern WeaponState gWeaponState[];
 int rand(void);
@@ -136,32 +131,20 @@ static inline s32 WeaponOfGobj(Gobj *gobj) {
 
 #define WEAPON_ANIM_MAX 30
 
-typedef struct WeaponAnim {
-    /* 0x00 */ u8 unk00[9];
-    /* 0x09 */ u8 unk09;
-    /* 0x0A */ u8 unk0A; /* 0x10: held */
-    /* 0x0B */ u8 unk0B;
-    /* 0x0C */ EGSFrame *frame; /* hand bone while held, its mWeaponFrames slot when dropped, NULL while unused */
-    /* 0x10 */ WeaponMasterAnim *masterAnim;
-    /* 0x14 */ u8 unk14[2];
-    /* 0x16 */ u16 pickupData; /* low byte */
-    /* 0x18 */ GameObjectAnim *holder; /* owner's anim while held */
-} WeaponAnim;
-
 /* .bss (0x80118A58..0x80118FC0) */
 static MATRIX mWeaponHandMatrix; /* hand matrix with Y flipped, for WeaponGetTip */
 static GameCamSlot mTaserCameraSlot; /* camera slot for the taser close-up */
 /* WeaponInit's loop runs to i <= WEAPON_ANIM_MAX, so both arrays have a slot past the
  * anims: mWeaponAnims[WEAPON_ANIM_MAX] gets an anim, mWeaponAnimOwner[WEAPON_ANIM_MAX]
  * is the first weapon selector (reset to -1 there). */
-static WeaponAnim *mWeaponAnims[WEAPON_ANIM_MAX + 1];
+static EGSAnim *mWeaponAnims[WEAPON_ANIM_MAX + 1];
 
 /* Placement frame of each dropped weapon (unlinked: node stays NULL) */
 static EGSFrame mWeaponFrames[WEAPON_ANIM_MAX];
 static s32 mWeaponAnimOwner[WEAPON_ANIM_MAX + 2]; /* owner per slot: -1 free, negative = dropped */
 #define WEAPON_FIRST_SELECTOR WEAPON_ANIM_MAX /* mWeaponAnimOwner[]: first object to select a weapon, -1 until then */
 
-WeaponAnim *iWeaponAllocateAnim(s32 owner, s32 *slotOut);
+EGSAnim *iWeaponAllocateAnim(s32 owner, s32 *slotOut);
 
 /* Weapons that don't use ammo (clip size 0) */
 
@@ -187,7 +170,7 @@ void WeaponInit(void) {
             strcpy(name, gWeaponInfo[i].name);
             name[0] = 'X';
             if (EGSHogGetBlockByName(gPermHogFile, name, &model) == 0) {
-                gWeaponInfo[i].masterAnim->dropModel = model;
+                gWeaponInfo[i].masterAnim->detail.any = model;
             }
         } else {
             gWeaponInfo[i].masterAnim = NULL;
@@ -200,13 +183,13 @@ void WeaponInit(void) {
     LevelGetModel("XEST.GMD", &model);
 #line 336
     ASSERT(model != NULL);
-    mVestMasterAnim->dropModel = model;
+    mVestMasterAnim->detail.any = model;
     /* one past the end: also resets the first weapon selector */
     for (i = 0; i <= WEAPON_ANIM_MAX; i++) {
         if (model != NULL) {
             EGSAnimSimpleCreate(model, 0, 0x04010000, &mWeaponAnims[i]);
-            mWeaponAnims[i]->holder = NULL;
-            mWeaponAnims[i]->unk09 = 0x11;
+            mWeaponAnims[i]->data.holder = NULL;
+            mWeaponAnims[i]->lightAttr = EGS_ANIM_LIGHT_FIXED | 1;
         }
         mWeaponAnimOwner[i] = -1;
     }
@@ -219,7 +202,7 @@ void PickupObjectSet(); /* (s16 objId, u8 armor, u8 weapon, s16 amount, u8 showM
 /* Dropped weapons: show them while their sector is visible, and let the player walk over them. */
 void WeaponUpdate(void) {
     s32 i;
-    WeaponAnim *anim;
+    EGSAnim *anim;
     VECTOR pos;
     s32 dist;
     s16 armor;
@@ -238,7 +221,7 @@ void WeaponUpdate(void) {
                 pos.vy = -pos.vy;
                 EGSGeometry_GetFuzzyDistancePoint2Point(&pos, anim->frame->matrix.t, &dist);
                 if (dist < 0xC0) {
-                    PickupSetDataIDs(anim->pickupData, &armor, &weapon);
+                    PickupSetDataIDs(anim->side, &armor, &weapon);
                     if (weapon != 0) {
                         amount = gWeaponInfo[weapon].dropAmmo;
                     } else {
@@ -389,18 +372,18 @@ s32 WeaponGetTip(Gobj *gobj, VECTOR *tip) {
     tip->vx = 0;
     tip->vy = info->tipY;
     tip->vz = info->tipZ;
-    mWeaponHandMatrix.m[0][0] = gobj->anim->frames[8]->matrix.m[0][0];
-    mWeaponHandMatrix.m[0][1] = -gobj->anim->frames[8]->matrix.m[0][1];
-    mWeaponHandMatrix.m[0][2] = gobj->anim->frames[8]->matrix.m[0][2];
-    mWeaponHandMatrix.m[1][0] = -gobj->anim->frames[8]->matrix.m[1][0];
-    mWeaponHandMatrix.m[1][1] = gobj->anim->frames[8]->matrix.m[1][1];
-    mWeaponHandMatrix.m[1][2] = -gobj->anim->frames[8]->matrix.m[1][2];
-    mWeaponHandMatrix.m[2][0] = gobj->anim->frames[8]->matrix.m[2][0];
-    mWeaponHandMatrix.m[2][1] = -gobj->anim->frames[8]->matrix.m[2][1];
-    mWeaponHandMatrix.m[2][2] = gobj->anim->frames[8]->matrix.m[2][2];
-    mWeaponHandMatrix.t[0] = gobj->anim->frames[8]->matrix.t[0];
-    mWeaponHandMatrix.t[1] = -gobj->anim->frames[8]->matrix.t[1];
-    mWeaponHandMatrix.t[2] = gobj->anim->frames[8]->matrix.t[2];
+    mWeaponHandMatrix.m[0][0] = gobj->anim->data.frames[8]->matrix.m[0][0];
+    mWeaponHandMatrix.m[0][1] = -gobj->anim->data.frames[8]->matrix.m[0][1];
+    mWeaponHandMatrix.m[0][2] = gobj->anim->data.frames[8]->matrix.m[0][2];
+    mWeaponHandMatrix.m[1][0] = -gobj->anim->data.frames[8]->matrix.m[1][0];
+    mWeaponHandMatrix.m[1][1] = gobj->anim->data.frames[8]->matrix.m[1][1];
+    mWeaponHandMatrix.m[1][2] = -gobj->anim->data.frames[8]->matrix.m[1][2];
+    mWeaponHandMatrix.m[2][0] = gobj->anim->data.frames[8]->matrix.m[2][0];
+    mWeaponHandMatrix.m[2][1] = -gobj->anim->data.frames[8]->matrix.m[2][1];
+    mWeaponHandMatrix.m[2][2] = gobj->anim->data.frames[8]->matrix.m[2][2];
+    mWeaponHandMatrix.t[0] = gobj->anim->data.frames[8]->matrix.t[0];
+    mWeaponHandMatrix.t[1] = -gobj->anim->data.frames[8]->matrix.t[1];
+    mWeaponHandMatrix.t[2] = gobj->anim->data.frames[8]->matrix.t[2];
     ApplyMatrixLV(&mWeaponHandMatrix, (VECTOR *)tip, (VECTOR *)tip);
     tip->vx += mWeaponHandMatrix.t[0];
     tip->vy += mWeaponHandMatrix.t[1];
@@ -446,7 +429,7 @@ s32 WeaponGetNextID(s32 weapon) {
     return id;
 }
 
-WeaponAnim *iWeaponAllocateAnim(s32 owner, s32 *slotOut) {
+EGSAnim *iWeaponAllocateAnim(s32 owner, s32 *slotOut) {
     s32 i = mLastWeaponAnimSlot + 1;
     s32 reuse = -1;
 
@@ -482,7 +465,7 @@ WeaponAnim *iWeaponAllocateAnim(s32 owner, s32 *slotOut) {
 /* Show the object's current weapon in its hand (or hide it when it has none). */
 void WeaponReplace(Gobj *gobj) {
     GameWeaponInfo *info;
-    WeaponAnim *anim;
+    EGSAnim *anim;
     s32 i;
     struct EGSFrame **frame;
 
@@ -498,13 +481,13 @@ void WeaponReplace(Gobj *gobj) {
         anim = iWeaponAllocateAnim((s32)gobj, NULL);
     }
     if (info->masterAnim != 0) {
-        anim->holder = NULL;
-        anim->unk09 = 0x11;
-        anim->holder = gobj->anim;
-        frame = gobj->anim->frames;
+        anim->data.holder = NULL;
+        anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 1;
+        anim->data.holder = gobj->anim;
+        frame = gobj->anim->data.frames;
         anim->frame = *(gobj->kind != GOBJ_KIND_CHOPPER ? &frame[8] : &frame[4]);
-        anim->masterAnim = info->masterAnim;
-        anim->pickupData = GOBJ_INFO_NPC_WEAPON(&gameObjectsInfo[gobj->id]);
+        anim->master = info->masterAnim;
+        anim->side = GOBJ_INFO_NPC_WEAPON(&gameObjectsInfo[gobj->id]);
         EGSDisplayAddAnim(gCamera->display, anim);
     } else {
         void *cam;
@@ -550,8 +533,8 @@ void WeaponSelect(Gobj *gobj, s32 weapon, s32 quiet) {
  * also drops its body armour. */
 void WeaponDrop(Gobj *gobj, u8 keep) {
     s32 i;
-    WeaponAnim *anim;
-    WeaponAnim *vest;
+    EGSAnim *anim;
+    EGSAnim *vest;
     EGSAnim *sector;
     s32 slot;
     EGSFrame *frame;
@@ -559,7 +542,7 @@ void WeaponDrop(Gobj *gobj, u8 keep) {
     for (i = 0; i < WEAPON_ANIM_MAX; i++) {
         if (mWeaponAnimOwner[i] == (s32)gobj) {
             anim = mWeaponAnims[i];
-            anim->unk0A &= ~0x10;
+            anim->flags2 &= ~EGS_ANIM2_GUN_FLASH;
             if (!keep) {
                 mWeaponAnimOwner[i] = -1;
                 anim->frame = NULL;
@@ -572,27 +555,27 @@ void WeaponDrop(Gobj *gobj, u8 keep) {
                     frame = &mWeaponFrames[i];
                     mWeaponFrames[i].node = NULL;
                     anim->frame = frame;
-                    anim->holder = NULL;
-                    anim->unk09 = 0x11;
-                    anim->holder = NULL;
+                    anim->data.holder = NULL;
+                    anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 1;
+                    anim->data.holder = NULL;
                     frame->matrix.m[0][0] = 0;
                     frame->matrix.m[2][0] = 0;
                     frame->matrix.m[1][1] = 0;
                     frame->matrix.m[1][2] = 0;
                     MatrixNormal_0(frame, frame);
                     frame->matrix.t[1] = -(gobj->move->height + 0x28);
-                    anim->pickupData = GOBJ_INFO_NPC_WEAPON(&gameObjectsInfo[gobj->id]);
+                    anim->side = GOBJ_INFO_NPC_WEAPON(&gameObjectsInfo[gobj->id]);
                     if ((gobj->id == gPlayerOffset || (GOBJ_INFO_WORD(&gameObjectsInfo[gobj->id]) & GOBJ_INFO_FLAK_JACKET)) &&
                         gobj->healthInfo->armor != 0) {
                         vest = iWeaponAllocateAnim(mWeaponAnimOwner[i], &slot);
-                        mWeaponFrames[slot] = *gobj->anim->frames[0xD];
+                        mWeaponFrames[slot] = *gobj->anim->data.frames[0xD];
                         mWeaponFrames[slot].matrix.t[1] = frame->matrix.t[1];
                         mWeaponFrames[slot].node = NULL;
-                        vest->pickupData = 0x80;
+                        vest->side = 0x80;
                         if (gobj->id != gPlayerOffset) {
                             GOBJ_INFO_WORD(&gameObjectsInfo[gobj->id]) &= ~GOBJ_INFO_FLAK_JACKET;
                         }
-                        vest->masterAnim = mVestMasterAnim;
+                        vest->master = mVestMasterAnim;
                         EGSDisplayAddAnim(gCamera->display, vest);
                     }
                 } else {
@@ -943,7 +926,7 @@ s32 WeaponGetSaveInfo(WeaponSaveInfo *out) {
     s32 owner;
     Gobj *gobj;
     EGSFrame *frame;
-    WeaponAnim *anim;
+    EGSAnim *anim;
 
     for (i = 0; i < WEAPON_ANIM_MAX; i++) {
         gobj = (Gobj *)mWeaponAnimOwner[i];
@@ -959,7 +942,7 @@ s32 WeaponGetSaveInfo(WeaponSaveInfo *out) {
             out[i].x = frame->matrix.t[0];
             out[i].y = frame->matrix.t[1];
             out[i].z = frame->matrix.t[2];
-            out[i].info = (anim->pickupData & 0xFF) | ((owner & 0xFF) << 8);
+            out[i].info = (anim->side & 0xFF) | ((owner & 0xFF) << 8);
         } else {
             out[i].info = 0;
         }
@@ -969,7 +952,7 @@ s32 WeaponGetSaveInfo(WeaponSaveInfo *out) {
 
 s32 WeaponRestoreSaveInfo(WeaponSaveInfo *in) {
     s32 i;
-    WeaponAnim *anim;
+    EGSAnim *anim;
     EGSFrame *frame;
     s16 (*m)[3];
     VECTOR side;
@@ -983,7 +966,7 @@ s32 WeaponRestoreSaveInfo(WeaponSaveInfo *in) {
             frame->matrix.t[0] = in[i].x;
             frame->matrix.t[1] = in[i].y;
             frame->matrix.t[2] = in[i].z;
-            anim->pickupData = in[i].info & 0xFF;
+            anim->side = in[i].info & 0xFF;
             mWeaponAnimOwner[i] = (s16)in[i].info >> 8;
             m = frame->matrix.m;
             if (m[1][0] != 1 && m[1][0] != -1) {
@@ -1007,9 +990,9 @@ s32 WeaponRestoreSaveInfo(WeaponSaveInfo *in) {
             }
             info = in[i].info & 0x3F;
             if (info != 0) {
-                anim->masterAnim = gWeaponInfo[info].masterAnim;
+                anim->master = gWeaponInfo[info].masterAnim;
             } else {
-                anim->masterAnim = mVestMasterAnim;
+                anim->master = mVestMasterAnim;
             }
         } else {
             anim->frame = NULL;

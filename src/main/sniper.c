@@ -23,7 +23,7 @@
 #include "particle.h"
 #include "sprite.h"
 
-/* sniper.c's data, defined in original order (docs/data_migration.md). */
+/* sniper.c's data, defined in original order (docs/data_layout.md). */
 
 
 /* GameCameraCheckMode mode of the sniper/scope view */
@@ -42,7 +42,7 @@ typedef enum AimMode {
 } AimMode;
 
 /* Hit id of a LOS intersection: the object index, or -1 when it is not an object */
-#define LOS_HIT_ID(hit) ((hit) != NULL && (hit)->type == LOS_HIT_GOBJ ? (hit)->owner->id & 0x3FF : -1)
+#define LOS_HIT_ID(hit) ((hit) != NULL && (hit)->type == LOS_HIT_GOBJ ? (hit)->owner->owner & EGS_ANIM_OWNER_INDEX : -1)
 
 #define SNIPER_LOS_DISTANCE 0x1900
 
@@ -123,7 +123,7 @@ extern void (*gHitNPCCallback)(s16 id, s32 bones);
 #define NEAR_DISTANCE 0x3C0
 
 
-s32 HMDLOSLoop(GameObjectAnim *anim);
+s32 HMDLOSLoop(EGSAnim *anim);
 
 void SniperCheckLOS(GameObjectRuntime *rt);
 static int SniperGetAimMode(void);
@@ -224,7 +224,7 @@ static void SniperAimModeOff(void) {
         GameCameraSetModeSniper(0, 0, 0);
     add_anim:
         EGSDisplayAddAnim(gCamera->display, gObjPlayer->anim);
-        gObjPlayer->anim->unk00[8] &= ~0x10;
+        gObjPlayer->anim->flags &= ~EGS_ANIM_UNPOSED;
         break;
     case AIM_NONE:
     default:

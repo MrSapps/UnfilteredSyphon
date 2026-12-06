@@ -229,7 +229,7 @@ static s32 Subway2QuipObjectCallback(s16 id) {
             info = &gameObjectsInfo[(s16)ref];
             if (info->flags24 & GOBJ_INFO_USED) {
                 ret = 0;
-            } else if (!gPlayerFlashlight.on) {
+            } else if (gPlayerFlashlight.node == NULL) {
                 ret = 0;
             }
         } else if (type == GOBJ_TYPE_BOMB) {

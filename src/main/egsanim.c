@@ -7,7 +7,7 @@
 #include "egsmem.h"
 
 /*
- * This TU's data is defined below in original order (docs/data_migration.md):
+ * This TU's data is defined below in original order (docs/data_layout.md):
  * .data hmdMin, hmdMax; .sdata mMaxMasterAnims, masterAnimCount; .sbss mMasterAnimModels, mMasterAnims.
  * Keep the line count: ASSERT bakes __LINE__ into .text.
  */
@@ -57,7 +57,7 @@ EGSMasterAnim *FindMasterAnim(void *model, EGSAnim *anim, u32 flags) {
         mMasterAnims[masterAnimCount] = master;
         mMasterAnimModels[masterAnimCount++] = model;
         master->flags = flags;
-        master->bxvState = -1;
+        master->bxv.state = -1;
         if (flags & EGS_MASTER_HMD) {
             EGSDisplayRegisterHMD(model);
         }

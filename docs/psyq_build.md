@@ -87,14 +87,13 @@ tools/psyq_link.sh                            # psylink + cpe2exe + compare -> 1
 tools/psyq_mapdiff.py                         # optional: our map vs orig/siphon.map
 ```
 
-`gen_psylink.py` reads the GNU-as objects from `--gnu-dir` (`build.ninja` builds them in
-`build/psyq/gnu`). With `--obj TU=file.obj`, a ccpsx-compiled object replaces
-`build/src/main/<TU>.c.o` (for an overlay TU, `build/src/<TU>/<TU>.c.o`; its sections
-are renamed to `<ovl>.text` etc. and its clashing symbols to `<ovl>_<name>`, as for a
-converted object). Without `--libs`, the
-`lib_*.s` asm objects are used instead of the real library modules, and the result is
-also 16x OK. `tools/psyq_objeq.py A.obj B.obj` compares two SN objects ignoring the
-source path record (aspsx writes the absolute path of the source it assembled).
+`gen_psylink.py` reads the GNU-as objects (hand-written asm, blobs, binaries) from
+`--gnu-dir` (`build.ninja` builds them in `build/psyq/gnu`) and the ccpsx objects from
+`--obj TU=file.obj`. An overlay TU's sections are renamed to `<ovl>.text` etc. and its
+clashing symbols to `<ovl>_<name>`. Without `--libs`, the `lib_*.s` asm objects are used
+instead of the real library modules, and the result is also 16x OK.
+`tools/psyq_objeq.py A.obj B.obj` compares two SN objects ignoring the source path record
+(aspsx writes the absolute path of the source it assembled).
 
 The tools run under wine through `tools/psyq_wine.sh`. Set `PSYQ_WINEPREFIX` to use your own prefix.
 
@@ -152,7 +151,7 @@ How it works:
     `.sdata`/`.sbss`/`.comm`/`.lcomm` *in this file*. For an `.extern`, it expands to
     `lui`+`lw` through `$at`, which fails under `.set noat`. So a gp-relative access to
     data the TU does not define cannot assemble. The TU's small data must be migrated
-    first (`SDATA_LOCAL` is a no-op under `_PSYQ`).
+    first.
   * Inside `.set noreorder`, aspsx assembles raw instructions as written.
   * Sections are `.rdata`, `.text`, `.data` and `.sdata`. `.L` labels stay local.
     `.word label` in `.rdata` (jump tables) gets section-relative relocations.
@@ -167,38 +166,8 @@ How it works:
   * `.asciz` and `.short` become `.byte`. `glabel`/`dlabel` become `.globl`+label, as
     in the GAS build. `jlabel` becomes a local label.
 
-Status as of 2026-10-31:
-
-* **Main exe.** `psyq_check_tu.py` reports all 51 main TUs OK in every section (aspsx
-  2.77). Many of them still contain INCLUDE_ASM functions.
-* **Linked.** With all 51 passed to `gen_psylink.py --libs` as `--obj` objects
-  (`--obj <tu>=build/psyqtu/<tu>.obj` after `psyq_check_tu.py --keep build/psyqtu ...`),
-  `psyq_link.sh` gives 16x OK: the main exe's game code is built entirely by
-  ccpsx + aspsx, linked by psylink.
 * **aspsx doesn't auto-align `.word`** (GNU as does). An INCLUDE_RODATA blob after
   data of odd size (a `__FILE__` string) lands unaligned; define it in C instead.
-* **The other main TUs.** None of them fails because of the asm path:
-  * Some fail to assemble ("Assembler does not have AT register available"). Their asm
-    makes gp-relative accesses to small data the TU does not define.
-  * The rest have a longer `.text`. Their C code goes through `SDATA_LOCAL` externs,
-    which ccpsx reaches with `lui`+`lw`.
-  * Both are data-migration work. A variable the original reached through $gp from
-    several TUs is a common (`.comm`, a tentative definition in C), which aspsx
-    does reach through gp.
-* **Overlays.** All 14 overlay TUs define their own `.rdata/.data/.bss` and match in
-  every section under ccpsx `-O2 -G0` + aspsx 2.77: `tools/psyq_check_tu.py chopper ...`
-  (a TU named after an overlay is laid out from `config/ovl/<ovl>.yaml`, compiled with
-  `-G0` and compared against `orig/bin/<ovl>.ovl`). Linked with `--obj` for all 14 (plus
-  the main TUs that pass), every overlay is byte-identical; see the overlay notes in
-  docs/data_migration.md. Left as splat blobs: movie's library rdata/data/bss and the
-  commons psylink places after an overlay's own `.bss` (`DATA_PIECES` in
-  `tools/gen_ovl_yaml.py`).
-* **Main exe link (2026-10-31).** Since data batch 1b, target's `.sbss` (0x8010FFDC) and
-  cas's `.bss` (0x80115634) start at addresses ending in 4. psylink moves them to 8, so
-  the exe and every overlay that references main symbols after them comes out DIFF. With
-  those nine batch-1b files (yaml, main.syms.ld, cas/joystick/object/player/sniper/target/
-  weapon.c) taken from eb4c5d2, the link with all 14 overlay objects gives 16x OK. The
-  TU boundary there needs fixing.
 
 ## SN OBJ facts used by the converter
 
@@ -280,17 +249,14 @@ Status as of 2026-10-31:
   (`data_<file offset>`, `bss_<vram>`; `blob_vram`), and its size, so newly migrated TUs
   need no changes here.
 
-## Known issues / remaining work
+## Remaining work
 
-* **Hog split (fixed).** The yaml used to split the hogs 0x200 bytes too early. SPFXHog
-  now starts at file offset 0x1689C0, as siphon.map says (INTRFACEHog is 0x281C0 bytes).
-* **Data blobs.**
-  * chopper.data is 0xA4 bytes in the map, but the splat blob is 0xA8. The bytes still
-    match, because chopper.bss holds commons and starts 8-aligned.
-  * The ranges of the commons and library data are still hard-coded. They come from
-    siphon.map, as are the common sizes.
-* **Overlay symbols.** splat's overlay symbols repeat between overlays, so
-  `gen_psylink.py` renames clashing ones to `<ovl>_<name>`. Equates (`name equ $addr`)
-  cover names that no object defines.
-* **ccpsx TUs.** All 65 C TUs are built by ccpsx. movie.ovl's libpress/libmcrd/libcard code is still the GNU asm, including DecDCTvlc2,
-  which must stay asm.
+* The library parts of the data sections, and the ranges of the commons, are hard-coded
+  in `gen_psylink.py` (`LIB_DATA`, `COMMONS`), and the common names and sizes are read
+  from `orig/siphon.map`.
+* splat still produces `asm/`, `assets/` and the object order (`build/*.ld`). Every game
+  data section is now C (docs/data_layout.md), so what splat still has to supply is the
+  hand-written asm, the INCLUDE_ASM functions without matching C, the library blobs and
+  the hogs. Once those are committed sources, splat can go.
+* movie.ovl's libpress/libmcrd/libcard code is still GNU-assembled asm, including
+  DecDCTvlc2, which must stay asm.

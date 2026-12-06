@@ -6,7 +6,7 @@
 #include "egsmath.h"
 #include "egsmem.h"
 
-/* .data (docs/data_migration.md) */
+/* .data (docs/data_layout.md) */
 VECTOR gPhysicsGravityAcceleration = { 0, -10518, 0, 0 }; /* added to accel each tick */
 
 

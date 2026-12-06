@@ -30,6 +30,29 @@ typedef struct {
     s16 x, y, w, h;
 } RECT;
 
+/* Head of a GPU primitive */
+typedef struct {
+    u32 addr : 24;
+    u32 len : 8;
+    u8 r0, g0, b0, code;
+} P_TAG;
+
+/* Drawing environment primitives */
+typedef struct {
+    u32 tag;
+    u32 code[2];
+} DR_MODE;
+
+typedef struct {
+    u32 tag;
+    u32 code[2];
+} DR_AREA;
+
+typedef struct {
+    u32 tag;
+    u32 code[1];
+} DR_TPAGE;
+
 /* libgs */
 typedef struct _GsCOORDINATE2 {
     /* 0x00 */ u32 flg;
@@ -57,6 +80,14 @@ typedef struct {
     /* 0x14 */ u16 cw, ch;
     /* 0x18 */ u32 *clut;
 } GsIMAGE; /* size 0x1C */
+
+/* Filled rectangle (GsSortBoxFill) */
+typedef struct {
+    /* 0x00 */ u32 attribute;
+    /* 0x04 */ s16 x, y;
+    /* 0x08 */ u16 w, h;
+    /* 0x0C */ u8 r, g, b;
+} GsBOXF;
 
 /* libgs: the libgs drawing offset (GsSetOffset), the screen centre */
 typedef struct {

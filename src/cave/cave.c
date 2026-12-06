@@ -60,9 +60,6 @@ static const char mEmptyString[] = "";
 
 /* Object message ids (SysMsg.id), shared by every dispatcher */
 
-
-/* CaveAnim.flags2 */
-#define ANIM_FAR_VISIBLE 0x20
 /* CaveMoveInfo.collFlags */
 #define COLL_ON_STEEP 0x100000
 
@@ -93,22 +90,13 @@ typedef struct CaveMoveInfo {
     /* 0x1A4 */ u32 collFlags;
 } CaveMoveInfo;
 
-typedef struct CaveAnim {
-    /* 0x00 */ u8 unk00[9];
-    /* 0x09 */ u8 lightAttr;
-    /* 0x0A */ u8 flags2;
-    /* 0x0B */ u8 flagsB;
-    /* 0x0C */ EGSFrame *frame;
-    /* 0x10 */ GameObjectModel *model;
-} CaveAnim;
-
 /* GameObjectRuntime as seen by the falling objects, the silo missile and Rhoemer. */
 typedef struct CaveRuntime {
     /* 0x00 */ u8 flags0;
     /* 0x01 */ u8 flags1; /* falling objects: low 3 bits state, 0x80 has a path */
     /* 0x02 */ s16 id;
     /* 0x04 */ s32 typeData; /* falling object: tick it starts to fall; missile: top of its path */
-    /* 0x08 */ CaveAnim *anim;
+    /* 0x08 */ EGSAnim *anim;
     /* 0x0C */ CaveMoveInfo *move;
     /* 0x10 */ struct CASState *cas;
     /* 0x14 */ struct TargetInfo *target;
@@ -711,8 +699,8 @@ void iSiloInit(void) {
                     }
                     rt = (CaveRuntime *)gameObjectsInfo[ref].runtime;
                     siloMissileId = ref;
-                    rt->anim->flags2 |= ANIM_FAR_VISIBLE;
-                    rt->anim->model->flags |= 0x8000;
+                    rt->anim->flags2 |= EGS_ANIM2_FAR_VISIBLE;
+                    rt->anim->master->flags |= EGS_MASTER_BXV_WIDE;
                     rt->activationRange = 0xFA;
                     rt->flags23 |= GOBJ_FLAG23_4;
                     MovementGobjInit(rt, 0, 0, 0, 0);
@@ -889,7 +877,7 @@ void FALLINGObjDispatch(SysMsg *msg) {
             rt->flags1 &= ~FALLING_HAS_PATH;
         }
         rt->kind = GOBJ_KIND_FALLING;
-        rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
+        rt->anim->lightAttr = EGS_ANIM_LIGHT_TERRAIN;
         rt->typeData = 0;
         rt->flags1 &= 0xF8;
         PathGetPoint(rt, 0, &pt);

@@ -36,11 +36,12 @@ typedef struct MovementResetInfo {
 
 /* Objects whose model is hidden/inactive, or that are explicitly frozen, are not moved. */
 #define GOBJ_MOVEMENT_FROZEN(gobj)                                                             \
-    ((((gobj)->anim->model->flags & GOBJ_MODEL_FLAG_400000) &&                                 \
-      (((gobj)->anim->unk00[8] & 0x10) || (gobj)->move == NULL)) ||                            \
+    ((((gobj)->anim->master->flags & EGS_MASTER_HMD) &&                                        \
+      (((gobj)->anim->flags & EGS_ANIM_UNPOSED) || (gobj)->move == NULL)) ||                   \
      (gobj)->move->frozen)
 
-/* .sdata (docs/data_migration.md) */
+/* .sdata */
+static s32 mMovementUnusedHead = 0; /* unreferenced; between weapon.c's and movement.c's .sdata */
 static Gobj *mMovementList = NULL; /* objects with movement */
 static s32 mMovementUnused = 0; /* unreferenced; that it is movement.c's is a guess */
 extern s32 gCASJoystickGobjID;
@@ -103,7 +104,7 @@ s32 MovementGobjLookAtGobj(Gobj *gobj, Gobj *target, s32 roll) {
     return 1;
 }
 
-s32 MovementGobjLookAtAnim(Gobj *gobj, GameObjectAnim *anim, s32 roll) {
+s32 MovementGobjLookAtAnim(Gobj *gobj, EGSAnim *anim, s32 roll) {
     if (gobj == NULL || anim == NULL) {
         return 0;
     }
@@ -460,16 +461,16 @@ s32 MovementCharacterUpdateBounds(Gobj *gobj) {
     s32 i;
 
     if ((gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) &&
-        (gobj->anim->model->flags & GOBJ_MODEL_FLAG_400000) && !(gobj->anim->unk00[8] & 0x10) &&
+        (gobj->anim->master->flags & EGS_MASTER_HMD) && !(gobj->anim->flags & EGS_ANIM_UNPOSED) &&
         gobj->move != NULL) {
-        f = gobj->anim->frames[0];
+        f = gobj->anim->data.frames[0];
         p.vx = f->matrix.t[0];
         p.vy = f->matrix.t[1];
         p.vz = f->matrix.t[2];
         p.vy = -p.vy;
         min = max = p.vy;
         for (i = 1; i < 15; i++) {
-            f = gobj->anim->frames[i];
+            f = gobj->anim->data.frames[i];
             p.vx = f->matrix.t[0];
             p.vy = f->matrix.t[1];
             p.vz = f->matrix.t[2];
@@ -502,13 +503,13 @@ inline void MovementGobjUpdateBounds(Gobj *gobj) {
     MoveInfo *move = (gobj)->move;
     VECTOR lowest;
     struct {
-        VECTOR box[2];
+        EGSBox box;
         SVECTOR points[8];
     } bp;
     MATRIX m;
     MATRIX *src;
     VECTOR *low;
-    VECTOR *b;
+    EGSBox *b;
     s32 t;
     s32 i;
 
@@ -520,7 +521,7 @@ inline void MovementGobjUpdateBounds(Gobj *gobj) {
         return;
     }
     low = &lowest;
-    src = (MATRIX *)gobj->anim->frame;
+    src = &gobj->anim->frame->matrix;
     m.m[0][0] = src->m[0][0];
     m.m[0][1] = -src->m[0][1];
     m.m[0][2] = src->m[0][2];
@@ -533,11 +534,11 @@ inline void MovementGobjUpdateBounds(Gobj *gobj) {
     m.t[0] = src->t[0];
     m.t[1] = -src->t[1];
     m.t[2] = src->t[2];
-    b = bp.box;
+    b = &bp.box;
     EGSAnimGetBox(gobj->anim, 0, b);
-    t = bp.box[0].vy;
-    bp.box[0].vy = -bp.box[1].vy;
-    bp.box[1].vy = -t;
+    t = bp.box.min.vy;
+    bp.box.min.vy = -bp.box.max.vy;
+    bp.box.max.vy = -t;
     EGSGeometry_GetBoxPoints(b, bp.points, &m);
     lowest.vx = bp.points[0].vx;
     lowest.vy = bp.points[0].vy;
@@ -673,14 +674,14 @@ s32 MovementGobjUpdateMovement(Gobj *gobj, u8 translation, u8 rotation) {
 
 void iMovementUpdate1(void) {
     Gobj *gobj;
-    GameObjectAnim *anim;
+    EGSAnim *anim;
     MoveInfo *move;
     s16 frozen;
 
     for (gobj = mMovementList; gobj != NULL; gobj = move->next) {
         anim = gobj->anim;
         move = (gobj)->move;
-        frozen = ((anim->model->flags & GOBJ_MODEL_FLAG_400000) && ((anim->unk00[8] & 0x10) || move == NULL)) ||
+        frozen = ((anim->master->flags & EGS_MASTER_HMD) && ((anim->flags & EGS_ANIM_UNPOSED) || move == NULL)) ||
                  move->frozen;
         if (!frozen) {
             MovementGobjUpdatePosition(gobj, 0, 1);
@@ -716,17 +717,17 @@ static inline void iMovementLowest(Gobj *gobj) {
     MoveInfo *move = (gobj)->move;
     VECTOR lowest;
     struct {
-        VECTOR box[2];
+        EGSBox box;
         SVECTOR points[8];
     } bp;
     MATRIX m;
     MATRIX *src;
     VECTOR *low;
-    VECTOR *b;
+    EGSBox *b;
     s32 t;
     s32 i;
 
-    b = bp.box;
+    b = &bp.box;
     if (gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) {
         MovementCharacterUpdateBounds(gobj);
         return;
@@ -735,7 +736,7 @@ static inline void iMovementLowest(Gobj *gobj) {
         return;
     }
     low = &lowest;
-    src = (MATRIX *)gobj->anim->frame;
+    src = &gobj->anim->frame->matrix;
     m.m[0][0] = src->m[0][0];
     m.m[0][1] = -src->m[0][1];
     m.m[0][2] = src->m[0][2];
@@ -749,9 +750,9 @@ static inline void iMovementLowest(Gobj *gobj) {
     m.t[1] = -src->t[1];
     m.t[2] = src->t[2];
     EGSAnimGetBox(gobj->anim, 0, b);
-    t = bp.box[0].vy;
-    bp.box[0].vy = -bp.box[1].vy;
-    bp.box[1].vy = -t;
+    t = bp.box.min.vy;
+    bp.box.min.vy = -bp.box.max.vy;
+    bp.box.max.vy = -t;
     EGSGeometry_GetBoxPoints(b, bp.points, &m);
     lowest.vx = bp.points[0].vx;
     lowest.vy = bp.points[0].vy;
@@ -862,8 +863,8 @@ void iMovementUpdate5(void) {
 
 static inline s32 iMovementFrozen(Gobj *gobj, MoveInfo *move) {
     s32 frozen = 0;
-    if (((gobj->anim->model->flags & GOBJ_MODEL_FLAG_400000) &&
-         ((gobj->anim->unk00[8] & 0x10) || gobj->move == NULL)) ||
+    if (((gobj->anim->master->flags & EGS_MASTER_HMD) &&
+         ((gobj->anim->flags & EGS_ANIM_UNPOSED) || gobj->move == NULL)) ||
         move->frozen) {
         frozen = 1;
     }

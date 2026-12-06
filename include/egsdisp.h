@@ -99,6 +99,56 @@ typedef struct EGSLineF {
     /* 0x14 */ u32 xy1;
 } EGSLineF;
 
+/* Flat triangle (EGSDisplayBuildPoly3F) */
+typedef struct EGSPolyF3 {
+    /* 0x00 */ EGSListNode *node; /* in EGSCamera.polys, NULL while not displayed */
+    /* 0x04 */ u32 pri;   /* OT depth */
+    /* 0x08 */ u32 tag;   /* 4 << 24 */
+    /* 0x0C */ u32 color; /* 0x20 << 24 | bgr */
+    /* 0x10 */ u32 xy0;   /* y << 16 | x */
+    /* 0x14 */ u32 xy1;
+    /* 0x18 */ u32 xy2;
+} EGSPolyF3;
+
+/* Gouraud triangle (EGSDisplayBuildPoly3G) */
+typedef struct EGSPolyG3 {
+    /* 0x00 */ EGSListNode *node; /* in EGSCamera.polys, NULL while not displayed */
+    /* 0x04 */ u32 pri; /* OT depth */
+    /* 0x08 */ u32 tag; /* 6 << 24 */
+    /* 0x0C */ u32 c0;  /* 0x30 << 24 | bgr */
+    /* 0x10 */ u32 xy0; /* y << 16 | x */
+    /* 0x14 */ u32 c1;
+    /* 0x18 */ u32 xy1;
+    /* 0x1C */ u32 c2;
+    /* 0x20 */ u32 xy2;
+} EGSPolyG3;
+
+/* Flat quad (EGSDisplayBuildPoly4F) */
+typedef struct EGSPolyF4 {
+    /* 0x00 */ EGSListNode *node; /* in EGSCamera.polys, NULL while not displayed */
+    /* 0x04 */ u32 pri;   /* OT depth */
+    /* 0x08 */ u32 tag;   /* 5 << 24 */
+    /* 0x0C */ u32 color; /* 0x28 << 24 | bgr */
+    /* 0x10 */ u32 xy[4]; /* y << 16 | x */
+    /* 0x20 */ u32 abr;   /* semi-transparency rate, 4: opaque */
+} EGSPolyF4;
+
+/* Gouraud quad (EGSDisplayBuildPoly4G) */
+typedef struct EGSPolyG4 {
+    /* 0x00 */ EGSListNode *node; /* in EGSCamera.polys, NULL while not displayed */
+    /* 0x04 */ u32 pri; /* OT depth */
+    /* 0x08 */ u32 tag; /* 8 << 24 */
+    /* 0x0C */ u32 c0;  /* 0x38 << 24 | bgr */
+    /* 0x10 */ u32 xy0; /* y << 16 | x */
+    /* 0x14 */ u32 c1;
+    /* 0x18 */ u32 xy1;
+    /* 0x1C */ u32 c2;
+    /* 0x20 */ u32 xy2;
+    /* 0x24 */ u32 c3;
+    /* 0x28 */ u32 xy3;
+    /* 0x2C */ u32 abr; /* semi-transparency rate, 4: opaque */
+} EGSPolyG4;
+
 /* Texture animation: copies frames of a strip to a VRAM rectangle (0x18 bytes). */
 typedef struct EGSTexAnim {
     /* 0x00 */ EGSListNode *node; /* in gTextureAnimationList */

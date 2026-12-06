@@ -219,10 +219,6 @@ static u8 mHostageLost;
 
 extern void *gHitNPCCallback;
 
-typedef struct DisplayAnim {
-    /* 0x00 */ u8 unk00[0x14];
-    /* 0x14 */ u16 id; /* low 10 bits object id, 0x2000: a game object */
-} DisplayAnim;
 
 
 /* Written as separate tests so cc1 doesn't merge the bit checks into one mask. */
@@ -267,8 +263,8 @@ static void ParkCountdownEndCallback(void) {
 
     if (gObjectives == NULL || !(gObjectives->parametersFailed & OBJ_BIT(PARAM_BOMBS_UNDAMAGED))) {
         for (node = gCamera->display->anims; node != NULL; node = node->next) {
-            id = ((DisplayAnim *)node->data)->id;
-            if ((id & 0x2000) && (id &= 0x3FF) != GOBJ_ID_666) {
+            id = (u16)((EGSAnim *)node->data)->owner;
+            if ((id & EGS_ANIM_OWNER_GOBJ) && (id &= EGS_ANIM_OWNER_INDEX) != GOBJ_ID_666) {
                 if (gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == GOBJ_TYPE_BOMB) {
                     rt = gameObjectsInfo[id].runtime;
                     if (!(rt->flags1 & GOBJ_FLAG1_DEFUSED) && rt->healthInfo->health > 0) {

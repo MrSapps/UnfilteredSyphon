@@ -35,29 +35,7 @@ typedef struct DISPENV {
     /* 0x10 */ u8 isinter, isrgb24, pad0, pad1;
 } DISPENV;
 
-typedef struct GsBOXF {
-    /* 0x00 */ u32 attribute;
-    /* 0x04 */ s16 x, y;
-    /* 0x08 */ u16 w, h;
-    /* 0x0C */ u8 r, g, b;
-} GsBOXF;
-
-typedef struct DR_AREA {
-    /* 0x00 */ u32 tag;
-    /* 0x04 */ u32 code[2];
-} DR_AREA;
-
-typedef struct DR_TPAGE {
-    /* 0x00 */ u32 tag;
-    /* 0x04 */ u32 code[1];
-} DR_TPAGE;
-
-typedef struct DR_MODE {
-    /* 0x00 */ u32 tag;
-    /* 0x04 */ u32 code[2];
-} DR_MODE;
-
-/* libgs/libgpu calls on the types above (psyq.h has neither) */
+/* libgs/libgpu calls on psyq.h's drawing primitives */
 void GsSortBoxFill(GsBOXF *box, GsOT *ot, u16 pri);
 void SetDrawArea(DR_AREA *p, RECT *r);
 void SetDrawMode(DR_MODE *p, s32 dfe, s32 dtd, u16 tpage, RECT *tw);
@@ -141,7 +119,7 @@ extern s16 gCurrentCamera;
 extern VECTOR gPCGouraudLight;
 extern MATRIX gCameraWSMatrix;
 u8 gRunFlag; /* common, $gp */
-extern u32 gImageColors[6]; /* GPU code + colour word of each infrared image layer */
+
 extern const VECTOR mDisplayUpVector; /* up vector */
 s32 gSubsectorsSorted; /* common, $gp */
 s32 gSubsectorPolysSorted; /* common, $gp */
@@ -184,7 +162,7 @@ extern void (*gFadeCallback)();
 s32 gGabeCache; /* common, $gp */
 extern HMDCacheEntry *D_8011045C; /* ((HMDCacheList *)&gGabeCache)->entries */
 extern HMDCacheEntry gGabeCacheEntry;
-extern char mEGSDisplaySourceFile[];
+static const char mEGSDisplaySourceFile[12]; /* __FILE__, defined below where cc1 emitted it */
 extern const GsBOXF mVideoBorderBox; /* video-mode border box */
 extern u16 gCameraID;
 extern s32 gFlashEffect;
@@ -255,7 +233,8 @@ u16 *EGSDisplayGetSectorLightArray(s32 info);
 
 extern EGSFaceNode gFaceList[EGS_FACE_POOL_SIZE]; /* face cache */
 
-/* .sdata (0x8010FDA0 gLRTick before it is unreferenced and stays in the splat blob) */
+/* .sdata */
+s32 gLRTick = -1; /* unreferenced */
 s32 gGameTick = 0;
 u16 gCameraID = 0;
 s16 gCurrentCamera = 0;
@@ -1139,7 +1118,7 @@ void EGSDisplaySortFogScrim(GsOT *ot) {
     GsOUT_PACKET_P = pkt;
 }
 
-INCLUDE_RODATA("asm/main/nonmatchings/egsdisp", mEGSDisplaySourceFile);
+static const char mEGSDisplaySourceFile[12] = "s/egsdisp.c";
 
 /* Keys: c0 is fd reused (stack 0x30); tags is gImageColors[i]; camera and image loops share `i`,
  * `j` is both the % 5 index and the level index; `e = gFLArray; n = gFLCount; e += n;` order. */

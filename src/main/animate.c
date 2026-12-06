@@ -375,12 +375,12 @@ void iAnimateAimTrack(AnimSlot *slot) {
 
     EGSFrameUpdateHierarchy(gobj->anim->frame);
     root = gobj->anim->frame;
-    base = gobj->anim->frames[14];
-    spine = gobj->anim->frames[13];
-    headBone = gobj->anim->frames[0];
-    upperArm = gobj->anim->frames[11];
-    foreArm = gobj->anim->frames[9];
-    hand = gobj->anim->frames[8];
+    base = gobj->anim->data.frames[14];
+    spine = gobj->anim->data.frames[13];
+    headBone = gobj->anim->data.frames[0];
+    upperArm = gobj->anim->data.frames[11];
+    foreArm = gobj->anim->data.frames[9];
+    hand = gobj->anim->data.frames[8];
     __asm__("" : : "r"(spine));
     __asm__("" : : "r"(spine));
     __asm__("" : : "r"(root));
@@ -900,7 +900,7 @@ void iAnimateAimTrack(AnimSlot *slot) {
                 VECTOR dir;
                 VECTOR axis;
 
-                wrist = gobj->anim->frames[3];
+                wrist = gobj->anim->data.frames[3];
                 EGSFrameUpdateNode(wrist);
                 GET_POS_YUP(&wrist->matrix, wristPos);
                 GET_POS_YUP(&hand->matrix, handPos);
@@ -1038,8 +1038,8 @@ void AnimateProcess(u8 paused) {
             continue;
         }
         if (mAnimSlots[i].aimRequest) {
-            if ((gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) && (gobj->anim->model->flags & EGS_MASTER_HMD) &&
-                !(gobj->anim->unk00[8] & EGS_ANIM_UNPOSED) && gobj->move) {
+            if ((gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) && (gobj->anim->master->flags & EGS_MASTER_HMD) &&
+                !(gobj->anim->flags & EGS_ANIM_UNPOSED) && gobj->move) {
                 s32 one = 1;
                 if (mAnimSlots[i].aimTarget == one) { /* AIM_TARGET_GOBJ */
                     LOSGetGobjLOSTestPoint((GameObjectRuntime *)mAnimSlots[i].aimPoint.vx, &mAnimSlots[i].aimPoint);
@@ -1301,39 +1301,39 @@ void AnimateGobjElectrocute(GameObjectRuntime *gobj) {
     s32 i;
     EGSFrame *bone;
 
-    if ((gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) && (gobj->anim->model->flags & EGS_MASTER_HMD) &&
-        !(gobj->anim->unk00[8] & EGS_ANIM_UNPOSED) && gobj->move) {
+    if ((gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) && (gobj->anim->master->flags & EGS_MASTER_HMD) &&
+        !(gobj->anim->flags & EGS_ANIM_UNPOSED) && gobj->move) {
         i = 0;
-        iAnimateRestoreWorldRotation(gobj->anim->frames[14], &mElectrocuteHeadPrev, &mElectrocuteHeadWorld);
-        iAnimateRestoreWorldRotation(gobj->anim->frames[6], &mElectrocuteHand1Prev, &mElectrocuteHand1World);
-        iAnimateRestoreWorldRotation(gobj->anim->frames[12], &mElectrocuteHand2Prev, &mElectrocuteHand2World);
+        iAnimateRestoreWorldRotation(gobj->anim->data.frames[14], &mElectrocuteHeadPrev, &mElectrocuteHeadWorld);
+        iAnimateRestoreWorldRotation(gobj->anim->data.frames[6], &mElectrocuteHand1Prev, &mElectrocuteHand1World);
+        iAnimateRestoreWorldRotation(gobj->anim->data.frames[12], &mElectrocuteHand2Prev, &mElectrocuteHand2World);
         EGSFrameUpdateHierarchy(gobj->anim->frame);
-        m1.m[0][0] = gobj->anim->frames[6]->matrix.m[0][0];
-        m1.m[0][1] = -gobj->anim->frames[6]->matrix.m[0][1];
-        m1.m[0][2] = gobj->anim->frames[6]->matrix.m[0][2];
-        m1.m[1][0] = -gobj->anim->frames[6]->matrix.m[1][0];
-        m1.m[1][1] = gobj->anim->frames[6]->matrix.m[1][1];
-        m1.m[1][2] = -gobj->anim->frames[6]->matrix.m[1][2];
-        m1.m[2][0] = gobj->anim->frames[6]->matrix.m[2][0];
-        m1.m[2][1] = -gobj->anim->frames[6]->matrix.m[2][1];
-        m1.m[2][2] = gobj->anim->frames[6]->matrix.m[2][2];
-        m1.t[0] = gobj->anim->frames[6]->matrix.t[0];
-        m1.t[1] = -gobj->anim->frames[6]->matrix.t[1];
-        m1.t[2] = gobj->anim->frames[6]->matrix.t[2];
-        m2.m[0][0] = gobj->anim->frames[12]->matrix.m[0][0];
-        m2.m[0][1] = -gobj->anim->frames[12]->matrix.m[0][1];
-        m2.m[0][2] = gobj->anim->frames[12]->matrix.m[0][2];
-        m2.m[1][0] = -gobj->anim->frames[12]->matrix.m[1][0];
-        m2.m[1][1] = gobj->anim->frames[12]->matrix.m[1][1];
-        m2.m[1][2] = -gobj->anim->frames[12]->matrix.m[1][2];
-        m2.m[2][0] = gobj->anim->frames[12]->matrix.m[2][0];
-        m2.m[2][1] = -gobj->anim->frames[12]->matrix.m[2][1];
-        m2.m[2][2] = gobj->anim->frames[12]->matrix.m[2][2];
-        m2.t[0] = gobj->anim->frames[12]->matrix.t[0];
-        m2.t[1] = -gobj->anim->frames[12]->matrix.t[1];
-        m2.t[2] = gobj->anim->frames[12]->matrix.t[2];
+        m1.m[0][0] = gobj->anim->data.frames[6]->matrix.m[0][0];
+        m1.m[0][1] = -gobj->anim->data.frames[6]->matrix.m[0][1];
+        m1.m[0][2] = gobj->anim->data.frames[6]->matrix.m[0][2];
+        m1.m[1][0] = -gobj->anim->data.frames[6]->matrix.m[1][0];
+        m1.m[1][1] = gobj->anim->data.frames[6]->matrix.m[1][1];
+        m1.m[1][2] = -gobj->anim->data.frames[6]->matrix.m[1][2];
+        m1.m[2][0] = gobj->anim->data.frames[6]->matrix.m[2][0];
+        m1.m[2][1] = -gobj->anim->data.frames[6]->matrix.m[2][1];
+        m1.m[2][2] = gobj->anim->data.frames[6]->matrix.m[2][2];
+        m1.t[0] = gobj->anim->data.frames[6]->matrix.t[0];
+        m1.t[1] = -gobj->anim->data.frames[6]->matrix.t[1];
+        m1.t[2] = gobj->anim->data.frames[6]->matrix.t[2];
+        m2.m[0][0] = gobj->anim->data.frames[12]->matrix.m[0][0];
+        m2.m[0][1] = -gobj->anim->data.frames[12]->matrix.m[0][1];
+        m2.m[0][2] = gobj->anim->data.frames[12]->matrix.m[0][2];
+        m2.m[1][0] = -gobj->anim->data.frames[12]->matrix.m[1][0];
+        m2.m[1][1] = gobj->anim->data.frames[12]->matrix.m[1][1];
+        m2.m[1][2] = -gobj->anim->data.frames[12]->matrix.m[1][2];
+        m2.m[2][0] = gobj->anim->data.frames[12]->matrix.m[2][0];
+        m2.m[2][1] = -gobj->anim->data.frames[12]->matrix.m[2][1];
+        m2.m[2][2] = gobj->anim->data.frames[12]->matrix.m[2][2];
+        m2.t[0] = gobj->anim->data.frames[12]->matrix.t[0];
+        m2.t[1] = -gobj->anim->data.frames[12]->matrix.t[1];
+        m2.t[2] = gobj->anim->data.frames[12]->matrix.t[2];
         for (; i < 15; i++) {
-            bone = gobj->anim->frames[i];
+            bone = gobj->anim->data.frames[i];
             jitter.vx = (rand() & 0xFF) - 0x80;
             jitter.vy = (rand() & 0xFF) - 0x80;
             jitter.vz = (rand() & 0xFF) - 0x80;
@@ -1349,12 +1349,12 @@ void AnimateGobjElectrocute(GameObjectRuntime *gobj) {
             EGSFrameSetRotationParentYXZ(bone, &rot);
         }
         EGSFrameUpdateHierarchy(gobj->anim->frame);
-        EGSFrameSetMatrix(gobj->anim->frames[6], NULL, &m1);
-        EGSFrameSetMatrix(gobj->anim->frames[12], NULL, &m2);
+        EGSFrameSetMatrix(gobj->anim->data.frames[6], NULL, &m1);
+        EGSFrameSetMatrix(gobj->anim->data.frames[12], NULL, &m2);
         EGSFrameUpdateHierarchy(gobj->anim->frame);
-        iAnimateGetWorldMatrixYUp(gobj->anim->frames[14], &mElectrocuteHeadPrev);
-        iAnimateGetWorldMatrixYUp(gobj->anim->frames[6], &mElectrocuteHand1Prev);
-        iAnimateGetWorldMatrixYUp(gobj->anim->frames[12], &mElectrocuteHand2Prev);
+        iAnimateGetWorldMatrixYUp(gobj->anim->data.frames[14], &mElectrocuteHeadPrev);
+        iAnimateGetWorldMatrixYUp(gobj->anim->data.frames[6], &mElectrocuteHand1Prev);
+        iAnimateGetWorldMatrixYUp(gobj->anim->data.frames[12], &mElectrocuteHand2Prev);
     }
 }
 
@@ -1373,8 +1373,8 @@ void iAnimateAimPose(AnimSlot *slot) {
 
     gobj = slot->gobj;
     paused = slot->paused;
-    if (!((gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) && (gobj->anim->model->flags & EGS_MASTER_HMD) &&
-          !(gobj->anim->unk00[8] & EGS_ANIM_UNPOSED) && gobj->move)) {
+    if (!((gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) && (gobj->anim->master->flags & EGS_MASTER_HMD) &&
+          !(gobj->anim->flags & EGS_ANIM_UNPOSED) && gobj->move)) {
         return;
     }
     spine = sAnimZeroVector;
@@ -1424,9 +1424,9 @@ void iAnimateAimPose(AnimSlot *slot) {
                 bone = NULL;
                 cur = sAnimZeroVector;
                 if (aimType == 1) {
-                    bone = gobj->anim->frames[11];
+                    bone = gobj->anim->data.frames[11];
                 } else if (aimType == 2) {
-                    bone = gobj->anim->frames[8];
+                    bone = gobj->anim->data.frames[8];
                 }
                 bonePos.vx = bone->matrix.t[0];
                 bonePos.vy = bone->matrix.t[1];
@@ -1487,7 +1487,7 @@ void iAnimateAimPose(AnimSlot *slot) {
             rot.vx += spine.vx;
             rot.vy += spine.vy;
             rot.vz += spine.vz;
-            EGSFrameSetRotationParentYXZ(gobj->anim->frames[13], &rot);
+            EGSFrameSetRotationParentYXZ(gobj->anim->data.frames[13], &rot);
             }
         }
         if (head.vx != 0 || head.vy != 0 || head.vz != 0 || (aiming && aimType == 1)) {
@@ -1499,7 +1499,7 @@ void iAnimateAimPose(AnimSlot *slot) {
             rot.vx += head.vx;
             rot.vy += head.vy;
             rot.vz += head.vz;
-            EGSFrameSetRotationParentYXZ(gobj->anim->frames[9], &rot);
+            EGSFrameSetRotationParentYXZ(gobj->anim->data.frames[9], &rot);
         }
     } else {
         if (aiming) {
@@ -1511,9 +1511,9 @@ void iAnimateAimPose(AnimSlot *slot) {
             bone = NULL;
             ang = slot->aimAngle;
             if (aimType == 1) {
-                bone = gobj->anim->frames[11];
+                bone = gobj->anim->data.frames[11];
             } else if (aimType == 2) {
-                bone = gobj->anim->frames[8];
+                bone = gobj->anim->data.frames[8];
             }
             AnimRotMatrix(&ang, &m);
             if (aimType == 1) {

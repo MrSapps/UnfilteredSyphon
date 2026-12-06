@@ -13,6 +13,8 @@ static const char mEmptyString[] = "";
 #include "egsdisp.h"
 #include "egsdebug.h"
 #include "stream.h"
+#include "egsdisp.h"
+#include "egstex.h"
 
 /*
  * title.ovl: the title screen menu and the memory card load/save screens
@@ -136,56 +138,16 @@ typedef struct TitleColor {
     u8 r, g, b, cd;
 } TitleColor;
 
-typedef struct EGSSprite {
-    /* 0x00 */ u8 unk00[0x14];
-    /* 0x14 */ TitleRGB color;
-    /* 0x17 */ u8 unk17[0x11];
-    /* 0x28 */ u32 link; /* display list link, 0 when not displayed */
-} EGSSprite; /* size 0x2C */
 
-typedef struct EGSTexture {
-    /* 0x00 */ void *data;
-    /* 0x04 */ u8 unk04[0x2C];
-} EGSTexture; /* size 0x30 */
 
-/* egstex.h is not included: this file has its own view of its types */
-void EGSTextureCreate(EGSTexture *tex);
-void EGSTextureLoad(EGSTexture *tex);
-void EGSTextureCreateSprite(EGSTexture *tex, EGSSprite *sprite, s32 x, s32 y, s32 arg4, s32 arg5);
-void EGSTextureSetSpriteTransparency(EGSSprite *sprite, s32 on);
 
-/* EGSDisplay primitives: a list link and a type, then the GPU packet. */
-typedef struct TitlePolyF4 {
-    /* 0x00 */ void *next;
-    /* 0x04 */ s32 type;
-    /* 0x08 */ u32 tag;
-    /* 0x0C */ union {
-        u32 word;
-        struct {
-            u8 r, g, b, code;
-        } c;
-    } rgbc;
-    /* 0x10 */ s32 xy0;
-    /* 0x14 */ s32 xy1;
-    /* 0x18 */ s32 xy2;
-    /* 0x1C */ s32 xy3;
-    /* 0x20 */ s32 unk20;
-} TitlePolyF4; /* size 0x24 */
 
-typedef struct TitleLineF2 {
-    /* 0x00 */ void *next;
-    /* 0x04 */ s32 type;
-    /* 0x08 */ u32 tag;
-    /* 0x0C */ u32 rgbc;
-    /* 0x10 */ s32 xy0;
-    /* 0x14 */ s32 xy1;
-} TitleLineF2; /* size 0x18 */
 
 #define XY(x, y) (((x) & 0xFFFF) | ((y) << 16))
 
 /* EGSDisplay primitive (0x28 bytes) */
 typedef struct TitleBackground {
-    /* 0x00 */ void *next;
+    /* 0x00 */ EGSListNode *node; /* in EGSCamera.polys, NULL while not displayed */
     /* 0x04 */ u8 unk04[0x24];
 } TitleBackground;
 
@@ -224,10 +186,10 @@ typedef struct SyphonHeader {
 
 /* .bss */
 static s32 mCardOpQueue[10];             /* card op queue (ring) */
-static TitlePolyF4 mCardOutline[13];     /* memory card outline */
-static TitleLineF2 mCardOutlineEdges[13][2];  /* memory card outline edges */
-static TitleLineF2 mCardGrid[30];     /* memory card grid */
-static TitlePolyF4 mSelectionHighlight;         /* selection highlight */
+static EGSPolyF4 mCardOutline[13];     /* memory card outline */
+static EGSLineF mCardOutlineEdges[13][2];  /* memory card outline edges */
+static EGSLineF mCardGrid[30];     /* memory card grid */
+static EGSPolyF4 mSelectionHighlight;         /* selection highlight */
 
 /* commons: psylink lays them out after the .bss */
 RECT mTitleSelection[3]; /* highlight: current, target, step (10.6 fixed point) */
@@ -446,12 +408,12 @@ u8 AnimateMemCardScreen(u8 on, s32 frame) {
     s32 x;
     s32 nPolys;
     s32 nLines;
-    TitleLineF2 *line;
+    EGSLineF *line;
 
     if (frame <= 0 && on) {
         const s32 (*pt)[2] = mCardOutlinePoints;
-        TitlePolyF4 *poly = mCardOutline;
-        TitleLineF2 *edge = mCardOutlineEdges[0];
+        EGSPolyF4 *poly = mCardOutline;
+        EGSLineF *edge = mCardOutlineEdges[0];
 
         line = mCardGrid;
         for (i = 0; i < ARRAY_COUNT(mCardOutline); i++, pt++) {
@@ -460,26 +422,26 @@ u8 AnimateMemCardScreen(u8 on, s32 frame) {
             nextOuter = pt[1][0];
             nextInner = pt[1][1];
             EGSDisplayBuildPoly4F(poly, CARD_FILL_COLOR, pt[0][0], pt[0][1], nextOuter, nextInner);
-            poly->type = 2;
+            poly->pri = 2;
             poly++;
             EGSDisplayBuildLineF(edge, CARD_EDGE_COLOR, pt[0][0], nextOuter);
-            edge->type = 1;
+            edge->pri = 1;
             edge++;
             EGSDisplayBuildLineF(edge, CARD_EDGE_COLOR, pt[0][1], nextInner);
-            edge->type = 1;
+            edge->pri = 1;
             edge++;
         }
         for (i = 0; i < 20; i++) {
             x = i * 12 - 118;
             EGSDisplayBuildLineF(line, CARD_GRID_COLOR, XY(x, -42), XY(x, 38));
-            line->type = 7;
+            line->pri = 7;
             line++;
         }
         for (i = 0; i < 8; i++) {
             x = i * 10 - 37;
             /* (u16)x: the and blocks loop.c's x << 16 giv, combine folds it away later */
             EGSDisplayBuildLineF(line, CARD_GRID_COLOR, XY(-124, (u16)x), XY(120, (u16)x));
-            line->type = 7;
+            line->pri = 7;
             line++;
         }
         EGSDisplayBuildLineF(line++, CARD_EDGE_COLOR, XY(-11, 48), XY(128, 48));
@@ -492,18 +454,18 @@ u8 AnimateMemCardScreen(u8 on, s32 frame) {
         nPolys = ARRAY_COUNT(mCardOutline) * frame / 12;
         nLines = ARRAY_COUNT(mCardGrid) * frame / 12;
         {
-            TitlePolyF4 *polys = mCardOutline;
+            EGSPolyF4 *polys = mCardOutline;
 
             for (i = 0; i < nPolys; i++) {
-                if (polys[i].next == NULL) {
+                if (polys[i].node == NULL) {
                     EGSDisplayAddPoly(gTextCamera, &polys[i]);
                 } else {
-                    mCardOutline[i].rgbc.word = RGBC(GP0_POLY_F4, CARD_FILL_COLOR);
+                    mCardOutline[i].color = RGBC(GP0_POLY_F4, CARD_FILL_COLOR);
                 }
                 {
-                    TitleLineF2 *e = mCardOutlineEdges[i];
+                    EGSLineF *e = mCardOutlineEdges[i];
 
-                    if (e->next == NULL) {
+                    if (e->node == NULL) {
                         EGSDisplayAddPoly(gTextCamera, e);
                         EGSDisplayAddPoly(gTextCamera, &mCardOutlineEdges[i][1]);
                     }
@@ -511,13 +473,13 @@ u8 AnimateMemCardScreen(u8 on, s32 frame) {
             }
         }
         {
-            TitleLineF2 *lines = mCardGrid;
+            EGSLineF *lines = mCardGrid;
 
             for (i = 0; i < nLines; i++) {
-                if (lines[i].next == NULL) {
+                if (lines[i].node == NULL) {
                     EGSDisplayAddPoly(gTextCamera, &lines[i]);
                 } else {
-                    mCardGrid[i].rgbc = RGBC(GP0_LINE_F2, CARD_GRID_COLOR);
+                    mCardGrid[i].color = RGBC(GP0_LINE_F2, CARD_GRID_COLOR);
                 }
             }
         }
@@ -525,9 +487,9 @@ u8 AnimateMemCardScreen(u8 on, s32 frame) {
         nPolys = ARRAY_COUNT(mCardOutline) - ARRAY_COUNT(mCardOutline) * frame / 12;
         nLines = ARRAY_COUNT(mCardGrid) - ARRAY_COUNT(mCardGrid) * frame / 12;
         for (i = 0; i < nPolys; i++) {
-            TitlePolyF4 *poly = &mCardOutline[i];
+            EGSPolyF4 *poly = &mCardOutline[i];
 
-            if (poly->next != NULL) {
+            if (poly->node != NULL) {
                 EGSDisplayDeletePoly(gTextCamera, poly);
                 EGSDisplayDeletePoly(gTextCamera, &mCardOutlineEdges[i][0]);
                 EGSDisplayDeletePoly(gTextCamera, &mCardOutlineEdges[i][1]);
@@ -535,25 +497,25 @@ u8 AnimateMemCardScreen(u8 on, s32 frame) {
         }
         for (i = 0; i < nLines; i++) {
             line = &mCardGrid[i];
-            if (line->next != NULL) {
+            if (line->node != NULL) {
                 EGSDisplayDeletePoly(gTextCamera, line);
             }
         }
     }
     if (nPolys < ARRAY_COUNT(mCardOutline)) {
-        TitlePolyF4 *poly;
+        EGSPolyF4 *poly;
 
-        mCardOutline[nPolys].rgbc.word = RGBC(GP0_POLY_F4, CARD_GLOW_COLOR);
+        mCardOutline[nPolys].color = RGBC(GP0_POLY_F4, CARD_GLOW_COLOR);
         poly = &mCardOutline[nPolys];
-        if (poly->next == NULL) {
+        if (poly->node == NULL) {
             EGSDisplayAddPoly(gTextCamera, poly);
         }
     }
     if (nLines < ARRAY_COUNT(mCardGrid)) {
-        TitleLineF2 *last = &mCardGrid[nLines];
+        EGSLineF *last = &mCardGrid[nLines];
 
-        last->rgbc = RGBC(GP0_LINE_F2, CARD_GLOW_COLOR2);
-        if (last->next == NULL) {
+        last->color = RGBC(GP0_LINE_F2, CARD_GLOW_COLOR2);
+        if (last->node == NULL) {
             EGSDisplayAddPoly(gTextCamera, last);
         }
     }
@@ -585,10 +547,10 @@ static void TitleSelectionStep(void) {
     y = mTitleSelection[SEL_CUR].y >> 6;
     x2 = x + (mTitleSelection[SEL_CUR].w >> 6);
     y2 = y + (mTitleSelection[SEL_CUR].h >> 6);
-    mSelectionHighlight.xy0 = XY(x, y);
-    mSelectionHighlight.xy1 = XY(x2, y);
-    mSelectionHighlight.xy2 = XY(x, y2);
-    mSelectionHighlight.xy3 = XY(x2, y2);
+    mSelectionHighlight.xy[0] = XY(x, y);
+    mSelectionHighlight.xy[1] = XY(x2, y);
+    mSelectionHighlight.xy[2] = XY(x, y2);
+    mSelectionHighlight.xy[3] = XY(x2, y2);
 }
 
 /* Pushes the current mode and switches to a new one. */
@@ -631,8 +593,8 @@ static void TitleOpen(void) {
     mTitleSprites = EGSDisplayPacketAreaMalloc(0x2418);
     TextSpriteInitialize(mTitleSprites, 0xD2);
     EGSDisplayBuildPoly4F(&mSelectionHighlight, 0xB46450, 0, 0, 0, 0);
-    mSelectionHighlight.type = 1;
-    mSelectionHighlight.rgbc.c.code |= GP0_SEMI_TRANS;
+    mSelectionHighlight.pri = 1;
+    ((P_TAG *)&mSelectionHighlight.tag)->code |= GP0_SEMI_TRANS;
     EGSDisplayAddPoly(gTextCamera, &mSelectionHighlight);
     for (i = 0; i < 3; i++) {
         RECT_XY(mTitleSelection[i]) = RECT_WH(mTitleSelection[i]) = 0;
@@ -646,7 +608,7 @@ static void TitleClose(void) {
     InterfaceSetMode(IFACE_MODE_NONE);
     TextRemoveWindowNow(mTitleWindow);
     EGSDisplayPacketAreaFree();
-    if (bkgd.next != NULL) {
+    if (bkgd.node != NULL) {
         EGSDisplayDeletePoly(gInterfaceWindow, &bkgd);
     }
 }
@@ -879,21 +841,21 @@ static void CardStartOp(s32 op) {
 }
 
 static inline void SpriteSetRGB(EGSSprite *sprite, u8 r, u8 g, u8 b) {
-    sprite->color.r = r;
-    sprite->color.g = g;
-    sprite->color.b = b;
+    sprite->r = r;
+    sprite->g = g;
+    sprite->b = b;
 }
 
 static inline void SpriteGetRGB(TitleRGB *c, EGSSprite *sprite) {
-    c->r = sprite->color.r;
-    c->g = sprite->color.g;
-    c->b = sprite->color.b;
+    c->r = sprite->r;
+    c->g = sprite->g;
+    c->b = sprite->b;
 }
 
 static inline void SpritePutRGB(EGSSprite *sprite, TitleRGB *c) {
-    sprite->color.r = c->r;
-    sprite->color.g = c->g;
-    sprite->color.b = c->b;
+    sprite->r = c->r;
+    sprite->g = c->g;
+    sprite->b = c->b;
 }
 
 /* Black, the starting colour of the menu sprites. */
@@ -908,7 +870,7 @@ static void TitleLoadMenuSprites(void) {
     s32 i;
 
     addr = mTitleSprites;
-    tex.data = mTitleSprites;
+    tex.tim = mTitleSprites;
     for (i = 0; i < 2; i++) {
         SysLoadData(files[i], &addr, 0x4000);
         EGSTextureCreate(&tex);
@@ -1123,7 +1085,7 @@ static void TitleMainShown(void) {
     {
         EGSSprite *sprites = mTitleScreenSprite;
 
-        if (sprites[0].link == 0) {
+        if (sprites[0].node == NULL) {
             EGSDisplayAddSprite(gTextCamera, &sprites[0]);
             EGSDisplayAddSprite(gTextCamera, &sprites[1]);
         }
@@ -1354,7 +1316,7 @@ void TitleExecute(void) {
     if (mTitleMode >= TITLE_MODE_NEW_GAME) {
         if (gInterfaceCurrentMode == IFACE_MODE_NONE) {
             for (i = 0; i < 2; i++) {
-                if (&mTitleScreenSprite[i].link != NULL /* always true (original bug) */) {
+                if (&mTitleScreenSprite[i].node != NULL /* always true (original bug) */) {
                     EGSDisplayDeleteSprite(gTextCamera, &mTitleScreenSprite[i]);
                 }
             }

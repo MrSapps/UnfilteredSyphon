@@ -34,19 +34,6 @@ typedef void (*CobjInfoCallback)(CobjInfo *node, s32 kind, struct GameObjectRunt
 /* CobjInfo.flags */
 #define COBJ_FLAG_TOUCH 0x2 /* MSG_TOUCH to the object when the player is inside its box */
 
-/* Axis-aligned bounds (models: GameObjectModel + 0). */
-typedef struct CobjBounds {
-    /* 0x00 */ VECTOR min;
-    /* 0x10 */ VECTOR max;
-} CobjBounds;
-
-/* Rotated box built by InitBxv2 from model bounds (0x48 bytes, GameObjectModel + 0x30). */
-typedef struct CobjBxv {
-    /* 0x00 */ s32 mode;      /* InitBxv2: 0x80; GobjLOSLoop: 0 for doors and the like, -1 otherwise */
-    /* 0x04 */ SVECTOR verts[8]; /* verts[0].pad: radius of the collision test range */
-    /* 0x44 */ s32 state;     /* -1 until InitBxv ran */
-} CobjBxv; /* size 0x48 */
-
 /* A ray: origin and full length direction. */
 typedef struct LOSRay {
     /* 0x00 */ VECTOR origin;
@@ -98,31 +85,6 @@ typedef struct CobjQuery {
     /* 0x98 */ CobjFilter nodeFilter;
 } CobjQuery; /* size 0x124 */
 
-/* GameObjectModel as the collision code sees it (fields gameobj.h does not name yet). */
-typedef struct LOSModel {
-    /* 0x00 */ CobjBounds bounds;
-    /* 0x20 */ u8 unk20[8];
-    /* 0x28 */ u32 flags; /* GameObjectModel.flags */
-    /* 0x2C */ u8 unk2C[4];
-    /* 0x30 */ CobjBxv box; /* built by InitBxv */
-} LOSModel;
-
-/* GameObjectAnim as the collision code sees it (fields gameobj.h does not name yet). */
-typedef struct LOSAnim {
-    /* 0x00 */ u8 unk00[0xB];
-    /* 0x0B */ u8 collideFlags; /* LOS_ANIM_* */
-    /* 0x0C */ struct EGSFrame *frame;
-    /* 0x10 */ LOSModel *model;
-    /* 0x14 */ u16 id; /* gameObjectsInfo index in the low 10 bits */
-    /* 0x16 */ s16 collided;
-    /* 0x18 */ struct EGSFrame **frames;
-} LOSAnim;
-
-/* LOSAnim.collideFlags */
-#define LOS_ANIM_SOLID 0x2   /* CobjAddCollisionBoxGobj solid: registered as a collision box */
-#define LOS_ANIM_BULLETS 0x4 /* CobjAddCollisionBoxGobj bullets: blocks and pushes */
-#define LOS_ANIM_ON_TRIANGLE 0x80 /* friendly.c: the ground face is a triangle */
-
 /* Terrain face as the line of sight tests it */
 typedef struct LOSTerrFace {
     /* 0x00 */ union {
@@ -149,7 +111,7 @@ typedef struct LOSHit {
     /* 0x10 */ VECTOR normal;
     /* 0x20 */ VECTOR point;
     /* 0x30 */ u8 unk30[0x18];
-    /* 0x48 */ LOSAnim *owner;
+    /* 0x48 */ struct EGSAnim *owner;
     /* 0x4C */ union {
         CobjInfo *node;    /* the list entry hit (LOS_HIT_GOBJ, LOS_HIT_WINDOW) */
         LOSTerrFace *face; /* LOS_HIT_TERRAIN */
@@ -201,7 +163,7 @@ extern CobjInfo sectorInfo;
 extern CobjInfo dummyCobjInfo;
 extern s32 losWindowCount;
 s32 CobjLoop(CobjQuery *q);
-void InitBxv2(CobjBxv *bxv, CobjBounds *bounds, s32 pad);
+void InitBxv2(CobjBxv *bxv, EGSBox *bounds, s32 pad);
 s32 CobjAddBulletCollisionBoxGobj(Gobj *gobj, u8 arg1, s32 arg2, u8 arg3);
 s32 CobjAddCollisionBoxGobj(Gobj *gobj, s32 arg1, s32 arg2, u8 solid, u8 bullets);
 s32 CobjAddWindowGobj(Gobj *gobj, u8 arg1, s32 arg2, u8 arg3);
@@ -212,7 +174,7 @@ s32 CobjRemoveCollisionBoxGobj(Gobj *gobj);
 s32 CobjRemoveWindowGobj(Gobj *gobj);
 s32 CollisionPhysicsGobj_DetectorMotion(Gobj *obj, Gobj *other, CollisionDetector *det, CollisionContact **hits, s32 count, u8 *sliding);
 void GTELOSLoop(CobjQuery *query, u8 windows, u8 arg2);
-void InitBxv(u8 *model);
+void InitBxv(EGSMasterAnim *master);
 s32 LOSGetSortOrder(void);
 void PreSortHits(CobjQuery *query);
 extern u32 losSortedCount;

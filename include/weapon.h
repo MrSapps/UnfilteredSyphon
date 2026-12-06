@@ -37,7 +37,7 @@
 /* Per-weapon constant data: gWeaponInfo[] (weapon.c), 0x20 bytes per weapon id. */
 typedef struct GameWeaponInfo {
     /* 0x00 */ char *name;   /* model file, "NAME.GMD" */
-    /* 0x04 */ struct WeaponMasterAnim *masterAnim; /* NULL: no model */
+    /* 0x04 */ struct EGSMasterAnim *masterAnim; /* NULL: no model */
     /* 0x08 */ u8 sprite;    /* nonzero for usable weapons; HUD sprite index */
     /* 0x09 */ u8 clipSize;
     /* 0x0A */ u8 startAmmo;

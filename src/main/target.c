@@ -28,7 +28,7 @@
 /* the original was built with gcc's builtin abs() */
 #define abs(x) __builtin_abs(x)
 
-/* target.c's data, defined in original order (docs/data_migration.md). */
+/* target.c's data, defined in original order (docs/data_layout.md). */
 
 /* CAS actions requested here */
 #define CAS_ACTION_AIM_SNIPER_OFF 13
@@ -118,12 +118,6 @@ typedef struct TargetPolyNode {
     /* 0x08 */ TargetPoly poly;
 } TargetPolyNode;
 
-/* GameObjectAnim +0x1C: ambient light at the gobj */
-typedef struct TargetLight {
-    /* 0x00 */ u8 unk00[4];
-    /* 0x04 */ s16 r, g, b;
-} TargetLight;
-#define GOBJ_LIGHT(rt) (*(TargetLight **)&(rt)->anim->unk1C[0])
 #define GOBJ_POLYS(rt) ((TargetPolyNode *)(rt)->anim->faceList)
 
 void TargetScoreRange(GameObjectRuntime *rt);
@@ -349,7 +343,7 @@ void TargetResetScores(TargetInfo *target) {
 void TargetCalcProb(s32 id) {
     GameObjectRuntime *rt;
     TargetInfo *target;
-    TargetLight *light;
+    EGSAnimLight *light;
     s32 penalty;
     s16 i;
 
@@ -374,10 +368,10 @@ void TargetCalcProb(s32 id) {
         }
         target->actions[i](rt);
     }
-    light = GOBJ_LIGHT(gameObjectsInfo[target->targetId].runtime);
+    light = gameObjectsInfo[target->targetId].runtime->anim->light;
     if (light->r + light->g + light->b < 0x400) {
         if (rt->id == gPlayerOffset) {
-            if (!gPlayerFlashlight.on) {
+            if (gPlayerFlashlight.node == NULL) {
                 penalty = -20;
             }
         } else {
@@ -497,7 +491,7 @@ visible:
         dir.vz = rt->anim->frame->matrix.m[2][2];
         dir.vy = -dir.vy;
     } else {
-        EGSFrameGetOrientation(rt->anim->frames[14], 0, &dir);
+        EGSFrameGetOrientation(rt->anim->data.frames[14], 0, &dir);
         dir.vx = -dir.vx;
         dir.vy = -dir.vy;
         dir.vz = -dir.vz;
@@ -830,10 +824,10 @@ void TargetAimCAS(s16 id) {
     rt = gameObjectsInfo[id].runtime;
     t = NULL;
     if (((rt->target->targetId >= 0
-          && (t = gameObjectsInfo[rt->target->targetId].runtime, !(rt->cas->flags & 0x200)) && !gPlayerFlashlight.on)
+          && (t = gameObjectsInfo[rt->target->targetId].runtime, !(rt->cas->flags & 0x200)) && gPlayerFlashlight.node == NULL)
          || (gTargetModeFlag && rt->target->targetId >= 0 && (rt->target->flags & TARGET_FLAG_IN_SIGHT)))
         && (!(t->kind == GOBJ_KIND_PLAYER || t->kind == GOBJ_KIND_NPC)
-            || ((t->anim->model->flags & GOBJ_MODEL_FLAG_400000) && !(t->anim->unk00[8] & 0x10) && t->move != NULL))
+            || ((t->anim->master->flags & EGS_MASTER_HMD) && !(t->anim->flags & EGS_ANIM_UNPOSED) && t->move != NULL))
         && t->target != NULL && t->move != NULL) {
         AnimateGobjRequestAim(rt, NULL, 0, 0);
         return;
@@ -893,7 +887,7 @@ void TargetSetCAS(s16 id, s32 action) {
             } else if (action == CAS_ACTION_TARGET_OFF) {
                 mTargetTimerList[i].id = -1;
             } else if (action == CAS_ACTION_TARGET_LOST && (u32)(gExeTick - mTargetTimerList[i].tick) >= 61 &&
-                       (id != gPlayerOffset || !gPlayerFlashlight.on)) {
+                       (id != gPlayerOffset || gPlayerFlashlight.node == NULL)) {
                 CASRequestAction(id, CAS_ACTION_TARGET_OFF);
             }
             found = 1;
@@ -947,7 +941,7 @@ void TargetAcquire(GameObjectRuntime *rt, s32 mode) {
             target->targetId = -1;
             gTargetModeFlag = 0;
         }
-        if (!(rt->cas->flags & 0x02000000) && !gPlayerFlashlight.on) {
+        if (!(rt->cas->flags & 0x02000000) && gPlayerFlashlight.node == NULL) {
             if (rt->target->targetId >= 0) {
                 CASRequestAction(rt->id, CAS_ACTION_TARGET_ON);
             } else {

@@ -117,7 +117,8 @@ extern MIDIDesc *gMIDIDesc[6];
 extern SoundEvent gEventQue[8];
 extern MIDIMacro gMIDIMacro[4];
 
-/* .sdata (0x8010FD20 before it is unreferenced and stays in the splat blob) */
+/* .sdata */
+static s32 mSndDrvUnusedHead = 0; /* unreferenced; between save.c's and snddrv.c's .sdata */
 s16 gStereoMode = 1;
 u16 gCurrentMovieVol = 0;
 SoundEntry *gPlayingMIDIUnderscore = NULL; /* the underscore's sound table */

@@ -158,12 +158,7 @@ extern u32 mNextTickAllowMsgMissionFailed;
 extern LevelLoadHeader *levelLoadHeader;
 extern char *gLevelNames[20];
 
-/* Player flashlight (EGS display light); the first word is nonzero while it is on */
-typedef struct PlayerFlashlight {
-    /* 0x00 */ s32 on;
-    /* 0x04 */ u8 unk04[0x1C];
-} PlayerFlashlight;
-
-extern PlayerFlashlight gPlayerFlashlight;
+/* Defined in player.c (bss); the type is egsdisp.h's */
+extern struct EGSFlashlight gPlayerFlashlight; /* node: non-NULL while on */
 
 #endif /* LEVEL_H */

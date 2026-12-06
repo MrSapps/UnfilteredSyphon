@@ -99,22 +99,13 @@ extern s32 mTextLastClickTick;          /* tick of the last typing click */
 static RECT mTextRect;     /* .sbss: TextStringRect result */
 extern u8 mTextCameraParams[];
 
-/* A flat-shaded line primitive built by EGSDisplayBuildLineF (0x18 bytes). */
-typedef struct TextLine {
-    /* 0x00 */ s32 link; /* display list node, 0 while not displayed */
-    /* 0x04 */ s32 pri;  /* OT depth */
-    /* 0x08 */ u32 tag;
-    /* 0x0C */ u32 color; /* code << 24 | bgr */
-    /* 0x10 */ s32 xy0;
-    /* 0x14 */ s32 xy1;
-} TextLine;
 static u32 mTextNextUpdateTick; /* .sbss: tick of the next queued TextUpdate */
 
 /* .bss */
 static TextChar mTextSprites[TEXT_SPRITE_MAX];
 static TextString mTextStrings[TEXT_STRING_MAX];
 static TextWindow mTextWindows[TEXT_WINDOW_MAX];
-static TextLine mTextMarkerLines[TEXT_MARKER_LINES];
+static EGSLineF mTextMarkerLines[TEXT_MARKER_LINES];
 
 #define TEXT_GET_STRING(s, id)     \
     if ((id) >= TEXT_STRING_MAX) { \
@@ -160,13 +151,6 @@ static const u8 mGlyphPadMisc[4][3] = { { 0x52, 0x81, 0x15 }, { 0x00, 0x01, 0x00
 typedef struct {
     s32 vx, vy, vz;
 } TextVector;
-
-/* Bounding box at the start of a model. */
-typedef struct TextModelBounds {
-    /* 0x00 */ TextVector min;
-    /* 0x0C */ s32 pad0C;
-    /* 0x10 */ TextVector max;
-} TextModelBounds;
 
 typedef struct TextNPC {
     /* 0x00 */ u8 unk00[0x20];
@@ -247,8 +231,8 @@ void iTextPlaceMarker(TextString *s, s32 index) {
     TextChar *chars;
     GameObjectRuntime *gobj;
     GameObjectInfo *info;
-    TextModelBounds *model;
-    TextLine *line;
+    EGSMasterAnim *model;
+    EGSLineF *line;
     s32 width;
     s32 arrow;
     s32 x;
@@ -260,7 +244,7 @@ void iTextPlaceMarker(TextString *s, s32 index) {
     gobj = gameObjectsInfo[s->speed].runtime;
     line = &mTextMarkerLines[index * 2];
     if (LevelGameObjectHasModel(gobj->id)) {
-        model = (TextModelBounds *)gobj->anim->model;
+        model = gobj->anim->master;
         pos.vx = gobj->anim->frame->matrix.t[0];
         pos.vy = gobj->anim->frame->matrix.t[1];
         pos.vz = gobj->anim->frame->matrix.t[2];
@@ -274,9 +258,9 @@ void iTextPlaceMarker(TextString *s, s32 index) {
             head.vy = 0;
             head.vx = 0;
         } else {
-            head.vx = model->min.vx + model->max.vx;
-            head.vy = model->min.vy + model->max.vy;
-            head.vz = model->min.vz + model->max.vz;
+            head.vx = model->box.min.vx + model->box.max.vx;
+            head.vy = model->box.min.vy + model->box.max.vy;
+            head.vz = model->box.min.vz + model->box.max.vz;
             head.vx = HALF(head.vx);
             head.vy = HALF(head.vy);
             head.vz = HALF(head.vz);
@@ -305,7 +289,7 @@ void iTextPlaceMarker(TextString *s, s32 index) {
             head.vy = gobj->anim->frame->matrix.t[1];
             head.vz = gobj->anim->frame->matrix.t[2];
             head.vy = -head.vy;
-            head.vy -= model->min.vy;
+            head.vy -= model->box.min.vy;
             EGSDisplayTransformWorldToScreen(&head, &head);
         } else {
             head.vz = pos.vz;
@@ -359,13 +343,13 @@ void iTextPlaceMarker(TextString *s, s32 index) {
             line[1].color = color;
             line[0].color = color;
             {
-                TextLine *l1 = &line[1];
-                if (l1[-1].link == 0) {
+                EGSLineF *l1 = &line[1];
+                if (l1[-1].node == NULL) {
                     EGSDisplayAddPoly(gTextCamera, &line[0]);
                     EGSDisplayAddPoly(gTextCamera, l1);
                 }
             }
-        } else if (line[0].link != 0) {
+        } else if (line[0].node != NULL) {
             EGSDisplayDeletePoly(gTextCamera, &line[0]);
             EGSDisplayDeletePoly(gTextCamera, &line[1]);
         }
@@ -375,7 +359,7 @@ void iTextPlaceMarker(TextString *s, s32 index) {
             s->endTick++;
         }
         at.vy = 300;
-        if (line[0].link != 0) {
+        if (line[0].node != NULL) {
             EGSDisplayDeletePoly(gTextCamera, &line[0]);
             EGSDisplayDeletePoly(gTextCamera, &line[1]);
         }
@@ -435,7 +419,7 @@ void TextInitialize(s32 createCamera) {
     TextSpriteInitialize(mTextSprites, TEXT_SPRITE_MAX);
     for (i = 0; i < TEXT_MARKER_LINES; i++) {
         EGSDisplayBuildLineF(&mTextMarkerLines[i], 0, 0x4000400, 0x4000400);
-        mTextMarkerLines[i].link = 0;
+        mTextMarkerLines[i].node = NULL;
     }
 }
 
@@ -627,7 +611,7 @@ void TextActivateAllWindows(u8 active) {
     if (!active) {
         EGSListNode *pnode;
         TextString *ps;
-        TextLine *line;
+        EGSLineF *line;
 
         for (pnode = mTextPersistent; pnode != NULL; pnode = pnode->next) {
             ps = pnode->data;

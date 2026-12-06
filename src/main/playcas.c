@@ -15,7 +15,7 @@
 #include "weapon.h"
 
 /*
- * playcas.c's .data (docs/data_migration.md): the player's CAS collision boxes,
+ * playcas.c's .data (docs/data_layout.md): the player's CAS collision boxes,
  * animation callback lists and action sequences, and gActionInfo (the player's
  * CASAnimSet table) pointing at them.
  */
@@ -86,10 +86,10 @@ extern CASSequence seq_radio_stand[];
 extern CASSequence seq_radio_rel[];
 extern CASSequence seq_radio_stand_rel[];
 
-CASModelData gBoxStand = { { -0x20, -0x60, -0x80, 0, 0x20, 0x60, 0x80, 0 } };
-CASModelData gBoxKneel = { { -0x20, -0x60, -0x80, 0, 0x20, 0x40, 0x80, 0 } };
-CASModelData gBoxCrouch = { { -0x20, -0x40, -0x80, 0, 0x20, 0x60, 0x80, 0 } };
-CASModelData gBoxRoll = { { -0x20, -0x60, -0x80, 0, 0x20, 0, 0x80, 0 } };
+EGSBox gBoxStand = { { -0x20, -0x60, -0x80, 0 }, { 0x20, 0x60, 0x80, 0 } };
+EGSBox gBoxKneel = { { -0x20, -0x60, -0x80, 0 }, { 0x20, 0x40, 0x80, 0 } };
+EGSBox gBoxCrouch = { { -0x20, -0x40, -0x80, 0 }, { 0x20, 0x60, 0x80, 0 } };
+EGSBox gBoxRoll = { { -0x20, -0x60, -0x80, 0 }, { 0x20, 0, 0x80, 0 } };
 CASEvent iCallbackAIM[2] = {
     { 1, { 0 }, 1, PlayerShootCASAnimCB },
     { 0 },

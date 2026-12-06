@@ -13,7 +13,7 @@
 #include "gtegeo.h"
 #include "shadow.h"
 
-/* friendly.c's data is defined in C (docs/data_migration.md) */
+/* friendly.c's data is defined in C (docs/data_layout.md) */
 
 /* Bit-string access that tolerates an unaligned base. */
 #define BITS_WORD(arr, n, w, b)           \
@@ -48,6 +48,7 @@ typedef struct FakeFacePool {
 } FakeFacePool;
 
 extern FakeFacePool mCollisionFakeFacePool;
+static s32 mFriendlyUnusedHead = 0;       /* .sdata: unreferenced; between text.c's and friendly.c's */
 static s32 mNegatedVertexCount = 0;      /* .sdata: number of vertices in mNegatedVertices */
 static SVECTOR *mNegatedVertices[400]; /* .bss: vertices whose y is currently negated */
 
@@ -55,7 +56,7 @@ void CollisionInitFakeFaces(void);
 void CollisionClearFakeFaces(void);
 
 /* The camera's anim block, wrapped in a temporary gobj to reuse the face-list code. */
-extern GameObjectAnim gCameraAnim;
+extern EGSAnim gCameraAnim;
 
 /* A face found under/around an object (fields seen so far). */
 typedef struct FoundFace {
@@ -452,9 +453,9 @@ static void iFriendlyGobjUpdateGround(Gobj *gobj) {
     iFriendlyGobjFindGroundFace(gobj, &found, &face, &floorY, &dist);
     gobj->move->coll->ground = face;
     if (face != NULL && face->count == 3) { /* standing on a triangle */
-        gobj->anim->unk00[0xB] |= 0x80;
+        gobj->anim->flags3 |= EGS_ANIM3_ON_TRIANGLE;
     } else {
-        gobj->anim->unk00[0xB] &= 0x7F;
+        gobj->anim->flags3 &= ~EGS_ANIM3_ON_TRIANGLE;
     }
     if (face != NULL) {
         VECTOR point;
@@ -493,7 +494,7 @@ s32 FriendlyGobjGetReferenceY(Gobj *gobj, u8 useMove) {
     VECTOR b;
     VECTOR c;
     CollisionInfo *ride;
-    GameObjectAnim *anim;
+    EGSAnim *anim;
     s32 floorY;
 
     ride = NULL;
@@ -504,22 +505,22 @@ s32 FriendlyGobjGetReferenceY(Gobj *gobj, u8 useMove) {
     }
     if (gobj->cas->active == 8) {
         if ((u8)(gobj->kind - 1) < 2 &&
-            ((anim = (GameObjectAnim *)gobj->anim)->model->flags & GOBJ_MODEL_FLAG_400000) &&
-            !(anim->unk00[8] & 0x10) && gobj->move != NULL && ride != NULL && ride->mode == COLL_MODE_GRAB &&
+            ((anim = gobj->anim)->master->flags & EGS_MASTER_HMD) &&
+            !(anim->flags & EGS_ANIM_UNPOSED) && gobj->move != NULL && ride != NULL && ride->mode == COLL_MODE_GRAB &&
             ride->grab != NULL && (ride->grab->bone == 8 || ride->grab->bone == 2)) {
-            a.vx = anim->frames[ride->grab->bone]->matrix.t[0];
-            a.vy = gobj->anim->frames[ride->grab->bone]->matrix.t[1];
-            a.vz = gobj->anim->frames[ride->grab->bone]->matrix.t[2];
+            a.vx = anim->data.frames[ride->grab->bone]->matrix.t[0];
+            a.vy = gobj->anim->data.frames[ride->grab->bone]->matrix.t[1];
+            a.vz = gobj->anim->data.frames[ride->grab->bone]->matrix.t[2];
             a.vy = -a.vy;
             return a.vy - 0xD0;
         }
-        b.vx = gobj->anim->frames[8]->matrix.t[0];
-        b.vy = gobj->anim->frames[8]->matrix.t[1];
-        b.vz = gobj->anim->frames[8]->matrix.t[2];
+        b.vx = gobj->anim->data.frames[8]->matrix.t[0];
+        b.vy = gobj->anim->data.frames[8]->matrix.t[1];
+        b.vz = gobj->anim->data.frames[8]->matrix.t[2];
         b.vy = -b.vy;
-        c.vx = gobj->anim->frames[8]->matrix.t[0];
-        c.vy = gobj->anim->frames[8]->matrix.t[1];
-        c.vz = gobj->anim->frames[8]->matrix.t[2];
+        c.vx = gobj->anim->data.frames[8]->matrix.t[0];
+        c.vy = gobj->anim->data.frames[8]->matrix.t[1];
+        c.vz = gobj->anim->data.frames[8]->matrix.t[2];
         c.vy = -c.vy;
         if (b.vy < c.vy) {
             return c.vy - 0xD0;
@@ -952,13 +953,13 @@ static void iFriendlyGobjCollectEdges(Gobj *gobj) {
     c = &mFaceCollect;
     c->foundCount = 0;
     c->pos = gobj->move->translation.cur.pos;
-    c->probeLeft.vx = gobj->anim->frames[8]->matrix.t[0];
-    c->probeLeft.vy = gobj->anim->frames[8]->matrix.t[1];
-    c->probeLeft.vz = gobj->anim->frames[8]->matrix.t[2];
+    c->probeLeft.vx = gobj->anim->data.frames[8]->matrix.t[0];
+    c->probeLeft.vy = gobj->anim->data.frames[8]->matrix.t[1];
+    c->probeLeft.vz = gobj->anim->data.frames[8]->matrix.t[2];
     c->probeLeft.vy = -c->probeLeft.vy;
-    c->probeRight.vx = gobj->anim->frames[2]->matrix.t[0];
-    c->probeRight.vy = gobj->anim->frames[2]->matrix.t[1];
-    c->probeRight.vz = gobj->anim->frames[2]->matrix.t[2];
+    c->probeRight.vx = gobj->anim->data.frames[2]->matrix.t[0];
+    c->probeRight.vy = gobj->anim->data.frames[2]->matrix.t[1];
+    c->probeRight.vz = gobj->anim->data.frames[2]->matrix.t[2];
     c->probeRight.vy = -c->probeRight.vy;
     c->ref = c->pos;
     c->ref.vy = FriendlyGobjGetReferenceY(gobj, 0);
@@ -1055,13 +1056,13 @@ static void iFriendlyGobjSortFoundFaces(Gobj *gobj) {
 
     c = &mFaceCollect;
     c->pos = gobj->move->translation.cur.pos;
-    c->probeLeft.vx = gobj->anim->frames[8]->matrix.t[0];
-    c->probeLeft.vy = gobj->anim->frames[8]->matrix.t[1];
-    c->probeLeft.vz = gobj->anim->frames[8]->matrix.t[2];
+    c->probeLeft.vx = gobj->anim->data.frames[8]->matrix.t[0];
+    c->probeLeft.vy = gobj->anim->data.frames[8]->matrix.t[1];
+    c->probeLeft.vz = gobj->anim->data.frames[8]->matrix.t[2];
     c->probeLeft.vy = -c->probeLeft.vy;
-    c->probeRight.vx = gobj->anim->frames[2]->matrix.t[0];
-    c->probeRight.vy = gobj->anim->frames[2]->matrix.t[1];
-    c->probeRight.vz = gobj->anim->frames[2]->matrix.t[2];
+    c->probeRight.vx = gobj->anim->data.frames[2]->matrix.t[0];
+    c->probeRight.vy = gobj->anim->data.frames[2]->matrix.t[1];
+    c->probeRight.vz = gobj->anim->data.frames[2]->matrix.t[2];
     c->probeRight.vy = -c->probeRight.vy;
     c->ref = c->pos;
     c->ref.vy = FriendlyGobjGetReferenceY(gobj, 0);
@@ -1179,7 +1180,7 @@ void FriendlyGobjUpdateAfterCollision(Gobj *gobj) {
 
 void FriendlyPreparePlayerAndCameraFaceListsBeforeUse(u8 collect) {
     Gobj camera;
-    GameObjectAnim *anim;
+    EGSAnim *anim;
 
     if (gObjPlayer != NULL) {
         FriendlyGobjNegateFaceListYs(gObjPlayer);
@@ -1196,7 +1197,7 @@ void FriendlyPreparePlayerAndCameraFaceListsBeforeUse(u8 collect) {
 
 void FriendlyRevertPlayerAndCameraFaceListsAfterUse(void) {
     Gobj camera;
-    GameObjectAnim *anim;
+    EGSAnim *anim;
 
     if (gObjPlayer != NULL) {
         FriendlyGobjUnNegateFaceListYs(gObjPlayer);
