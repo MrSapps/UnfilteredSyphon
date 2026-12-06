@@ -1786,7 +1786,7 @@ s32 ParticleFireFade(s16 id) {
     return ret;
 }
 
-void ParticleNPCFireShow(s32 id, s32 a1, s32 a2) {
+void ParticleNPCFireShow(s32 id, VECTOR *pos, s32 size) {
     s32 obj = id & 0xFFF;
     s32 taser = obj == gTaserGobjID;
     ParticleGroup *g;
@@ -1795,7 +1795,7 @@ void ParticleNPCFireShow(s32 id, s32 a1, s32 a2) {
 
     ParticleInitLifeColorNoInfrared(16, 0x808080);
     mStartFlags = 16;
-    g = iParticleExplosion(-1, a1, 2, taser, (s16)(id | 0x4000), a2, 0);
+    g = iParticleExplosion(-1, pos, 2, taser, (s16)(id | 0x4000), size, 0);
     if (g != NULL) {
         gobj = gameObjectsInfo[obj].runtime;
         if (taser == 1) {
@@ -1846,7 +1846,11 @@ void ParticleNPCFireFade(s32 id) {
     }
 }
 
-s32 ParticleNPCFireMove(u16 id, VECTOR *pos, s32 unused) {
+s32 ParticleNPCFireMove(id, pos, unused)
+u16 id;
+VECTOR *pos;
+s32 unused;
+{
     s32 notFound = 0;
     ParticleGroup *g;
     s32 i;

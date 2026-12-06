@@ -929,7 +929,6 @@ void NPCGobjInit(Gobj *obj) {
     }
 }
 
-void ParticleNPCFireShow(s16 id, VECTOR *pos, s32 size);
 void NPCPutFireOnNPCShow(s32 id) {
     VECTOR pos;
     s32 size;
@@ -945,7 +944,7 @@ void NPCPutFireOnNPCShow(s32 id) {
         pos.vy = obj->anim->data.frames[bone[i][0]]->matrix.t[1];
         pos.vz = obj->anim->data.frames[bone[i][0]]->matrix.t[2];
         pos.vy = -pos.vy;
-        ParticleNPCFireShow(obj->id | (i << 12), &pos, size);
+        ParticleNPCFireShow((s16)(obj->id | (i << 12)), &pos, size);
     }
     if (obj->npc != NULL) {
         (obj)->npc->flags |= 4;
@@ -955,21 +954,18 @@ void NPCPutFireOnNPCShow(s32 id) {
     }
 }
 
-void ParticleNPCFireHide(s16 id);
 void NPCPutFireOnNPCHide(s32 id) {
     s32 i;
     Gobj *obj = gameObjectsInfo[id].runtime;
 
     for (i = 0; i < 4; i++) {
-        ParticleNPCFireHide(obj->id | (i << 12));
+        ParticleNPCFireHide((s16)(obj->id | (i << 12)));
     }
     if (obj->npc != NULL) {
         (obj)->npc->flags &= ~4;
     }
 }
 
-void ParticleNPCFireFade(s16 id);
-s32 ParticleNPCFireMove(s16 id, VECTOR *pos, s32 arg2);
 void NPCPutFireOnNPCMove(s32 id) {
     Gobj *obj = gameObjectsInfo[id].runtime;
     s32 done = 0;
