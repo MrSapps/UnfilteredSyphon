@@ -3,6 +3,17 @@
 
 #include "common.h"
 
+/* Interface modes (InterfaceSetMode); each of 1-7 has a mode animation step function. */
+#define IFACE_MODE_NONE 0
+#define IFACE_MODE_NORMAL 1      /* radar, meters, weapon icons, target cursor */
+#define IFACE_MODE_SCOPE 2       /* sniper rifle scope */
+#define IFACE_MODE_NIGHTVISION 3 /* nightvision rifle scope */
+#define IFACE_MODE_MENU 4        /* in-game menu background */
+#define IFACE_MODE_SCANNER 5     /* viral scanner (sniffer gauge) */
+#define IFACE_MODE_BRIEFING 6    /* mission briefing text window */
+#define IFACE_MODE_MEMCARD 7     /* memory card screen */
+#define IFACE_MODE_CHANGING 9    /* gInterfaceCurrentMode while a change animates */
+
 /* Defined in interface.c */
 extern s32 gInterfaceCurrentMode;
 extern u8 gInterfaceOn;
@@ -16,6 +27,7 @@ void InterfaceDeleteBomb(void);
 u8 InterfaceRadarIsOn(void);
 void InterfaceSetRadarWorldRadius(s32 radius);
 void InterfaceSetSniperDoodads(s32 angle, s32 pitch, s32 zoom);
+
 void InterfaceSetup(void);
 void InterfaceUpdate(void);
 void InterfaceWeaponChange(void);

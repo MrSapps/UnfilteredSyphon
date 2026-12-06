@@ -1,2 +1,2 @@
-mFlamethrowerEndNormal = 0x801455D0;
-D_801447C4 = 0x801447C4; // size:0x108
+LevelCreateGOBJ = 0x801463A4; // type:func  (init.ovl, loaded alongside the level overlay)
+InitAnimStruct = 0x80149E88; // type:func  (init.ovl)

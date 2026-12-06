@@ -10,44 +10,70 @@
 #include "sniper.h"
 #include "strings.h"
 #include "text.h"
-#include "weapon.h"
 #include "target.h"
 
 /* the original was built with gcc's builtin abs() */
 #define abs(x) __builtin_abs(x)
 
 /* target.c's data, defined in original order (docs/data_migration.md). */
-static const s32 D_8001149C[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
+static const s32 sRdataOnes[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
+/* Weapon ids (gWeaponInfo[] index) used here; proposed for weapon.h */
+#define WEAPON_SHOTGUN_BENELLI 6
+#define WEAPON_SHOTGUN_ITHACA 7
+#define WEAPON_M79 16
+#define WEAPON_GRENADE 19
+#define WEAPON_GAS_GRENADE 20
 
-/* .sdata (0x8010F820/4 unreferenced; joystick.c's gButtonStrings literals follow) */
-static u8 D_8010F820 = 0;
-static u8 D_8010F821 = 0; /* target release pending */
-static u8 D_8010F822 = 0; /* re-acquire requested while already in target mode */
-static s32 D_8010F824 = 0;
+/* gWeaponInfo[].kind */
+#define WEAPON_KIND_HANDGUN 1 /* pistols, SMGs, taser */
+#define WEAPON_KIND_LONG 2 /* rifles/shotguns: aimed with the body, narrow cone */
+
+/* Object types (GOBJ_TYPE) used here */
+#define GOBJ_TYPE_PLAYER 2
+#define GOBJ_TYPE_3 3 /* always in view range */
+#define GOBJ_TYPE_2C 0x2C
+#define GOBJ_TYPE_37 0x37
+#define GOBJ_TYPE_4C 0x4C
+#define GOBJ_TYPE_5C 0x5C
+
+/* CAS actions requested here */
+#define CAS_ACTION_AIM_SNIPER_OFF 13
+#define CAS_ACTION_TARGET_ON 0x2B
+#define CAS_ACTION_TARGET_OFF 0x2C
+#define CAS_ACTION_TARGET_LOST 0x2D
+#define CAS_ACTION_TARGET_RELEASE 0x41
+
+/* TargetAcquire modes */
+#define TARGET_ACQUIRE_AUTO 0
+#define TARGET_ACQUIRE_NEXT 1
+#define TARGET_ACQUIRE_DROP 2
+
+/* TargetAcquireCAS actions */
+#define TARGET_CAS_PRESS 2
+#define TARGET_CAS_HOLD 3
+
+#define TARGET_VIEW_RANGE 0x7D00
+#define NEAR_DISTANCE 0x3C0
+#define DAMAGE_ACTION_ARMOR 0x892
+
+/* .sdata */
+static u8 mTargetUnused0 = 0;     /* unreferenced */
+static u8 mReleasePending = 0;    /* drop the target when the deferred release runs */
+static u8 mReacquireRequested = 0; /* target button held again while already in target mode */
+static s32 mTargetUnused1 = 0;    /* unreferenced */
 /* .sbss */
-static s32 D_8010FFD8; /* player: last "moving" bit (func_80031E10) */
-static u16 D_8010FFDC; /* "no target" status message id */
-/* .data: targeting profiles for kinds 1..3, 0x36 bytes each */
-static s16 D_801055DC[3][0x1B] = {
-    {
-        0xA00, 1, 1, 0, 0, 0, 0, 0, 0, 0, 3, 0x64,
-        0, 0, 0, 0, 0, 0, 0, 0, -0x3E8, -1, 0x4B, 0,
-        0, 0, 0,
-    },
-    {
-        0xA00, 1, 1, -0x32, 0, 0, 0, 0, 0, 0, 0, 0,
-        3, 0xC8, 0, 0, -0x32, -0x64, 0, 0, -0x3E8, 0, -0xA, 0,
-        0, 0, 0,
-    },
-    {
-        0xB40, 1, 1, -0x1E, 5, 0x50, 0x28, 0xA, 0, -0xA, 0xA, 0x14,
-        0x10, 0x50, 0xA, 0, -0x14, -0x28, 0x28, 0, -0x3E8, -0xA, -0xA, 0,
-        -0xA, 0, 0x14,
-    },
+static s32 mPlayerHoldState; /* player: CAS flag 0x100000 when the hold timer last restarted */
+static u16 mNoTargetString;  /* "No Target Available" status text */
+/* .data: targeting profiles for kinds 1..3 */
+static TargetProfile mTargetProfiles[3] = {
+    { 0xA00, { 1, 1, 0 }, 0, 0, 0, { 0, 0, 0 }, 3, 0x64, 0, 0, { 0, 0 }, 0, 0, { 0, 0 }, -0x3E8, -1, 0x4B,
+      { 0, 0, 0, 0 } },
+    { 0xA00, { 1, 1, -0x32 }, 0, 0, 0, { 0, 0, 0 }, 0, 0, 3, 0xC8, { 0, 0 }, -0x32, -0x64, { 0, 0 }, -0x3E8, 0,
+      -0xA, { 0, 0, 0, 0 } },
+    { 0xB40, { 1, 1, -0x1E }, 5, 0x50, 0x28, { 0xA, 0, -0xA }, 0xA, 0x14, 0x10, 0x50, { 0xA, 0 }, -0x14, -0x28,
+      { 0x28, 0 }, -0x3E8, -0xA, -0xA, { 0, -0xA, 0, 0x14 } },
 };
-#define D_801055A6 ((u8 *)D_801055DC - 0x36) /* profile of kind 0 would be here */
-#define D_8010562A (D_801055DC[1][12])       /* kind 2's field 0x18, set from the level data */
 extern u8 gTargetModeFlag;
 typedef struct TargetTimer {
     s16 id;
@@ -57,31 +83,41 @@ typedef struct TargetTimer {
 extern TargetTimer mTargetTimerList[8];
 extern u8 *gLevData;
 
-/* GameObjectInfo+0x24 as a word: low byte pickup/weapon id, bits 0x3000 weapon kind */
-#define INFO_WORD24(info) (*(u32 *)&(info)->flags24)
+/* level header (gLevData) +0x4C: engage score step */
+#define LEVEL_ENGAGE_STEP (*(s16 *)(gLevData + 0x4C))
 
-typedef struct TargetWeapon {
-    /* 0x00 */ u32 unk00_0 : 3;
-    /* 0x00 */ u32 kind : 3;
-    /* 0x00 */ u32 unk00_6 : 26;
-    /* 0x04 */ u32 unk04;
-    /* 0x08 */ u32 accuracy : 6;
-    /* 0x08 */ u32 damageNear : 10; /* within 0x3C0 */
-    /* 0x08 */ u32 damageFar : 10;
-    /* 0x08 */ u32 unk08_26 : 6;
-    /* 0x0C */ u8 unk0C[0x14];
-} TargetWeapon;
-extern TargetWeapon D_80105F58[]; /* per-weapon info */
-#define WEAPON_KIND(w) (D_80105F58[w].kind)
+/*
+ * gWeaponInfo[] (weapon.c's WeaponInfo, 0x20 bytes per weapon) with the bitfields read
+ * here; weapon.h's GameWeaponInfo lacks them so far (so weapon.h is not included).
+ */
+typedef struct TargetWeaponInfo {
+    /* 0x00 */ u8 unk00[0xC];
+    /* 0x0C */ u32 clipShift : 3;
+    /* 0x0C */ u32 kind : 3; /* WEAPON_KIND_* */
+    /* 0x0C */ u32 unk0C_6 : 26;
+    /* 0x10 */ u32 unk10;
+    /* 0x14 */ u32 accuracy : 6;
+    /* 0x14 */ u32 damageNear : 10; /* within NEAR_DISTANCE */
+    /* 0x14 */ u32 damageFar : 10;
+    /* 0x14 */ u32 unk14_26 : 6;
+    /* 0x18 */ u8 unk18[8];
+} TargetWeaponInfo;
+extern TargetWeaponInfo gWeaponInfo[];
+extern s32 gCurrentWeapon;
+extern s16 gTaserGobjID;
+#define WEAPON_INFO(w) (gWeaponInfo[w])
+#define WEAPON_KIND(w) (WEAPON_INFO(w).kind)
 
-/* Weapon a gobj carries: its pickup id, else 19/20 by kind bits, the player's current one */
-#define GOBJ_WEAPON(id)                                                              \
-    ((id) != gPlayerOffset                                                           \
-         ? (*(u8 *)&gameObjectsInfo[id].flags24 != 0                                 \
-                ? *(u8 *)&gameObjectsInfo[id].flags24                                \
-                : ((INFO_WORD24(&gameObjectsInfo[id]) & 0x3000) == 0x1000             \
-                       ? 19                                                          \
-                       : ((INFO_WORD24(&gameObjectsInfo[id]) & 0x3000) == 0x2000 ? 20 : 0))) \
+/* Weapon a gobj carries: its placement's weapon, else a grenade kind, the player's current one */
+#define GOBJ_WEAPON(id)                                                                         \
+    ((id) != gPlayerOffset                                                                      \
+         ? (GOBJ_INFO_WEAPON(id) != 0                                                           \
+                ? GOBJ_INFO_WEAPON(id)                                                          \
+                : ((GOBJ_INFO_WORD(id) & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GRENADES           \
+                       ? WEAPON_GRENADE                                                         \
+                       : ((GOBJ_INFO_WORD(id) & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GAS_GRENADES \
+                              ? WEAPON_GAS_GRENADE                                              \
+                              : 0)))                                                            \
          : gCurrentWeapon)
 
 void EGSGeometry_GetFuzzyDistancePoint2Point(void *a, void *b, s32 *dist);
@@ -104,26 +140,13 @@ void EGSDisplayRegisterDamage(VECTOR32 *pos, VECTOR32 *normal, VECTOR32 *dir, s3
 s16 WeaponGetDeathAction(s16 weapon);
 s32 NPCDoNoDamage();
 
-/* TargetInfo fields past the shared definition */
-typedef struct TargetShot {
-    /* 0x00 */ u8 unk00[0x5C];
-    /* 0x5C */ s16 victim; /* gobj the last shot actually hit, -1 for none */
-    /* 0x5E */ u8 unk5E[0x16];
-    /* 0x74 */ VECTOR32 hitPos;    /* where the last shot landed */
-    /* 0x84 */ u8 unk84[0x10];
-    /* 0x94 */ VECTOR32 hitNormal;
-    /* 0xA4 */ u8 unkA4[0x20];
-    /* 0xC4 */ s32 prevTick;
-    /* 0xC8 */ s8 hits; /* consecutive shots at the same target, max 100 */
-} TargetShot;
-#define TARGET_SHOT(target) ((TargetShot *)(target))
-
-/* View of a camera handle */
-typedef struct TargetCamera {
-    /* 0x00 */ s16 (*rot)[3]; /* rotation matrix rows */
+/* The game camera's EGS camera (*gCamera) */
+typedef struct TargetEGSCamera {
+    /* 0x00 */ EGSFrame *frame;
     /* 0x04 */ u8 unk04[0x10];
-    /* 0x14 */ s32 index; /* slot in each gobj's per-camera display table */
-} TargetCamera;
+    /* 0x14 */ s32 id; /* slot in each gobj's per-camera display table */
+} TargetEGSCamera;
+#define CAMERA_DISPLAY ((TargetEGSCamera *)*gCamera)
 int ratan2(int y, int x);
 
 extern u16 gActivationDistance;
@@ -132,12 +155,18 @@ int NPCPickNPCTarget(s16 id);
 
 /* NPCInfo fields past the shared definition */
 typedef struct TargetNPC {
-    /* 0x00 */ u8 unk00[0x28];
-    /* 0x28 */ s16 dist; /* distance to the player */
+    /* 0x00 */ u8 unk00[0x20];
+    /* 0x20 */ u32 flags;
+    /* 0x24 */ u8 unk24[4];
+    /* 0x28 */ s16 playerDist; /* distance to the player */
 } TargetNPC;
 #define TARGET_NPC(rt) ((TargetNPC *)(rt)->npc)
+#define NPC_FLAG_ENGAGE_MOVING 0x100
+#define NPC_FLAG_GUARDS_REF 0x20000000 /* shoots at what its gameObjectsInfo refId attacks */
 
-/* A polygon of a gobj's hit model */
+/* MoveInfo +0x20: head position */
+#define MOVE_HEAD(m) (*(VECTOR32 *)&(m)->unk010[0x10])
+
 typedef struct TargetPoly {
     /* 0x00 */ s32 numVerts;
     /* 0x04 */ u32 *data; /* usable when word-aligned and data[-1] & 0x7FFFFFFF */
@@ -152,212 +181,108 @@ typedef struct TargetPolyNode {
     /* 0x08 */ TargetPoly poly;
 } TargetPolyNode;
 
-/* GameObjectAnim fields past the shared definition */
+/* GameObjectAnim +0x1C: ambient light at the gobj */
 typedef struct TargetLight {
     /* 0x00 */ u8 unk00[4];
     /* 0x04 */ s16 r, g, b;
 } TargetLight;
-
-typedef struct TargetAnim {
-    /* 0x00 */ u8 unk00[0x1C];
-    /* 0x1C */ TargetLight *light; /* ambient light at the gobj */
-    /* 0x20 */ u8 unk20[8];
-    /* 0x28 */ TargetPolyNode *polys;
-} TargetAnim;
-#define TARGET_ANIM(rt) ((TargetAnim *)(rt)->anim)
+#define GOBJ_LIGHT(rt) (*(TargetLight **)&(rt)->anim->unk1C[0])
+#define GOBJ_POLYS(rt) ((TargetPolyNode *)(rt)->anim->faceList)
 
 void GameCameraSetModeTarget(s32 on, s32 arg1, GameObjectRuntime *target, s32 arg3);
 void TextChangeStringDuration(u16 str, s32 ticks);
 void TextRemoveString(u16 str);
-extern s32 D_8012C8AC[];  /* mTargetTimerList[i] start tick (aliases its +4) */
 extern s32 gExeTick;
-void func_80031AEC();
-void func_80031BDC();
-void func_80031C70();
-void func_80031E10();
-void func_80031F6C();
-void func_80032304();
+void TargetScoreRange(GameObjectRuntime *rt);
+void TargetScorePose(GameObjectRuntime *rt);
+void TargetScoreEngage(GameObjectRuntime *rt);
+void TargetScoreHoldStance(GameObjectRuntime *rt);
+void TargetScoreAngle(GameObjectRuntime *rt);
+void TargetScoreAim(GameObjectRuntime *rt);
 void TargetAcquire(GameObjectRuntime *rt, s32 mode);
-int func_80032E24();
-u8 func_80032988(GameObjectRuntime *rt, s32 targetId, u8 wide);
+int TargetFindNearest();
+u8 TargetCanSee(GameObjectRuntime *rt, s32 targetId, u8 wide);
 s32 TargetViewConeCheck(s32 id, VECTOR32 *from, VECTOR32 *dir, s32 range, s32 fov, VECTOR32 *to);
-int func_800333F8(GameObjectRuntime *rt);
-void func_800323C4(TargetInfo *target);
-void TextRemoveString(u16 str);
-static u8 func_80034D24(GameObjectRuntime *rt, VECTOR32 *eye, VECTOR32 *point, VECTOR32 *normal);
+int TargetFindNext(GameObjectRuntime *rt);
+void TargetResetScores(TargetData *target);
+static u8 TargetRandomPointOnGobj(GameObjectRuntime *rt, VECTOR32 *eye, VECTOR32 *point, VECTOR32 *normal);
 
 /*
- * Target scoring actions (target->actions[], set by TargetInitGobj) and the reset.
- * They follow sniper.c's code, but target.c's .sbss starts with D_8010FFD8, which
- * func_80031E10 uses, and psylink starts every .sbss contribution 8-aligned.
+ * Target scoring actions (TargetData.actions[], set by TargetInitGobj) and the reset.
+ * They follow sniper.c's code, but target.c's .sbss starts with mPlayerHoldState,
+ * which TargetScoreHoldStance uses, and psylink starts every .sbss contribution 8-aligned.
  */
-/* Targeting profile (TargetInfo.profile) */
-typedef struct SniperTargetProfile {
-    /* 0x00 */ s16 range;
-    /* 0x02 */ u8 unk02[6];
-    /* 0x08 */ u16 aimStep;
-    /* 0x0A */ s16 aimMax;
-    /* 0x0C */ s16 aimTime;
-    /* 0x0E */ u8 unk0E[6];
-    /* 0x14 */ s16 holdStep;
-    /* 0x16 */ s16 holdMax;
-    /* 0x18 */ u8 unk18[2];
-    /* 0x1A */ s16 moveMax;
-    /* 0x1C */ u8 unk1C[4];
-    /* 0x20 */ u16 unk20;
-    /* 0x22 */ u16 unk22;
-    /* 0x24 */ u8 unk24[4];
-    /* 0x28 */ u16 moveIdle;
-    /* 0x2A */ u8 unk2A[2];
-    /* 0x2C */ u16 unk2C;
-} SniperTargetProfile;
-
-/* The parts of TargetInfo used here */
-typedef struct SniperTarget {
-    /* 0x00 */ s16 targetId;
-    /* 0x02 */ u8 unk02[2];
-    /* 0x04 */ u32 flags;
-    /* 0x08 */ u8 unk08[0x28];
-    /* 0x30 */ SniperTargetProfile *profile;
-    /* 0x34 */ s16 rangeScore;
-    /* 0x36 */ s16 facing;     /* how directly the target faces us (NPC aimers) */
-    /* 0x38 */ s16 angleScore; /* player: bonus for aiming straight at the target */
-    /* 0x3A */ u8 unk3A[2];
-    /* 0x3C */ s16 aim;
-    /* 0x3E */ u8 unk3E[2];
-    /* 0x40 */ s16 hold;
-    /* 0x42 */ s16 move;
-    /* 0x44 */ s16 unk44;
-    /* 0x46 */ u8 unk46[2];
-    /* 0x48 */ s16 unk48;
-    /* 0x4A */ u8 unk4A[0xE];
-    /* 0x58 */ s16 unk58;
-    /* 0x5A */ u8 unk5A[0x4A];
-    /* 0xA4 */ s32 moveTick;
-    /* 0xA8 */ u8 unkA8[0x14];
-    /* 0xBC */ s16 aimId;
-    /* 0xBE */ u8 unkBE[2];
-    /* 0xC0 */ u32 aimTick;
-    /* 0xC4 */ u32 aimPrevTick;
-    /* 0xC8 */ u8 aimCount; /* signed */
-    /* 0xC9 */ u8 unkC9[3];
-    /* 0xCC */ s32 startTick;
-} SniperTarget;
-
-typedef struct SniperNPC {
-    /* 0x00 */ u8 unk00[0x20];
-    /* 0x20 */ u32 flags;
-    /* 0x24 */ u8 unk24[4];
-    /* 0x28 */ s16 dist;
-} SniperNPC;
-
-/* MoveInfo as used here */
-typedef struct SniperMove {
-    /* 0x00 */ VECTOR32 pos;
-    /* 0x10 */ VECTOR32 unk10;
-    /* 0x20 */ VECTOR32 head;
-} SniperMove;
-
-typedef struct SniperFrame {
-    /* 0x00 */ s16 m[3][3];
-    /* 0x12 */ s16 pad;
-    /* 0x14 */ s32 t[3];
-} SniperFrame;
-
-typedef struct SniperAnimFrame {
-    /* 0x00 */ u8 unk00[0xC];
-    /* 0x0C */ SniperFrame *frame;
-} SniperAnimFrame;
-
-/* GameObjectInfo +0x24 as read here */
-typedef struct ActObjInfo {
-    /* 0x00 */ u8 unk00[0x24];
-    /* 0x24 */ union {
-        u8 weapon; /* explicit weapon, 0 for none */
-        u32 flags; /* 0x3000: default weapon kind */
-    } w;
-    /* 0x28 */ u8 unk28[0x24];
-} ActObjInfo; /* size 0x4C */
-#define ACT_INFO_W(id) (((ActObjInfo *)&gameObjectsInfo[id])->w)
-#define ACT_WEAPON(id)                                                                       \
-    ((id) != gPlayerOffset                                                                   \
-         ? (ACT_INFO_W(id).weapon ? ACT_INFO_W(id).weapon                                    \
-            : (ACT_INFO_W(id).flags & 0x3000) == 0x1000 ? 19                                 \
-            : (ACT_INFO_W(id).flags & 0x3000) == 0x2000 ? 20                                 \
-                                                        : 0)                                 \
-         : gCurrentWeapon)
-
 extern u8 gPlayerRadioFlag;
 void NPCPickAimer(s16 id, s32 angle);
 void EGSGeometry_GetFuzzyXZDistancePoint2Point(void *a, void *b, s32 *dist);
 
-void func_80031AEC(GameObjectRuntime *rt) {
-    SniperTarget *target = (SniperTarget *)rt->target;
+void TargetScoreRange(GameObjectRuntime *rt) {
+    TargetData *target = TARGET_DATA(rt);
     GameObjectRuntime *other = gameObjectsInfo[target->targetId].runtime;
     s32 dist;
 
     if (rt->npcState == 2 && other->id == gPlayerOffset) {
-        dist = ((SniperNPC *)rt->npc)->dist;
+        dist = TARGET_NPC(rt)->playerDist;
     } else if (other->npcState == 2 && rt->id == gPlayerOffset) {
-        dist = ((SniperNPC *)other->npc)->dist;
+        dist = TARGET_NPC(other)->playerDist;
     } else {
         EGSGeometry_GetFuzzyXZDistancePoint2Point(rt->move, other->move, &dist);
     }
-    target->rangeScore = (target->profile->range - dist) >> 5;
+    target->scores[TARGET_SCORE_RANGE] = (target->profile->range - dist) >> 5;
 }
 
-void func_80031BDC(GameObjectRuntime *rt) {
-    SniperTarget *target = (SniperTarget *)rt->target;
+void TargetScorePose(GameObjectRuntime *rt) {
+    TargetData *target = TARGET_DATA(rt);
     GameObjectRuntime *other = gameObjectsInfo[target->targetId].runtime;
     if (rt->id == gPlayerOffset) {
         if ((rt->cas->flags & 0x100002) == 0x100002) {
-            target->unk48 = target->profile->unk2C;
+            target->scores[TARGET_SCORE_POSE] = target->profile->pose2Score;
         }
     } else if (other->cas->active == 2) {
-        target->unk48 = target->profile->unk2C;
+        target->scores[TARGET_SCORE_POSE] = target->profile->pose2Score;
     }
 }
 
-static inline u32 TargetMoving(SniperTarget *target) {
-    return target->flags & 2;
+static inline u32 TargetEngaged(TargetData *target) {
+    return target->flags & TARGET_FLAG_ENGAGED;
 }
 
-void func_80031C70(GameObjectRuntime *rt) {
-    SniperTarget *target = (SniperTarget *)rt->target;
-    s32 moving = 0;
+void TargetScoreEngage(GameObjectRuntime *rt) {
+    TargetData *target = TARGET_DATA(rt);
+    s32 engaged = 0;
     u32 time;
 
     if (rt->id == gPlayerOffset) {
-        moving = TargetMoving(target) != 0;
-    } else if ((target->flags & 2) && (((SniperNPC *)rt->npc)->flags & 0x100)) {
-        moving = 1;
+        engaged = TargetEngaged(target) != 0;
+    } else if ((target->flags & TARGET_FLAG_ENGAGED) && (TARGET_NPC(rt)->flags & NPC_FLAG_ENGAGE_MOVING)) {
+        engaged = 1;
     }
-    if (moving) {
+    if (engaged) {
         if (rt->id != gPlayerOffset) {
-            if (target->moveTick == 0) {
-                target->moveTick = gExeTick;
+            if (target->engageTick == 0) {
+                target->engageTick = gExeTick;
             }
-            time = (u32)(gExeTick - target->moveTick) >> 2;
+            time = (u32)(gExeTick - target->engageTick) >> 2;
             if (time > 100) {
                 time = 100;
             }
-            if (GOBJ_TYPE(rt->id) != 2) {
-                target->move = *(s16 *)(gLevData + 0x4C) * time;
+            if (GOBJ_TYPE(rt->id) != GOBJ_TYPE_PLAYER) {
+                target->scores[TARGET_SCORE_ENGAGE] = LEVEL_ENGAGE_STEP * time;
             } else {
-                target->move = time * 10;
+                target->scores[TARGET_SCORE_ENGAGE] = time * 10;
             }
-            if (target->profile->moveMax < target->move) {
-                target->move = target->profile->moveMax;
+            if (target->profile->engageMax < target->scores[TARGET_SCORE_ENGAGE]) {
+                target->scores[TARGET_SCORE_ENGAGE] = target->profile->engageMax;
             }
         }
     } else {
-        target->move = target->profile->moveIdle;
-        target->moveTick = 0;
+        target->scores[TARGET_SCORE_ENGAGE] = target->profile->engageIdle;
+        target->engageTick = 0;
     }
 }
 
-void func_80031E10(GameObjectRuntime *rt) {
-    SniperTarget *target = (SniperTarget *)rt->target;
+void TargetScoreHoldStance(GameObjectRuntime *rt) {
+    TargetData *target = TARGET_DATA(rt);
     GameObjectRuntime *other = gameObjectsInfo[target->targetId].runtime;
     u32 flags;
     u32 bit;
@@ -366,45 +291,45 @@ void func_80031E10(GameObjectRuntime *rt) {
     if (rt->id == gPlayerOffset) {
         flags = rt->cas->flags;
         bit = (flags & 0x100000) != 0;
-        if (!(flags & 2) || bit != D_8010FFD8 || (flags & 0x1001400)) {
-            D_8010FFD8 = bit;
+        if (!(flags & 2) || bit != mPlayerHoldState || (flags & 0x1001400)) {
+            mPlayerHoldState = bit;
             target->startTick = gExeTick;
         }
         time = (u32)(gExeTick - target->startTick) >> 2;
         if (time > 100) {
             time = 100;
         }
-        target->hold = target->profile->holdStep * time;
-        if (target->profile->holdMax < target->hold) {
-            target->hold = target->profile->holdMax;
+        target->scores[TARGET_SCORE_HOLD] = target->profile->holdStep * time;
+        if (target->profile->holdMax < target->scores[TARGET_SCORE_HOLD]) {
+            target->scores[TARGET_SCORE_HOLD] = target->profile->holdMax;
         }
     } else {
         u32 otherFlags = other->cas->flags;
 
         if (otherFlags & 0x400) {
-            target->unk44 = target->profile->unk22;
+            target->scores[TARGET_SCORE_STANCE] = target->profile->targetCasFlag400Score;
         } else if (otherFlags & 8) {
-            target->unk44 = target->profile->unk20;
+            target->scores[TARGET_SCORE_STANCE] = target->profile->targetCasFlag8Score;
         }
     }
 }
 
-void func_80031F6C(GameObjectRuntime *rt) {
-    SniperTarget *target = (SniperTarget *)rt->target;
+void TargetScoreAngle(GameObjectRuntime *rt) {
+    TargetData *target = TARGET_DATA(rt);
     GameObjectRuntime *other = gameObjectsInfo[target->targetId].runtime;
     VECTOR32 otherPos;
     VECTOR32 myPos;
     VECTOR32 diff;
     VECTOR32 fwd;
-    SniperFrame *frame;
+    EGSFrame *frame;
     s32 heading;
     s32 bearing;
     s32 angle;
     s32 score = 0;
 
-    frame = ((SniperAnimFrame *)rt->anim)->frame;
-    myPos = ((SniperMove *)rt->move)->pos;
-    otherPos = ((SniperMove *)other->move)->pos;
+    frame = rt->anim->frame;
+    myPos = rt->move->pos;
+    otherPos = other->move->pos;
     fwd.vx = frame->m[0][2];
     fwd.vy = frame->m[1][2];
     fwd.vz = frame->m[2][2];
@@ -430,19 +355,19 @@ void func_80031F6C(GameObjectRuntime *rt) {
         } else if (angle > 0x400) {
             score = (0x400 - angle) >> 5;
         }
-        if (WEAPON_KIND(ACT_WEAPON(rt->id)) == 2 && angle > 0x4B0) {
+        if (WEAPON_KIND(GOBJ_WEAPON(rt->id)) == WEAPON_KIND_LONG && angle > 0x4B0) {
             score = -3000;
         }
-        target->angleScore = score;
+        target->scores[TARGET_SCORE_ANGLE] = score;
     } else if (gPlayerRadioFlag && other->id == gPlayerOffset) {
-        target->facing = -5000;
+        target->scores[TARGET_SCORE_FACING] = -5000;
     } else if (other->cas->flags & 8) {
         VECTOR32 b;
         VECTOR32 a;
         VECTOR32 d;
 
-        a = ((SniperMove *)other->move)->head;
-        b = ((SniperMove *)rt->move)->head;
+        a = MOVE_HEAD(other->move);
+        b = MOVE_HEAD(rt->move);
         d.vz = a.vz - b.vz;
         d.vx = a.vx - b.vx;
         d.vy = a.vy - b.vy;
@@ -457,65 +382,63 @@ void func_80031F6C(GameObjectRuntime *rt) {
             angle = 0x800 - angle;
         }
         score = -((angle * 120) >> 11);
-        target->facing = score;
+        target->scores[TARGET_SCORE_FACING] = score;
     } else {
-        target->facing = 0;
+        target->scores[TARGET_SCORE_FACING] = 0;
     }
 }
 
-void func_80032304(GameObjectRuntime *rt) {
-    SniperTarget *target = (SniperTarget *)rt->target;
-    SniperTargetProfile *profile = target->profile;
+void TargetScoreAim(GameObjectRuntime *rt) {
+    TargetData *target = TARGET_DATA(rt);
+    TargetProfile *profile = target->profile;
     s32 time = profile->aimTime;
 
-    if (target->aimId == target->targetId && (u32)(gExeTick - target->aimTick) <= time &&
-        target->aimTick - target->aimPrevTick <= time) {
-        target->aim = (s16)profile->aimStep * (s8)target->aimCount;
-        if (target->profile->aimMax < target->aim) {
-            target->aim = target->profile->aimMax;
+    if (target->shotTargetId == target->targetId && (u32)(gExeTick - target->shotTick) <= time &&
+        target->shotTick - target->prevShotTick <= time) {
+        target->scores[TARGET_SCORE_AIM] = (s16)profile->aimStep * target->shotCount;
+        if (target->profile->aimMax < target->scores[TARGET_SCORE_AIM]) {
+            target->scores[TARGET_SCORE_AIM] = target->profile->aimMax;
         }
         return;
     }
-    target->aimId = -1;
-    target->aimCount = 0;
-    target->aimPrevTick = 0;
-    target->aimTick = 0;
-    target->aim = 0;
+    target->shotTargetId = -1;
+    target->shotCount = 0;
+    target->prevShotTick = 0;
+    target->shotTick = 0;
+    target->scores[TARGET_SCORE_AIM] = 0;
 }
 
-void func_800323C4(TargetInfo *info) {
-    SniperTarget *target = (SniperTarget *)info;
-
+void TargetResetScores(TargetData *target) {
     target->startTick = gExeTick;
-    target->aimId = -1;
-    target->aimCount = 0;
-    target->aimPrevTick = 0;
-    target->aimTick = 0;
-    target->unk58 = 0;
+    target->shotTargetId = -1;
+    target->shotCount = 0;
+    target->prevShotTick = 0;
+    target->shotTick = 0;
+    target->hitChance = 0;
 }
 
-/* Recompute the chance (target->unk58) that a gobj hits its target. */
+/* Recompute the chance (target->hitChance) that a gobj hits its target. */
 void TargetCalcProb(s32 id) {
     GameObjectRuntime *rt;
-    TargetInfo *target;
+    TargetData *target;
     TargetLight *light;
     s32 penalty;
     s16 i;
 
     rt = gameObjectsInfo[id].runtime;
-    target = rt->target;
+    target = TARGET_DATA(rt);
     penalty = 0;
     if (rt->healthInfo->health <= 0 || gTaserGobjID == id) {
-        func_800323C4(target);
+        TargetResetScores(target);
         target->targetId = -1;
         return;
     }
     if (target->targetId < 0) {
-        func_800323C4(target);
+        TargetResetScores(target);
         return;
     }
-    for (i = 0; i < 15; i++) {
-        target->unk34[i] = 0;
+    for (i = 0; i < TARGET_SCORE_MAX; i++) {
+        target->scores[i] = 0;
     }
     for (i = 0; i < 10; i++) {
         if (target->actions[i] == NULL) {
@@ -523,7 +446,7 @@ void TargetCalcProb(s32 id) {
         }
         target->actions[i](rt);
     }
-    light = TARGET_ANIM(gameObjectsInfo[target->targetId].runtime)->light;
+    light = GOBJ_LIGHT(gameObjectsInfo[target->targetId].runtime);
     if (light->r + light->g + light->b < 0x400) {
         if (rt->id == gPlayerOffset) {
             if (!gPlayerFlashlight) {
@@ -533,41 +456,42 @@ void TargetCalcProb(s32 id) {
             penalty = -40;
         }
     }
-    target->unk58 = D_80105F58[GOBJ_WEAPON(rt->id)].accuracy + penalty;
-    for (i = 0; i < 15; i++) {
-        target->unk58 += target->unk34[i];
+    target->hitChance = WEAPON_INFO(GOBJ_WEAPON(rt->id)).accuracy + penalty;
+    for (i = 0; i < TARGET_SCORE_MAX; i++) {
+        target->hitChance += target->scores[i];
     }
-    if (target->unk58 < 0) {
-        target->unk58 = 0;
+    if (target->hitChance < 0) {
+        target->hitChance = 0;
     }
-    if (id == gPlayerOffset && target->unk58 < 15 && (target->flags & 2) && gTargetModeFlag
-        && WEAPON_KIND(GOBJ_WEAPON(rt->id)) == 1) {
-        target->unk58 = 15;
+    if (id == gPlayerOffset && target->hitChance < 15 && (target->flags & TARGET_FLAG_ENGAGED) && gTargetModeFlag
+        && WEAPON_KIND(GOBJ_WEAPON(rt->id)) == WEAPON_KIND_HANDGUN) {
+        target->hitChance = 15;
     }
 }
 
 /* Threat (0..0x1000) a gobj poses to its target; zero when it has none or is unarmed. */
 void TargetSetThreatLevel(s32 id) {
     GameObjectRuntime *rt;
-    TargetInfo *target;
+    TargetData *target;
     s32 kind;
 
     rt = gameObjectsInfo[id].runtime;
-    target = rt->target;
+    target = TARGET_DATA(rt);
     if (target->targetId < 0
         || (rt->id != gPlayerOffset
-                ? *(u8 *)&gameObjectsInfo[rt->id].flags24 == 0
-                      && (kind = INFO_WORD24(&gameObjectsInfo[rt->id]) & 0x3000) != 0x1000 && kind != 0x2000
+                ? GOBJ_INFO_WEAPON(rt->id) == 0
+                      && (kind = GOBJ_INFO_WORD(rt->id) & GOBJ_INFO_WEAPON_KIND) != GOBJ_INFO_GRENADES
+                      && kind != GOBJ_INFO_GAS_GRENADES
                 : gCurrentWeapon == 0)) {
         target->unkB8 = 0;
         target->threat = 0;
-        target->flags &= ~2;
+        target->flags &= ~TARGET_FLAG_ENGAGED;
         target->unkB0 = target->unkAC;
     } else if (rt->npcState != 2 || rt->npc->unk48 == 2) {
         if (target->threat < 0xAB8) {
             target->unkB8 = 0;
         }
-        target->threat = (target->unk58 << 12) / 100;
+        target->threat = (target->hitChance << 12) / 100;
         if (target->threat <= 0) {
             target->threat = 1;
         }
@@ -591,7 +515,7 @@ void TargetCameraUpdate(void) {
 
 /* Can rt see gobj `targetId`? 0: no; else TargetViewConeCheck's result, 3 when only in
  * target mode. `wide` selects the narrow aiming cone instead of all around. */
-u8 func_80032988(GameObjectRuntime *rt, s32 targetId, u8 wide) {
+u8 TargetCanSee(GameObjectRuntime *rt, s32 targetId, u8 wide) {
     VECTOR32 tpos;
     VECTOR32 me;
     VECTOR32 dir;
@@ -605,7 +529,7 @@ u8 func_80032988(GameObjectRuntime *rt, s32 targetId, u8 wide) {
 
     t = gameObjectsInfo[targetId].runtime;
     vis = 0;
-    if (!(t->target->flags & 1)) {
+    if (!(t->target->flags & TARGET_FLAG_TARGETABLE)) {
         goto invisible;
     }
     if (t->flags23 & 2) {
@@ -613,26 +537,26 @@ u8 func_80032988(GameObjectRuntime *rt, s32 targetId, u8 wide) {
     }
     me = rt->move->pos;
     tpos = t->move->pos;
-    if (((void **)t->anim)[((TargetCamera *)*gCamera)->index] == NULL) {
+    if (((void **)t->anim)[CAMERA_DISPLAY->id] == NULL) {
         goto invisible;
     }
     dist = GameSysFuzzyMathXZDistance(&me, &tpos);
-    if (GOBJ_TYPE(t->id) == 3 || dist <= 0x7D00) {
+    if (GOBJ_TYPE(t->id) == GOBJ_TYPE_3 || dist <= TARGET_VIEW_RANGE) {
         goto visible;
     }
 invisible:
     return 0;
 visible:
     if (rt->id == gPlayerOffset) {
-        m.m[0][0] = ((TargetCamera *)*gCamera)->rot[0][0];
-        m.m[0][1] = -((TargetCamera *)*gCamera)->rot[0][1];
-        m.m[0][2] = ((TargetCamera *)*gCamera)->rot[0][2];
-        m.m[1][0] = -((TargetCamera *)*gCamera)->rot[1][0];
-        m.m[1][1] = ((TargetCamera *)*gCamera)->rot[1][1];
-        m.m[1][2] = -((TargetCamera *)*gCamera)->rot[1][2];
-        m.m[2][0] = ((TargetCamera *)*gCamera)->rot[2][0];
-        m.m[2][1] = -((TargetCamera *)*gCamera)->rot[2][1];
-        m.m[2][2] = ((TargetCamera *)*gCamera)->rot[2][2];
+        m.m[0][0] = CAMERA_DISPLAY->frame->m[0][0];
+        m.m[0][1] = -CAMERA_DISPLAY->frame->m[0][1];
+        m.m[0][2] = CAMERA_DISPLAY->frame->m[0][2];
+        m.m[1][0] = -CAMERA_DISPLAY->frame->m[1][0];
+        m.m[1][1] = CAMERA_DISPLAY->frame->m[1][1];
+        m.m[1][2] = -CAMERA_DISPLAY->frame->m[1][2];
+        m.m[2][0] = CAMERA_DISPLAY->frame->m[2][0];
+        m.m[2][1] = -CAMERA_DISPLAY->frame->m[2][1];
+        m.m[2][2] = CAMERA_DISPLAY->frame->m[2][2];
         side.vx = m.m[0][0];
         side.vy = m.m[1][0];
         side.vz = m.m[2][0];
@@ -661,7 +585,7 @@ visible:
             }
         } else if (!gTargetModeFlag) {
             vis = 0;
-            if (!(t->target->flags & 0x10)) {
+            if (!(t->target->flags & TARGET_FLAG_SEES_PLAYER)) {
                 goto out;
             }
         }
@@ -669,7 +593,7 @@ visible:
         if (!wide) {
             fov = 0x1000;
         }
-        vis = TargetViewConeCheck(gPlayerOffset, &me, &dir, 0x7D00, fov, &tpos);
+        vis = TargetViewConeCheck(gPlayerOffset, &me, &dir, TARGET_VIEW_RANGE, fov, &tpos);
         if (gTargetModeFlag && !vis) {
             vis = 3;
         }
@@ -706,7 +630,7 @@ out:
 
 /* Pick the nearest targetable NPC (fully visible first, else partly visible in target mode). */
 /* old-style definition: TargetAcquire passes a stray second argument */
-int func_80032E24(rt)
+int TargetFindNearest(rt)
     GameObjectRuntime *rt;
 {
     GameObjectRuntime *other;
@@ -745,20 +669,20 @@ int func_80032E24(rt)
                 if (other->healthInfo->health <= 0 || !ok) {
                     other->target->flags &= ~1;
                 }
-                if ((other->target->flags & 8) && other->id != rt->id) {
-                    vis = func_80032988(rt, other->id, 1);
-                    if (vis == 1 && gTargetModeFlag && !(other->target->flags & 0x10)) {
+                if ((other->target->flags & TARGET_FLAG_IN_SIGHT) && other->id != rt->id) {
+                    vis = TargetCanSee(rt, other->id, 1);
+                    if (vis == 1 && gTargetModeFlag && !(other->target->flags & TARGET_FLAG_SEES_PLAYER)) {
                         vis = 2;
                     }
                     if (vis == 1) {
-                        if (TARGET_NPC(other)->dist < (s16)bestDist) {
+                        if (TARGET_NPC(other)->playerDist < (s16)bestDist) {
                             best = other->id;
-                            bestDist = TARGET_NPC(other)->dist;
+                            bestDist = TARGET_NPC(other)->playerDist;
                         }
                     } else if (gTargetModeFlag && vis != 0) {
-                        if (TARGET_NPC(other)->dist < (s16)altDist) {
+                        if (TARGET_NPC(other)->playerDist < (s16)altDist) {
                             alt = other->id;
-                            altDist = TARGET_NPC(other)->dist;
+                            altDist = TARGET_NPC(other)->playerDist;
                         }
                     }
                 }
@@ -775,49 +699,49 @@ int func_80032E24(rt)
 void TargetInit(void) {
     int i;
 
-    D_8010FFDC = 0;
-    D_8010F821 = 0;
+    mNoTargetString = 0;
+    mReleasePending = 0;
     for (i = 0; i < 8; i++) {
         mTargetTimerList[i].id = -1;
     }
-    D_8010562A = *(u16 *)(gLevData + 0x4C);
+    mTargetProfiles[1].engageStep = *(u16 *)(gLevData + 0x4C);
 }
 
 
-void TargetInitGobj(GameObjectRuntime *rt, TargetInfo *target, s32 kind, u8 arg3) {
+void TargetInitGobj(GameObjectRuntime *rt, TargetData *target, s32 kind, u8 arg3) {
     int i;
 
     if (target == NULL) {
-        target = EGSMemMalloc(sizeof(TargetInfo));
+        target = EGSMemMalloc(sizeof(TargetData));
 #line 1263
         ASSERT(target != NULL);
     }
-    rt->target = target;
-    for (i = 0; i < 15; i++) {
-        target->unk34[i] = 0;
+    rt->target = (TargetInfo *)target;
+    for (i = 0; i < TARGET_SCORE_MAX; i++) {
+        target->scores[i] = 0;
     }
-    target->profile = &D_801055A6[kind * 0x36];
+    target->profile = &mTargetProfiles[kind - 1];
     if (kind == 1) {
-        target->actions[0] = func_80031AEC;
-        target->actions[1] = func_80031BDC;
-        target->actions[2] = func_80031C70;
-        target->actions[3] = func_80031E10;
-        target->actions[4] = func_80031F6C;
-        target->unk1C = NULL;
+        target->actions[0] = TargetScoreRange;
+        target->actions[1] = TargetScorePose;
+        target->actions[2] = TargetScoreEngage;
+        target->actions[3] = TargetScoreHoldStance;
+        target->actions[4] = TargetScoreAngle;
+        target->actions[5] = NULL;
     } else if (kind == 2) {
-        target->actions[0] = func_80031AEC;
-        target->actions[1] = func_80031BDC;
-        target->actions[2] = func_80031C70;
-        target->actions[3] = func_80031E10;
-        target->actions[4] = func_80031F6C;
-        target->unk1C = NULL;
+        target->actions[0] = TargetScoreRange;
+        target->actions[1] = TargetScorePose;
+        target->actions[2] = TargetScoreEngage;
+        target->actions[3] = TargetScoreHoldStance;
+        target->actions[4] = TargetScoreAngle;
+        target->actions[5] = NULL;
     } else if (kind == 3) {
-        target->actions[0] = func_80031AEC;
-        target->actions[1] = func_80031C70;
-        target->actions[2] = func_80031E10;
-        target->actions[3] = func_80031F6C;
-        target->actions[4] = func_80032304;
-        target->unk1C = NULL;
+        target->actions[0] = TargetScoreRange;
+        target->actions[1] = TargetScoreEngage;
+        target->actions[2] = TargetScoreHoldStance;
+        target->actions[3] = TargetScoreAngle;
+        target->actions[4] = TargetScoreAim;
+        target->actions[5] = NULL;
     } else if (kind == 0) {
         target->actions[0] = NULL;
     }
@@ -827,24 +751,24 @@ void TargetInitGobj(GameObjectRuntime *rt, TargetInfo *target, s32 kind, u8 arg3
     target->unk52 = 0;
     target->unk54 = 0;
     target->unk56 = 0;
-    target->unkA4 = 0;
-    target->unk60 = 0;
+    target->engageTick = 0;
+    target->dmgFX = 0;
     target->unk02 = 0;
     target->threat = 0;
-    target->unkC0 = 0;
-    target->flags &= ~8;
-    target->flags &= ~2;
+    target->shotTick = 0;
+    target->flags &= ~TARGET_FLAG_IN_SIGHT;
+    target->flags &= ~TARGET_FLAG_ENGAGED;
     target->targetId = -1;
-    target->unkBC = -1;
+    target->shotTargetId = -1;
     target->unk5A = -1;
-    target->unk5E = -1;
+    target->shotGobj = -1;
     target->startTick = gExeTick;
     target->lastTick = gExeTick;
-    target->flags |= 1;
+    target->flags |= TARGET_FLAG_TARGETABLE;
 }
 
 /* Next target: the targetable NPC with the smallest clockwise angle from the current one. */
-int func_800333F8(GameObjectRuntime *rt) {
+int TargetFindNext(GameObjectRuntime *rt) {
     VECTOR32 tpos;
     VECTOR32 me;
     VECTOR32 d;
@@ -879,8 +803,8 @@ int func_800333F8(GameObjectRuntime *rt) {
             } else {
                 ok = 1;
             }
-            if ((other->target->flags & 8) && other->npcState == 2 && ok && id != rt->id && id != cur->id
-                && func_80032988(rt, other->id, 0)) {
+            if ((other->target->flags & TARGET_FLAG_IN_SIGHT) && other->npcState == 2 && ok && id != rt->id && id != cur->id
+                && TargetCanSee(rt, other->id, 0)) {
                 VECTOR32 opos;
                 s32 angle;
 
@@ -907,11 +831,11 @@ int func_800333F8(GameObjectRuntime *rt) {
     return best;
 }
 
-static void func_800337C4(void) {
-    if (D_8010F821) {
-        TargetAcquire(gameObjectsInfo[gPlayerOffset].runtime, 2);
+static void TargetReleaseDeferred(void) {
+    if (mReleasePending) {
+        TargetAcquire(gameObjectsInfo[gPlayerOffset].runtime, TARGET_ACQUIRE_DROP);
     }
-    D_8010F821 = 0;
+    mReleasePending = 0;
 }
 
 void TargetAcquireCAS(s16 id, s32 action) {
@@ -919,34 +843,34 @@ void TargetAcquireCAS(s16 id, s32 action) {
     u8 wasTargeting;
 
     rt = gameObjectsInfo[id].runtime;
-    if (action == 2) {
-        if (D_8010F822) {
+    if (action == TARGET_CAS_PRESS) {
+        if (mReacquireRequested) {
             gTargetModeFlag = 1;
-            TargetAcquire(rt, 1);
-            D_8010F822 = 0;
+            TargetAcquire(rt, TARGET_ACQUIRE_NEXT);
+            mReacquireRequested = 0;
             return;
         }
         wasTargeting = gTargetModeFlag;
-        TargetAcquire(rt, 0);
+        TargetAcquire(rt, TARGET_ACQUIRE_AUTO);
         if (wasTargeting) {
-            if (TextIsStringShowing(D_8010FFDC)) {
+            if (TextIsStringShowing(mNoTargetString)) {
                 if (rt->target->targetId < 0) {
-                    TextChangeStringDuration(D_8010FFDC, 40);
+                    TextChangeStringDuration(mNoTargetString, 40);
                     return;
                 }
-                TextRemoveString(D_8010FFDC);
+                TextRemoveString(mNoTargetString);
                 return;
             }
-            D_8010FFDC = TextStatusMessage(gNoTgtMsg, 0);
+            mNoTargetString = TextStatusMessage(gNoTgtMsg, 0);
         }
-    } else if (action == 3) {
-        D_8010F821 = 0;
+    } else if (action == TARGET_CAS_HOLD) {
+        mReleasePending = 0;
         if (gTargetModeFlag) {
-            D_8010F822 = 1;
+            mReacquireRequested = 1;
             return;
         }
         if (gSniperMode) {
-            CASRequestAction(id, 13);
+            CASRequestAction(id, CAS_ACTION_AIM_SNIPER_OFF);
         }
         gTargetModeFlag = 1;
         rt->target->targetId = -1;
@@ -957,12 +881,12 @@ void TargetAcquireNoneCAS(s16 id, s32 action) {
     GameObjectRuntime *rt;
 
     rt = gameObjectsInfo[id].runtime;
-    if (action == 0x41) {
-        D_8010F821 = 1;
-        EGSDisplayQueueInterrupt(func_800337C4, 5, (s32)&D_8010F821);
+    if (action == CAS_ACTION_TARGET_RELEASE) {
+        mReleasePending = 1;
+        EGSDisplayQueueInterrupt(TargetReleaseDeferred, 5, (s32)&mReleasePending);
         return;
     }
-    TargetAcquire(rt, 2);
+    TargetAcquire(rt, TARGET_ACQUIRE_DROP);
 }
 
 /* CAS callback: aim at the current target, or straight ahead (camera or body facing). */
@@ -978,7 +902,7 @@ void TargetAimCAS(s16 id) {
     t = NULL;
     if (((rt->target->targetId >= 0
           && (t = gameObjectsInfo[rt->target->targetId].runtime, !(rt->cas->flags & 0x200)) && !gPlayerFlashlight)
-         || (gTargetModeFlag && rt->target->targetId >= 0 && (rt->target->flags & 8)))
+         || (gTargetModeFlag && rt->target->targetId >= 0 && (rt->target->flags & TARGET_FLAG_IN_SIGHT)))
         && (!(t->npcState == 1 || t->npcState == 2)
             || ((t->anim->model->flags & GOBJ_MODEL_FLAG_400000) && !(t->anim->unk00[8] & 0x10) && t->move != NULL))
         && t->target != NULL && t->move != NULL) {
@@ -989,15 +913,15 @@ void TargetAimCAS(s16 id) {
         if (rt->id == gCASJoystickGobjID && rt == GameCameraGetPrimaryGobj()
             && (GameCameraCheckMode(0) || GameCameraCheckMode(1) || GameCameraCheckMode(2) || GameCameraCheckMode(3)
                 || GameCameraCheckMode(8) || GameCameraCheckMode(9))) {
-            m.m[0][0] = ((TargetCamera *)*gCamera)->rot[0][0];
-            m.m[0][1] = -((TargetCamera *)*gCamera)->rot[0][1];
-            m.m[0][2] = ((TargetCamera *)*gCamera)->rot[0][2];
-            m.m[1][0] = -((TargetCamera *)*gCamera)->rot[1][0];
-            m.m[1][1] = ((TargetCamera *)*gCamera)->rot[1][1];
-            m.m[1][2] = -((TargetCamera *)*gCamera)->rot[1][2];
-            m.m[2][0] = ((TargetCamera *)*gCamera)->rot[2][0];
-            m.m[2][1] = -((TargetCamera *)*gCamera)->rot[2][1];
-            m.m[2][2] = ((TargetCamera *)*gCamera)->rot[2][2];
+            m.m[0][0] = CAMERA_DISPLAY->frame->m[0][0];
+            m.m[0][1] = -CAMERA_DISPLAY->frame->m[0][1];
+            m.m[0][2] = CAMERA_DISPLAY->frame->m[0][2];
+            m.m[1][0] = -CAMERA_DISPLAY->frame->m[1][0];
+            m.m[1][1] = CAMERA_DISPLAY->frame->m[1][1];
+            m.m[1][2] = -CAMERA_DISPLAY->frame->m[1][2];
+            m.m[2][0] = CAMERA_DISPLAY->frame->m[2][0];
+            m.m[2][1] = -CAMERA_DISPLAY->frame->m[2][1];
+            m.m[2][2] = CAMERA_DISPLAY->frame->m[2][2];
             side.vx = m.m[0][0];
             side.vy = m.m[1][0];
             side.vz = m.m[2][0];
@@ -1035,13 +959,13 @@ void TargetSetCAS(s16 id, s32 action) {
     found = 0;
     for (i = 0; i < 8; i++) {
         if (mTargetTimerList[i].id == id) {
-            if (action == 0x2B) {
+            if (action == CAS_ACTION_TARGET_ON) {
                 mTargetTimerList[i].tick = gExeTick;
-            } else if (action == 0x2C) {
+            } else if (action == CAS_ACTION_TARGET_OFF) {
                 mTargetTimerList[i].id = -1;
-            } else if (action == 0x2D && (u32)(gExeTick - mTargetTimerList[i].tick) >= 61 &&
+            } else if (action == CAS_ACTION_TARGET_LOST && (u32)(gExeTick - mTargetTimerList[i].tick) >= 61 &&
                        (id != gPlayerOffset || !gPlayerFlashlight)) {
-                CASRequestAction(id, 0x2C);
+                CASRequestAction(id, CAS_ACTION_TARGET_OFF);
             }
             found = 1;
             break;
@@ -1050,7 +974,7 @@ void TargetSetCAS(s16 id, s32 action) {
             freeSlot = i;
         }
     }
-    if (!found && freeSlot != -1 && action == 0x2B) {
+    if (!found && freeSlot != -1 && action == CAS_ACTION_TARGET_ON) {
         mTargetTimerList[freeSlot].id = id;
         mTargetTimerList[freeSlot].tick = gExeTick;
     }
@@ -1058,12 +982,12 @@ void TargetSetCAS(s16 id, s32 action) {
 
 /* mode 0: keep/auto-pick, 1: pick next, 2: drop target */
 void TargetAcquire(GameObjectRuntime *rt, s32 mode) {
-    TargetInfo *target;
+    TargetData *target;
     int prev;
     s32 id;
     u8 targeting;
 
-    target = rt->target;
+    target = TARGET_DATA(rt);
     prev = target->targetId;
     if (rt->npcState == 2) {
         id = -1;
@@ -1074,54 +998,54 @@ void TargetAcquire(GameObjectRuntime *rt, s32 mode) {
             }
         }
         if (id < 0) {
-            id = func_80032E24(rt, id);
+            id = TargetFindNearest(rt, id);
         }
         target->targetId = id;
     } else {
         targeting = gTargetModeFlag;
-        if (mode == 0 || (prev < 0 && mode != 2)) {
+        if (mode == TARGET_ACQUIRE_AUTO || (prev < 0 && mode != TARGET_ACQUIRE_DROP)) {
             if (targeting && prev >= 0) {
-                if (!func_80032988(rt, prev, 0)) {
+                if (!TargetCanSee(rt, prev, 0)) {
                     target->targetId = -1;
                 }
             } else {
-                target->targetId = func_80032E24(rt);
+                target->targetId = TargetFindNearest(rt);
             }
-        } else if (mode == 1) {
-            target->targetId = func_800333F8(rt);
-            target->flags |= 8;
-        } else if (mode == 2) {
+        } else if (mode == TARGET_ACQUIRE_NEXT) {
+            target->targetId = TargetFindNext(rt);
+            target->flags |= TARGET_FLAG_IN_SIGHT;
+        } else if (mode == TARGET_ACQUIRE_DROP) {
             target->targetId = -1;
             gTargetModeFlag = 0;
         }
         if (!(rt->cas->flags & 0x02000000) && !gPlayerFlashlight) {
             if (rt->target->targetId >= 0) {
-                CASRequestAction(rt->id, 0x2B);
+                CASRequestAction(rt->id, CAS_ACTION_TARGET_ON);
             } else {
-                if (mode != 2) {
-                    CASRequestAction(rt->id, 0x2D);
+                if (mode != TARGET_ACQUIRE_DROP) {
+                    CASRequestAction(rt->id, CAS_ACTION_TARGET_LOST);
                 }
                 gTargetModeFlag = 0;
             }
         }
     }
     if (target->targetId != prev) {
-        func_800323C4(target);
+        TargetResetScores(target);
         TargetCameraUpdate();
     }
 }
 
 void TargetClear(GameObjectRuntime *rt) {
-    TargetInfo *target;
+    TargetData *target;
 
-    target = rt->target;
+    target = TARGET_DATA(rt);
     target->targetId = -1;
-    target->unkBC = -1;
-    target->unk5E = -1;
+    target->shotTargetId = -1;
+    target->shotGobj = -1;
     target->threat = 0;
     target->unkB8 = 0;
-    target->unkC0 = 0;
-    target->flags &= ~2;
+    target->shotTick = 0;
+    target->flags &= ~TARGET_FLAG_ENGAGED;
     target->unkB0 = target->unkAC;
 }
 
@@ -1133,7 +1057,7 @@ s32 TargetShoot(GameObjectRuntime *rt, u8 canHit) {
     VECTOR32 dir;
     VECTOR32 tdir;
     s32 dist;
-    TargetInfo *target;
+    TargetData *target;
     GameObjectRuntime *t;
     GameObjectRuntime *r;
     s32 value;
@@ -1145,15 +1069,15 @@ s32 TargetShoot(GameObjectRuntime *rt, u8 canHit) {
 
     t = NULL;
     visible = 1;
-    target = rt->target;
-    value = target->unk58;
+    target = TARGET_DATA(rt);
+    value = target->hitChance;
     if (rt->id == gPlayerOffset) {
         AnimateGobjRequestShotRecoil(rt, 0);
     } else {
         AnimateGobjRequestShotRecoil(rt, 1);
     }
-    fx = target->unk60;
-    if (target->unk60 == 0) {
+    fx = target->dmgFX;
+    if (target->dmgFX == 0) {
         fx = gDefaultLevelDmgFX;
     }
     weapon = GOBJ_WEAPON(rt->id);
@@ -1169,22 +1093,22 @@ s32 TargetShoot(GameObjectRuntime *rt, u8 canHit) {
         tdir.vz = t->anim->frame->m[2][2];
         tdir.vy = -tdir.vy;
         tpos = t->move->pos;
-        if (WEAPON_KIND(weapon) == 2) {
-            visible = TargetViewConeCheck(rt->id, &me, &dir, 0x7D00, 0x800, &tpos);
+        if (WEAPON_KIND(weapon) == WEAPON_KIND_LONG) {
+            visible = TargetViewConeCheck(rt->id, &me, &dir, TARGET_VIEW_RANGE, 0x800, &tpos);
         }
     } else {
-        CASRequestAction(rt->id, 0x2B);
+        CASRequestAction(rt->id, CAS_ACTION_TARGET_ON);
     }
     target->lastTick = gExeTick;
-    if (target->unk5E >= 0) {
-        DamageGOBJ(rt->id, rt->id, target->unk5E, D_80105F58[weapon].damageFar, 0x892);
+    if (target->shotGobj >= 0) {
+        DamageGOBJ(rt->id, rt->id, target->shotGobj, WEAPON_INFO(weapon).damageFar, DAMAGE_ACTION_ARMOR);
     }
     ref = gameObjectsInfo[rt->id].refId;
-    if (ref >= 0 && rt->npcState == 2 && ref != target->unk5E && (rt->npc->flags & 0x20000000)) {
+    if (ref >= 0 && rt->npcState == 2 && ref != target->shotGobj && (rt->npc->flags & NPC_FLAG_GUARDS_REF)) {
         r = gameObjectsInfo[ref].runtime;
         type = GOBJ_TYPE(r->id);
-        if ((type == 0x37 || type == 0x2C) && r->healthInfo->health > 0) {
-            DamageGOBJ(rt->id, rt->id, ref, D_80105F58[weapon].damageNear, 0x892);
+        if ((type == GOBJ_TYPE_37 || type == GOBJ_TYPE_2C) && r->healthInfo->health > 0) {
+            DamageGOBJ(rt->id, rt->id, ref, WEAPON_INFO(weapon).damageNear, DAMAGE_ACTION_ARMOR);
         }
     }
     if (rt->target->targetId < 0 || !visible) {
@@ -1192,20 +1116,20 @@ s32 TargetShoot(GameObjectRuntime *rt, u8 canHit) {
         muzzle.vy = rt->anim->frame->pos.vy;
         muzzle.vz = rt->anim->frame->pos.vz;
         muzzle.vy = -muzzle.vy;
-        EGSGeometry_GetFuzzyDistancePoint2Point(&muzzle, &TARGET_SHOT(target)->hitPos, &dist);
-        if (dist < 0x3C1) {
-            value = D_80105F58[weapon].damageNear;
+        EGSGeometry_GetFuzzyDistancePoint2Point(&muzzle, &target->losPos, &dist);
+        if (dist <= NEAR_DISTANCE) {
+            value = WEAPON_INFO(weapon).damageNear;
         } else {
-            value = D_80105F58[weapon].damageFar;
+            value = WEAPON_INFO(weapon).damageFar;
         }
-        if (TARGET_SHOT(target)->victim >= 0) {
-            if (TARGET_SHOT(target)->victim != gPlayerOffset) {
-                DamageGOBJ(rt->id, rt->id, TARGET_SHOT(target)->victim, value, WeaponGetDeathAction(weapon));
+        if (target->losVictim >= 0) {
+            if (target->losVictim != gPlayerOffset) {
+                DamageGOBJ(rt->id, rt->id, target->losVictim, value, WeaponGetDeathAction(weapon));
             }
             goto done;
         }
-        if ((u16)(weapon - 6) < 2) {
-            DamageRadius(rt->id, &TARGET_SHOT(target)->hitPos, value, 0x60, 0x20, 0x11, 0);
+        if ((u16)(weapon - WEAPON_SHOTGUN_BENELLI) < 2) {
+            DamageRadius(rt->id, &target->losPos, value, 0x60, 0x20, 0x11, 0);
         }
         {
             s16 fx16;
@@ -1217,8 +1141,8 @@ s32 TargetShoot(GameObjectRuntime *rt, u8 canHit) {
             fx16 = fx;
             id = rt->id;
             tex = BulletTextureGet(fx16);
-            hit = &TARGET_SHOT(target)->hitPos;
-            normal = &TARGET_SHOT(target)->hitNormal;
+            hit = &target->losPos;
+            normal = &target->losNormal;
             if (tex != 0) {
                 EGSDisplayRegisterDamage(hit, normal, &dir, tex, 0);
             }
@@ -1229,15 +1153,15 @@ s32 TargetShoot(GameObjectRuntime *rt, u8 canHit) {
         }
         goto done;
     }
-    if (target->unkBC != target->targetId) {
-        target->unkBC = target->targetId;
-        target->unkC0 = TARGET_SHOT(target)->prevTick = gExeTick;
-        TARGET_SHOT(target)->hits = 0;
-    } else if (rt->target->flags & 2) {
-        TARGET_SHOT(target)->prevTick = target->unkC0;
-        target->unkC0 = gExeTick;
-        if (++TARGET_SHOT(target)->hits > 100) {
-            TARGET_SHOT(target)->hits = 100;
+    if (target->shotTargetId != target->targetId) {
+        target->shotTargetId = target->targetId;
+        target->shotTick = target->prevShotTick = gExeTick;
+        target->shotCount = 0;
+    } else if (rt->target->flags & TARGET_FLAG_ENGAGED) {
+        target->prevShotTick = target->shotTick;
+        target->shotTick = gExeTick;
+        if (++target->shotCount > 100) {
+            target->shotCount = 100;
         }
     }
     if (rt->npcState == 2) {
@@ -1247,7 +1171,7 @@ s32 TargetShoot(GameObjectRuntime *rt, u8 canHit) {
         if (value >= 120) {
             return value;
         }
-    } else if (value >= 100 || weapon == 16) {
+    } else if (value >= 100 || weapon == WEAPON_M79) {
         return 100;
     }
     if (!canHit || value <= 0 || value < rand() % 100) {
@@ -1257,19 +1181,19 @@ s32 TargetShoot(GameObjectRuntime *rt, u8 canHit) {
             GameObjectRuntime *vic;
 
             vic = NULL;
-            if (TARGET_SHOT(rt->target)->victim >= 0) {
-                vic = gameObjectsInfo[TARGET_SHOT(rt->target)->victim].runtime;
+            if (TARGET_DATA(rt)->losVictim >= 0) {
+                vic = gameObjectsInfo[TARGET_DATA(rt)->losVictim].runtime;
             }
             if (vic != NULL && !(vic->npcState == 1 || vic->npcState == 2) && vic->healthInfo->health > 0) {
                 s32 saved = target->targetId;
 
                 target->targetId = -1;
-                DamageGOBJ(rt->id, rt->id, TARGET_SHOT(target)->victim, D_80105F58[weapon].damageFar, WeaponGetDeathAction(weapon));
+                DamageGOBJ(rt->id, rt->id, target->losVictim, WEAPON_INFO(weapon).damageFar, WeaponGetDeathAction(weapon));
                 target->targetId = saved;
                 goto done;
             }
-            if ((rt->target->flags & 2) && target->targetId == gPlayerOffset) {
-                if (func_80034D24(t, &me, &me, &v) == 1) {
+            if ((rt->target->flags & TARGET_FLAG_ENGAGED) && target->targetId == gPlayerOffset) {
+                if (TargetRandomPointOnGobj(t, &me, &me, &v) == 1) {
                     s16 fx2 = gDefaultLevelDmgFX;
                     s32 id = rt->id;
                     s32 tex = BulletTextureGet(fx2);
@@ -1282,28 +1206,28 @@ s32 TargetShoot(GameObjectRuntime *rt, u8 canHit) {
             }
             return 0;
         }
-        if (rt->target->flags & 2) {
-            v.vx = me.vx - TARGET_SHOT(target)->hitPos.vx;
-            v.vy = me.vy - TARGET_SHOT(target)->hitPos.vy;
-            v.vz = me.vz - TARGET_SHOT(target)->hitPos.vz;
-            TARGET_SHOT(target)->hitPos.vx += (v.vx >> 4) + (rand() & 0xFF) - 0x7F;
-            TARGET_SHOT(target)->hitPos.vy += (v.vy >> 4) + (rand() & 0xFF) - 0x7F;
-            TARGET_SHOT(target)->hitPos.vz += (v.vz >> 4) + (rand() & 0xFF) - 0x7F;
-            DamageTerrain(rt->id, &TARGET_SHOT(target)->hitPos, &TARGET_SHOT(target)->hitNormal, &v, (s16)fx);
-        } else if (TARGET_SHOT(target)->victim >= 0) {
-            if (TARGET_SHOT(target)->victim != gPlayerOffset) {
+        if (rt->target->flags & TARGET_FLAG_ENGAGED) {
+            v.vx = me.vx - target->losPos.vx;
+            v.vy = me.vy - target->losPos.vy;
+            v.vz = me.vz - target->losPos.vz;
+            target->losPos.vx += (v.vx >> 4) + (rand() & 0xFF) - 0x7F;
+            target->losPos.vy += (v.vy >> 4) + (rand() & 0xFF) - 0x7F;
+            target->losPos.vz += (v.vz >> 4) + (rand() & 0xFF) - 0x7F;
+            DamageTerrain(rt->id, &target->losPos, &target->losNormal, &v, (s16)fx);
+        } else if (target->losVictim >= 0) {
+            if (target->losVictim != gPlayerOffset) {
                 muzzle.vx = rt->anim->frame->pos.vx;
                 muzzle.vy = rt->anim->frame->pos.vy;
                 muzzle.vz = rt->anim->frame->pos.vz;
                 muzzle.vy = -muzzle.vy;
-                EGSGeometry_GetFuzzyDistancePoint2Point(&muzzle, &TARGET_SHOT(target)->hitPos, &dist);
-                DamageGOBJ(rt->id, rt->id, TARGET_SHOT(target)->victim,
-                           dist < 0x3C1 ? D_80105F58[weapon].damageNear : D_80105F58[weapon].damageFar,
+                EGSGeometry_GetFuzzyDistancePoint2Point(&muzzle, &target->losPos, &dist);
+                DamageGOBJ(rt->id, rt->id, target->losVictim,
+                           dist <= NEAR_DISTANCE ? WEAPON_INFO(weapon).damageNear : WEAPON_INFO(weapon).damageFar,
                            WeaponGetDeathAction(weapon));
             }
         } else {
-            DamageTerrain(rt->id, &TARGET_SHOT(target)->hitPos, &TARGET_SHOT(target)->hitNormal,
-                          &TARGET_SHOT(target)->hitNormal, (s16)fx);
+            DamageTerrain(rt->id, &target->losPos, &target->losNormal,
+                          &target->losNormal, (s16)fx);
         }
 missed:
         gPlayerNumConsecutiveHits = gPlayerNumConsecutiveHits > 0 ? -1 : gPlayerNumConsecutiveHits - 1;
@@ -1316,7 +1240,7 @@ missed:
 
 /* Pick a random polygon of rt's hit model facing `eye` (any if eye is NULL) and a random
  * point on it; returns 1 with the point and the polygon normal (y up), else 0. */
-static u8 func_80034D24(GameObjectRuntime *rt, VECTOR32 *eye, VECTOR32 *point, VECTOR32 *normal) {
+static u8 TargetRandomPointOnGobj(GameObjectRuntime *rt, VECTOR32 *eye, VECTOR32 *point, VECTOR32 *normal) {
     VECTOR32 step;
     TargetPolyNode *node;
     TargetPolyNode *pick;
@@ -1328,14 +1252,14 @@ static u8 func_80034D24(GameObjectRuntime *rt, VECTOR32 *eye, VECTOR32 *point, V
     u8 found;
 
     count = 0;
-    for (node = TARGET_ANIM(rt)->polys; node != NULL; node = node->next) {
+    for (node = GOBJ_POLYS(rt); node != NULL; node = node->next) {
         count++;
     }
     if (count == 0) {
         return 0;
     }
     r = rand() % count;
-    node = TARGET_ANIM(rt)->polys;
+    node = GOBJ_POLYS(rt);
     for (count = 0; count < r;) {
         count++;
         node = node->next;
@@ -1368,7 +1292,7 @@ static u8 func_80034D24(GameObjectRuntime *rt, VECTOR32 *eye, VECTOR32 *point, V
             }
             node = node->next;
             if (node == NULL) {
-                node = TARGET_ANIM(rt)->polys;
+                node = GOBJ_POLYS(rt);
             }
         } while (!found && node != NULL && node != pick);
     } else {
