@@ -160,7 +160,6 @@ void NPCEnableGenerator(s32 id);
  * it is two storage blocks, and the code keeps addressing the parts through the original
  * labels (extern + .set below; under _PSYQ psylink's equates give them).
  */
-#define BSS_PAD3(n) static u8 n; static s16 n##_2;
 
 /* Mission briefing shown while the level loads (init.ovl reads it through gBriefings). */
 typedef struct Briefing {
@@ -251,8 +250,8 @@ static s32 D_80145784; /* chopper object id, -1 if none */
 static s32 D_80145788;
 static s32 D_8014578C; /* current song, -1 if none */
 static s32 D_80145790;
-static u8 D_80145794; BSS_PAD3(D_80145794_pad)
-static u8 D_80145798; BSS_PAD3(D_80145798_pad) /* position set by message 0x2A */
+static u8 D_80145794;
+static u8 D_80145798; /* position set by message 0x2A */
 static s32 D_8014579C; /* padding */
 
 extern ChopperGobj *D_8014561C; /* the chopper */

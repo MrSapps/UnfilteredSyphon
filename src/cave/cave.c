@@ -70,13 +70,6 @@ typedef struct CaveRuntime {
 #define FALLING_STATE(rt) ((rt)->flags1 & 7)
 #define FALLING_SET_STATE(rt, s) ((rt)->flags1 = ((rt)->flags1 & 0xF8) | (s))
 
-/*
- * The bss items sit 4 bytes apart, as aspsx 2.56's .lcomm rule lays them out
- * (docs/data_migration.md).  aspsx 2.77 and maspsx pack them by size instead, so
- * both builds get explicit padding.
- */
-#define BSS_PAD2(n) static s16 n;
-#define BSS_PAD3(n) static u8 n; static s16 n##_2;
 
 /* Mission briefing shown while the level loads (init.ovl reads it through gBriefings). */
 typedef struct Briefing {
@@ -151,21 +144,21 @@ static struct {
     u8 computer[0x44]; /* computer camera shake state */
     u8 falling[0x44];  /* falling objects camera shake state */
 } D_80143D20;
-static s16 D_80143DA8; BSS_PAD2(D_80143DA8_pad) /* falling objects triggered */
-static s16 D_80143DAC; BSS_PAD2(D_80143DAC_pad) /* falling objects landed */
-static u8 D_80143DB0; BSS_PAD3(D_80143DB0_pad)  /* explosives total */
-static u8 D_80143DB4; BSS_PAD3(D_80143DB4_pad)  /* explosives set / computer uses */
-static u8 D_80143DB8; BSS_PAD3(D_80143DB8_pad)  /* switch thrown */
-static u8 D_80143DBC; BSS_PAD3(D_80143DBC_pad)  /* locked message played */
+static s16 D_80143DA8; /* falling objects triggered */
+static s16 D_80143DAC; /* falling objects landed */
+static u8 D_80143DB0;  /* explosives total */
+static u8 D_80143DB4;  /* explosives set / computer uses */
+static u8 D_80143DB8;  /* switch thrown */
+static u8 D_80143DBC;  /* locked message played */
 static s32 D_80143DC0;                          /* height below which the missile exhaust kills the player */
-static s16 D_80143DC4; BSS_PAD2(D_80143DC4_pad) /* game-cam script played at the special NPC */
-static s16 D_80143DC8; BSS_PAD2(D_80143DC8_pad) /* silo missile object */
-static s16 D_80143DCC; BSS_PAD2(D_80143DCC_pad) /* Rhoemer (boss fight movie / message target) */
-static s16 D_80143DD0; BSS_PAD2(D_80143DD0_pad) /* Rhoemer at the missile console */
-static u8 D_80143DD4; BSS_PAD3(D_80143DD4_pad)  /* hit-the-device warning played */
-static u8 D_80143DD8; BSS_PAD3(D_80143DD8_pad)  /* missile launched */
-static u8 D_80143DDC; BSS_PAD3(D_80143DDC_pad)
-static u8 D_80143DE0; BSS_PAD3(D_80143DE0_pad)  /* special NPC hit warning played */
+static s16 D_80143DC4; /* game-cam script played at the special NPC */
+static s16 D_80143DC8; /* silo missile object */
+static s16 D_80143DCC; /* Rhoemer (boss fight movie / message target) */
+static s16 D_80143DD0; /* Rhoemer at the missile console */
+static u8 D_80143DD4;  /* hit-the-device warning played */
+static u8 D_80143DD8;  /* missile launched */
+static u8 D_80143DDC;
+static u8 D_80143DE0;  /* special NPC hit warning played */
 
 /* main.exe */
 extern s32 gExeTick;

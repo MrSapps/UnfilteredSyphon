@@ -76,14 +76,57 @@ def depfile(ifile, cwd, out, path):
         fp.write("%s: %s\n" % (os.path.relpath(out), " \\\n  ".join(d.replace(" ", "\\ ") for d in deps)))
 
 
-def la_for_hilo(lines):
+MEMOP = r"(?:lb|lbu|lh|lhu|lw|lwl|lwr|sb|sh|sw|swl|swr|lwc2|swc2)"
+
+
+def hilo_for_256(lines):
+    """aspsx 2.56 has no %hi/%lo operators.  The splat asm of INCLUDE_ASM functions
+    spells out what aspsx made of cc1's macros, so fold the pairs back into them:
+        lui r,%hi(s) / op r,%lo(s)(r)             ->  op r,s      (load)
+        lui $1,%hi(s) / op x,%lo(s)($1)           ->  op x,s
+        lui $1,%hi(s) / addu $1,$1,k / op x,%lo(s)($1)  ->  op x,s(k)
+        lui r,%hi(s) / addiu r,r,%lo(s)           ->  la r,s
+    and give any other %hi/%lo as an expression (psylink evaluates them):
+    %hi(x) = (x+0x8000)>>16, %lo(x) = x - (%hi(x)<<16) (signed)."""
+    ws = r"[ \t]*"
+    lui = re.compile(r"\tlui\t(\$\d+),\s*%hi\(([^()]+)\)$")
+    # the folded macros need $at, which the INCLUDE_ASM code had reserved
+    lines = [l for l in lines if not re.match(r"\t\.set\tnoat$", l)]
     out = []
-    for l in lines:
-        m = re.match(r"\taddiu\t(\$\d+), \1, %lo\((\w+)\)$", l)
-        if m and out and out[-1] == "\tlui\t%s, %%hi(%s)" % (m.group(1), m.group(2)):
-            out[-1] = "\tla\t%s, %s" % (m.group(1), m.group(2))
-            continue
+    i = 0
+    while i < len(lines):
+        l = lines[i]
+        m = lui.match(l)
+        if m and i + 1 < len(lines):
+            r, s = m.groups()
+            n1 = lines[i + 1]
+            n2 = lines[i + 2] if i + 2 < len(lines) else ""
+            mm = re.match(r"\t(" + MEMOP + r")\t(\$\d+),\s*%lo\(" + re.escape(s) + r"\)\(" + re.escape(r) + r"\)$", n1)
+            if mm and (mm.group(2) == r or r == "$1"):
+                out.append("\t%s\t%s,%s" % (mm.group(1), mm.group(2), s))
+                i += 2
+                continue
+            ma = re.match(r"\taddiu\t" + re.escape(r) + r",\s*" + re.escape(r) + r",\s*%lo\(" + re.escape(s) + r"\)$", n1)
+            if ma:
+                out.append("\tla\t%s,%s" % (r, s))
+                i += 2
+                continue
+            mu = re.match(r"\taddu\t\$1,\s*\$1,\s*(\$\d+)$", n1)
+            mw = re.match(r"\t\.word\t0x([0-9A-Fa-f]{8})$", n1)
+            if mw:  # psyq_asm hands `addu $at,$at,k` over as a .word
+                w = int(mw.group(1), 16)
+                rs, rt, rd = (w >> 21) & 31, (w >> 16) & 31, (w >> 11) & 31
+                if w >> 26 == 0 and w & 0x7FF == 0x21 and rd == 1 and 1 in (rs, rt):
+                    mu = re.match(r"(.*)", "$%d" % (rt if rs == 1 else rs))
+            m2 = re.match(r"\t(" + MEMOP + r")\t(\$\d+),\s*%lo\(" + re.escape(s) + r"\)\(\$1\)$", n2)
+            if r == "$1" and mu and m2:
+                out.append("\t%s\t%s,%s(%s)" % (m2.group(1), m2.group(2), s, mu.group(1)))
+                i += 3
+                continue
+        l = re.sub(r"%hi\(([^()]+)\)", r"((\1+0x8000)>>16)", l)
+        l = re.sub(r"%lo\(([^()]+)\)", r"(\1-(((\1+0x8000)>>16)<<16))", l)
         out.append(l)
+        i += 1
     return out
 
 
@@ -155,10 +198,8 @@ def main():
             sys.exit(1)
         text = open(cc1_s, newline="").read().replace("\r\n", "\n")
         lines = psyq_asm.filter_cc1(text, ROOT)
-        if opts.get("--aspsx") == "2.56":
-            # 2.56 has no %hi/%lo: give it the address load as the `la` macro it expands
-            # to the same lui/addiu pair
-            lines = la_for_hilo(lines)
+        if opts.get("--aspsx") == "2.56":  # noqa
+            lines = hilo_for_256(lines)
         with open(as_s, "w", newline="") as f:
             f.write("\r\n".join(lines) + "\r\n")
         if "--aspsx" in opts:

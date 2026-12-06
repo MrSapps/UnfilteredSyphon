@@ -6,13 +6,6 @@
 #define SUBWAY2_TYPE_BOMB 0x58
 #define SUBWAY2_TYPE_DEVICE 0x76
 
-/*
- * The bss items sit 4 bytes apart, as aspsx 2.56's .lcomm rule lays them out
- * (docs/data_migration.md).  aspsx 2.77 and maspsx pack them by size instead, so
- * both builds get explicit padding.
- */
-#define BSS_PAD2(n) static s16 n;
-#define BSS_PAD3(n) static u8 n; static s16 n##_2;
 
 /* Mission briefing shown while the level loads (init.ovl reads it through gBriefings). */
 typedef struct Briefing {
@@ -50,10 +43,10 @@ static const char D_801412CD = 'r', D_801412CE = 'a', D_801412CF = 'm';
 static LevelObjectives D_80142084 = {3, D_8014205C, 2, D_80142068}; /* saved objective/timer state */
 
 static GameObjectRuntime *D_801420AC; /* cop linked to the bomb */
-static s16 D_801420B0; BSS_PAD2(D_801420B0_pad) /* bomb object id */
-static s16 D_801420B4; BSS_PAD2(D_801420B4_pad) /* device object id */
-static u8 D_801420B8; BSS_PAD3(D_801420B8_pad)  /* countdown running */
-static u8 D_801420BC; BSS_PAD3(D_801420BC_pad)  /* bomb armed */
+static s16 D_801420B0; /* bomb object id */
+static s16 D_801420B4; /* device object id */
+static u8 D_801420B8;  /* countdown running */
+static u8 D_801420BC;  /* bomb armed */
 extern s32 D_801077FC;
 extern u8 gEliminateRhoemerMsg[];
 

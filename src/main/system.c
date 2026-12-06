@@ -78,30 +78,17 @@ static char D_8010F630[] = "XX";
 /* then the literals "%s.OVL" and "MENU" */
 
 /* .sbss */
-static u16 D_8010FF68; /* text ids */
-static u16 D_8010FF6A;
+static u16 D_8010FF68[2]; /* text ids */
 static u16 D_8010FF6C;
 /* Only [0] is used, but the next item is at +8 and the section ends at 0x8010FF78:
  * an 8-byte object (aspsx 8-aligns 8-byte .lcomm). */
 static u16 D_8010FF70[4];
 
-/* .bss. aspsx 16-aligns every .lcomm larger than 8 bytes, but the original has
- * mSysMsgQueueNext and the sprite buffer at 4-aligned offsets, so the two queues and
- * the buffer must have been one object.  (The asm SysExecute reaches the three by
- * name through config/main.syms.ld.) */
+/* .bss */
 static ExeTickTimer mExeTickTimers[SYS_EXE_TICK_TIMER_MAX];
-static struct {
-    SysMsgQueue queue;
-    SysMsgQueue next;
-    u8 textSprites[0x370];
-} D_80110560;
-#define mSysMsgQueue D_80110560.queue
-#define mSysMsgQueueNext D_80110560.next
-#define D_80111B48 D_80110560.textSprites /* text sprite buffer */
-/* SysExecute addresses the three parts by their own names (config/main.syms.ld) */
-extern SysMsgQueue sSysMsgQueueSym __asm__("mSysMsgQueue");
-extern SysMsgQueue sSysMsgQueueNextSym __asm__("mSysMsgQueueNext");
-extern u8 sSysTextSpritesSym[] __asm__("D_80111B48");
+static SysMsgQueue mSysMsgQueue;
+static SysMsgQueue mSysMsgQueueNext;
+static u8 D_80111B48[0x370]; /* text sprite buffer */
 
 /* commons this TU reaches through $gp */
 EGSListNode *exeTickTimerList;
@@ -255,13 +242,13 @@ void SysExecute(void) {
     CASProcess();
     func_800164D0();
 
-    queue = &sSysMsgQueueNextSym;
-    func_800153BC(&sSysMsgQueueSym, queue);
+    queue = &mSysMsgQueueNext;
+    func_800153BC(&mSysMsgQueue, queue);
     n = queue->count;
     for (i = 0; i < n; i++) {
         table = gDispatchFunctions;
-        msg = &sSysMsgQueueNextSym.msgs[i];
-        queue = &sSysMsgQueueNextSym;
+        msg = &mSysMsgQueueNext.msgs[i];
+        queue = &mSysMsgQueueNext;
         to = msg->to;
         if (queue->count == 0) {
             break;
@@ -292,21 +279,21 @@ void SysExecute(void) {
                 D_8010F624 = 1;
                 D_8010F622 = TextAddWindow(70, -85, 92, 75);
                 TextSetWindowJustification(D_8010F622, 1);
-                TextSpriteInitialize(sSysTextSpritesSym, 20);
+                TextSpriteInitialize(D_80111B48, 20);
                 xx = D_8010F630;
-                D_8010FF6C = TextAddString(D_8010F622, xx, -1, sSysTextSpritesSym);
-                TextAddStringMulti(D_8010F622, 2, noDmgText, -1, sSysTextSpritesSym + 0x2C0, &D_8010FF68);
+                D_8010FF6C = TextAddString(D_8010F622, xx, -1, D_80111B48);
+                TextAddStringMulti(D_8010F622, 2, noDmgText, -1, D_80111B48 + 0x2C0, D_8010FF68);
                 TextSetStringIntensity(D_8010FF6C, 0xA0, 0x60, 0xA0);
-                TextSetStringIntensity(D_8010FF6A, 0x30, 0x60, 0xA0);
-                D_8010FF70[0] = TextAddString(D_8010F622, xx, -1, sSysTextSpritesSym + 0x39C);
-                D_8010FF68 = TextReplaceString(D_8010FF68, D_8010F608);
+                TextSetStringIntensity(D_8010FF68[1], 0x30, 0x60, 0xA0);
+                D_8010FF70[0] = TextAddString(D_8010F622, xx, -1, D_80111B48 + 0x39C);
+                D_8010FF68[0] = TextReplaceString(D_8010FF68[0], D_8010F608);
                 TextSetStringIntensity(D_8010FF70[0], 0xA0, 0x50, 0x30);
             }
             D_8010FF6C = TextReplaceString(D_8010FF6C, cdError[0] ? cdError : gSectorMap[gGabeSector * 4]);
             EGSDisplayGetLoad(&loadA, &loadB, &loadC, &loadText);
             D_8010FF70[0] = TextReplaceString(D_8010FF70[0], loadText);
             if (noDamage != D_8010F624) {
-                D_8010FF6A = TextReplaceString(D_8010FF6A, noDamage ? D_8010F62C : D_8010F608);
+                D_8010FF68[1] = TextReplaceString(D_8010FF68[1], noDamage ? D_8010F62C : D_8010F608);
                 D_8010F624 = noDamage;
             }
         }

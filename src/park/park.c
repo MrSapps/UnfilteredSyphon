@@ -14,12 +14,6 @@
 #define PARK_TYPE_MEI_XING 0x04
 #define PARK_TYPE_EXIT 0x0E
 
-/*
- * The bss items sit 4 bytes apart, as aspsx 2.56's .lcomm rule lays them out
- * (docs/data_migration.md).  aspsx 2.77 and maspsx pack them by size instead, so
- * both builds get explicit padding.
- */
-#define BSS_PAD3(n) static u8 n; static s16 n##_2;
 
 /* Mission briefing shown while the level loads (init.ovl reads it through gBriefings). */
 typedef struct Briefing {
@@ -170,11 +164,11 @@ static ParkFogScrim D_8014308C = {D_801428C0, D_80142C88, D_80142E6C, 0x88, 0x79
 
 static char D_801430A4[0x60];         /* objective text buffer */
 static GameObjectRuntime *D_80143104; /* hostage */
-static u8 D_80143108; BSS_PAD3(D_80143108_pad) /* bombs total */
-static u8 D_8014310C; BSS_PAD3(D_8014310C_pad) /* bombs defused */
-static u8 D_80143110; BSS_PAD3(D_80143110_pad)
-static u8 D_80143114; BSS_PAD3(D_80143114_pad) /* Mei Xing hit warning played */
-static u8 D_80143118; BSS_PAD3(D_80143118_pad) /* hostage lost */
+static u8 D_80143108; /* bombs total */
+static u8 D_8014310C; /* bombs defused */
+static u8 D_80143110;
+static u8 D_80143114; /* Mei Xing hit warning played */
+static u8 D_80143118; /* hostage lost */
 
 extern void *gHitNPCCallback;
 

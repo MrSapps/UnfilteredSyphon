@@ -14,13 +14,6 @@
 #define WHOUSE_TYPE_SWITCH_B 0x7B     /* electric fence power switch */
 #define WHOUSE_TYPE_FENCE 0x60        /* electric fence segment */
 
-/*
- * The bss items sit 4 bytes apart, as aspsx 2.56's .lcomm rule lays them out
- * (docs/data_migration.md).  aspsx 2.77 and maspsx pack them by size instead, so
- * both builds get explicit padding.
- */
-#define BSS_PAD2(n) static s16 n;
-#define BSS_PAD3(n) static u8 n; static s16 n##_2;
 
 /* Mission briefing shown while the level loads (init.ovl reads it through gBriefings). */
 typedef struct Briefing {
@@ -76,10 +69,10 @@ static LevelObjectives D_80142778 = {5, D_801426E0, 1, D_801426F4}; /* whouse ob
 
 static char D_801427A0[0x40]; /* objective text buffer */
 static s32 D_801427E0;        /* only reset here */
-static s16 D_801427E4; BSS_PAD2(D_801427E4_pad) /* teleport target for the meeting movie */
-static s16 D_801427E8; BSS_PAD2(D_801427E8_pad) /* number of sniffers */
-static s16 D_801427EC; BSS_PAD2(D_801427EC_pad) /* sniffers used */
-static u8 D_801427F0; BSS_PAD3(D_801427F0_pad)  /* special NPC hit already reported */
+static s16 D_801427E4; /* teleport target for the meeting movie */
+static s16 D_801427E8; /* number of sniffers */
+static s16 D_801427EC; /* sniffers used */
+static u8 D_801427F0;  /* special NPC hit already reported */
 
 /* main.exe */
 extern u8 gElectricFenceFlag;

@@ -61,26 +61,20 @@ typedef struct Controller {
 #define PAD_SELECT 8
 #define PAD_START 11
 
-/*
- * .sbss/.bss: every item is 4-aligned and 4-padded. The original's assembler
- * word-aligned every .lcomm; aspsx 2.77 (and maspsx) align by size, so the small
- * ones are padded to a word here and the .bss is laid out as one block (below).
- */
+/* .sbss */
 static u8 D_80110200[4];        /* vibration motor levels ([2] used) */
-static u8 D_80110204[4];        /* [0]: controllers started */
-#define D_80110204 (D_80110204[0])
-static s16 D_80110208[2];       /* [0]: screen width */
-#define D_80110208 (D_80110208[0])
-static s16 D_8011020C[2];       /* [0]: screen height */
-#define D_8011020C (D_8011020C[0])
+static u8 D_80110204;           /* controllers started */
+static s16 D_80110208;          /* screen width */
+static s16 D_8011020C;          /* screen height */
 static s32 D_80110210;          /* unreferenced */
 static volatile s32 D_80110214; /* system tick, counted in the VSync IRQ */
 static Callback *D_80110218;    /* active callbacks */
 static u8 D_8011021C;
-extern u8 D_80122678[];         /* .bss block: crash screen DR_MODE, then: */
-extern Controller gControllers[8];
-extern u8 D_80122864[2][0x22];  /* raw PadInitDirect buffers, one per port */
-extern s32 D_801228A8[100];     /* frame times */
+/* .bss */
+static u8 D_80122678[12];       /* crash screen DR_MODE */
+static Controller gControllers[8];
+static u8 D_80122864[2][0x22];  /* raw PadInitDirect buffers, one per port */
+static s32 D_801228A8[100];     /* frame times */
 /*
  * This TU's data, defined in original order (docs/data_migration.md).
  * .sdata (continued after EmergencyPrintNum: "%8lX", D_8010FF00):
@@ -163,9 +157,6 @@ Callback *FindFreeCallback(void) {
     return NULL;
 }
 
-/* .bss, laid out by hand: a separate .lcomm per array would be 16-aligned */
-__asm__("\t.bss\nD_80122678:\t.space\t12\ngControllers:\t.space\t480\n"
-        "D_80122864:\t.space\t68\nD_801228A8:\t.space\t400\n\t.text");
 
 void EGSDeviceRender(void) {
     volatile s32 *tick;

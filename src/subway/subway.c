@@ -26,14 +26,15 @@
 #define TRAIN_MAX_CARS 5
 
 /* Train system state (D_80145874) */
-typedef struct TrainFlags {
+typedef struct TrainState {
     u8 count : 2;   /* trains built */
     u8 current : 2; /* train currently running on the line (SUBWAY3) */
     u8 stopped : 1; /* trains parked */
     u8 reverse : 1; /* SUBWAY3: run the other train next */
     u8 near : 1;    /* the player is next to a moving train */
     u8 shaking : 1; /* camera shake running */
-} TrainFlags;
+    u8 soundPlaying : 1; /* +1: train sound playing */
+} TrainState;
 
 /* SUBWAY flags (D_8014586C) */
 typedef struct SubwayFlags {
@@ -149,7 +150,6 @@ typedef struct SubwayObjectives {
  * they are storage structs, and the code keeps addressing their parts through the
  * original labels (extern + .set below; under _PSYQ psylink's equates give them).
  */
-#define BSS_PAD3(n) static u8 n; static s16 n##_2;
 
 /* Mission briefing shown while the level loads (init.ovl reads it through gBriefings). */
 typedef struct Briefing {
@@ -217,8 +217,8 @@ extern SubwayObjectives *D_80145608; /* = D_80145604.primaryTexts */
 
 static SubwayTexAnim *D_801456E0;
 static SubwayTexAnim *D_801456E4;
-static u8 D_801456E8; BSS_PAD3(D_801456E8_pad) /* texture animation 0 running */
-static u8 D_801456EC; BSS_PAD3(D_801456EC_pad) /* texture animation 1 running */
+static u8 D_801456E8; /* texture animation 0 running */
+static u8 D_801456EC; /* texture animation 1 running */
 typedef struct SubwayLight {
     /* 0x00 */ u8 unk00[0x18];
     /* 0x18 */ s32 unk18; /* D_80145708 */
@@ -253,15 +253,9 @@ extern u16 D_80145850[TRAIN_MAX];  /* head car object id */
 extern u8 D_80145854[TRAIN_MAX];   /* car count */
 extern VECTOR32 D_80145858;        /* comm array position */
 static SubwayRuntime *D_80145868;  /* comm array object */
-static SubwayFlags D_8014586C; BSS_PAD3(D_8014586C_pad)
-static ChaseFlags D_80145870; BSS_PAD3(D_80145870_pad)
-static TrainFlags D_80145874;
-static u8 D_80145875; /* 1: train sound playing */
-static s16 D_80145876; /* unused: the map's subway.bss is 0x198 bytes (word padding) */
-typedef struct TrainSound {
-    u8 playing : 1;
-} TrainSound;
-#define TRAIN_SOUND ((TrainSound *)&D_80145875)
+static SubwayFlags D_8014586C;
+static ChaseFlags D_80145870;
+static TrainState D_80145874;
 
 /* main.exe */
 /* gExeTick is used unsigned here (system.h declares it s32) */
@@ -449,7 +443,7 @@ static void func_80141B3C(void) {
     if (!D_80145874.stopped) {
         D_80145874.near = 0;
         D_80145874.shaking = 0;
-        D_80145875 &= ~1;
+        D_80145874.soundPlaying = 0;
         D_80145874.stopped = 1;
         for (i = 0; i < D_80145874.count; i++) {
             func_80141A28(i);
@@ -1092,8 +1086,8 @@ static void func_80143B64(s32 train) {
         D_80145874.shaking = 0;
         GameCameraShakeStop(D_80145740);
     }
-    if (D_80145875 & 1) {
-        D_80145875 &= ~1;
+    if (D_80145874.soundPlaying) {
+        D_80145874.soundPlaying = 0;
         SysStopSong(0, 0x18);
     }
     for (i = 0; i < D_80145854[train]; i++) {
@@ -1424,7 +1418,7 @@ void TRAINObjDispatch(SysMsg *msg) {
                                     D_80145874.shaking = 1;
                                     GameCameraShakeStart(D_80145740, -1, 1, D_801456C4, 0, 0);
                                 }
-                                TRAIN_SOUND->playing = 1;
+                                D_80145874.soundPlaying = 1;
                                 SysPlaySong(0, 0x18, 0, 0);
                                 D_80145824 = frame;
                                 EGSDisplayFlashlightFrame(light, frame, 0);
@@ -1462,7 +1456,7 @@ void TRAINObjDispatch(SysMsg *msg) {
                             D_80145874.shaking = 0;
                             GameCameraShakeStop(D_80145740);
                         }
-                        D_80145875 &= ~1;
+                        D_80145874.soundPlaying = 0;
                         SysStopSong(0, 0x18);
                         EGSDisplayFlashlightOff(&D_801456F0);
                         if (type == SUBWAY_TYPE_TRAIN3) {

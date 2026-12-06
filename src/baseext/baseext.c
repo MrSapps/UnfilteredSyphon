@@ -19,12 +19,6 @@
 #define BASEEXT_TYPE_FUEL_TANK 0x67 /* fuel tank the charge is planted on */
 #define BASEEXT_TYPE_MISSILE 0x64   /* missile to catalog */
 
-/*
- * The bss items sit 4 bytes apart, as aspsx 2.56's .lcomm rule lays them out
- * (docs/data_migration.md).  aspsx 2.77 and maspsx pack them by size instead, so
- * both builds get explicit padding.
- */
-#define BSS_PAD3(n) static u8 n; static s16 n##_2;
 
 /* Mission briefing shown while the level loads (init.ovl reads it through gBriefings). */
 typedef struct Briefing {
@@ -222,10 +216,10 @@ static s32 D_80145438;          /* missiles total */
 static s32 D_8014543C;          /* missiles indexed */
 static s32 D_80145440;          /* charges total */
 static s32 D_80145444;          /* charges planted */
-static u8 D_80145448; BSS_PAD3(D_80145448_pad) /* snowing */
-static u8 D_8014544C; BSS_PAD3(D_8014544C_pad) /* hit-the-tank warning played */
-static u8 D_80145450; BSS_PAD3(D_80145450_pad) /* hit-a-missile warning played */
-static u8 D_80145454; BSS_PAD3(D_80145454_pad) /* level music may start right away */
+static u8 D_80145448; /* snowing */
+static u8 D_8014544C; /* hit-the-tank warning played */
+static u8 D_80145450; /* hit-a-missile warning played */
+static u8 D_80145454; /* level music may start right away */
 
 /* Written as separate tests so cc1 doesn't merge the bit checks into one mask. */
 #define OBJECTIVE_DONE(n) (gObjectives != NULL && (gObjectives->completed & (1 << (n))))

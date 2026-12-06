@@ -166,11 +166,10 @@ static struct { u16 id; u16 zoom; } D_8010F8F4 = { 0xFFFF, 0 }; /* sniper text s
 static u8 D_8010F8F8 = 0;               /* zoom text shown */
 static u8 D_8010F8F9 = 0;               /* body part last reported */
 
-/* .sbss (aspsx 2.77 packs .lcomms by size: D_8010FFF0 gets a pad, see particle.c) */
+/* .sbss */
 static s32 D_8010FFE8;
 static s32 D_8010FFEC;                  /* target cursor size */
 static s16 D_8010FFF0;                  /* radar scale */
-static s16 D_8010FFF0_pad;
 static s16 D_8010FFF4;
 static IfaceRect D_8010FFF8;            /* health meter clut */
 static s32 D_80110000;                  /* weapon shown */

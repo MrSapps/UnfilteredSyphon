@@ -16,13 +16,6 @@
 #define MUSEUM_TYPE_56 0x56
 #define MUSEUM_TYPE_PLANE_ANCHOR 0x44
 
-/*
- * The bss items sit 4 bytes apart, as aspsx 2.56's .lcomm rule lays them out
- * (docs/data_migration.md).  aspsx 2.77 and maspsx pack them by size instead, so
- * both builds get explicit padding.
- */
-#define BSS_PAD2(n) static s16 n;
-#define BSS_PAD3(n) static u8 n; static s16 n##_2;
 
 /* Mission briefing shown while the level loads (init.ovl reads it through gBriefings). */
 typedef struct Briefing {
@@ -112,9 +105,9 @@ static s32 D_80143F58[10] = {0x122, 0x187, 0x123, 0x186, 0x188, 0x125, 0x18E, 0x
 static u32 D_80143F80_s[0x37];
 extern u32 D_80143F80;                      /* next taunt (= D_80143F80_s[0]) */
 #define D_80143F84 ((u8 *)&D_80143F80_s[1]) /* target info */
-static s16 D_8014405C; BSS_PAD2(D_8014405C_pad) /* object id of the path mover */
-static u8 D_80144060; BSS_PAD3(D_80144060_pad)  /* lock code hint played */
-static u8 D_80144064; BSS_PAD3(D_80144064_pad)  /* hostage shot */
+static s16 D_8014405C; /* object id of the path mover */
+static u8 D_80144060;  /* lock code hint played */
+static u8 D_80144064;  /* hostage shot */
 
 extern void *gHitNPCCallback;
 
