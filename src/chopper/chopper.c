@@ -78,10 +78,6 @@ static const char mEmptyString[] = "";
 #define CHOPPER_BONE_LIGHT 3
 #define CHOPPER_BONE_GUN 4
 
-typedef struct SVec3 {
-    s16 vx, vy, vz;
-} SVec3;
-
 static char *mPreSwitchBriefingText[2] = {
     "INCOMING FROM LIAN:\n\nGabe, they've found me, and I'm under heavy fire.  These woods are "
     "swarming with troops.  But I can't take off until you disable the base's radar tracking "
@@ -1397,7 +1393,7 @@ void CHOPPERObjDispatch(SysMsg *msg) {
         break;
     }
     case MSG_SAVE_STATE: {
-        SVec3 sv;
+        SVECTOR3 sv;
 
         sv.vx = chopperPos.vx;
         sv.vy = chopperPos.vy;
@@ -1409,7 +1405,7 @@ void CHOPPERObjDispatch(SysMsg *msg) {
     }
     case MSG_RESTORE_STATE: {
         VECTOR p;
-        SVec3 sv;
+        SVECTOR3 sv;
 
         sv.vx = ((s16 *)msg->data[0])[0];
         sv.vy = ((s16 *)msg->data[0])[1];

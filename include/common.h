@@ -36,6 +36,15 @@ typedef unsigned int u32;
 
 #include "psyq.h"
 
+/* SVECTOR / VECTOR without the pad, copied as one 6- or 12-byte block: a MATRIX row or
+ * translation, or a position packed into a save-state message */
+typedef struct SVECTOR3 {
+    s16 vx, vy, vz;
+} SVECTOR3;
+typedef struct VECTOR3 {
+    s32 vx, vy, vz;
+} VECTOR3;
+
 #ifndef NULL
 #define NULL ((void *)0)
 #endif

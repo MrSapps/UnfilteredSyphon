@@ -36,11 +36,6 @@ typedef struct IfaceMulti {
     /* 0x4 */ EGSListNode *sprites; /* data: the EGSSprite */
 } IfaceMulti;
 
-/* Radar scale matrix pieces. */
-typedef struct IfaceSV3 {
-    s16 vx, vy, vz;
-} IfaceSV3;
-
 /*
  * interface.c's data (docs/data_layout.md), each section in address order.
  */
@@ -92,7 +87,7 @@ static s32 mWeaponSelectTicks = 0;              /* weapon select ticks, -5 when 
 static void (*mAddNPCCallback)() = NULL;     /* add level specific NPC callback */
 static u8 mInterfaceRect[8] = { 0, 0, 0, 0, 0x80, 0x01, 0xF0, 0x00 }; /* RECT 0, 0, 384, 240 */
 static char mRoundsTemplate[8] = "......";
-static IfaceSV3 mRadarScaleRow = { 0, 0, 0 }; /* radar scale matrix, last row */
+static SVECTOR3 mRadarScaleRow = { 0, 0, 0 }; /* radar scale matrix, last row */
 static s32 mCountdownFlicker = 0;              /* countdown flicker digit */
 static u8 mWeaponSelectChanged = 0;               /* weapon changed while selecting */
 static s32 mSavedJoystickMode = 6;              /* joystick mode to restore */
@@ -665,11 +660,7 @@ void InterfaceRadarSetNPCThreat(s32 slot, s32 level) {
 }
 
 /* Translation of the radar view matrix */
-typedef struct IfaceT3 {
-    s32 t[3];
-} IfaceT3;
-
-static const IfaceT3 mRadarScaleTrans = { { 0, 0, 0 } };
+static const VECTOR3 mRadarScaleTrans = { 0, 0, 0 };
 
 /* Radar blip for NPC slot at radar-space pos (vx, vy): corner box, target box, threat arrow. */
 void InterfaceRadarPlaceNPC(s32 slot, VECTOR *pos) {
@@ -1031,15 +1022,15 @@ void InterfaceAddNPC(s32 id) {
 }
 
 typedef struct IfaceRows {
-    IfaceSV3 r[3];
+    SVECTOR3 r[3];
 } IfaceRows;
 
 /* The radar's scale matrix (x by mRadarScaleX, z by mRadarScaleZ). */
 static inline void iRadarScale(MATRIX *out) {
     MATRIX tmp;
     IfaceRows rows;
-    IfaceSV3 r0;
-    IfaceSV3 r1;
+    SVECTOR3 r0;
+    SVECTOR3 r1;
     s16 v;
 
     do {
@@ -1056,7 +1047,7 @@ static inline void iRadarScale(MATRIX *out) {
     rows.r[1] = r1;
     rows.r[2] = mRadarScaleRow;
     *(IfaceRows *)tmp.m = rows;
-    *(IfaceT3 *)tmp.t = mRadarScaleTrans;
+    *(VECTOR3 *)tmp.t = mRadarScaleTrans;
     tmp = tmp;
     tmp = tmp;
     tmp = tmp;

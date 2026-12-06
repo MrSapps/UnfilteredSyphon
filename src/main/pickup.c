@@ -93,9 +93,6 @@ void SiloMissileAction(Gobj *obj); /* cave.ovl (silo level) */
 void INTERACTObjInit(Gobj *obj, s16 type); /* init.ovl */
 void AUTOPICKUPObjInit(Gobj *obj); /* init.ovl */
 
-typedef struct SVECTOR16 {
-    s16 vx, vy, vz;
-} SVECTOR16;
 void COMPUTERObjInit(Gobj *obj, s16 type); /* init.ovl */
 
 /* flags1 bits 0-6: countdown timer */
@@ -943,7 +940,7 @@ void AUTOPICKUPObjDispatch(SysMsg *msg) {
         break;
     }
     case MSG_SAVE_STATE: {
-        SVECTOR16 saved;
+        SVECTOR3 saved;
         VECTOR pos;
         VECTOR up;
 
