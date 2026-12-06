@@ -251,7 +251,8 @@ segments:
       - [0x100520, .sdata, snddrv]
       - [0x1005A0, .sdata, egsdisp]
       - [0x100670, .sdata, egshmd]
-      - [0x1006B0, .sdata, egsdev]
+      - [0x1006B0, sdata, egssort_sdata]   # egssort.s (hand-written asm): gIndoorsOffset, gSectorOffset, mSortOddFrame
+      - [0x1006B8, .sdata, egsdev]
       - [0x100708, .sdata, egsanim]
       - [0x10070C, .sdata, egsmath]
       - [0x100710, .sdata, egsdebug]

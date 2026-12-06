@@ -43,9 +43,6 @@ static Controller mControllers[CONTROLLER_COUNT];
 static u8 mPadBuffers[2][0x22];       /* raw PadInitDirect buffers, one per port */
 static s32 mFrameTimes[FRAME_TIME_COUNT]; /* system clock tick of each recent frame */
 /* .sdata */
-u8 gIndoorsOffset = 0x12; /* unreferenced */
-u8 gSectorOffset = 0;     /* unreferenced */
-static s32 mEGSDevUnused = 0; /* unreferenced */
 static u8 mActuatorAlign[8] = { 0, 1, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0 }; /* PadSetActAlign table */
 static s32 mColorMode = 0;            /* 0: 16-bit, 1: 24-bit */
 static u8 mSystemClockRunning = 1;

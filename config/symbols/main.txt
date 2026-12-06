@@ -2458,6 +2458,7 @@ gInfraredModes = 0x8010FE98;
 gHMDSortCount = 0x8010FEA0;
 gIndoorsOffset = 0x8010FEB0;
 gSectorOffset = 0x8010FEB1;
+mSortOddFrame = 0x8010FEB4; // size:0x4
 gGlobalFrameCounter = 0x8010FED4;
 lastCounterTickSort = 0x8010FEE0;
 lastCounterTick = 0x8010FEE4;
