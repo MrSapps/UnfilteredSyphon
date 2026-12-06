@@ -165,6 +165,9 @@ typedef struct TargetInfo {
 
 /* Object id 666 is a fixed object with its own dispatch slot rather than a placed one. */
 #define GOBJ_ID_666 0x29A
+/* &gameObjectsInfo[id] with the scaled index as the first addend: the original's `addu idx, base`
+ * (C pointer arithmetic always expands base first). */
+#define GOBJ_INFO(id) ((GameObjectInfo *)((id) * sizeof(GameObjectInfo) + (u32)gameObjectsInfo))
 #define GOBJ_TYPE(id) \
     ((id) != GOBJ_ID_666 ? gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type : GOBJ_ID_666)
 

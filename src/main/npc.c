@@ -2735,7 +2735,7 @@ void NPCGetNumActive(void) {
 }
 
 s32 NPCCreateGenerator(NPCGenerator *gen, s32 id, s32 path, u32 variant) {
-    GameObjectInfo *info = (GameObjectInfo *)(id * sizeof(GameObjectInfo) + (u32)gameObjectsInfo);
+    GameObjectInfo *info = GOBJ_INFO(id);
     s32 p = gen->paths[path];
     Gobj *obj = info->runtime;
     u8 model = gen->models[variant];

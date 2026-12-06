@@ -223,7 +223,7 @@ void iTextPlaceMarker(TextString *s, s32 index) {
             pos.vz = head.vz + pos.vz;
         }
     } else {
-        info = (GameObjectInfo *)(gobj->id * sizeof(GameObjectInfo) + (u32)gameObjectsInfo);
+        info = GOBJ_INFO(gobj->id);
         pos.vx = info->matrix.t[0];
         pos.vy = info->matrix.t[1];
         gobj = NULL;

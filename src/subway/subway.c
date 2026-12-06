@@ -651,7 +651,7 @@ static s32 SubwayQuipObjectCallback(s16 id) {
     s32 ret;
     s32 n;
 
-    info = (GameObjectInfo *)(id * sizeof(GameObjectInfo) + (u32)gameObjectsInfo);
+    info = GOBJ_INFO(id);
     ret = 1;
     if (info->refId == -1) {
         n = info->pathStart;

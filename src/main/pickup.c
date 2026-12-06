@@ -857,7 +857,7 @@ s32 UseLevelSpecificObject(void) {
     s32 type;
 
     if (gObjPlayer->id != gPlayerOffset) {
-        GameObjectInfo *info = (GameObjectInfo *)(gObjPlayer->id * sizeof(GameObjectInfo) + (u32)gameObjectsInfo);
+        GameObjectInfo *info = GOBJ_INFO(gObjPlayer->id);
         s32 b = INFO_PICKUP(info);
 
         /* through a u8 temp: cse sees `data = c`, so b stays canonical for the test (v0);
@@ -1923,7 +1923,7 @@ void PICKUPObjDispatch(SysMsg *msg) {
                 pos.vz = obj->anim->frame->matrix.t[2];
                 pos.vy = -pos.vy;
             } else {
-                GameObjectInfo *info = (GameObjectInfo *)(obj->id * sizeof(GameObjectInfo) + (u32)gameObjectsInfo);
+                GameObjectInfo *info = GOBJ_INFO(obj->id);
 
                 pos.vx = info->matrix.t[0];
                 pos.vy = info->matrix.t[1];
