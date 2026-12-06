@@ -4,6 +4,7 @@
 #include "game.h"
 
 #include "gameobj.h"
+#include "npc.h"
 #include "text.h"
 #include "egsframe.h"
 #include "main.h"
@@ -152,11 +153,6 @@ typedef struct {
     s32 vx, vy, vz;
 } TextVector;
 
-typedef struct TextNPC {
-    /* 0x00 */ u8 unk00[0x20];
-    /* 0x20 */ s32 flags; /* NPC_SHOWS_MARKER */
-} TextNPC;
-#define NPC_SHOWS_MARKER 0x200
 
 #define HALF(x) ((x) >= 0 ? (x) >> 1 : -(-(x) >> 1))
 
@@ -250,7 +246,7 @@ void iTextPlaceMarker(TextString *s, s32 index) {
         pos.vz = gobj->anim->frame->matrix.t[2];
         pos.vy = -pos.vy;
         if (gobj->kind == GOBJ_KIND_NPC) {
-            if (!(((TextNPC *)gobj->npc)->flags & NPC_SHOWS_MARKER)) {
+            if (!(gobj->npc->flags & NPC_FLAG_ACTIVE)) {
                 iTextExpire(s);
                 return;
             }

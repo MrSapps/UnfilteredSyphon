@@ -71,21 +71,21 @@ static const char mEmptyString[] = "";
 
 #define SPOTLIGHT_MAX 4
 
-/* Per-object movement block (GameObjectRuntime.move) as used here */
+/* Per-object movement block (GameObjectRuntime.move) as used here: a view of MoveInfo */
 typedef struct ChopperMove {
     /* 0x000 */ VECTOR curPos;
-    /* 0x010 */ u8 unk10[0x30];
+    /* 0x010 */ u8 pad10[0x30]; /* MoveInfo.translation.cur delta, vel, accel */
     /* 0x040 */ VECTOR pos;
     /* 0x050 */ s32 vel[3]; /* 20.12 */
-    /* 0x05C */ u8 unk5C[0x64];
+    /* 0x05C */ u8 pad5C[0x64]; /* translation.next vel, accel; rotation.cur */
     /* 0x0C0 */ s32 rot[3];
-    /* 0x0CC */ u8 unkCC[4];
+    /* 0x0CC */ u8 padCC[4];
     /* 0x0D0 */ s32 rotVel[3]; /* 20.12 */
-    /* 0x0DC */ u8 unkDC[4];
+    /* 0x0DC */ u8 padDC[4];
     /* 0x0E0 */ VECTOR rotDelta;
-    /* 0x0F0 */ u8 unkF0[0x1C];
+    /* 0x0F0 */ u8 padF0[0x1C]; /* rotation.next.accel, frozen .. collides */
     /* 0x10C */ VECTOR eyePos;
-    /* 0x11C */ u8 unk11C[0x74];
+    /* 0x11C */ u8 pad11C[0x74]; /* MoveInfo.highest .. pad18C */
     /* 0x190 */ s32 pathSpeed;
 } ChopperMove;
 
@@ -465,7 +465,7 @@ static void ChopperLevelStart(void) {
     EGSFrameUpdateHierarchy(mChopper->anim->frame);
     EGSDisplayFlashlightInit(&mSearchlight);
     EGSDisplayFlashlightParams(&mSearchlight, 0x96, 0xC, 6);
-    mSearchlight.unk18 = 0x28;
+    mSearchlight.unused18 = 0x28;
     EGSDisplayFlashlightFrame(&mSearchlight, mLightFrame, 0);
     if (gObjectives != NULL && (gObjectives->completed & (1 << OBJ_DISABLE_RADAR))) {
         SysExeTickQueueTimer((void (*)(s32))ChopperActivateAfterRadio, 0x78, 0);

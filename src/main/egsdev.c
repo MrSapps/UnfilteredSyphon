@@ -16,7 +16,8 @@ typedef struct EGSPoint {
 
 /* SPRT used by the crash screen */
 typedef struct EmergencySprite {
-    /* 0x00 */ u8 unk00[8];
+    /* 0x00 */ u32 tag;
+    /* 0x04 */ u8 r0, g0, b0, code;
     /* 0x08 */ s16 x;
     /* 0x0A */ s16 y;
     /* 0x0C */ u8 u;
@@ -70,7 +71,7 @@ static u8 mCrashLetterUV[6][2] = { /* debug font uv of A-F */
     { 0x38, 0x10 }, { 0x20, 0x18 }, { 0x28, 0x18 }, { 0x30, 0x18 }, { 0x38, 0x18 }, { 0x20, 0x20 },
 };
 static EmergencySprite mCrashSprite = { /* hex digit sprite */
-    { 0, 0, 0, 0, 0x80, 0x80, 0x80, 0 }, -170, 80, 8, 0x20, 0, 6, 8
+    0, 0x80, 0x80, 0x80, 0, -170, 80, 8, 0x20, 0, 6, 8
 };
 
 /* commons and other TUs' data */
@@ -443,7 +444,9 @@ void EmergencyPrintNum(EmergencySprite *sprite, u32 n, s32 digits) {
 
 /* BIOS thread control block of the interrupted thread (only the saved registers used) */
 typedef struct EGSThreadContext {
-    /* 0x00 */ u8 unk00[0x7C];
+    /* 0x00 */ u32 status;
+    /* 0x04 */ u32 mode;
+    /* 0x08 */ u32 regs[29]; /* r0-r28 */
     /* 0x7C */ u32 sp;
     /* 0x80 */ u32 fp;
     /* 0x84 */ u32 ra;

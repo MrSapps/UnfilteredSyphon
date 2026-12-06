@@ -51,7 +51,7 @@ extern Briefing *gBriefings;
 
 /* Sector table at the end of LevelData */
 typedef struct LevelSectors {
-    /* 0x00 */ u8 unk00[0xC];
+    /* 0x00 */ u8 pad00[0xC]; /* 0xFF in the files */
     /* 0x0C */ s32 count;
     /* 0x10 */ s32 gabeSector; /* the player's sector (start, then saved by continue points) */
     /* 0x14 */ u8 links[LEVEL_MAX_SECTORS][LEVEL_SECTOR_LINKS]; /* per sector: linked sectors,
@@ -75,7 +75,7 @@ typedef struct LevelData {
     /* 0x56 */ s16 scrimSrcY;
     /* 0x58 */ s16 scrimDstX; /* VRAM scratch column for the scroll */
     /* 0x5A */ s16 scrimDstY;
-    /* 0x5C */ u8 unk5C[0x10];
+    /* 0x5C */ u8 pad5C[0x10]; /* 0 in the files */
     /* 0x6C */ LevelSectors sectors;
 } LevelData; /* size 0x800 */
 
@@ -86,13 +86,15 @@ typedef struct LevelLoadHeader {
     /* 0x08 */ s32 cacheOffset; /* ... up to the terrain cache (equal: no animations) */
     /* 0x0C */ s32 worldOffset; /* <LEVEL>.BIN */
     /* 0x10 */ s32 levData;     /* <LEVEL>.DAT */
-    /* 0x14 */ u8 unk14[0x18];
+    /* 0x14 */ s32 unused14;    /* 0x14-0x2B never read; 0xB8: the header size, */
+    /* 0x18 */ s32 unused18;    /* the size of the block up to levData, */
+    /* 0x1C */ s32 unused1C[4]; /* small counts and a constant-like word */
     /* 0x2C */ s32 headerCopy;  /* where the header is kept once loaded */
     /* 0x30 */ u8 *base;        /* set when loaded: address of the file */
     /* 0x34 */ u32 preloadCount;
     /* 0x38 */ u8 preload[0x30]; /* sector of each preloaded terrain cache block */
     /* 0x68 */ s32 menuHogOffset;
-    /* 0x6C */ u8 unk6C[0x4C];
+    /* 0x6C */ u8 pad6C[0x4C]; /* 0xCD (the build tool's fill) */
 } LevelLoadHeader; /* size 0xB8 */
 
 extern LevelObjectives *gObjectives;

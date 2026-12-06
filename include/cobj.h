@@ -15,7 +15,7 @@ struct GameObjectRuntime;
 typedef struct CobjInfo {
     /* 0x00 */ struct GameObjectRuntime *gobj; /* COBJ_TYPE_ROTBOX: the CobjRotBox */
     /* 0x04 */ u8 type;   /* COBJ_TYPE_* */
-    /* 0x05 */ u8 unk05;  /* 1 from all callers */
+    /* 0x05 */ u8 unused05; /* set to 1 by every caller, never read */
     /* 0x06 */ u8 flags;  /* COBJ_FLAG_* */
     /* 0x07 */ u8 pooled; /* 1: allocated from the free list */
     /* 0x08 */ u8 inside; /* hot boxes: the player is inside (callback on each change) */
@@ -59,7 +59,7 @@ typedef struct CobjFilter {
         struct {
             /* 0x08 */ struct GameObjectRuntime *ignore; /* the shooter: never hit */
             /* 0x0C */ struct GameObjectRuntime *target; /* the line ends at it */
-            /* 0x10 */ u8 unk10; /* 1 */
+            /* 0x10 */ u8 unused10; /* set to 1 by los.c, never read */
             /* 0x14 */ LOSRay ray;
             /* 0x34 */ VECTOR mid;  /* middle of the ray */
             /* 0x44 */ s32 radius;  /* half its length + 0xF00 */
@@ -90,27 +90,28 @@ typedef struct LOSTerrFace {
     /* 0x00 */ union {
         s32 flags; /* negative: a quad */
         struct {
-            s16 unk00;
-            s16 material; /* low 6 bits: surface damage fx */
+            u16 uv0;      /* u, v of the first vertex */
+            s16 material; /* low 6 bits: surface damage fx; bits 6-10: CLUT row (EGSDisplaySortSector) */
         } half;
     } hdr;
-    /* 0x04 */ u8 unk04[3];
+    /* 0x04 */ u8 uv1[2]; /* triangles: u, v of v1 (quads derive theirs from uv0) */
+    /* 0x06 */ u8 tpage;  /* texture page bits of the GPU packet */
     /* 0x07 */ u8 v0;
-    /* 0x08 */ u8 v3;
-    /* 0x09 */ u8 unk09;
+    /* 0x08 */ u8 v3;      /* triangles: u of v2 */
+    /* 0x09 */ u8 uvFlags; /* triangles: v of v2; quads: UV size (bit 3) and flip bits (0, 1) */
     /* 0x0A */ u8 v1;
     /* 0x0B */ u8 v2;
 } LOSTerrFace;
 
 /* Line of sight hit (0x50 bytes, losHitArray). */
 typedef struct LOSHit {
-    /* 0x00 */ s32 unk00;
+    /* 0x00 */ s32 unused00; /* LOSRotBoxV: 1 when 3+ box corners are nearer than the ray end; never read */
     /* 0x04 */ u32 z; /* screen depth from the ray origin */
     /* 0x08 */ s32 type; /* LOS_HIT_* */
     /* 0x0C */ CobjBxv *box;
     /* 0x10 */ VECTOR normal;
     /* 0x20 */ VECTOR point;
-    /* 0x30 */ u8 unk30[0x18];
+    /* 0x30 */ SVECTOR faceVerts[3]; /* LOSTestAnimFaceTriangle: the hit triangle (losAnimFace.verts) */
     /* 0x48 */ struct EGSAnim *owner;
     /* 0x4C */ union {
         CobjInfo *node;    /* the list entry hit (LOS_HIT_GOBJ, LOS_HIT_WINDOW) */
@@ -130,14 +131,14 @@ typedef struct TerrSector {
     /* 0x00 */ struct EGSAnim *anim; /* the sector's display anim (SetupTerrain) */
     /* 0x04 */ void *parts[4]; /* the streamed 64K segments of the sector's EMD (terrain.c) */
     /* 0x14 */ void *collisionModel;
-    /* 0x18 */ u8 unk18;
-    /* 0x19 */ u8 unk19;
-    /* 0x1A */ u8 unk1A;
-    /* 0x1B */ u8 unk1B;
-    /* 0x1C */ u8 unk1C;
+    /* 0x18 */ u8 unused18; /* 0x18-0x27: set by CobjInit (3, 1, 0, 0, 0, 0, 0), never read */
+    /* 0x19 */ u8 unused19;
+    /* 0x1A */ u8 unused1A;
+    /* 0x1B */ u8 unused1B;
+    /* 0x1C */ u8 unused1C;
     /* 0x1D */ u8 pad1D[3];
-    /* 0x20 */ s32 unk20;
-    /* 0x24 */ s32 unk24;
+    /* 0x20 */ s32 unused20;
+    /* 0x24 */ s32 unused24;
     /* 0x28 */ CobjInfo *lists[5]; /* per query kind; gCobjDummySector_Gobj: COBJ_LIST_* */
 } TerrSector; /* size 0x3C */
 

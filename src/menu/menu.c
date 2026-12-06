@@ -306,7 +306,7 @@ typedef struct MenuQuad {
     /* 0x14 */ s16 x1, y1;
     /* 0x18 */ s16 x2, y2;
     /* 0x1C */ s16 x3, y3;
-    /* 0x20 */ s32 unk20;
+    /* 0x20 */ s32 abr; /* EGSPolyF4.abr (never set here) */
 } MenuQuad;
 
 /* A slider/frame on screen: two lines and two quads */
@@ -357,7 +357,7 @@ typedef struct MenuPrims {
 
 /* Where an objective (or the player) is drawn on the level map */
 typedef struct MapLocation {
-    /* 0x00 */ u8 unk00;
+    /* 0x00 */ u8 objective; /* the objective's number (never read) */
     /* 0x01 */ u8 map; /* map icon index, 0xFF: not on any map */
     /* 0x02 */ s8 x;
     /* 0x03 */ s8 y;

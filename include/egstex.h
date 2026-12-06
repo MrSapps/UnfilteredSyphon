@@ -33,7 +33,7 @@ typedef struct EGSTexture {
     /* 0x08 */ u8 animated;
     /* 0x09 */ u8 loaded;
     /* 0x0C */ GsIMAGE image;
-    /* 0x28 */ s32 unk28; /* zeroed on create, otherwise unused */
+    /* 0x28 */ s32 unused28; /* zeroed on create, never read */
 } EGSTexture; /* size 0x2C */
 
 /* Defined in egstex.c */

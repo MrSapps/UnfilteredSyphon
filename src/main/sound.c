@@ -67,7 +67,7 @@ static u8 mPeriodicSongPlaying;
 /* .bss (the s16s are 2 apart, so this is one object) */
 typedef struct SoundState {
     /* 0x00 */ s32 blocks[SND_BLOCK_COUNT]; /* sound block handles */
-    /* 0x18 */ s32 unk18[4];                /* unreferenced */
+    /* 0x18 */ s32 unused18[4];             /* unreferenced */
     /* 0x28 */ s32 xaState;                 /* XA_STATE_* */
     /* 0x2C */ s16 xaDoneMsg;               /* posted to xaDoneTo when the XA ends, -1: none */
     /* 0x2E */ s16 xaDoneTo;                /* object id, -1: none */

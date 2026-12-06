@@ -70,10 +70,10 @@ typedef struct PlayerSave {
     /* 0x72 */ u16 armor;
 } PlayerSave;
 
-/* Weapon table entry (0x20 bytes) */
-/* gameObjectsInfo[] entry seen through its flags word at 0x24 */
+/* gameObjectsInfo[] entry seen through its flags word at 0x24 (GameObjectInfo.flags24 as bitfields) */
 typedef struct GameObjectWeaponInfo {
-    /* 0x00 */ u8 unk00[0x24];
+    /* 0x00 */ s32 modelIndex;
+    /* 0x04 */ MATRIX matrix;
     /* 0x24 */ u32 weapon : 8;
     u32 flags24 : 4;
     u32 kind : 2;

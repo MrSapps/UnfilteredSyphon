@@ -21,7 +21,7 @@ s32 EGSTextureCreate(EGSTexture *tex) {
         return 0x13;
     }
     GsGetTimInfo(tex->tim + 1, image);
-    tex->unk28 = 0;
+    tex->unused28 = 0;
     tex->loaded = 0;
     tex->animated = 0;
     return 0;

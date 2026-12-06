@@ -36,7 +36,7 @@ typedef struct FriendlyPoly {
     /* 0x00 */ s32 count;
     /* 0x04 */ VECTOR v[4];
     /* 0x44 */ s32 nx, ny, nz;
-    /* 0x50 */ s32 unk50;
+    /* 0x50 */ s32 pad50; /* nx, ny, nz are a VECTOR */
 } FriendlyPoly;
 
 /* Temporary faces (CollisionGobjAddFakeFace), cleared after every collision update. */
@@ -68,7 +68,7 @@ typedef struct FoundFace {
     /* 0x44 */ s32 facing; /* normal . collector direction */
     /* 0x48 */ u8 left;      /* probe point inside the face's left edge */
     /* 0x49 */ u8 right;
-    /* 0x4A */ u8 unk4A[2];
+    /* 0x4A */ u8 pad4A[2];
     /* 0x4C */ u32 kind;
 } FoundFace;
 
@@ -91,9 +91,9 @@ typedef struct FaceCollect {
     /* 0x000 */ FaceGroup groups[5];
     /* 0x1F4 */ VECTOR pos;
     /* 0x204 */ s32 dir[3];
-    /* 0x210 */ u8 unk210[4];
+    /* 0x210 */ u8 pad210[4]; /* dir is a VECTOR */
     /* 0x214 */ s32 vel[3]; /* in whole units (>> 12) */
-    /* 0x220 */ u8 unk220[4];
+    /* 0x220 */ u8 pad220[4]; /* vel is a VECTOR */
     /* 0x224 */ VECTOR ref; /* pos with vy = reference y */
     /* 0x234 */ VECTOR probeLeft;
     /* 0x244 */ VECTOR probeRight;

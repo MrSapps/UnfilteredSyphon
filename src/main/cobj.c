@@ -323,7 +323,7 @@ s32 CobjAddBulletCollisionBoxGobj(Gobj *gobj, u8 arg1, s32 arg2, u8 arg3) {
     u8 flags = (arg3 != 0) << 1;
 
     node.gobj = gobj;
-    node.unk05 = arg1;
+    node.unused05 = arg1;
     node.type = COBJ_TYPE_GOBJ;
     node.flags = flags;
     node.pooled = 0;
@@ -339,7 +339,7 @@ s32 CobjAddWindowGobj(Gobj *gobj, u8 arg1, s32 arg2, u8 arg3) {
     u8 flags = (arg3 != 0) << 1;
 
     node.gobj = gobj;
-    node.unk05 = arg1;
+    node.unused05 = arg1;
     node.type = COBJ_TYPE_GOBJ;
     node.flags = flags;
     node.pooled = 0;
@@ -398,15 +398,15 @@ s32 CobjInit(s32 unused) {
     }
     for (i = 0; i < gTerrSectorCount; i++) {
         gTerrSector[i].collisionModel = gTerrSector[i].anim;
-        gTerrSector[i].unk18 = 3;
-        gTerrSector[i].unk19 = 1;
-        gTerrSector[i].unk1A = 0;
-        gTerrSector[i].unk1B = 0;
+        gTerrSector[i].unused18 = 3;
+        gTerrSector[i].unused19 = 1;
+        gTerrSector[i].unused1A = 0;
+        gTerrSector[i].unused1B = 0;
         /* offset + base (&gTerrSector[i] adds them the other way round) */
         ts = (TerrSector *)(i * sizeof(TerrSector) + (u32)gTerrSector);
-        ts->unk1C = 0;
-        ts->unk20 = 0;
-        gTerrSector[i].unk24 = 0;
+        ts->unused1C = 0;
+        ts->unused20 = 0;
+        gTerrSector[i].unused24 = 0;
         for (j = 4; j >= 0; j--) {
             gTerrSector[i].lists[j] = 0;
         }
@@ -894,7 +894,7 @@ s32 CobjLoop(CobjQuery *q) {
             kind = q->kind;
             node.gobj = NULL;
             node.type = COBJ_TYPE_ROTBOX;
-            node.unk05 = 1;
+            node.unused05 = 1;
             node.flags = 0;
             node.pooled = 0;
             node.callback = 0;
@@ -1283,7 +1283,7 @@ static inline void GTELOSSectors(CobjQuery *query, VECTOR *origin, u8 windows, u
         link = gLevData->sectors.links[t] - 1;
         sectorInfo.gobj = NULL;
         sectorInfo.type = COBJ_TYPE_ROTBOX;
-        sectorInfo.unk05 = 1;
+        sectorInfo.unused05 = 1;
         sectorInfo.flags = 0;
         sectorInfo.pooled = 0;
         sectorInfo.callback = 0;

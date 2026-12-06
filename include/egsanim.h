@@ -15,8 +15,8 @@
 typedef struct EGSAnimLight {
     /* 0x00 */ void *dla; /* directional light set (gDLA_*), NULL for none */
     /* 0x04 */ s16 r, g, b; /* ambient (GTE back colour) at the object, 0..0xFFF */
-    /* 0x0A */ s16 unk0A;
-    /* 0x0C */ s16 unk0C[3]; /* zeroed on create, otherwise unused */
+    /* 0x0A */ s16 unused0A; /* never accessed */
+    /* 0x0C */ s16 unused0C[3]; /* zeroed on create, never read */
     /* 0x12 */ s16 fog; /* percent fogged out at the last sort (100: not drawn) */
 } EGSAnimLight; /* size 0x14 */
 

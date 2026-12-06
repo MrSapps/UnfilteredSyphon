@@ -31,9 +31,11 @@ typedef struct GameObjectInfo {
 /* Per-level model/type table (gameObjectsModelInfo[], 0x14 bytes each). */
 typedef struct GameObjectModelInfo {
     /* 0x00 */ s16 type; /* index into gDispatchFunctions */
-    /* 0x02 */ u8 unk02[2];
-    /* 0x04 */ u8 *model;
-    /* 0x08 */ u8 unk08[0xC];
+    /* 0x02 */ u8 pad02[2];
+    /* 0x04 */ u8 *model;     /* model name ("GABE.HMD"); init.c's InitModelInfo view */
+    /* 0x08 */ void *data;    /* the model, found by name (LevelFindModels) */
+    /* 0x0C */ u8 *xrayModel; /* x-ray (detail) model name */
+    /* 0x10 */ void *xrayData;
 } GameObjectModelInfo; /* size 0x14 */
 
 /* Live game object ("gobj"): GameObjectInfo.runtime, pooled by GameGetGobj (0x24 bytes). */

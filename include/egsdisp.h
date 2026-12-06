@@ -19,10 +19,10 @@ typedef struct EGSCamera {
     /* 0x08 */ u8 priority;
     /* 0x09 */ u8 index;
     /* 0x0A */ u8 otShift;
-    /* 0x0B */ u8 unk0B;
+    /* 0x0B */ u8 pad0B;
     /* 0x0C */ void *region;
     /* 0x10 */ u8 bgColor[3];
-    /* 0x13 */ u8 unk13;
+    /* 0x13 */ u8 pad13;
     /* 0x14 */ s32 id;
     /* 0x18 */ GsCOORDINATE2 coord;
     /* 0x68 */ MATRIX view;
@@ -33,17 +33,17 @@ typedef struct EGSCamera {
     /* 0x98 */ EGSListNode *polys;
     /* 0x9C */ EGSAnim *refAnim; /* the player: lights and sorts are relative to it */
     /* 0xA0 */ u16 polysSorted;
-    /* 0xA2 */ u16 unkA2;
-    /* 0xA4 */ u8 unkA4[0x3C];
+    /* 0xA2 */ u16 sectorsSorted; /* terrain sector models sorted this frame (SortEMDs) */
+    /* 0xA4 */ u8 unusedA4[0x3C]; /* never accessed by the C or the asm */
     /* 0xE0 */ u8 ambient[3];
-    /* 0xE3 */ u8 unkE3;
+    /* 0xE3 */ u8 padE3;
     /* 0xE4 */ s16 fogNear;
-    /* 0xE6 */ u8 unkE6[2];
+    /* 0xE6 */ u8 padE6[2];
     /* 0xE8 */ s32 fogFar;
     /* 0xEC */ u8 fogColor[3];
-    /* 0xEF */ u8 unkEF;
+    /* 0xEF */ u8 padEF;
     /* 0xF0 */ u8 fogOn;
-    /* 0xF1 */ u8 unkF1[3];
+    /* 0xF1 */ u8 padF1[3];
 } EGSCamera; /* size 0xF4 */
 
 /* EGSCamera.flags */
@@ -74,7 +74,7 @@ typedef struct EGSFlashlight {
     /* 0x0C */ s32 range;
     /* 0x10 */ s32 width;
     /* 0x14 */ s32 shift;
-    /* 0x18 */ s32 unk18; /* zeroed on create, otherwise unused */
+    /* 0x18 */ s32 unused18; /* zeroed on create (0x28 for the chopper/subway searchlights), never read */
     /* 0x1C */ s32 color; /* 0x00BBGGRR, 0xFF: wide beam */
     /* 0x20 */ MATRIX ws; /* world-screen matrix seen from the light */
 } EGSFlashlight; /* size 0x40 */
@@ -172,9 +172,14 @@ typedef struct BillboardAnim {
     /* 0x08 */ s16 *frames; /* u, v pairs */
 } BillboardAnim;
 
-/* Fog scrim description (gFogInfo). */
+/* Fog scrim mesh (gFogInfo, EGSDisplayRegisterFogScrim): drawn by EGSDisplaySortFog as
+ * Gouraud quads. */
 typedef struct EGSFogInfo {
-    /* 0x00 */ u8 unk00[0x10];
+    /* 0x00 */ SVECTOR *verts;
+    /* 0x04 */ u32 *colors; /* one GPU colour word per vertex (code 0x3A: POLY_G4) */
+    /* 0x08 */ u32 *quads;  /* 4 vertex indices per quad, one per byte */
+    /* 0x0C */ s16 quadCount;
+    /* 0x0E */ s16 vertCount;
     /* 0x10 */ s32 abr; /* 4: no scrim */
     /* 0x14 */ u8 r, g, b;
 } EGSFogInfo;
@@ -182,9 +187,10 @@ typedef struct EGSFogInfo {
 /* Terrain sector model data (EGSMasterAnim.model.sector): header of its first streamed part. */
 typedef struct EGSSectorModel {
     /* 0x00 */ u8 bank; /* VRAM bank in the high nibble */
-    /* 0x01 */ u8 unk01;
+    /* 0x01 */ u8 unused01;
     /* 0x02 */ s16 id; /* sector, -1/0xF0: none */
-    /* 0x04 */ u8 unk04[0x80];
+    /* 0x04 */ void *subsectors[32]; /* -1 terminated (EGSDisplaySortSector,
+                                     EGSDisplayGetSectorBox, EGSDisplayLOSSectorPolys) */
     /* 0x84 */ s32 *rotBoxes; /* count, then the rotated collision boxes */
     /* 0x88 */ u32 pages; /* texture pages used, bit per page of the bank */
 } EGSSectorModel;
@@ -204,13 +210,13 @@ typedef struct HAnimation {
     /* 0x0C */ u8 *data; /* keyframe stream */
     /* 0x10 */ u8 *cur;
     /* 0x14 */ s32 frame; /* frame code at cur */
-    /* 0x18 */ s32 unk18; /* -1 on start */
+    /* 0x18 */ s32 unused18; /* -1 on start, never read */
     /* 0x1C */ void (*callback)(EGSAnim *anim, s32 event, s32 arg);
     /* 0x20 */ s32 callbackFlags; /* HA_CB_FRAME | frame code, HA_CB_LOOP, < 0: on stop */
     /* 0x24 */ s32 callbackArg;
     /* 0x28 */ s32 type; /* starting one stops the running ones of the same type (0: all) */
     /* 0x2C */ s32 loops;
-    /* 0x30 */ s32 unk30;
+    /* 0x30 */ s32 unused30; /* 0 on start, never read */
     /* 0x34 */ SVECTOR saved[15]; /* blend target rotation per bone */
 } HAnimation; /* size 0xAC */
 

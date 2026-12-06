@@ -19,9 +19,10 @@
 typedef struct ShadowPoly {
     /* 0x00 */ s32 data;
     /* 0x04 */ s32 z;
-    /* 0x08 */ u8 unk08[7];
-    /* 0x0F */ u8 flags;
-    /* 0x10 */ u8 unk10[0x20];
+    /* 0x08 */ u32 tag;
+    /* 0x0C */ u8 r, g, b;
+    /* 0x0F */ u8 flags; /* GPU code */
+    /* 0x10 */ u32 xyuv[8]; /* POLY_FT4 xy0, uv0/clut, xy1, uv1/tpage, xy2, uv2, xy3, uv3 */
 } ShadowPoly;
 
 #define SHADOW_POOL_SIZE 6
@@ -48,12 +49,17 @@ u8 ShadowGetFootprint(Gobj *obj, VECTOR *center, VECTOR *points, s32 count);
 u8 ShadowGetColor(Gobj *obj, u8 *rgb);
 static void iShadowBuildPoly(Shadow *shadow, VECTOR *center, VECTOR *points, s32 count, u8 *rgb);
 
-/* Texture description handed to EGSDisplayBuildPoly4FT */
+/* Texture description handed to EGSDisplayBuildPoly4FT: the first 0x20 bytes of an EGSTexture
+ * (mode, rect, clut: its image.pmode, px/py/pw/ph, cx/cy) */
 typedef struct ShadowTex {
-    /* 0x00 */ u8 unk00[0xC];
+    /* 0x00 */ u32 *tim;
+    /* 0x04 */ void *slot;
+    /* 0x08 */ u8 animated;
+    /* 0x09 */ u8 loaded;
+    /* 0x0A */ u8 pad0A[2];
     /* 0x0C */ s32 mode;
     /* 0x10 */ RECT rect;
-    /* 0x18 */ u8 unk18[4];
+    /* 0x18 */ u32 *pixel;
     /* 0x1C */ s16 clutX;
     /* 0x1E */ s16 clutY;
 } ShadowTex;

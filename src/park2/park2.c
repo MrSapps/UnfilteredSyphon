@@ -79,13 +79,6 @@ enum {
 #define MOVE(gobj) ((MoveInfo *)(gobj)->move)
 
 
-/* EGS point light source */
-typedef struct PointSource {
-    /* 0x00 */ s32 on;
-    /* 0x04 */ EGSFrame *frame;
-    /* 0x08 */ u8 unk08[0x24];
-} PointSource; /* size 0x2C */
-
 /* A jet segment's motion */
 typedef struct FlameJetPos {
     /* 0x00 */ EGSFrame *frame;
@@ -96,7 +89,7 @@ typedef struct FlameJetPos {
 typedef struct FlamePoly {
     /* 0x00 */ s32 tag; /* 0: not in the display */
     /* 0x04 */ u32 otz;
-    /* 0x08 */ u8 unk08[4];
+    /* 0x08 */ u32 gpuTag; /* GPU packet length */
     /* 0x0C */ union {
         s32 word;
         struct {
@@ -283,9 +276,9 @@ static s32 mUnusedTicks;         /* set to 180 at init, never read */
 static s32 mLastConsecutiveHits; /* last seen gPlayerNumConsecutiveHits */
 static u8 mBombDestroyed;
 static GameObjectRuntime *mHans;
-static PointSource mFlamePoolLights[FLAME_POOL_COUNT];
-static PointSource mJetLights[FLAME_JET_LIGHT_COUNT];
-static PointSource mMuzzleLight;
+static EGSPointSource mFlamePoolLights[FLAME_POOL_COUNT];
+static EGSPointSource mJetLights[FLAME_JET_LIGHT_COUNT];
+static EGSPointSource mMuzzleLight;
 static s32 mBossHog;               /* BOSS.HOG handle */
 static s32 mBossHogBlocks[8];      /* gHansAnimFiles, loaded */
 
@@ -439,7 +432,7 @@ void BOSSObjDispatch(SysMsg *msg) {
     GameObjectRuntime *rt;
     NPC *npc;
     TargetInfo *target;
-    PointSource *light;
+    EGSPointSource *light;
     s32 id;
     s32 i;
 
@@ -470,7 +463,7 @@ void BOSSObjDispatch(SysMsg *msg) {
             }
         }
         light = &mMuzzleLight;
-        if (light->on != 0) {
+        if (light->node != NULL) {
             EGSDisplayPointSourceOff(light);
             SysStopSong(0, SONG_FLAMETHROWER);
             SysPlaySong(0, SONG_FLAMETHROWER_END, 0, 0);
@@ -569,7 +562,7 @@ static void FlamethrowerInit(void) {
 
 /* A jet segment hit the ground: every 8th leaves a fire pool. */
 static void FlamethrowerJetLanded(s32 seg, VECTOR *pos, s32 display) {
-    PointSource *ps;
+    EGSPointSource *ps;
     s32 n;
     s32 handle;
 
@@ -578,10 +571,10 @@ static void FlamethrowerJetLanded(s32 seg, VECTOR *pos, s32 display) {
         if (mFlameHandle[n] != 0) {
             ParticleFireFade(mFlameHandle[n]);
         } else {
-            PointSource *lights = mFlamePoolLights;
+            EGSPointSource *lights = mFlamePoolLights;
 
             ps = lights + n;
-            if (ps->on == 0) {
+            if (ps->node == NULL) {
                 EGSDisplayPointSourceOn(ps);
             }
         }
@@ -598,10 +591,10 @@ static void FlamethrowerJetLanded(s32 seg, VECTOR *pos, s32 display) {
     }
     n = seg >> 4;
     if ((seg & 0xF) == 3) {
-        PointSource *lights = mJetLights;
+        EGSPointSource *lights = mJetLights;
 
         ps = lights + n;
-        if (ps->on != 0) {
+        if (ps->node != NULL) {
             EGSDisplayPointSourceOff(ps);
         }
     }
@@ -614,7 +607,7 @@ static void FlamethrowerJetLanded(s32 seg, VECTOR *pos, s32 display) {
 /* 12-bit fixed point to integer, rounding toward zero */
 #define FIX12(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
 
-void EGSDisplayPointSourceParams(PointSource *ps, s32 radius, s32 color);
+void EGSDisplayPointSourceParams(EGSPointSource *ps, s32 radius, s32 color);
 
 /* Move the flamethrower jet segments, rebuild their polygons, set the player on fire. */
 static void FlamethrowerUpdate(void) {
@@ -794,7 +787,7 @@ static s32 FlamethrowerFire(VECTOR *target) {
     FlamePoly *poly;
     FlameJetPos *jet;
     VECTOR *nrm;
-    PointSource *ps;
+    EGSPointSource *ps;
     s32 steps;
     s32 vy;
     s32 r;
@@ -902,7 +895,7 @@ static s32 FlamethrowerFire(VECTOR *target) {
             EGSDisplayPointSourceOn(ps);
             EGSDisplayPointSourceParams(ps, (rand() & 0xFF) | 0x100, (c2 << 16) + (c1 << 8) + c0);
         }
-        if (mMuzzleLight.on == 0) {
+        if (mMuzzleLight.node == NULL) {
             EGSDisplayPointSourceOn(&mMuzzleLight);
         } else {
             rnd2 = rand() & 0xFFF;
