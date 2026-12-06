@@ -75,8 +75,9 @@ void PhysicsGobjUpdate(Gobj *gobj);
 void CollisionGobjUpdate(Gobj *gobj);
 s32 MovementRemoveGobj(Gobj *gobj);
 s32 MovementAddGobj(Gobj *gobj);
-/* TODO: physics.c's VECTOR gPhysicsGravityAcceleration read as three scalars (D_800FE5E8/EC
- * are its .vy/.vz): struct member access shares one lui/addiu base and is 4 bytes longer. */
+/* Required: physics.c's VECTOR gPhysicsGravityAcceleration read as three scalars (D_800FE5E8/EC
+ * are its .vy/.vz). The original does lui+lw per component inside iMovementUpdate3's loop;
+ * with the VECTOR (physics.h) loop.c hoists its address into $s2 and the TU grows 4 bytes. */
 extern s32 gPhysicsGravityAcceleration;
 extern s32 D_800FE5E8;
 extern s32 D_800FE5EC;

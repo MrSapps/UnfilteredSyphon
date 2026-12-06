@@ -11,6 +11,7 @@
 #include "gtegeo.h"
 #include "terrain.h"
 #include "cobj.h"
+#include "level.h"
 
 /* cobj.c's data (docs/data_migration.md). The two zero words after sectorCobj in
  * .sdata are unreferenced and stay in the splat blob: their TU is unclear. */
@@ -828,7 +829,7 @@ s32 CobjHandleHotBox(CobjInfo *node, CobjFilter *q, u8 *hit) {
 
 
 s32 HotboxCallback();
-extern u8 *gLevData;
+extern LevelData *gLevData;
 void EGSDisplayGetSectorRotBoxList(void *model, u32 *count, u32 **boxes);
 
 /* The box scan is written as gotos: the hit blocks sit between the entry test and the loop body
@@ -875,7 +876,7 @@ s32 CobjLoop(CobjQuery *q) {
     u32 count;
     u32 *boxes;
     s32 i = -3;
-    u8 *links = &gLevData[q->sector * 15 + 0x80];
+    u8 *links = gLevData->sectors.links[q->sector];
     TerrSector *ts;
     u8 hasList;
     u8 done;
@@ -1359,11 +1360,6 @@ void EGSDisplayLOSSectorPolys(s32 sector, u8 steep, u8 arg2);
                      : "r"(q), "r"(w), "r"(z)                                              \
                      : SCRATCH_CLOBBERS)
 
-typedef struct GTELOSLevData {
-    /* 0x00 */ u8 unk00[0x80];
-    /* 0x80 */ u8 links[1][15]; /* per sector: linked sectors */
-} GTELOSLevData;
-
 static inline void GTELOSSectors(CobjQuery *query, VECTOR *origin, u8 windows, u8 steep, u8 arg2, s16 endX, s16 endZ,
                                  s16 x, s16 z) {
     s32 i;
@@ -1376,7 +1372,7 @@ static inline void GTELOSSectors(CobjQuery *query, VECTOR *origin, u8 windows, u
 
     if (losEndPointZ != 0) {
         t = query->sector;
-        link = ((GTELOSLevData *)gLevData)->links[t] - 1;
+        link = gLevData->sectors.links[t] - 1;
         sectorInfo.gobj = NULL;
         sectorInfo.type = COBJ_TYPE_ROTBOX;
         sectorInfo.unk05 = 1;

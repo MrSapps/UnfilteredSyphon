@@ -4,6 +4,6 @@
 #include "common.h"
 
 /* Defined in physics.c */
-extern s32 gPhysicsGravityAcceleration;
+extern VECTOR gPhysicsGravityAcceleration;
 
 #endif /* PHYSICS_H */

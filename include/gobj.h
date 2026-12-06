@@ -25,7 +25,7 @@ typedef struct MoveInfo {
     /* 0x000 */ MovementBasicInfo translation;
     /* 0x080 */ MovementBasicInfo rotation;
     /* 0x100 */ u8 frozen; /* no position/velocity updates while set */
-    /* 0x101 */ u8 gravity; /* gravity is applied */
+    /* 0x101 */ u8 gravity; /* PhysicsGobjUpdate applies gravity */
     /* 0x102 */ u8 pad102[2];
     /* 0x104 */ s32 mass; /* 0x1000: 1.0 */
     /* 0x108 */ u8 moved;
@@ -55,7 +55,7 @@ typedef struct MoveInfo {
     /* 0x194 */ VECTOR pendingMove; /* applied by GameSysProcessMoveRequests */
     /* 0x1A4 */ u32 edgeFlags; /* MOVE_EDGE_* */
     /* 0x1A8 */ struct CharacterMovement *charMove;
-    /* 0x1AC */ s32 physics; /* nonzero: PhysicsGobjUpdate moves it */
+    /* 0x1AC */ void *physics; /* 8 bytes (PhysicsGobjInit), unused; set: PhysicsGobjUpdate applies gravity */
     /* 0x1B0 */ struct CollisionInfo *coll; /* set: FriendlyGobjUpdateBeforeCollision runs on it */
     /* 0x1B4 */ struct GameObjectRuntime *next; /* next object in the movement list (mMovementList) */
 } MoveInfo; /* size 0x1B8 */
