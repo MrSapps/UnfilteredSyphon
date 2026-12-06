@@ -56,6 +56,12 @@ typedef struct DR_MODE {
     /* 0x04 */ u32 code[2];
 } DR_MODE;
 
+/* libgs/libgpu calls on the types above (psyq.h has neither) */
+void GsSortBoxFill(GsBOXF *box, GsOT *ot, u16 pri);
+void SetDrawArea(DR_AREA *p, RECT *r);
+void SetDrawMode(DR_MODE *p, s32 dfe, s32 dtd, u16 tpage, RECT *tw);
+void SetDrawTPage(DR_TPAGE *p, s32 dfe, s32 dtd, u16 tpage);
+
 #define POLY_W(p, o) (*(s32 *)((p) + (o)))
 #define POLY_H(p, o) (*(u16 *)((p) + (o)))
 
@@ -154,7 +160,6 @@ extern GsCOORDINATE2 gGabeCoord;
 extern struct GsVIEW2 { MATRIX view; GsCOORDINATE2 *super; } gGabeView;
 extern MATRIX gInvWSMatrix;
 extern MATRIX gGabeWSMatrix;
-extern MATRIX GsWSMATRIX;
 extern s32 dTicks;
 extern GsOT gammaOT[2];
 extern s16 gDisplayBuffer;
@@ -215,8 +220,6 @@ void DrawSync(s32 mode);
 s32 VSync(s32 mode);
 void DrawSyncCallback(void (*func)());
 void ResetGraph(s32 mode);
-void GsSwapDispBuff(void);
-void GsClearOt(u16 offset, u16 point, GsOT *ot);
 s32 EGSDisplayClear();
 s32 EGSDisplayFlush(void);
 void EGSDisplayQueueInterrupt(void (*func)(), s32 delay, s32 arg);
@@ -238,17 +241,12 @@ void EGSDisplayRegisterDamage();
 int EGSFrameGetMatrix(EGSFrame *frame, EGSFrame *ref, MATRIX *out);
 void MoveImage(RECT *rect, s32 x, s32 y);
 void EGSListInit(void);
-void GsSortClear(u8 r, u8 g, u8 b, GsOT *ot);
 void EGSDeviceRender(void);
 void EGSHAnimationInit(void);
 void EGSDisplaySetupTransformLocalToScreen(EGSCamera *camera, MATRIX *m);
 void EGSDisplayOnScreen();
 void EGSListFlush(EGSListNode **list);
 void EndFlash(EGSAnim *anim);
-void GsSetFlatLight(s32 id, VECTOR *v);
-void GsSetWorkBase(void *base);
-void GsSetLightMode(s32 mode);
-void GsSetFogParam(void *fog);
 void EGSDisplaySetGTEAmbient(s32 r, s32 g, s32 b);
 void EGSDisplayCheckInterruptQueue(u8 vsync);
 void EGSDisplayRunTextureAnimations(void);
@@ -264,20 +262,13 @@ void FinalizePointSources(void);
 void SortHMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer);
 void SortEMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer);
 void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer);
-s32 GetVideoMode(void);
-void GsDrawOt(GsOT *ot);
 void GetDispEnv(DISPENV *env);
-void SetDispMask(s32 mask);
-void SetDrawArea(DR_AREA *p, RECT *r);
 void AddPrim(void *ot, void *p);
-void GsSortBoxFill(GsBOXF *box, GsOT *ot, u16 pri);
 u32 EGSDisplayFindAnimBoneVertexNearAndFacing(EGSAnim *anim, s32 bone, VECTOR *in, VECTOR *out);
 u32 EGSDisplayFindHMDBoneNormalFacing(EGSHMDModel *hmd, s32 bone, VECTOR *in, EGSAnim *anim);
 int EGSFrameCreateWithNode(EGSFrame **out, EGSFrame *parent);
 s32 EGSFrameLinkParent(EGSFrame *frame, EGSFrame *parent);
 void EGSFastInitFaceList(void);
-void SetDrawMode(DR_MODE *p, s32 dfe, s32 dtd, u16 tpage, RECT *tw);
-void SetDrawTPage(DR_TPAGE *p, s32 dfe, s32 dtd, u16 tpage);
 void EGSMiscMemcpy(void *dst, void *src, s32 words);
 void EGSDisplaySortFog(struct EGSFogInfo *info, u32 *ot);
 void a_prim(u32 *ot, void *prim);
@@ -3430,10 +3421,6 @@ INCLUDE_ASM("asm/main/nonmatchings/egsdisp", SortGs);
 #define gte_nclip() GTE_CMD(0x4B400006) /* MAC0 = winding of SXY0-2 (>= 0: front facing) */
 #define gte_ncdt() GTE_CMD(0x4AF80416)  /* light normals V0-V2 with RGBC (depth cue by IR0) */
 
-extern MATRIX GsLIGHTWSMATRIX;
-void SetRotMatrix(MATRIX *m);
-void SetLightMatrix(MATRIX *m);
-void SetTransMatrix(MATRIX *m);
 
 /* Loads the GTE for drawing a model placed by `frame`: light matrix GsLIGHTWSMATRIX * frame,
  * rotation GsWSMATRIX * frame, translation GsWSMATRIX * frame.t + GsWSMATRIX.t. */

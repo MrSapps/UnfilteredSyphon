@@ -57,14 +57,12 @@ static char mIRErrorString[7] = "IR ERR"; /* SortHMDs (asm) still refers to it b
 
 /* commons */
 s32 gInfraredColor;
-extern MATRIX GsLIGHTWSMATRIX;
 
 void EGSFrameUpdateHierarchy(EGSFrame *frame);
 s32 EGSDisplaySortHMD(EGSHMDModel *hmd, s32 arg1, s32 arg2, EGSAnim *anim);
 s32 EGSDisplaySortSmallHMD(EGSHMDModel *hmd, s32 arg1, s32 arg2, EGSAnim *anim);
 
 void *EGSMemMalloc(u32 size);
-void GsClearOt(u16 offset, u16 point, GsOT *ot);
 void *EGSDisplayPacketAreaMalloc(s32 size);
 void EGSDisplayPacketAreaFree(void);
 void EGSDisplayHAnimate(EGSAnim *anim, HAnimation *ha, u8 apply);
@@ -203,8 +201,6 @@ extern VECTOR gPCGouraudLight;
 
 void EGSDisplaySetupGTE(EGSFrame *frame);
 s32 EGSDisplayOnScreen(s32 dist, s32 arg1);
-void GsSetFlatLight(s32 id, VECTOR *light);
-void GsSortOt(GsOT *src, GsOT *dst);
 void EGSDisplayAnimateHMD(EGSAnim *anim);
 
 /* GTE far (back) colour: RBK, GBK, BBK */

@@ -33,10 +33,6 @@ typedef struct StreamReq {
     /* 0x1C */ u8 unk1C[8];
 } StreamReq; /* size 0x24, see stream.c */
 
-typedef struct TerrainRect {
-    s16 x, y, w, h;
-} TerrainRect;
-
 #define VRAM_PAGES_PER_BANK 32
 
 /* Per sector runtime state (gTerrSector[], 0x3C bytes each). */
@@ -102,7 +98,7 @@ extern s16 gVramHogCount;
 extern s32 gSHCount;
 extern EGSAnim *gGabeSectorAnim;
 extern u8 vramLoaded;
-static TerrainRect mTexturePageRect;
+static RECT mTexturePageRect;
 extern s32 gTUTime;
 
 /* commons this TU reaches through $gp */
@@ -130,7 +126,7 @@ void InitBxv(EGSMasterAnim *model);
 void ObjectSetSectorLighting(s32 sector);
 void CdIntToPos(s32 sector, void *pos);
 void EGSDisplayGetSectorBox(EMDHeader *emd, EGSMasterAnim *master);
-void LoadImage(TerrainRect *rect, void *pixels);
+void LoadImage(RECT *rect, void *pixels);
 void SectorActivated(s32 sector);
 
 s32 CdPosToInt(void *pos);
@@ -148,7 +144,7 @@ void EGSDisplayAddAnim(void *camera, void *anim);
 void EGSDisplayDeleteAnim(void *camera, void *anim);
 
 void VramSwap(StreamReq *req) {
-    TerrainRect rect = mTexturePageRect;
+    RECT rect = mTexturePageRect;
     s32 tag = req->tag;
     s32 page = tag & 0x1F;
     s32 bank = tag >> 5;
@@ -194,7 +190,7 @@ s16 gVramHogCount = 0;
 s32 gSHCount = 0;
 EGSAnim *gGabeSectorAnim = NULL;
 u8 vramLoaded = 0;
-static TerrainRect mTexturePageRect = { 0, 0, 0x40, 0x100 }; /* one texture page */
+static RECT mTexturePageRect = { 0, 0, 0x40, 0x100 }; /* one texture page */
 s32 gTexInfo = 0;
 static s32 mTerrainUnused = 0; /* unreferenced */
 static char mVramHogSuffix1[2] = "1";

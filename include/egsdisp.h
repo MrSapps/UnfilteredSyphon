@@ -227,4 +227,22 @@ void EGSDisplaySetAlternateViewpoint(MATRIX *m);
 void EGSDisplaySetCollideXZ(s32 xz, s32 fineXZ);
 void EGSDisplaySetFlashTime(s32 effect);
 
+/* Psy-Q libgs/libgte/libgpu calls of the display code (not in psyq.h) */
+extern MATRIX GsWSMATRIX;      /* world to screen */
+extern MATRIX GsLIGHTWSMATRIX; /* flat light directions, world space */
+void SetRotMatrix(MATRIX *m);
+void SetLightMatrix(MATRIX *m);
+void SetTransMatrix(MATRIX *m);
+void GsSetFlatLight(s32 id, VECTOR *light);
+void GsSetWorkBase(void *base);
+void GsSetLightMode(s32 mode);
+void GsSetFogParam(void *fog);
+void GsClearOt(u16 offset, u16 point, GsOT *ot);
+void GsSortOt(GsOT *src, GsOT *dst);
+void GsDrawOt(GsOT *ot);
+void GsSwapDispBuff(void);
+void GsSortClear(u8 r, u8 g, u8 b, GsOT *ot);
+s32 GetVideoMode(void);
+void SetDispMask(s32 mask);
+
 #endif /* EGSDISP_H */
