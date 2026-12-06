@@ -298,7 +298,7 @@ segments:
       - { type: bss, vram: 0x80113D88, name: bss_80113D88 }
       - { type: .bss, vram: 0x80115638, name: cas }
       - { type: .bss, vram: 0x801156D8, name: sniper }
-      - { type: bss, vram: 0x80115754, name: bss_80115754 }
+      - { type: .bss, vram: 0x80115760, name: sprite }
       - { type: .bss, vram: 0x80117490, name: interface }
       - { type: bss, vram: 0x80118A58, name: bss_80118A58 }
       - { type: .bss, vram: 0x80118FC0, name: particle }

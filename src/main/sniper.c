@@ -1,6 +1,7 @@
 #include "common.h"
 #include "gameobj.h"
 #include "gobj.h"
+#include "cobj.h"
 #include "gamecam.h"
 #include "interface.h"
 #include "player.h"
@@ -174,9 +175,7 @@ static u8 mLOSWindowHit;
 static VECTOR32 mTargetPos;
 static VECTOR32 mTargetNormal;
 static SniperLOSHit mTargetHit;
-/* los.c LOSHitInfo of the window hit (0x14 bytes); its last 8 bytes are still in
- * the bss_80115754 splat blob */
-static s32 mLOSWindowInfo[3];
+static CobjInfo mLOSWindowInfo; /* sector info of the window the LOS hit */
 extern s32 losWindowCount;
 extern s32 losWindowArray[];
 extern s32 sWindowArray[];
@@ -546,7 +545,7 @@ void SniperCheckHits(s32 weapon) {
     (req).hitNormal = &mTargetNormal;               \
     (req).hitInfo = NULL;                           \
     (req).windowHit = &mLOSWindowHit;               \
-    (req).windowInfo = mLOSWindowInfo;
+    (req).windowInfo = &mLOSWindowInfo;
 
 void SniperCheckLOS(GameObjectRuntime *rt) {
     s32 weapon = gCurrentWeapon;

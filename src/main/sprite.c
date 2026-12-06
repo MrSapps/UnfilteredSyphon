@@ -38,11 +38,19 @@ extern ScreenPos POSITION; /* screen offset */
 /*
  * sprite.c's .rdata/.data/.sdata, defined in original order (docs/data_migration.md).
  * cc1 emits each table's names in reverse, the long ones into .rdata (which starts
- * with them), the short ones into .sdata.  The .bss (0x80115760-0x80117490: the extern
- * arrays below, contiguous in this order) is still part of splat's bss_80115754 blob.
- */
+ * with them), the short ones into .sdata.  */
+/* .bss */
+static SpriteEntry mInterfaceSprites[64]; /* interface sprites */
+static EGSTexture mBreathTextures[16];
+static EGSTexture mVapourTextures[8];
+static EGSTexture mExplosionTextures[12];
+static EGSTexture mFireTextures[16];
+static EGSTexture mBulletHoleTextures[6];
+static EGSTexture mFootFxTextures[2];
+static EGSTexture mTempTextures[SPRITE_TEMP_MAX]; /* temporary textures */
+static s32 mTempTextureRuns[SPRITE_TEMP_MAX];
+
 static char mEmptyTextureName[] = ""; /* .sdata; the empty name in mBulletHoleTextureNames */
-extern EGSTexture mBreathTextures[], mVapourTextures[], mExplosionTextures[], mFireTextures[], mBulletHoleTextures[];
 
 static char *mInterfaceTextureNames[64] = {
     "PISTOL1A.TIM", "PISTOL1B.TIM", "PISTOL4A.TIM", "PISTOL4B.TIM", "PISTOL5A.TIM", "PISTOL5B.TIM",
@@ -90,10 +98,6 @@ static char *mFootFxTextureNames[2] = { "SNOPRTR.TIM", "SNOPRTL.TIM" }; /* foot 
 static SpriteColor mSpriteWhite = { 0xFF, 0xFF, 0xFF, 0 };
 static s32 mSpriteUnused = 0; /* unreferenced */
 
-extern SpriteEntry mInterfaceSprites[64]; /* interface sprites */
-extern EGSTexture mFootFxTextures[2];
-extern EGSTexture mTempTextures[SPRITE_TEMP_MAX]; /* temporary textures */
-extern s32 mTempTextureRuns[SPRITE_TEMP_MAX];
 
 s32 EGSHogGetBlockByName(void *hog, char *name, EGSTexture *tex);
 void InterfaceHealthMeterTexture(EGSTexture *tex);
