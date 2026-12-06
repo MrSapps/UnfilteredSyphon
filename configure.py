@@ -71,7 +71,7 @@ CFLAGS = "-quiet -O2 -G$gsize -mgas -mgpOPT -mgpopt -msoft-float -fno-builtin -f
 # instead of maspsx allocating a private copy in the object (docs/data_migration.md).
 # TUs the original assembled with an older aspsx than 4.3's 2.77 (psyq_cc.py --aspsx):
 # 2.56 word-aligns every .lcomm, which is how particle.c's u8/s16 statics sit 4 apart.
-ASPSX_VERSION = {"particle.c": "--aspsx 2.56"}
+ASPSX_VERSION = {"particle.c": "--aspsx 2.56", "npc.c": "--aspsx 2.56", "pickup.c": "--aspsx 2.56"}
 MASPSX = f"{TOOLS}/maspsx/maspsx.py --aspsx-version=2.77 -G$gsize --expand-div --use-comm-section"
 
 

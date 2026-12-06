@@ -175,17 +175,7 @@ static s32 D_8010F974 = 0;                /* NPCLosCheck: npcList resume index *
 static s32 D_8010F978 = -1;               /* NPCLosCheck: phase (-1 camera, 0 target, 1 dead) */
 static s32 D_8010F97C = 0;                /* unreferenced */
 
-/*
- * .sbss: the original assembler gave every .lcomm 4 bytes (see particle.c); the modern
- * build packs by size, so it gets explicit padding statics.
- */
-#ifdef LCOMM_WORD
-#define SBSS_PAD2(n)
-#define SBSS_PAD3(n)
-#else
-#define SBSS_PAD2(n) static s16 n;
-#define SBSS_PAD3(n) static u8 n; static s16 n##_2;
-#endif
+/* .sbss: npc.c was assembled with aspsx 2.56, which word-aligns every .lcomm */
 static u8 D_80110118;
 static void (*D_8011011C)();      /* interact entered range callback */
 static void (*D_80110120)();      /* interact exited range callback */
@@ -193,18 +183,18 @@ static void (*D_80110124)();      /* interact other callback */
 static u8 D_80110128[NPC_SLOTS];
 static s32 D_80110130;
 static PathPoint *D_80110134;     /* current NPC's path */
-static s16 D_80110138; SBSS_PAD2(D_80110138_pad)
-static s16 D_8011013C; SBSS_PAD2(D_8011013C_pad)
-static s16 D_80110140; SBSS_PAD2(D_80110140_pad)
-static s16 D_80110144; SBSS_PAD2(D_80110144_pad)
-static s16 D_80110148; SBSS_PAD2(D_80110148_pad) /* first generator NPC object id */
-static s16 D_8011014C; SBSS_PAD2(D_8011014C_pad)
-static s16 D_80110150; SBSS_PAD2(D_80110150_pad)
-static s16 D_80110154; SBSS_PAD2(D_80110154_pad)
-static u8 D_80110158; SBSS_PAD3(D_80110158_pad)
-static u8 D_8011015C; SBSS_PAD3(D_8011015C_pad)
-static u8 D_80110160; SBSS_PAD3(D_80110160_pad) /* cop damaged XA played */
-static u8 D_80110164; SBSS_PAD3(D_80110164_pad)
+static s16 D_80110138;
+static s16 D_8011013C;
+static s16 D_80110140;
+static s16 D_80110144;
+static s16 D_80110148; /* first generator NPC object id */
+static s16 D_8011014C;
+static s16 D_80110150;
+static s16 D_80110154;
+static u8 D_80110158;
+static u8 D_8011015C;
+static u8 D_80110160; /* cop damaged XA played */
+static u8 D_80110164;
 static s32 D_80110168;            /* enabled generator count */
 /* 0x8011016C: psylink starts damage's .sbss 8-aligned (docs/psyq_build.md); the 4-byte
  * gap is a splat piece */
@@ -224,10 +214,10 @@ static VECTOR32 D_8011D230;       /* ... on screen */
 static TargetInfo D_8011D240[NPC_SLOTS];
 static MoveInfo D_8011D750[NPC_SLOTS];
 static NPCPathCtrl D_8011E1A0[NPC_SLOTS];
-extern s32 D_8011E890[NPC_SLOTS]; /* laid out by hand below: as .lcomms, aspsx 2.77 */
-extern VECTOR32 D_8011E8A8;       /* player position as seen by NPCs (16-aligns them) */
-extern VECTOR32 D_8011E8B8;       /* current NPC's position (y up) */
-extern VECTOR32 D_8011E8C8;       /* LOS override position (pad is the active flag) */
+static s32 D_8011E890[NPC_SLOTS];
+static VECTOR32 D_8011E8A8;       /* player position as seen by NPCs */
+static VECTOR32 D_8011E8B8;       /* current NPC's position (y up) */
+static VECTOR32 D_8011E8C8;       /* LOS override position (pad is the active flag) */
 
 /* commons this TU reaches through $gp */
 u8 NPCEndActivationFlag;
@@ -503,8 +493,6 @@ static NPCXALines D_801067C0[11][6] = {
 };
 u8 bone[4][4] = { { 11, 9, 11, 13 }, { 5, 3, 5, 13 }, { 12, 10, 12, 14 }, { 6, 4, 6, 14 } }; /* fire bones */
 
-__asm__("\t.bss\nD_8011E890:\t.space\t24\nD_8011E8A8:\t.space\t16\n"
-        "D_8011E8B8:\t.space\t16\nD_8011E8C8:\t.space\t16\n\t.text");
 
 /* Wake an NPC up: full awareness, and leave its path unless it is a stationary type */
 #define NPC_ALERT(obj, npc)                                                                 \
