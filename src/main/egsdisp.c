@@ -94,13 +94,7 @@ extern u8 gFlashlightHeadFlag;
 extern u8 gRearViewFlag;
 s16 gHMDVertTriplets; /* common, $gp */
 extern MATRIX GsIDMATRIX2;
-extern u8 *GsOUT_PACKET_P;
 extern u8 gGabeInCamera;
-typedef struct FLEntry {
-    /* 0x00 */ s32 x, y, z;
-    /* 0x0C */ u32 angle; /* bit 31: wide beam */
-} FLEntry;
-extern FLEntry gFLArray[];
 s32 gFLCount; /* common, $gp */
 extern s16 gCurrentCamera;
 extern VECTOR gPCGouraudLight;
@@ -110,10 +104,7 @@ u8 gRunFlag; /* common, $gp */
 extern const VECTOR mDisplayUpVector; /* up vector */
 s32 gSubsectorsSorted; /* common, $gp */
 s32 gSubsectorPolysSorted; /* common, $gp */
-extern s32 gGameTick;
 extern s16 gSortBuffer;
-extern u8 *gPacketAreaEnd;
-extern s32 gPacketAreaFull;
 typedef struct Str8 {
     char s[8];
 } Str8;
@@ -125,29 +116,20 @@ extern GsCOORDINATE2 gGabeCoord;
 extern struct GsVIEW2 { MATRIX view; GsCOORDINATE2 *super; } gGabeView;
 extern MATRIX gInvWSMatrix;
 extern MATRIX gGabeWSMatrix;
-extern s32 dTicks;
 extern GsOT gammaOT[2];
 extern s16 gDisplayBuffer;
 s16 gMaxPackets; /* common, $gp */
 extern void *gSortInfo;
 extern HAnimation gHAnimationArray[HANIM_MAX];
 extern EGSDamagePoly gDamagePolys[DAMAGE_MAX];
-extern GsOT gOtbl[];
 extern s32 gPacketAreaSize;
 extern s32 gPacketAreaSafeSize;
-/* Packet area per draw buffer, (&gOutPacket)[buffer] (8 bytes in the original map). The
- * original reaches [1] absolutely, which aspsx only does for a symbol of unknown size:
- * gOutPacket[1] / gOutPacket + 4 both come out $gp-relative, hence the equate. */
-u8 *gOutPacket; /* common, $gp */
-extern u8 *D_80110234; /* (&gOutPacket)[1] */
+u8 *gOutPacket[2]; /* common, $gp: packet area per draw buffer */
 extern EGSListNode *gTextureAnimationList;
 extern EGSListNode *gPointSourceList;
 extern EGSListNode *gFlashlightList;
 extern void (*gFadeCallback)();
-/* The player's HMD instance list: an HMDCacheList with the one entry gGabeCacheEntry. Like
- * gOutPacket, its second word is reached absolutely in the original: the equate below. */
-s32 gGabeCache; /* common, $gp */
-extern HMDCacheEntry *D_8011045C; /* ((HMDCacheList *)&gGabeCache)->entries */
+HMDCacheList gGabeCache; /* common, $gp: the player's HMD instance list (one entry, gGabeCacheEntry) */
 extern HMDCacheEntry gGabeCacheEntry;
 static const char mEGSDisplaySourceFile[12]; /* __FILE__, defined below where cc1 emitted it */
 extern const GsBOXF mVideoBorderBox; /* video-mode border box */
@@ -167,7 +149,6 @@ extern s32 gDamagePolyPtr;
 extern s16 gFadeRate;
 extern s16 gFadeRGB;
 extern void *gScrimModel;
-void (*gHADoneCallback)(); /* egshmd.c defines it; a tentative definition here so aspsx reaches it through $gp */
 s32 gpuTime; /* common, $gp */
 struct EGSFogInfo *gFogInfo; /* common, $gp */
 extern u8 gFogScrimFlag;
@@ -177,7 +158,6 @@ extern s32 gFlashlightShift;
 extern s32 gEmergencyRA;
 
 s32 EGSDisplayClear();
-EGSAnim *EGSDisplayGetHMDSector(EGSAnim *anim);
 void iEGSDisplayFromLetterbox(void (*done)());
 void iEGSDisplayToLetterbox(void (*done)());
 void EGSFaceListInit(EGSFaceNode *faces, s16 count);
@@ -193,7 +173,6 @@ void EGSDisplaySortFogScrim(GsOT *ot);
 s32 iEGSDisplaySort(EGSCamera *camera, u8 sortHMDs, s32 tick);
 void InitPointSources(void *anim);
 void FinalizePointSources(void);
-void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer);
 s32 EGSFrameLinkParent(EGSFrame *frame, EGSFrame *parent);
 void EGSFastInitFaceList(void);
 void a_prim(u32 *ot, void *prim);
@@ -256,16 +235,15 @@ static s32 mResetGabeView = 1; /* reset the Gabe view */
 static s32 mLastVSync = 0; /* last VSync count */
 static char mPacketsFullString[8] = "PK FULL";
 static char mFacesFullString[8] = "FC FULL";
-static u8 *mSavedOutPacket = NULL; /* gOutPacket saved by EGSDisplayMovieMalloc */
-static u8 *mSavedPacketAreaEnd = NULL; /* (&gOutPacket)[1] saved */
+static u8 *mSavedOutPacket = NULL; /* gOutPacket[0] saved by EGSDisplayMovieMalloc */
+static u8 *mSavedPacketAreaEnd = NULL; /* gOutPacket[1] saved */
 static s32 mSavedPacketAreaSize = 0; /* gPacketAreaSize saved */
 static DamageInitFlags mDamageInitFlags = { 1, 1 }; /* deferred re-inits requested by EGSDisplayReinitCameras */
-void *gOTStart = NULL;
 
 /* .bss */
-extern TILE mFadeTiles[2]; /* laid out by hand after EGSDisplayInit: as .lcomms */
-extern DR_MODE mFadeModes[2]; /* aspsx 2.77 would 16-align the draw areas */
-extern DR_AREA mOTDrawAreas[10]; /* per OT draw areas */
+static TILE mFadeTiles[2];
+static DR_MODE mFadeModes[2];
+static DR_AREA mOTDrawAreas[10]; /* per OT draw areas */
 
 /* .data */
 VECTOR gFoo = { 0, -0xFFF, 0, 0 };
@@ -312,9 +290,6 @@ s32 EGSDisplayInit(void) {
     gHMDVertTriplets = 0;
     return 0;
 }
-
-__asm__("\t.bss\nmFadeTiles:\t.space\t32\nmFadeModes:\t.space\t24\n"
-        "mOTDrawAreas:\t.space\t120\n\t.text");
 
 s32 EGSDisplayAddMovie(EGSCamera *camera, s32 mode) {
     if (camera->flags & 2) {
@@ -772,7 +747,7 @@ s32 iEGSDisplaySort(EGSCamera *camera, u8 sortHMDs, s32 tick) {
     gGameTick = tick;
     camera->polysSorted = 0;
     camera->unkA2 = 0;
-    gPacketAreaEnd = (&gOutPacket)[gCurrentDrawBuffer] + gPacketAreaSize;
+    gPacketAreaEnd = gOutPacket[gCurrentDrawBuffer] + gPacketAreaSize;
     end = gPacketAreaEnd;
     anims = camera->anims;
     if (camera->index == 0) {
@@ -1144,7 +1119,7 @@ s32 EGSDisplaySort(u8 run, s32 tick) {
         EGSDisplayCheckInterruptQueue(run);
         movie = *(u8 *)&gCameraArray[0].flags & 2;
     }
-    GsSetWorkBase((&gOutPacket)[gCurrentDrawBuffer]);
+    GsSetWorkBase(gOutPacket[gCurrentDrawBuffer]);
     if (!movie) {
         node = gFlashlightList;
         gFLCount = 0;
@@ -1267,11 +1242,11 @@ s32 EGSDisplaySort(u8 run, s32 tick) {
         }
         gLoadP = load;
     } else {
-        gLoadP = (GsOUT_PACKET_P - (&gOutPacket)[gCurrentDrawBuffer]) / 40;
+        gLoadP = (GsOUT_PACKET_P - gOutPacket[gCurrentDrawBuffer]) / 40;
     }
     if (!movie) {
         ot = &gammaOT[gCurrentDrawBuffer];
-        left = (&gOutPacket)[gCurrentDrawBuffer] + gPacketAreaSize - GsOUT_PACKET_P;
+        left = gOutPacket[gCurrentDrawBuffer] + gPacketAreaSize - GsOUT_PACKET_P;
         GsClearOt(0, 0, ot);
         if (left > 100) {
             EGSDisplaySortFade(ot);
@@ -1503,7 +1478,7 @@ s32 EGSCameraView(void) {
 
 s32 EGSDisplayMovieMalloc(u8 *buf, s32 size) {
     u8 *start = (u8 *)((u32)(buf + size + 7) & ~7);
-    u8 *end = D_80110234 + gPacketAreaSize;
+    u8 *end = gOutPacket[1] + gPacketAreaSize;
     u32 newSize = (u32)(end - start - 8) >> 1;
 
     if (buf == NULL) {
@@ -1512,19 +1487,19 @@ s32 EGSDisplayMovieMalloc(u8 *buf, s32 size) {
         }
         gPacketAreaSize = mSavedPacketAreaSize;
         mSavedPacketAreaSize = 0;
-        gOutPacket = mSavedOutPacket;
-        D_80110234 = mSavedPacketAreaEnd;
+        gOutPacket[0] = mSavedOutPacket;
+        gOutPacket[1] = mSavedPacketAreaEnd;
         return 1;
     }
     if ((u32)end < (u32)start) {
         return 0;
     }
-    mSavedOutPacket = gOutPacket;
-    gOutPacket = start;
-    mSavedPacketAreaEnd = D_80110234;
+    mSavedOutPacket = gOutPacket[0];
+    gOutPacket[0] = start;
+    mSavedPacketAreaEnd = gOutPacket[1];
     mSavedPacketAreaSize = gPacketAreaSize;
     gPacketAreaSize = newSize;
-    D_80110234 = (u8 *)((u32)(start + newSize + 3) & ~3);
+    gOutPacket[1] = (u8 *)((u32)(start + newSize + 3) & ~3);
     return newSize;
 }
 
@@ -1546,11 +1521,11 @@ s32 EGSDisplayCameraMalloc(EGSCamera *camera, s32 packets) {
     if (packets > 0) {
         s32 bytes = packets << 6;
 
-        D_80110234 = _init_objend;
-        gOutPacket = _init_objend + bytes;
+        gOutPacket[1] = _init_objend;
+        gOutPacket[0] = _init_objend + bytes;
         gPacketAreaSize = bytes;
         gPacketAreaSafeSize = bytes;
-        gInitHeap = gOutPacket + bytes;
+        gInitHeap = gOutPacket[0] + bytes;
     }
     return size * 2;
 }
@@ -1571,8 +1546,8 @@ s32 EGSDisplayMalloc(u32 size) {
     half = (s32)(size - total - 0x800) >> 1;
     packets = half / 40;
     gPacketAreaSafeSize = gPacketAreaSize = half & ~7;
-    D_80110234 = EGSMemMalloc(half);
-    gOutPacket = EGSMemMalloc(half);
+    gOutPacket[1] = EGSMemMalloc(half);
+    gOutPacket[0] = EGSMemMalloc(half);
     gMaxPackets = packets;
     return packets;
 }
@@ -1595,9 +1570,9 @@ u32 *EGSDisplayPacketAreaMalloc(s32 size) {
     gPacketAreaMallocSize = half;
     gPacketAreaSize -= half;
     gPacketAreaSafeSize -= half;
-    out = gOutPacket + gPacketAreaSize;
+    out = gOutPacket[0] + gPacketAreaSize;
     p = (u32 *)(out + gPacketAreaSize);
-    D_80110234 = out;
+    gOutPacket[1] = out;
     {
         u32 *q = p;
 
@@ -1615,7 +1590,7 @@ void EGSDisplayPacketAreaFree(void) {
         gPacketAreaMallocSize = 0;
         gPacketAreaSize += size;
         gPacketAreaSafeSize += size;
-        D_80110234 = gOutPacket + gPacketAreaSize;
+        gOutPacket[1] = gOutPacket[0] + gPacketAreaSize;
         DrawSync(0);
     }
 }
@@ -1973,12 +1948,12 @@ void EGSDisplayRegisterHMD(EGSHMDModel *hmd) {
 void InitGabeDamage(void) {
     EGSAnim *ref;
 
-    ((HMDCacheList *)&gGabeCache)->count = 1;
+    gGabeCache.count = 1;
     ref = gCameraArray[0].refAnim;
-    ((HMDCacheList *)&D_8011045C)->count = (s32)&gGabeCacheEntry; /* struct store: keeps sched order */
+    gGabeCache.entries = &gGabeCacheEntry;
     gGabeCacheEntry.numDamage = 0;
     gGabeCacheEntry.frames = ref->data.frames;
-    D_8011045C->owner = ref;
+    gGabeCache.entries->owner = ref;
 }
 
 s32 EGSDisplayRegisterHMDDamage(EGSAnim *anim, s32 bone, VECTOR *in, VECTOR *out, u8 byVertex) {
@@ -1998,7 +1973,7 @@ s32 EGSDisplayRegisterHMDDamage(EGSAnim *anim, s32 bone, VECTOR *in, VECTOR *out
         mDamageInitFlags.initGabe = 0;
     }
     if (anim == gCameraArray[0].refAnim) {
-        list = (HMDCacheList *)&gGabeCache;
+        list = &gGabeCache;
     }
     GsSetProjection(300);
     if (list == NULL) {
@@ -2852,805 +2827,4 @@ void EGSDisplayResetOTs(void) {
     for (i = 0; i < gCameraID * 2; i++) {
         gOtbl[i].length = 0;
     }
-}
-
-/*
- * Required hack: the original reads dTicks with lui/lw, not $gp, as SortGs does for this
- * TU's other small data: BillboardAnimate..SortGs were probably built where those symbols were
- * extern (another TU, or before their definitions). aspsx $gp-converts any operand naming a
- * symbol defined earlier in this TU, so the load is an explicit %hi/%lo lui/lw.
- */
-static inline s32 DTicksLuiLw(void) {
-    s32 v;
-    __asm__("lui %0, %%hi(dTicks)\n\tlw %0, %%lo(dTicks)(%0)" : "=r"(v));
-    return v;
-}
-#define DT DTicksLuiLw()
-#define POLY_SH(p, o) (*(s16 *)((p) + (o)))
-void BillboardAnimate(EGSAnim *anim) {
-    BillboardAnim *ba = anim->data.billboard;
-    u8 *poly;
-    s16 *xy;
-    s32 u;
-    s32 vb;
-    s32 vt;
-
-    if (ba->delay != 0 && DT >= ba->lastTick + ba->delay) {
-        ba->lastTick = DT;
-        poly = anim->master->model.any;
-        xy = &ba->frames[(s16)ba->frame++ * 2];
-        u = xy[0] * 2;
-        vb = (xy[1] + 0x1F) << 8;
-        vt = xy[1] << 8;
-        POLY_W(poly, 0x28) = vb + u + 0x1F;
-        POLY_W(poly, 0x44) = vt + u;
-        POLY_W(poly, 0x20) = (POLY_SH(poly, 0x22) << 16) + vb + u;
-        POLY_W(poly, 0x24) = (POLY_SH(poly, 0x26) << 16) + vt + u;
-        POLY_W(poly, 0x3C) = (POLY_SH(poly, 0x3E) << 16) + vt + u + 0x1F;
-        POLY_W(poly, 0x40) = (POLY_SH(poly, 0x42) << 16) + vb + u + 0x1F;
-        if ((s16)ba->frame == ba->numFrames) {
-            ba->frame = 0;
-        }
-    }
-}
-
-s32 FuzzyXZDistancePoint2Point(VECTOR *a, VECTOR *b) {
-    s32 dx;
-    s32 dz;
-    s32 sum;
-    s32 diff;
-    s32 half;
-    s32 quarter;
-
-    dx = a->vx - b->vx;
-    if (dx < 0) {
-        dx = b->vx - a->vx;
-    }
-    dz = a->vz - b->vz;
-    sum = dx + dz;
-    if (dz < 0) {
-        dz = b->vz - a->vz;
-        sum = dx + dz;
-    }
-    diff = dx - dz;
-    half = sum >> 1;
-    quarter = sum >> 2;
-    if (diff < 0) {
-        diff = dz - dx;
-    }
-    if (diff < half) {
-        sum -= quarter;
-    } else if (half + quarter >= diff) {
-        sum -= sum >> 3;
-    }
-    return sum;
-}
-
-#ifdef NON_MATCHING
-/* r7K first C draft, 228/863 masked diff lines (control flow follows the original). The original
- * reaches gTerrainFog/gFogFlag/gRunFlag/gFLCount/gGameTick/dTicks/gInfraredColor* with lui/lw
- * (only gOTStart through $gp), like BillboardAnimate: it was built where those were not small
- * data of the TU. Most call-crossing values live in stack slots reloaded through t1-t3 (slot order
- * 0x90.. = declaration order below). Left: anim gets s2 (orig s1, shared with sortBuffer), the
- * sortBuffer*0x14 / camera spill schedule at entry, and reload-register (t1-t3) choices that stop
- * jump2 cross-jumping the bias stores (-72/-10). A while loop whose run test does its own
- * advance (as the original layout suggests) scores worse (274).
- * r14AI (228 -> 178): anim now gets s1 (the bias magnitude uses `v`, not `d`, so d's priority drops below
- * anim's); angle is s32 (lh into fp, no sll/sra); the wide range test is an if/else into a block-local
- * `in` (bnez; slti 0x501 in the slot; slti 0x821; beqz); 600 - a is computed before the sh clamp.
- * Left: angle (fp in orig) still outranks sumG/sumB (s6/s7), frame is 8 bytes smaller (one spill slot
- * fewer: offset spill at 0x138, orig 0x140), entry schedule of the camera spill / sortBuffer*5.
- * r15 (178 -> 108): empty asm uses of sumG/sumB lift them above angle so angle gets fp; the camera
- * view copy uses its own pointer cf (f's long live range had taken t0); `ot` loaded first; b twice-set
- * keeps the (s16)b sign-extend; cap folded into a ternary. Left: orig has one more (unreferenced)
- * stack-slot pseudo before the sortBuffer*20 spill (0x138 hole), loop-head load order of e->angle
- * (orig lw wide first), the bias/far/range/att init store order, r/g/b temp copies in the 0x40 branch. */
-/* SortGs draft only: "sym+0+0" names keep aspsx from making these loads $gp-relative (see DTicksLuiLw) */
-extern s32 gInfraredColorNoGp[] __asm__("gInfraredColor+0+0");
-extern s32 gInfraredColorSnifferNoGp[] __asm__("gInfraredColorSniffer+0+0");
-extern s32 gTerrainFogNoGp[] __asm__("gTerrainFog+0+0");
-extern s32 gFogFlagNoGp[] __asm__("gFogFlag+0+0");
-extern u8 gRunFlagNoGp[] __asm__("gRunFlag+0+0");
-extern s32 gFLCountNoGp[] __asm__("gFLCount+0+0");
-extern s32 gGameTickNoGp[] __asm__("gGameTick+0+0");
-extern s32 dTicksNoGp2[] __asm__("dTicks+0+0");
-void EGSDisplayTMDSetupGTE(EGSFrame *frame);
-s32 EGSDisplayTMDOnScreen(s32 dist, s32 size);
-void EGSDisplaySortGMD(void *tmd, u8 flags, u32 *ot, s8 attr);
-s32 EGSDisplayCalculateHMDTerrainLighting(EGSListNode *node, EGSAnim *anim, SVECTOR *out);
-void BillboardAnimate(EGSAnim *anim);
-
-/* GTE far (back) colour: RBK, GBK, BBK */
-#define gte_SetBackColor(r, g, b) \
-    __asm__ volatile("ctc2 %0, $13\n\tctc2 %1, $14\n\tctc2 %2, $15" : : "r"(r), "r"(g), "r"(b))
-
-void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
-    VECTOR pos;
-    MATRIX rot;
-    MATRIX view;
-    VECTOR dir;
-    VECTOR side;
-    VECTOR n;
-    EGSMasterAnim *model;
-    u32 mflags;
-    u32 *ot;
-    s32 index;
-    s32 fogNear;
-    s32 fogFar;
-    s32 fogRange;
-    s32 fogOn;
-    EGSAnim *gabe;
-    u8 run;
-    s32 flags;
-    u8 sniffer;
-    u8 boost;
-    s16 bias;
-    s32 far;
-    s32 range;
-    u8 attr;
-    s32 dist;
-    EGSAnim *att;
-    EGSAnim *anim;
-    EGSFrame *f;
-    EGSFrame *cf;
-    FLEntry *e;
-    EGSAnimLight *light;
-    void *tmd;
-    s32 z;
-    s32 d;
-    s32 a;
-    s32 sh;
-    s32 v;
-    s32 i;
-    u8 wide;
-    s32 angle;
-    s32 sum;
-    s32 sumG;
-    s32 sumB;
-    s32 lev;
-    s32 r;
-    s16 g;
-    s16 b;
-    s32 c;
-    s32 t;
-    u8 fb;
-
-    sniffer = 0;
-    ot = gOtbl[sortBuffer].org;
-    fogNear = gTerrainFogNoGp[0] & 0xFFFF;
-    fogFar = fogNear + ((0x1000 - fogNear) >> (gTerrainFogNoGp[0] >> 16));
-    fogRange = fogFar - fogNear;
-    flags = camera->flags;
-    index = camera->index;
-    fogOn = gFogFlagNoGp[0];
-    gabe = gPointSourceArray[0].anim;
-    run = gRunFlagNoGp[0];
-    if (flags & 0x10) {
-        sniffer = gInfraredColorNoGp[0] == gInfraredColorSnifferNoGp[0];
-    }
-    boost = 0;
-    if (index == 0 && !(flags & 0x10)) {
-        boost = gCameraArray[3].flags & 1;
-    }
-    if ((u32)gGameTickNoGp[0] < 9) {
-        return;
-    }
-    gOTStart = ot;
-    if (camera->anims != NULL) {
-        cf = gCameraArray[0].frame;
-        view.m[0][0] = cf->matrix.m[0][0];
-        view.m[0][1] = -cf->matrix.m[0][1];
-        view.m[0][2] = cf->matrix.m[0][2];
-        view.m[1][0] = -cf->matrix.m[1][0];
-        view.m[1][1] = cf->matrix.m[1][1];
-        view.m[1][2] = -cf->matrix.m[1][2];
-        view.m[2][0] = cf->matrix.m[2][0];
-        view.m[2][1] = -cf->matrix.m[2][1];
-        view.m[2][2] = cf->matrix.m[2][2];
-        view.t[0] = cf->matrix.t[0];
-        view.t[1] = -cf->matrix.t[1];
-        view.t[2] = cf->matrix.t[2];
-        dir.vx = view.m[0][0];
-        dir.vy = view.m[1][0];
-        dir.vz = view.m[2][0];
-        dir.vx = -dir.vx;
-        dir.vy = -dir.vy;
-        dir.vz = -dir.vz;
-        dir.vy = 0;
-        GTEMath_VectorNormal(&dir, &dir);
-        side.vy = 0x1000;
-        side.vx = -dir.vz;
-        side.vz = dir.vx;
-        GTEMath_VectorNormal(&side, &n);
-        EGSGeometry_UnitVectorToRotationMatrix(&n, 0, &rot);
-    }
-    while (anims != NULL) {
-        anim = anims->data;
-        model = anim->master;
-        mflags = model->flags;
-        if (!(mflags & (EGS_MASTER_HMD_NOSHADE | EGS_MASTER_MODEL_BOX)) || (anim->flags & EGS_ANIM_HIDDEN)) {
-            goto next;
-        }
-        sum = 0;
-        sumG = 0;
-        sumB = 0;
-        bias = 0;
-        far = fogFar;
-        range = fogRange;
-        att = NULL;
-        attr = anim->lightAttr;
-        if ((mflags & EGS_MASTER_HMD) && (anim->flags2 & EGS_ANIM2_NO_CULL)) {
-            dist = 20000;
-        } else if (mflags & EGS_MASTER_ATTACHED) {
-            dist = 2000;
-            att = anim->data.holder;
-            if (att != NULL) {
-                dist = 4500;
-            } else if (model->detail.any != NULL) {
-                f = anim->frame;
-                if (f->node == NULL) {
-                    f->matrix.m[0][0] = rot.m[0][0];
-                    anim->frame->matrix.m[0][1] = -rot.m[0][1];
-                    anim->frame->matrix.m[0][2] = rot.m[0][2];
-                    anim->frame->matrix.m[1][0] = -rot.m[1][0];
-                    anim->frame->matrix.m[1][1] = rot.m[1][1];
-                    anim->frame->matrix.m[1][2] = -rot.m[1][2];
-                    anim->frame->matrix.m[2][0] = rot.m[2][0];
-                    anim->frame->matrix.m[2][1] = -rot.m[2][1];
-                    anim->frame->matrix.m[2][2] = rot.m[2][2];
-                } else {
-                    EGSFrameSetRotationMatrix(f, NULL, &rot);
-                }
-            }
-        } else {
-            dist = 4500;
-        }
-        for (i = 0; i < gFLCountNoGp[0]; i++) {
-            s32 in;
-
-            e = &gFLArray[i];
-            angle = *(s16 *)&e->angle;
-            pos.vx = anim->frame->matrix.t[0];
-            pos.vy = anim->frame->matrix.t[1];
-            wide = e->angle >> 31;
-            pos.vy = -pos.vy;
-            pos.vz = anim->frame->matrix.t[2];
-            d = FuzzyXZDistancePoint2Point(&pos, (VECTOR *)e);
-            if (wide) {
-                in = d < 0x501;
-            } else {
-                in = d < 0x821;
-            }
-            if (in) {
-                pos.vx -= e->x;
-                pos.vy -= e->y;
-                pos.vz -= e->z;
-                a = ratan2(pos.vz, pos.vx) - angle;
-                if (a < 0) {
-                    a += 0x1000;
-                }
-                if (a > 0x800) {
-                    a = 0x1000 - a;
-                }
-                if (a < 600) {
-                    sh = d >> 9;
-                    v = 600 - a;
-                    if (sh < 2) {
-                        sh = 2;
-                    }
-                    v >>= sh;
-                    if (!wide) {
-                        sum += v;
-                        sumG += v;
-                        sumB += v;
-                    } else {
-                        sum = v >> 2;
-                        sumG += v >> 4;
-                        sumB += v >> 4;
-                    }
-                }
-            }
-        }
-        __asm__("" : : "r"(sumG), "r"(sumB)); /* raise sumG/sumB alloc priority above angle (fp) */
-        if (anim->lightAttr & EGS_ANIM_LIGHT_FAR_FOG) {
-            far += far >> 1;
-            range = far - fogNear;
-        }
-        EGSDisplayTMDSetupGTE(anim->frame);
-        if (anim->flags2 & EGS_ANIM2_FAR_VISIBLE) {
-            z = EGSDisplayTMDOnScreen(dist, 0x400);
-        } else {
-            z = EGSDisplayTMDOnScreen(dist, index ? 0x8C : 0x190);
-        }
-        if (!(anim->flags2 & EGS_ANIM2_NO_CULL)) {
-            if (z == 0 || (fogOn && far < z)) {
-                goto next;
-            }
-        }
-        if (anim->lightAttr & EGS_ANIM_LIGHT_FIXED) {
-            lev = (anim->lightAttr & EGS_ANIM_LIGHT_LEVEL) << 8;
-        } else {
-            lev = 0xC00;
-        }
-        lev += sum * 16;
-        r = 0xFFF;
-        if (lev < 0x1000) {
-            r = lev;
-        }
-        if (flags & 0x10) {
-            b = 0;
-            r = 0;
-            g = 0x3FF;
-        } else if (anim->lightAttr & EGS_ANIM_LIGHT_TERRAIN) {
-            c = anim->data.color;
-            r = c >> 16;
-            if (c == 0) {
-                EGSDisplayCalculateHMDTerrainLighting(gCameraArray[0].anims, anim, (SVECTOR *)&n);
-                c = ((((SVECTOR *)&n)->vx >> 4) << 16) + ((((SVECTOR *)&n)->vy >> 4) << 8) +
-                    (((SVECTOR *)&n)->vz >> 4);
-                anim->data.color = c;
-                if (c == 0) {
-                    anim->data.color = 1;
-                }
-                r = c >> 16;
-            }
-            g = (c >> 8) & 0xFF;
-            b = c & 0xFF;
-            __asm__("" : "=r"(b) : "0"(b)); /* b twice-set: keeps the (s16)b sign extension */
-            if (sum != 0) {
-                r = r + sum < 0x100 ? r + sum : 0xFF;
-                g = g + sumG < 0x100 ? g + sumG : 0xFF;
-                b = b + sumB < 0x100 ? b + sumB : 0xFF;
-            }
-            r <<= 4;
-            g <<= 4;
-            b <<= 4;
-        } else {
-            b = r;
-            if (sum >= 31 && sumB < sum) {
-                t = r >> 6;
-                r = (t < (sum < 0x100 ? sum : 0xFF) ? (sum < 0x100 ? sum : 0xFF) : t) << 4;
-                b = 0;
-                g = 0;
-            } else {
-                g = b;
-            }
-        }
-        if (fogOn && fogNear < z) {
-            t = far - z;
-            r = (s16)r * t / range;
-            g = g * t / range;
-            gte_SetBackColor(r, g, b * t / range);
-        } else {
-            gte_SetBackColor(r, g, b);
-        }
-        anim->flags2 &= 0x7F;
-        if (att != NULL) {
-            light = att->light;
-            if (!run || att->node[0] == NULL) {
-                goto next;
-            }
-            if (((flags & 0x10) || (gCameraArray[3].flags & 1)) && att == gabe) {
-                goto next;
-            }
-            anim->flags2 = (anim->flags2 & 0xF) | (att->flags2 & 0xF0) | 0x80;
-            if (att->lightAttr & EGS_ANIM_LIGHT_TRANSLUCENT) {
-                attr |= 0x20;
-            }
-            if (!(flags & 0x10)) {
-                gte_SetBackColor(light->r, light->g, light->b);
-            }
-            fb = att->flags3;
-            if (fb & 0x10) {
-                bias = -72;
-            } else if (fb & 0x20) {
-                bias = -24;
-            } else {
-                v = 24;
-                if (att == gabe) {
-                    v = 12;
-                }
-                if (att->side == 1) {
-                    bias = v;
-                } else if (att->side == -1) {
-                    bias = -v;
-                }
-                if (z < 60 && bias < 0) {
-                    bias = 0;
-                }
-            }
-        } else if (anim->side == 1) {
-            bias = gabe->side * 12;
-        } else {
-            bias = -10;
-        }
-        gOtbl[sortBuffer].org = ot + bias;
-        if (mflags & EGS_MASTER_BILLBOARD) {
-            BillboardAnimate(anim);
-        } else if (!(mflags & EGS_MASTER_ATTACHED)) {
-            anim->side = 0;
-        } else if (anim->flags & EGS_ANIM_UPDATE_FRAMES) {
-            EGSFrameUpdateHierarchy(anim->frame);
-        }
-        if (mflags & EGS_MASTER_HMD) {
-            EGSDisplayAnimateHMD(anim);
-            DoSortHMD(model->model.hmd, camera->flags << 16, gOtbl[sortBuffer].org, anim);
-        } else {
-            if (anim->flags2 & 4) {
-                tmd = model->detail.any;
-            } else {
-                tmd = model->model.any;
-            }
-            if ((mflags & EGS_MASTER_ATTACHED) && att == NULL && model->detail.any != NULL) {
-                t = dTicksNoGp2[0] & 0xF;
-                if (t >= 8) {
-                    c = 0xFFF - (15 - t) * 250;
-                } else {
-                    c = 0xFFF - t * 250;
-                }
-                if (!(flags & 0x10)) {
-                    gte_SetBackColor(c, c, c);
-                }
-                tmd = model->detail.any;
-            }
-            if (boost) {
-                gte_SetBackColor(300, 300, 300);
-            }
-            if (sniffer) {
-                attr |= 0x20;
-            }
-            EGSDisplaySortGMD(tmd, anim->flags2, gOtbl[sortBuffer].org, attr);
-        }
-        if (bias != 0) {
-            gOtbl[sortBuffer].org = ot;
-        }
-    next:
-        anims = anims->next;
-    }
-}
-#else
-INCLUDE_ASM("asm/main/nonmatchings/egsdisp", SortGs);
-#endif
-
-/*
- * EGSDisplayTMDSetupGTE / TMDOnScreen / SortGMD are hand-written GTE asm, so no C compiles to them;
- * the C below (NON_MATCHING) says what they do and the INCLUDE_ASM stays the real source.
- * Their asm is unlike cc1 output: trapping add/sub/addi, $t8/$t9 as plain temps, SetupGTE saves
- * s0-s7/fp at 0($sp) (no outgoing arg area) and, being a leaf, no $ra; OnScreen uses no stack;
- * SortGMD saves $ra although it calls nothing, keeps `ot` at 0x60($sp), returns 0 in $v0
- * (declared void here) and fetches the next primitive's vertices while rtpt runs.
- * Arguments come in $a0-$a3 as usual.
- */
-#ifdef NON_MATCHING
-/* GTE register access in the style of libgte's inline_c.h (cop2 commands as .word, two nops first) */
-#define GTE_MTC2(reg, v) __asm__ volatile("mtc2 %0, $" #reg : : "r"(v))
-#define GTE_MFC2(reg) ({ s32 _v; __asm__ volatile("mfc2 %0, $" #reg "\n\tnop" : "=r"(_v)); _v; })
-#define GTE_CFC2(reg) ({ s32 _v; __asm__ volatile("cfc2 %0, $" #reg "\n\tnop" : "=r"(_v)); _v; })
-#define GTE_LWC2(reg, p) __asm__ volatile("lwc2 $" #reg ", 0(%0)" : : "r"(p))
-#define GTE_SWC2(reg, p) __asm__ volatile("swc2 $" #reg ", 0(%0)" : : "r"(p) : "memory")
-#define GTE_CMD(op) __asm__ volatile("nop\n\tnop\n\t.word " #op)
-#define gte_rtps() GTE_CMD(0x4A180001)  /* perspective transform of V0 */
-#define gte_rtpt() GTE_CMD(0x4A280030)  /* perspective transform of V0-V2 */
-#define gte_nclip() GTE_CMD(0x4B400006) /* MAC0 = winding of SXY0-2 (>= 0: front facing) */
-#define gte_ncdt() GTE_CMD(0x4AF80416)  /* light normals V0-V2 with RGBC (depth cue by IR0) */
-
-
-/* Loads the GTE for drawing a model placed by `frame`: light matrix GsLIGHTWSMATRIX * frame,
- * rotation GsWSMATRIX * frame, translation GsWSMATRIX * frame.t + GsWSMATRIX.t. */
-void EGSDisplayTMDSetupGTE(EGSFrame *frame) {
-    MATRIX m;
-    SVECTOR pos;
-
-    MulMatrix0(&GsLIGHTWSMATRIX, &frame->matrix, &m);
-    SetLightMatrix(&m);
-    MulMatrix0(&GsWSMATRIX, &frame->matrix, &m);
-    /* frame.t goes through the GTE IR registers (lwc2), which keep only its low 16 bits */
-    pos.vx = frame->matrix.t[0];
-    pos.vy = frame->matrix.t[1];
-    pos.vz = frame->matrix.t[2];
-    m.t[0] = GsWSMATRIX.t[0] +
-             ((GsWSMATRIX.m[0][0] * pos.vx + GsWSMATRIX.m[0][1] * pos.vy + GsWSMATRIX.m[0][2] * pos.vz) >> 12);
-    m.t[1] = GsWSMATRIX.t[1] +
-             ((GsWSMATRIX.m[1][0] * pos.vx + GsWSMATRIX.m[1][1] * pos.vy + GsWSMATRIX.m[1][2] * pos.vz) >> 12);
-    m.t[2] = GsWSMATRIX.t[2] +
-             ((GsWSMATRIX.m[2][0] * pos.vx + GsWSMATRIX.m[2][1] * pos.vy + GsWSMATRIX.m[2][2] * pos.vz) >> 12);
-    SetRotMatrix(&m);
-    SetTransMatrix(&m);
-}
-
-/* Visibility test of the model origin with the matrices EGSDisplayTMDSetupGTE loaded: 0 if it is
- * behind the camera, deeper than maxDepth or at least halfWidth off the screen centre in x;
- * otherwise its depth * 3 / 4 (> 0). */
-s32 EGSDisplayTMDOnScreen(s32 maxDepth, s32 halfWidth) {
-    s32 z;
-    s32 sx;
-
-    GTE_MTC2(0, 0); /* V0 = (0, 0, 0) */
-    GTE_MTC2(1, 0);
-    gte_rtps();
-    z = GTE_MFC2(19); /* SZ3 */
-    if (z <= 0 || z - maxDepth > 0) {
-        return 0;
-    }
-    sx = (s16)GTE_MFC2(14); /* SXY2 */
-    if (sx < 0) {
-        sx = -sx;
-    }
-    if (sx - halfWidth >= 0) {
-        return 0;
-    }
-    return (u32)(z + z + z) >> 2;
-}
-#else
-INCLUDE_ASM("asm/main/nonmatchings/egsdisp", EGSDisplayTMDSetupGTE);
-
-INCLUDE_ASM("asm/main/nonmatchings/egsdisp", EGSDisplayTMDOnScreen);
-#endif
-
-#ifdef NON_MATCHING
-/* One triangle of a GMD model (see EGSDisplaySortGMD). */
-typedef struct GMDPrim {
-    /* 0x00 */ u32 tex0; /* uv0 (bits 0-15), tpage (16-23), CLUT row - 480 (24-30), 31: semi-transparent */
-    /* 0x04 */ u32 tex1; /* uv1 (0-15), uv2 (16-31) */
-    /* 0x08 */ u32 verts; /* vertex indices (0-7, 8-15, 16-23), lighting type (24-30); bit 31 of
-                           * the first primitive: the model has packed vertices */
-    /* 0x0C */ u32 normals; /* normal indices (0-7, 8-15, 16-23) */
-} GMDPrim;
-
-/* GMD model header, the fields EGSDisplaySortGMD reads. */
-typedef struct GMDHeader {
-    /* 0x00 */ u8 unk00[4];
-    /* 0x04 */ u16 nPrims;
-    /* 0x06 */ u16 vertOffset; /* vertex table, from the header */
-    /* 0x08 */ u16 normalOffset; /* normal table, from the header */
-    /* 0x0A */ u8 unk0A[0xE];
-    /* 0x18 */ GMDPrim prims[1];
-} GMDHeader;
-
-/* The packet it builds: a libgpu POLY_GT3. */
-typedef struct GMDPoly {
-    /* 0x00 */ u32 tag;
-    /* 0x04 */ u32 rgb0; /* code 0x34 (0x36 semi-transparent) in the top byte */
-    /* 0x08 */ u32 xy0;
-    /* 0x0C */ u32 uv0Clut;
-    /* 0x10 */ u32 rgb1;
-    /* 0x14 */ u32 xy1;
-    /* 0x18 */ u32 uv1Tpage;
-    /* 0x1C */ u32 rgb2;
-    /* 0x20 */ u32 xy2;
-    /* 0x24 */ u32 uv2;
-} GMDPoly; /* size 0x28 */
-
-/* Scratchpad words the original keeps its loop limits in. */
-#define GMD_PACKET_LIMIT (*(u8 **)0x1F800010)
-#define GMD_OT_START (*(u32 **)0x1F800014)
-
-#define GMD_INDEX(w, n) (((w) >> ((n) * 8)) & 0xFF)
-
-/* Packed vertex word: x bits 0-9, y 10-19, z 20-31 (all signed) -> GTE VXY / VZ registers rxy, rz. */
-#define GMD_LOAD_PACKED_VERTEX(rxy, rz, w)                                                           \
-    do {                                                                                         \
-        GTE_MTC2(rxy, (((s32)((w) << 22) >> 22) & 0xFFFF) | (((s32)((w) << 12) >> 22) << 16)); \
-        GTE_MTC2(rz, (s32)(w) >> 20);                                                     \
-    } while (0)
-
-/* Normal word: x = (s8)bits 0-7 << 6, y = (s8)bits 8-15 << 6, z = bits 10-23 as a signed value
- * (so its low six bits are y's top six, as the original decodes it) -> GTE VXY / VZ registers rxy, rz. */
-#define GMD_LOAD_NORMAL(rxy, rz, w)                                                    \
-    do {                                                                           \
-        GTE_MTC2(rxy, ((((s8)(w)) << 6) & 0xFFFF) | (((s8)((w) >> 8)) << 22));   \
-        GTE_MTC2(rz, (s32)((w) << 8) >> 18);                                \
-    } while (0)
-
-/*
- * Sorts a GMD model (a compact TMD-like list of textured triangles) into `ot` as gouraud textured
- * POLY_GT3s, with the GTE matrices of EGSDisplayTMDSetupGTE. The lighting type of a triangle
- * (verts bits 24-30) decides: 0 = unlit (dropped unless flags & 0x10), 1 = lit but dropped when
- * flags & 0x80, others lit. attr < 0 draws every triangle unlit, attr & 0x20 makes them all
- * semi-transparent. Lit triangles go through ncdt from their vertex normals, the GTE back colour
- * (set by the caller with gte_SetBackColor) acting as ambient; the base colour is white, or green
- * when the back colour's red is 0. Unlit triangles get the base colour itself. The CLUT is at
- * (768, 480 + row); texture pages left of x page 6 are moved 6 pages right. Back faces are culled;
- * the OT entry is the average depth / 4, clamped to gOTStart. Stops with gPacketAreaFull = 1 when
- * the packet area runs out.
- */
-void EGSDisplaySortGMD(void *tmd, u8 flags, u32 *ot, s8 attr) {
-    GMDHeader *gmd = tmd;
-    GMDPrim *prim = gmd->prims;
-    u8 *verts = (u8 *)gmd + gmd->vertOffset;
-    u8 *normals = (u8 *)gmd + gmd->normalOffset;
-    GMDPoly *pkt = (GMDPoly *)GsOUT_PACKET_P;
-    s32 count = gmd->nPrims;
-    s32 shift; /* log2 of the vertex/normal stride: 3 = SVECTOR, 2 = packed word */
-    s32 type;
-    s32 unlit;
-    u32 color;
-    u32 z;
-    u32 w;
-    u32 tpage;
-    u32 *slot;
-
-    GMD_PACKET_LIMIT = gPacketAreaEnd - 0x1E;
-    GMD_OT_START = gOTStart;
-    shift = ((s32)prim->verts < 0) ? 2 : 3;
-    do {
-        if (shift == 3) {
-            GTE_LWC2(0, verts + (GMD_INDEX(prim->verts, 0) << 3));
-            GTE_LWC2(1, verts + (GMD_INDEX(prim->verts, 0) << 3) + 4);
-            GTE_LWC2(2, verts + (GMD_INDEX(prim->verts, 1) << 3));
-            GTE_LWC2(3, verts + (GMD_INDEX(prim->verts, 1) << 3) + 4);
-            GTE_LWC2(4, verts + (GMD_INDEX(prim->verts, 2) << 3));
-            GTE_LWC2(5, verts + (GMD_INDEX(prim->verts, 2) << 3) + 4);
-        } else {
-            w = *(u32 *)(verts + (GMD_INDEX(prim->verts, 0) << 2));
-            GMD_LOAD_PACKED_VERTEX(0, 1, w);
-            w = *(u32 *)(verts + (GMD_INDEX(prim->verts, 1) << 2));
-            GMD_LOAD_PACKED_VERTEX(2, 3, w);
-            w = *(u32 *)(verts + (GMD_INDEX(prim->verts, 2) << 2));
-            GMD_LOAD_PACKED_VERTEX(4, 5, w);
-        }
-        gte_rtpt();
-        unlit = attr < 0;
-        color = (GTE_CFC2(13) != 0) ? 0x34FFFFFF : 0x3400FF00; /* RBK */
-        z = (GTE_MFC2(16) + GTE_MFC2(17) + GTE_MFC2(18)) >> 2; /* SZ1 + SZ2 + SZ3 */
-        gte_nclip();
-        type = (prim->verts >> 24) & 0x7F;
-        if (type == 1 && (flags & 0x80)) {
-            goto next;
-        }
-        if (type == 0) {
-            if (!(flags & 0x10)) {
-                goto next;
-            }
-            unlit = 1;
-        }
-        if (GTE_MFC2(24) < 0) { /* MAC0: back facing */
-            goto next;
-        }
-        GTE_SWC2(13, &pkt->xy1);
-        GTE_SWC2(14, &pkt->xy2);
-        GTE_SWC2(12, &pkt->xy0);
-        if ((attr & 0x20) || (s32)prim->tex0 < 0) {
-            color |= 0x02000000;
-        }
-        if (unlit) {
-            GTE_MTC2(20, color); /* RGB0-2 */
-            GTE_MTC2(21, color);
-            GTE_MTC2(22, color);
-        } else {
-            w = *(u32 *)(normals + (GMD_INDEX(prim->normals, 0) << shift));
-            GMD_LOAD_NORMAL(0, 1, w);
-            w = *(u32 *)(normals + (GMD_INDEX(prim->normals, 1) << shift));
-            GMD_LOAD_NORMAL(2, 3, w);
-            w = *(u32 *)(normals + (GMD_INDEX(prim->normals, 2) << shift));
-            GMD_LOAD_NORMAL(4, 5, w);
-            GTE_MTC2(6, color); /* RGBC */
-            GTE_MTC2(8, 0);     /* IR0: no depth cueing */
-            gte_ncdt();
-        }
-        pkt->uv0Clut = (prim->tex0 & 0xFFFF) | ((((prim->tex0 >> 24) & 0x7F) + 480) << 22) | (0x30 << 16);
-        tpage = (prim->tex1 & 0xFFFF) | (prim->tex0 & 0xFF0000);
-        if ((s32)((tpage >> 16) & 0xF) - 6 < 0) {
-            tpage += 6 << 16;
-        }
-        pkt->uv1Tpage = tpage;
-        pkt->uv2 = prim->tex1 >> 16;
-        slot = (u32 *)((u8 *)ot + (z & 0xFFFC));
-        if (slot < GMD_OT_START) {
-            slot = GMD_OT_START;
-        }
-        pkt->tag = *slot;
-        ((u8 *)&pkt->tag)[3] = 9; /* length in words */
-        *slot = (u32)pkt;
-        ((u8 *)slot)[3] = 0;
-        GTE_SWC2(20, &pkt->rgb0);
-        GTE_SWC2(21, &pkt->rgb1);
-        GTE_SWC2(22, &pkt->rgb2);
-        pkt++;
-        if (GMD_PACKET_LIMIT < (u8 *)pkt) {
-            gPacketAreaFull = 1;
-            break;
-        }
-    next:
-        prim++;
-    } while (--count > 0);
-    GsOUT_PACKET_P = (u8 *)pkt;
-}
-#else
-INCLUDE_ASM("asm/main/nonmatchings/egsdisp", EGSDisplaySortGMD);
-#endif
-
-/* The original keeps a dead ret=0 in s2 but returns a literal 0 on both paths: s2 needs a use that survives
- * flow/global-alloc but emits no code. Tried (r5A..r9W): REG_EQUIV single-set ret, dead counters, in-loop
- * `ret = ret`, ret placed after the loop's first branch (not hoisted -> real addu), combine-folded uses
- * (`ret & count`, `ret != 0`: ret is set twice so combine's nonzero_bits is unknown). */
-s32 EGSDisplayCalculateHMDTerrainLighting(EGSListNode *node, EGSAnim *anim, SVECTOR *out) {
-    EGSPointSource acc;
-    VECTOR p;
-    EGSMasterAnim *model;
-    EGSFrame *frame;
-    s32 count;
-    s32 ret;
-
-    frame = anim->frame;
-    acc.pos[0] = frame->matrix.t[0];
-    acc.pos[1] = frame->matrix.t[1];
-    acc.pos[2] = frame->matrix.t[2];
-    acc.count = acc.sum[0] = acc.sum[1] = acc.sum[2] = 0;
-    EGSFrameGetPosition(anim->frame, NULL, &p);
-    ret = 0;
-    for (; node != NULL; node = node->next) {
-        ret = 0;
-        model = ((EGSAnim *)node->data)->master;
-        if ((model->flags & EGS_MASTER_NO_BOX) && p.vx > model->box.min.vx && p.vx < model->box.max.vx && p.vz > model->box.min.vz &&
-            p.vz < model->box.max.vz) {
-            EGSDisplayPointColor(model->model.sector, &acc);
-        }
-    }
-    count = acc.count;
-    if (count != 0) {
-        out->vx = acc.sum[0] / count * 16;
-        out->vy = acc.sum[1] / count * 16;
-        out->vz = acc.sum[2] / count * 16;
-        /* FAKE: an empty asm use of ret stands in for whatever kept ret (s2) live in the original;
-         * the in-loop `ret = 0` is hoisted and turned into a no-op `s2 = s2` deleted in final. */
-        __asm__("" : : "r"(ret));
-        return 0;
-    }
-    out->vx = out->vy = out->vz = 450;
-    return 0;
-}
-
-EGSAnim *EGSDisplayGetHMDSector(EGSAnim *anim) {
-    VECTOR pos;
-
-    pos.vx = anim->frame->matrix.t[0];
-    pos.vy = anim->frame->matrix.t[1];
-    pos.vz = anim->frame->matrix.t[2];
-    pos.vy = -pos.vy;
-    return EGSDisplayGetPointSector(&pos.vx);
-}
-
-s32 EGSDisplayHMDInActiveSector(EGSAnim *anim) {
-    EGSAnim *sector = EGSDisplayGetHMDSector(anim);
-
-    if (sector != NULL && sector->node[0] != NULL) {
-        return 1;
-    }
-    return 0;
-}
-
-s16 EGSDisplayGetAnimSector(EGSAnim *anim) {
-    EGSAnim *sector = EGSDisplayGetHMDSector(anim);
-
-    if (sector != NULL && sector->node[0] != NULL) {
-        return sector->master->model.sector->id;
-    }
-    return -1;
-}
-
-void EGSDisplayHAInterpolate(EGSAnim *anim, HAnimation *ha, s32 steps) {
-    EGSAnim *a = anim;
-    s32 count = a->master->model.hmd->numBlocks;
-    s32 i;
-    SVECTOR tmp;
-
-    for (i = 0; i < count; i++) {
-        ha->saved[i] = a->rot[i];
-    }
-    for (i = 0; i < steps; i++) {
-        EGSDisplayHAnimate(anim, ha, 0);
-    }
-    for (i = 0; i < count; i++) {
-        tmp = a->rot[i];
-        a->rot[i] = ha->saved[i];
-        ha->saved[i] = tmp;
-    }
-    ha->frame = 1;
-    ha->cur = ha->data;
-    ha->flags.all |= steps + 0x20000000;
-}
-
-void EGSDisplayHADoneCallback(void (*callback)()) {
-    gHADoneCallback = callback;
 }
