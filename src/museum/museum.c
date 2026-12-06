@@ -199,7 +199,7 @@ static void MuseumPlayerSpotted(s16 reason) {
     if (!gMissionFailed && (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_SHADOW_PHAGAN)))) {
         phagan = gameObjectsInfo[gLevelSpecificNpcID].runtime;
         if (phagan->healthInfo->health > 0) {
-            *(u8 *)&gameObjectsInfo[phagan->id].flags24 = 4; /* low byte only: gameobj.h has flags24 as a u16 */
+            GOBJ_INFO_WEAPON(&gameObjectsInfo[phagan->id]) = 4;
             CASRequestAction(phagan->id, CAS_ACTION_FLEE);
             phagan->npc->nameMsgId = 0x50;
             NPCSetAwarenessLevel(phagan, 2, 1, 0);
@@ -667,7 +667,7 @@ void iMuseum2Init(void) {
                 CASRequestAction(gLevelSpecificNpcID2, CAS_ACTION_SURRENDER);
                 aramov->npc->flags |= NPC_FLAG_SURRENDERED;
                 WeaponDrop(aramov, 0);
-                *(u8 *)&gameObjectsInfo[aramov->id].flags24 = 0;
+                GOBJ_INFO_WEAPON(&gameObjectsInfo[aramov->id]) = 0;
             }
         }
     }

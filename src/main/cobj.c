@@ -960,13 +960,6 @@ extern CollisionFace losAnimFace; /* the face being tested */
 LOSHit *losBlocker; /* common */
 s32 LOSRotBoxV(void *bxv, s32 z, LOSHit *hit, void *ray);
 
-/* Weapon an object holds, by its GameObjectInfo weapon word */
-#define HMDLOS_WEAPON(info)                                                                    \
-    (*(u8 *)&(info)->flags24 != 0 ? *(u8 *)&(info)->flags24                                    \
-     : (*(u32 *)&(info)->flags24 & 0x3000) != 0x1000                                           \
-         ? ((*(u32 *)&(info)->flags24 & 0x3000) == 0x2000 ? 0x14 : 0)                          \
-         : 0x13)
-
 /* Line of sight against an HMD model's boxes (last box: the held weapon); bit per box hit. */
 s32 HMDLOSLoop(EGSAnim *anim) {
     u8 bxv[0x48];
@@ -986,7 +979,7 @@ s32 HMDLOSLoop(EGSAnim *anim) {
         mtx = anim->data.frames[i];
         box = (u8 *)anim->master->model.hmd + anim->master->model.hmd->coordOffset + i * sizeof(EGSBox);
         if (i == last) {
-            box = gWeaponInfo[HMDLOS_WEAPON(&gameObjectsInfo[gameObjectsInfo[anim->owner & EGS_ANIM_OWNER_INDEX].runtime->id])].masterAnim;
+            box = gWeaponInfo[GOBJ_INFO_NPC_WEAPON(&gameObjectsInfo[gameObjectsInfo[anim->owner & EGS_ANIM_OWNER_INDEX].runtime->id])].masterAnim;
             if (box == NULL) {
                 hits <<= 1;
                 continue;
