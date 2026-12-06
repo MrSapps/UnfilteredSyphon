@@ -2939,14 +2939,14 @@ void EGSDisplayResetOTs(void) {
 }
 
 /*
- * TODO: the original reads dTicks (0x8010FDE0) with lui/lw, not $gp, as SortGs does for this
+ * Required hack: the original reads dTicks with lui/lw, not $gp, as SortGs does for this
  * TU's other small data: BillboardAnimate..SortGs were probably built where those symbols were
  * extern (another TU, or before their definitions). aspsx $gp-converts any operand naming a
- * symbol defined earlier in this TU, so the load is an inline asm lui/lw for now.
+ * symbol defined earlier in this TU, so the load is an explicit %hi/%lo lui/lw.
  */
 static inline s32 DTicksLuiLw(void) {
     s32 v;
-    __asm__("lui %0, 0x8011\n\tlw %0, -0x220(%0)" : "=r"(v));
+    __asm__("lui %0, %%hi(dTicks)\n\tlw %0, %%lo(dTicks)(%0)" : "=r"(v));
     return v;
 }
 #define DT DTicksLuiLw()
@@ -3029,6 +3029,7 @@ s32 FuzzyXZDistancePoint2Point(VECTOR *a, VECTOR *b) {
  * keeps the (s16)b sign-extend; cap folded into a ternary. Left: orig has one more (unreferenced)
  * stack-slot pseudo before the sortBuffer*20 spill (0x138 hole), loop-head load order of e->angle
  * (orig lw wide first), the bias/far/range/att init store order, r/g/b temp copies in the 0x40 branch. */
+/* SortGs draft only: "sym+0+0" names keep aspsx from making these loads $gp-relative (see DTicksLuiLw) */
 extern s32 gInfraredColorNoGp[] __asm__("gInfraredColor+0+0");
 extern s32 gInfraredColorSnifferNoGp[] __asm__("gInfraredColorSniffer+0+0");
 extern s32 gTerrainFogNoGp[] __asm__("gTerrainFog+0+0");

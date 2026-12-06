@@ -10,13 +10,13 @@
 
 /* Per-object animation request slot */
 typedef struct AnimSlot {
-    /* 0x00 */ u8 unk00;
+    /* 0x00 */ u8 paused; /* AnimateProcess argument when the pose was last applied */
     /* 0x01 */ u8 active;
     /* 0x04 */ GameObjectRuntime *gobj;
     /* 0x08 */ u8 mode;
     /* 0x0C */ s32 aimRequest;
     /* 0x10 */ u8 aimArg;
-    /* 0x14 */ s32 unk14;
+    /* 0x14 */ s32 aimTarget; /* AIM_TARGET_* */
     /* 0x18 */ VECTOR aimPoint;
     /* 0x28 */ s32 aimType;
     /* 0x2C */ u8 aimTwoHanded;
@@ -27,6 +27,10 @@ typedef struct AnimSlot {
     /* 0x4C */ s32 hitTime;
     /* 0x50 */ VECTOR hitDir;
 } AnimSlot; /* size 0x60 */
+
+/* AnimSlot.aimTarget */
+#define AIM_TARGET_GOBJ 1  /* aimPoint.vx holds the GameObjectRuntime to track */
+#define AIM_TARGET_POINT 2 /* aimPoint is a fixed point */
 
 #define ANIM_SLOT_MAX 7
 
@@ -1023,7 +1027,7 @@ done:
                      : SCRATCH_CLOBBERS)
 
 /*
- * `s32 p = paused;` gives the prologue andi (the unk00 stores use the raw param).
+ * `s32 p = paused;` gives the prologue andi (the paused stores use the raw param).
  * `s32 one = 1;` (a user variable set after a conditional jump) keeps loop.c from
  * hoisting the constant shared by the two `== 1` compares.  The `if (!p)
  * iAnimateAimTrack()` call is written out in both places (jump2 cross-jumps them into
@@ -1044,12 +1048,12 @@ void AnimateProcess(u8 paused) {
             if ((gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) && (gobj->anim->model->flags & EGS_MASTER_HMD) &&
                 !(gobj->anim->unk00[8] & EGS_ANIM_UNPOSED) && gobj->move) {
                 s32 one = 1;
-                if (mAnimSlots[i].unk14 == one) {
-                    LOSGetGobjLOSTestPoint((void *)mAnimSlots[i].aimPoint.vx, &mAnimSlots[i].aimPoint);
+                if (mAnimSlots[i].aimTarget == one) { /* AIM_TARGET_GOBJ */
+                    LOSGetGobjLOSTestPoint((GameObjectRuntime *)mAnimSlots[i].aimPoint.vx, &mAnimSlots[i].aimPoint);
                 }
                 if (iAnimateSlotSetAimType(&mAnimSlots[i]) == one) {
                     if (mAnimSlots[i].mode != 0) {
-                        mAnimSlots[i].unk00 = paused;
+                        mAnimSlots[i].paused = paused;
                         SCRATCH_CALL1(iAnimateAimPose, &mAnimSlots[i]);
                     } else if (!p) {
                         iAnimateAimTrack(&mAnimSlots[i]);
@@ -1064,7 +1068,7 @@ void AnimateProcess(u8 paused) {
                     iAnimateAimTrack(&mAnimSlots[i]);
                 }
             } else {
-                mAnimSlots[i].unk00 = paused;
+                mAnimSlots[i].paused = paused;
                 SCRATCH_CALL1_B(iAnimateAimPose, &mAnimSlots[i]);
             }
         }
@@ -1153,7 +1157,7 @@ void AnimateGobjRequestAim(GameObjectRuntime *gobj, VECTOR *target, u8 arg, u8 m
     }
     mAnimSlots[i].aimRequest = 1;
     mAnimSlots[i].aimArg = arg;
-    mAnimSlots[i].unk14 = 2;
+    mAnimSlots[i].aimTarget = AIM_TARGET_POINT;
     if (target != NULL) {
         aim = *target;
     } else if (gobj->target != NULL && gobj->target->targetId >= 0) {
@@ -1372,10 +1376,10 @@ void iAnimateAimPose(AnimSlot *slot) {
     GameObjectRuntime *gobj;
     s32 aimType;
     s32 k;
-    u8 moving;
+    u8 paused;
 
     gobj = slot->gobj;
-    moving = slot->unk00;
+    paused = slot->paused;
     if (!((gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) && (gobj->anim->model->flags & EGS_MASTER_HMD) &&
           !(gobj->anim->unk00[8] & EGS_ANIM_UNPOSED) && gobj->move)) {
         return;
@@ -1391,7 +1395,7 @@ void iAnimateAimPose(AnimSlot *slot) {
     fwd.vy = gobj->anim->frame->matrix.m[1][2];
     fwd.vz = gobj->anim->frame->matrix.m[2][2];
     fwd.vy = -fwd.vy;
-    if (moving) {
+    if (paused) {
         if (slot->recoilTime) {
             k = -0x4F;
             if (aimType == 1) {
@@ -1416,7 +1420,7 @@ void iAnimateAimPose(AnimSlot *slot) {
             spine.vx += k;
         }
         if (aiming) {
-            if (slot->unk14 == 2) {
+            if (slot->aimTarget == AIM_TARGET_POINT) {
                 VECTOR bonePos;
                 VECTOR delta;
                 VECTOR ang;
