@@ -2145,7 +2145,71 @@ void ParticleUpdateGrenadeLauncher(ParticleGroup *g) {
 
 void EGSDisplaySetFlashTime(s32 ticks);
 
+#ifdef NON_MATCHING
+/* Fire wave death, once until ParticleInit clears particleFireWaveFlag: three fire bursts side by
+ * side on the floor a quarter of the camera's facing vector (matrix column 2) ahead of it, spaced
+ * across that direction, their particles thrown back along -facing; then a screen flash. Each
+ * burst's particles start staggered (state counts up by 4 per particle).
+ * 9/155 differing words: only the schedule of the prologue (orig computes pos.vx += vel.vx >> 2
+ * before the m[1][2] load and stores the flag before the first vel.vy store); statement order
+ * permutations (192 tried) do not reach it. */
+void ParticleFireWaveDeath(void) {
+    VECTOR32 pos;
+    VECTOR32 vel;
+    VECTOR32 step;
+    ParticleGroup *g;
+    Particle *p;
+    s32 i;
+    s32 idx;
+    s32 delay;
+
+    if (!particleFireWaveFlag) {
+        pos.vx = (*mCameraFrame)->pos.vx;
+        pos.vy = (*mCameraFrame)->pos.vy;
+        pos.vz = (*mCameraFrame)->pos.vz;
+        pos.vy = -pos.vy;
+        vel.vx = (*mCameraFrame)->m[0][2];
+        vel.vy = (*mCameraFrame)->m[1][2];
+        vel.vz = (*mCameraFrame)->m[2][2];
+        particleFireWaveFlag = 1;
+        vel.vy = -vel.vy;
+        pos.vx += vel.vx >> 2;
+        pos.vy = mDefaultFloorY;
+        pos.vz += vel.vz >> 2;
+        ParticleInitLifeColorNoInfrared(16, 0x808080);
+        mStartFlags = 0x3010;
+        step.vx = -(vel.vz >> 3);
+        step.vz = vel.vx >> 3;
+        pos.vx -= step.vx;
+        pos.vz -= step.vz;
+        vel.vx = -vel.vx >> 7;
+        vel.vy = -vel.vy << 5;
+        vel.vz = -vel.vz >> 7;
+        for (i = 0; i < 3; i++) {
+            pos.vx += step.vx;
+            pos.vz += step.vz;
+            g = iParticleExplosion(-1, &pos, 3, -1, 0, 0x800, 0);
+            if (g != NULL) {
+                delay = 1;
+                for (idx = g->head; idx >= 0; idx = p->next) {
+                    p = &mParticles[idx];
+                    p->vel = vel;
+                    p->unk60 = 12;
+                    p->state = delay;
+                    delay += (s16)(p->unk60 / 3);
+                }
+                g->x = i - 1;
+                g->wind = 0;
+                g->depthBias = -127;
+                g->fade = 0x8000FF00;
+            }
+        }
+        EGSDisplaySetFlashTime(100);
+    }
+}
+#else
 INCLUDE_ASM("asm/main/nonmatchings/particle", ParticleFireWaveDeath);
+#endif
 
 ParticleGroup *ParticleHitWall(s32 arg0, VECTOR32 *pos, VECTOR32 *normal, s32 color) {
     VECTOR32 n;
