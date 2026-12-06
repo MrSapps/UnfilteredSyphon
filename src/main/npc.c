@@ -2855,7 +2855,7 @@ s32 NPCCreateGenerator(NPCGenerator *gen, s32 id, s32 path, u32 variant) {
         flags = gen->objFlags;
     }
     GOBJ_INFO_WORD(&gameObjectsInfo[id]) = flags & 0x7FFF;
-    EGSAnimHMDLinkModel(obj->anim, *(s32 *)gameObjectsModelInfo[model].unk08);
+    EGSAnimHMDLinkModel(obj->anim, gameObjectsModelInfo[model].data);
     health = obj->healthInfo;
     hp = mNPCHealthPerLevel[gSysInfo.level];
     health->armor = hp;
