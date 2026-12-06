@@ -23,37 +23,6 @@
  * at 0x800123C8 (no {1, 1, 1, 0} head).
  */
 
-/* A string shown in a text window (0x1C bytes); ids are (serial << 8) | index. */
-typedef struct TextString {
-    /* 0x00 */ TextChar *chars;
-    /* 0x04 */ u32 startTick;
-    /* 0x08 */ u32 endTick; /* -1: forever */
-    /* 0x0C */ u16 length;
-    /* 0x0E */ u16 xOffset;
-    /* 0x10 */ u8 r;
-    /* 0x11 */ u8 g;
-    /* 0x12 */ u8 b;
-    /* 0x13 */ u8 lines;
-    /* 0x14 */ u8 flags; /* TEXT_STR_* */
-    /* 0x15 */ u8 serial;
-    /* 0x16 */ u16 speed; /* reveal speed (chars << 12 per tick); markers: the object id */
-    /* 0x18 */ struct TextString *next; /* continuation (multi-line) */
-} TextString;
-
-/* A text window (0x14 bytes). */
-typedef struct TextWindow {
-    /* 0x00 */ u32 flags; /* TEXT_WIN_* */
-    /* 0x04 */ u8 r;
-    /* 0x05 */ u8 g;
-    /* 0x06 */ u8 b;
-    /* 0x07 */ s8 yAdjust;
-    /* 0x08 */ s16 x;
-    /* 0x0A */ s16 y;
-    /* 0x0C */ s16 w;
-    /* 0x0E */ s16 h;
-    /* 0x10 */ EGSListNode *strings;
-} TextWindow;
-
 /* TextString.flags */
 #define TEXT_STR_USED 0x01
 #define TEXT_STR_MARKER 0x02 /* floats over a game object (TextAddMarker) */
@@ -121,17 +90,10 @@ static EGSLineF mTextMarkerLines[TEXT_MARKER_LINES];
         w = &mTextWindows[id];       \
     }
 
-void iTextJustify(TextString *s);
-u32 iTextUpdateList(TextWindow *w);
 void EGSCameraCreate(s32 arg0, void *arg1, s32 arg2, void *arg3, s32 arg4, s32 arg5, s32 arg6, void **out);
-void iTextGetWindowOffsets(TextWindow *w, s16 *x, s16 *y);
-void iTextExpire(TextString *s); /* also called from hotbox.c */
 static void iTextFree(TextString *s);
 static void iTextFadeOut(TextString *s);
 static void iTextFadeToColor(TextString *s);
-s32 iTextReveal(TextString *s);
-void iTextPlaceMarker(TextString *s, s32 index);
-u8 iTextRemoveWindow(TextWindow *w);
 
 /* .rdata: font glyphs (u, v, width) */
 /* (mGlyphPadMisc[1], [2]: unused) */

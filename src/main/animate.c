@@ -13,26 +13,6 @@
 #include "level.h"
 #include "movement.h"
 
-/* Per-object animation request slot */
-typedef struct AnimSlot {
-    /* 0x00 */ u8 paused; /* AnimateProcess argument when the pose was last applied */
-    /* 0x01 */ u8 active;
-    /* 0x04 */ GameObjectRuntime *gobj;
-    /* 0x08 */ u8 mode;
-    /* 0x0C */ s32 aimRequest;
-    /* 0x10 */ u8 aimArg;
-    /* 0x14 */ s32 aimTarget; /* AIM_TARGET_* */
-    /* 0x18 */ VECTOR aimPoint;
-    /* 0x28 */ s32 aimType;
-    /* 0x2C */ u8 aimTwoHanded;
-    /* 0x30 */ VECTOR aimAngle;
-    /* 0x40 */ u8 recoil;
-    /* 0x44 */ s32 recoilTime;
-    /* 0x48 */ u8 hit;
-    /* 0x4C */ s32 hitTime;
-    /* 0x50 */ VECTOR hitDir;
-} AnimSlot; /* size 0x60 */
-
 /* AnimSlot.aimTarget */
 #define AIM_TARGET_GOBJ 1  /* aimPoint.vx holds the GameObjectRuntime to track */
 #define AIM_TARGET_POINT 2 /* aimPoint is a fixed point */
@@ -52,19 +32,12 @@ static const VECTOR sAnimZeroVector = { 0, 0, 0, 0 };
 
 /* egsframe.c (not in egsframe.h yet) */
 
-void iAnimateAimTrack(struct AnimSlot *slot);
-void iAnimateAimPose(struct AnimSlot *slot);
-u8 iAnimateSlotSetAimType(struct AnimSlot *slot);
-
-
 enum {
     AIM_SPINE,
     AIM_HEAD,
     AIM_UPPER_ARM,
     AIM_FOREARM,
 };
-
-
 
 #define WRAP_ANGLE(a)          \
     if ((a) > 0x800) {         \
@@ -1544,4 +1517,3 @@ void iAnimateAimPose(AnimSlot *slot) {
         EGSFrameUpdateHierarchy(gobj->anim->frame);
     }
 }
-

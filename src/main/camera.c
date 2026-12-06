@@ -27,32 +27,6 @@ u8 gDefaultDisplayPriority = 2;
 static u16 mCameraNextId = 0;
 static s32 mCameraUnused = 0; /* unreferenced */
 
-/* One component of a move's current value, sprung towards its goal (CameraMoveStep). */
-typedef struct CameraSpring {
-    /* 0x00 */ s32 value;
-    /* 0x04 */ s32 vel;
-    /* 0x08 */ s32 accel;
-    /* 0x0C */ s32 target;
-    /* 0x10 */ s32 targetVel;
-    /* 0x14 */ s32 targetAccel;
-    /* 0x18 */ s32 maxVel;
-    /* 0x1C */ s32 maxAccel;
-    /* 0x20 */ s32 gain;
-} CameraSpring; /* size 0x24 */
-
-/* A whole vector sprung towards its goal (CameraSpringStepXZ works in the XZ plane). */
-typedef struct CameraSpringVec {
-    /* 0x00 */ VECTOR value;
-    /* 0x10 */ VECTOR vel;
-    /* 0x20 */ VECTOR accel;
-    /* 0x30 */ VECTOR target;
-    /* 0x40 */ VECTOR targetVel;
-    /* 0x50 */ VECTOR targetAccel;
-    /* 0x60 */ s32 maxVel;
-    /* 0x64 */ s32 maxAccel;
-    /* 0x68 */ s32 gain;
-} CameraSpringVec;
-
 /* .bss: CameraMoveStep's spring work areas */
 static CameraSpring mCameraSpring;
 static CameraSpringVec mCameraSpringVec;
@@ -1042,10 +1016,6 @@ u8 CameraUpdateMoves(Camera *cam) {
     }
     return ret;
 }
-
-void CameraSpringStep(CameraSpring *s);
-void CameraSpringStepXZ(CameraSpringVec *s);
-void CameraSpringStepVector(CameraSpringVec *s);
 
 /* Step one component of a move towards its motion target. */
 #define CAMERA_SPRING1(move, c)                          \

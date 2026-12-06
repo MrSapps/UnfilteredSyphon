@@ -60,24 +60,6 @@ static const char mEmptyString[] = "";
  * the per-type object init functions (objinit.c is #included into this file).
  */
 
-/* GameObjectRuntime as seen by the object init functions. */
-typedef struct InitRuntime {
-    /* 0x00 */ u8 flags0;
-    /* 0x01 */ u8 flags1;
-    /* 0x02 */ s16 id;
-    /* 0x04 */ s32 typeData; /* per type: linked camera id, a tick, a velocity... */
-    /* 0x08 */ EGSAnim *anim;
-    /* 0x0C */ MoveInfo *move;
-    /* 0x10 */ void *cas;
-    /* 0x14 */ void *target;
-    /* 0x18 */ GameObjectHealth *healthInfo;
-    /* 0x1C */ void *npc;
-    /* 0x20 */ u8 flags20; /* RT_* */
-    /* 0x21 */ u8 activationRange; /* in 32 unit steps, 0: gActivationDistance */
-    /* 0x22 */ u8 kind; /* OBJ_CLASS_* */
-    /* 0x23 */ u8 flags23;
-} InitRuntime;
-
 /* gameObjectsModelInfo[].type values used here by name */
 #define OBJ_TYPE_CAMERA_VIEW 0x22 /* view the camera cuts to when a use object/door is used */
 #define OBJ_TYPE_CAR 0x2C
@@ -98,9 +80,6 @@ extern u8 gElectricFenceFlag;
 extern void *gGameCamScriptEndCallback;
 extern void *gHitNPCCallback;
 
-void UseObjectTeleportCameraSetup(InitRuntime *rt);
-void ObjectMakeMinimumBox(InitRuntime *rt, s32 w, s32 h, s32 d);
-void ObjectRaiseTopOfBoxIfTooShort(InitRuntime *rt, s32 h);
 static void ObjectCreateKeycardModel(s16 id);
 
 /* overlay name per level */
@@ -273,7 +252,7 @@ void LevelCreateGOBJ(s16 id, s32 hmd) {
     VECTOR pos;
     s32 han;
     EGSAnim *anim;
-    InitRuntime *rt;
+    Gobj *rt;
     GameObjectInfo *info;
     GameObjectModelInfo *mi;
     s32 model;
@@ -284,7 +263,7 @@ void LevelCreateGOBJ(s16 id, s32 hmd) {
 
     idx = gameObjectsInfo[id].modelIndex;
     mi = GOBJ_MODEL_AT(idx);
-    rt = (InitRuntime *)gameObjectsInfo[id].runtime;
+    rt = (Gobj *)gameObjectsInfo[id].runtime;
     if (mi->model[0] == 0) {
         rt->anim = NULL;
         return;
@@ -393,11 +372,11 @@ static const char mSpfxHogName[] = "\\COMMON\\SPFX";
 
 /* Allocates the runtime ("gobj") of every visible placed object. */
 static void LevelCreateRuntimes(void) {
-    InitRuntime *rt;
+    Gobj *rt;
     s32 i;
     GameObjectInfo *info;
 
-    rt = EGSMemMalloc(gLevelGameObjCount * sizeof(InitRuntime));
+    rt = EGSMemMalloc(gLevelGameObjCount * sizeof(Gobj));
     if (rt == NULL) {
         EGSDebugAssert(1, 0, mInitSourceFile, 0x2AF);
     }
@@ -771,7 +750,7 @@ void LevelSpecificInit(s32 arg0) {
 }
 
 /* Grows the collision box to at least w x h x d. */
-void ObjectMakeMinimumBox(InitRuntime *rt, s32 w, s32 h, s32 d) {
+void ObjectMakeMinimumBox(Gobj *rt, s32 w, s32 h, s32 d) {
     if (rt->anim != NULL) {
         EGSMasterAnim *box = rt->anim->master;
         s32 sx = box->box.max.vx - box->box.min.vx;
@@ -797,7 +776,7 @@ void ObjectMakeMinimumBox(InitRuntime *rt, s32 w, s32 h, s32 d) {
 }
 
 /* Shrinks the collision box to at most w x h x d. */
-void ObjectMakeMaximumBox(InitRuntime *rt, s32 w, s32 h, s32 d) {
+void ObjectMakeMaximumBox(Gobj *rt, s32 w, s32 h, s32 d) {
     if (rt->anim != NULL) {
         EGSMasterAnim *box = rt->anim->master;
         s32 sx = box->box.max.vx - box->box.min.vx;
@@ -825,7 +804,7 @@ void ObjectMakeMaximumBox(InitRuntime *rt, s32 w, s32 h, s32 d) {
 #define INIT_MAX(a, b) ((a) < (b) ? (b) : (a))
 
 /* Makes the collision box at least h tall along whichever local axis points up. */
-void ObjectRaiseTopOfBoxIfTooShort(InitRuntime *rt, s32 h) {
+void ObjectRaiseTopOfBoxIfTooShort(Gobj *rt, s32 h) {
     MATRIX m;
     VECTOR axes[3];
     EGSAnim *anim;
@@ -901,7 +880,7 @@ void ObjectRaiseTopOfBoxIfTooShort(InitRuntime *rt, s32 h) {
 
 /* Remembers the view the camera cuts to when a use object is used: the OBJ_TYPE_CAMERA_VIEW
  * linked to the camera object the use object is linked to (typeData, -1 if none). */
-void UseObjectTeleportCameraSetup(InitRuntime *rt) {
+void UseObjectTeleportCameraSetup(Gobj *rt) {
     s16 camera;
     s16 view;
 
@@ -922,11 +901,11 @@ static void ObjectCreateKeycardModel(s16 id) {
     s32 model;
     s32 xmodel;
     EGSAnim *anim;
-    InitRuntime *rt;
+    Gobj *rt;
     void *frame;
     GameObjectInfo *info;
 
-    rt = (InitRuntime *)gameObjectsInfo[id].runtime;
+    rt = (Gobj *)gameObjectsInfo[id].runtime;
     frame = &model; /* reused register; matches the original allocation */
     LevelGetModel("KEYCARD.GMD", frame);
     LevelGetModel("XEYCARD.GMD", &xmodel);
@@ -962,7 +941,7 @@ static void ObjectCreateKeycardModel(s16 id) {
     rt->healthInfo = &gameObjectsInfo[rt->id].health;
 }
 
-void AUTOPICKUPObjInit(InitRuntime *rt) {
+void AUTOPICKUPObjInit(Gobj *rt) {
     GameObjectHealth *health;
 
     rt->kind = GOBJ_KIND_GENERIC;
@@ -976,7 +955,7 @@ void AUTOPICKUPObjInit(InitRuntime *rt) {
     gLevelKeycards++;
 }
 
-void BOMBObjInit(InitRuntime *rt) {
+void BOMBObjInit(Gobj *rt) {
     rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
     TargetInitGobj(rt, target, 0, 0);
@@ -988,7 +967,7 @@ void BOMBObjInit(InitRuntime *rt) {
     UseObjectTeleportCameraSetup(rt);
 }
 
-void COMPUTERObjInit(InitRuntime *rt, s32 type) {
+void COMPUTERObjInit(Gobj *rt, s32 type) {
     rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
     rt->anim->lightAttr = EGS_ANIM_LIGHT_TERRAIN;
@@ -1005,7 +984,7 @@ void COMPUTERObjInit(InitRuntime *rt, s32 type) {
 }
 
 /* Finds the camera view a door is linked to, through at most two pass-through objects. */
-static void DoorFindCameraView(InitRuntime *rt) {
+static void DoorFindCameraView(Gobj *rt) {
     GameObjectInfo *info = gameObjectsInfo;
     GameObjectRuntime *runtime;
     s16 id;
@@ -1034,7 +1013,7 @@ static void DoorFindCameraView(InitRuntime *rt) {
     }
 }
 
-void DOORObjInit(InitRuntime *rt, s32 type) {
+void DOORObjInit(Gobj *rt, s32 type) {
     s32 hi;
 
     rt->kind = GOBJ_KIND_DOOR;
@@ -1091,7 +1070,7 @@ void DOORObjInit(InitRuntime *rt, s32 type) {
     }
 }
 
-void EFFECTSObjInit(InitRuntime *rt, s32 type) {
+void EFFECTSObjInit(Gobj *rt, s32 type) {
     s32 n;
 
     rt->kind = GOBJ_KIND_GENERIC;
@@ -1107,7 +1086,7 @@ void EFFECTSObjInit(InitRuntime *rt, s32 type) {
     }
 }
 
-void EFFECTS2ObjInit(InitRuntime *rt) {
+void EFFECTS2ObjInit(Gobj *rt) {
     rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
     rt->flags0 &= ~GOBJ_FLAG0_ACTIVE;
@@ -1116,7 +1095,7 @@ void EFFECTS2ObjInit(InitRuntime *rt) {
 
 /* The flag bit goes through an s32 temp (tested and stored) and an s16 copy that the arms
  * use: the narrower copy is a different mode, so cse neither swaps it nor folds hi | 1. */
-void ELEVATORObjInit(InitRuntime *rt, s32 type) {
+void ELEVATORObjInit(Gobj *rt, s32 type) {
     s16 hi;
     s32 t;
 
@@ -1159,7 +1138,7 @@ void ELEVATORObjInit(InitRuntime *rt, s32 type) {
     rt->flags23 |= GOBJ_FLAG23_4;
 }
 
-void FIREObjInit(InitRuntime *rt, s32 type) {
+void FIREObjInit(Gobj *rt, s32 type) {
     rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
     rt->flags0 &= ~GOBJ_FLAG0_DEAD;
@@ -1176,7 +1155,7 @@ void FIREObjInit(InitRuntime *rt, s32 type) {
     rt->flags0 &= ~GOBJ_FLAG0_ACTIVE;
 }
 
-void GENObjInit(InitRuntime *rt) {
+void GENObjInit(Gobj *rt) {
     s32 type;
 
     type = GOBJ_TYPE(rt->id);
@@ -1199,7 +1178,7 @@ void GENObjInit(InitRuntime *rt) {
     }
 }
 
-void GLASSObjInit(InitRuntime *rt, s32 type) {
+void GLASSObjInit(Gobj *rt, s32 type) {
     GameObjectHealth *health;
 
     LevelCreateGOBJ(rt->id, 0);
@@ -1240,7 +1219,7 @@ void GLASSObjInit(InitRuntime *rt, s32 type) {
     ObjectMakeMinimumBox(rt, 0x20, 0x10, 0x20);
 }
 
-void INTERACTObjInit(InitRuntime *rt, s32 type) {
+void INTERACTObjInit(Gobj *rt, s32 type) {
     GameObjectHealth *health;
     EGSAnim *anim;
 
@@ -1295,7 +1274,7 @@ void INTERACTObjInit(InitRuntime *rt, s32 type) {
     }
 }
 
-void LASERObjInit(InitRuntime *rt) {
+void LASERObjInit(Gobj *rt) {
     GameObjectHealth *health;
 
     rt->kind = GOBJ_KIND_LASER;
@@ -1309,7 +1288,7 @@ void LASERObjInit(InitRuntime *rt) {
     rt->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 7;
 }
 
-void LIGHTObjInit(InitRuntime *rt, s32 type) {
+void LIGHTObjInit(Gobj *rt, s32 type) {
     GameObjectHealth *health;
     s32 v;
 
@@ -1355,7 +1334,7 @@ void LIGHTObjInit(InitRuntime *rt, s32 type) {
     }
 }
 
-void PICKUPObjInit(InitRuntime *rt) {
+void PICKUPObjInit(Gobj *rt) {
     GameObjectHealth *health;
 
     rt->kind = GOBJ_KIND_PICKUP;
@@ -1380,7 +1359,7 @@ void PICKUPObjInit(InitRuntime *rt) {
     UseObjectTeleportCameraSetup(rt);
 }
 
-void ROTATINGObjInit(InitRuntime *rt) {
+void ROTATINGObjInit(Gobj *rt) {
     rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
     rt->anim->lightAttr = EGS_ANIM_LIGHT_TERRAIN;
@@ -1389,7 +1368,7 @@ void ROTATINGObjInit(InitRuntime *rt) {
     CollisionGobjBasicInit(rt, rt->move->translation.cur.pos.vy, 0x666, 0x1000, 0x800, 0);
 }
 
-void SWITCHObjInit(InitRuntime *rt, s32 type) {
+void SWITCHObjInit(Gobj *rt, s32 type) {
     GameObjectHealth *health;
 
     rt->kind = GOBJ_KIND_GENERIC;
@@ -1448,19 +1427,19 @@ void ObjectSetupCar(s16 id) {
     VECTOR carPos;
     VECTOR pos;
     MATRIX m;
-    InitRuntime *rt;
-    InitRuntime *car;
+    Gobj *rt;
+    Gobj *car;
     s16 type;
     s16 next;
 
-    rt = (InitRuntime *)gameObjectsInfo[id].runtime;
+    rt = (Gobj *)gameObjectsInfo[id].runtime;
     next = gameObjectsInfo[rt->id].refId;
     if (next == -1) {
         return;
     }
     type = GOBJ_TYPE(next);
     if (type == OBJ_TYPE_CAR) {
-        car = (InitRuntime *)gameObjectsInfo[next].runtime;
+        car = (Gobj *)gameObjectsInfo[next].runtime;
         carPos.vx = car->anim->frame->matrix.t[0];
         carPos.vy = car->anim->frame->matrix.t[1];
         carPos.vz = car->anim->frame->matrix.t[2];
@@ -1474,13 +1453,13 @@ void ObjectSetupCar(s16 id) {
         INIT_ATTACH_FRAME(rt, car->anim->frame);
         next = gameObjectsInfo[car->id].refId;
         if (next != -1) {
-            rt = (InitRuntime *)gameObjectsInfo[next].runtime;
+            rt = (Gobj *)gameObjectsInfo[next].runtime;
             INIT_ATTACH_FRAME(rt, car->anim->frame);
         }
     }
 }
 
-void TGTObjInit(InitRuntime *rt, s32 type) {
+void TGTObjInit(Gobj *rt, s32 type) {
     if (type == OBJ_TYPE_CAR && *(s32 *)&gameObjectsInfo[rt->id].flags24 != 0) {
         rt->flags1 = PickupGetData((Gobj *)rt);
         *(s32 *)&gameObjectsInfo[rt->id].flags24 = 0;

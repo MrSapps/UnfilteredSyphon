@@ -20,22 +20,6 @@
 #define SND_TYPE_GROUP 0xB
 #define SND_TYPE_VOICED 0xE
 
-/* A pending sound event (0x1C bytes) */
-typedef struct SoundEvent {
-    /* 0x00 */ s16 kind; /* SND_EV_* */
-    /* 0x02 */ s16 id;   /* sound, -1: unused */
-    /* 0x04 */ struct SoundBlock *block;
-    /* 0x08 */ u16 interval; /* ticks between steps (when delayed) */
-    /* 0x0A */ s16 step;
-    /* 0x0C */ u16 countdown;
-    /* 0x0E */ s16 delayed;   /* 1: step once every interval ticks, 0: every tick */
-    /* 0x10 */ s16 value;     /* target */
-    /* 0x12 */ s16 panLeft;   /* pan fades: the change still to go, negated */
-    /* 0x14 */ s16 stopAfter; /* stop the underscore when the fade ends */
-    /* 0x16 */ s16 pad16;
-    /* 0x18 */ struct SoundEvent *next;
-} SoundEvent;
-
 /* SoundEvent.kind */
 #define SND_EV_NOTE 0        /* note slide */
 #define SND_EV_NONE 1
@@ -190,11 +174,7 @@ static void iXAQueueClear(void);
 static void iXASeek(s32 com, s32 pos);
 static void iXACdReadyCB(s32 status);
 extern u8 gSeqTable[];
-SoundEvent *GetUnusedEvent(void);
 extern u8 gMusicPID[]; /* SEPs paused by PauseMusicUnderscore */
-SoundEvent *FindSoundEvent(s16 kind, SoundBlock *block, s16 id);
-SoundEvent *NewSoundEvent(s16 kind, SoundBlock *block, s16 id);
-SoundEvent *RemoveSoundEvent(SoundEvent *ev);
 
 void SetStereoMode(s16 mode);
 s32 SetupSound(s32 hasCD) {

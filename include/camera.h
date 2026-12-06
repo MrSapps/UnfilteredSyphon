@@ -5,6 +5,32 @@
 #include "gobj.h"
 #include "egsdisp.h"
 
+/* One component of a move's current value, sprung towards its goal (CameraMoveStep). */
+typedef struct CameraSpring {
+    /* 0x00 */ s32 value;
+    /* 0x04 */ s32 vel;
+    /* 0x08 */ s32 accel;
+    /* 0x0C */ s32 target;
+    /* 0x10 */ s32 targetVel;
+    /* 0x14 */ s32 targetAccel;
+    /* 0x18 */ s32 maxVel;
+    /* 0x1C */ s32 maxAccel;
+    /* 0x20 */ s32 gain;
+} CameraSpring; /* size 0x24 */
+
+/* A whole vector sprung towards its goal (CameraSpringStepXZ works in the XZ plane). */
+typedef struct CameraSpringVec {
+    /* 0x00 */ VECTOR value;
+    /* 0x10 */ VECTOR vel;
+    /* 0x20 */ VECTOR accel;
+    /* 0x30 */ VECTOR target;
+    /* 0x40 */ VECTOR targetVel;
+    /* 0x50 */ VECTOR targetAccel;
+    /* 0x60 */ s32 maxVel;
+    /* 0x64 */ s32 maxAccel;
+    /* 0x68 */ s32 gain;
+} CameraSpringVec;
+
 /* A value with its per-frame velocity and acceleration (0x30 bytes). */
 typedef struct CameraMotion {
     /* 0x00 */ VECTOR value;
@@ -226,5 +252,9 @@ void CameraUpdateWatchFrame(Camera *cam);
 void CameraMotionUpdate(CameraMotion *m, VECTOR *value, u8 full);
 u8 CameraScaleForDisplay(Camera *cam);
 void CameraUpdate(Camera *cam);
+
+void CameraSpringStep(CameraSpring *s);
+void CameraSpringStepXZ(CameraSpringVec *s);
+void CameraSpringStepVector(CameraSpringVec *s);
 
 #endif /* CAMERA_H */

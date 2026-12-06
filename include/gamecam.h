@@ -3,6 +3,8 @@
 
 #include "common.h"
 #include "system.h"
+#include "camera.h"
+#include "collision.h"
 
 /* Game camera modes (GameCameraSetMode*, GameCameraCheckMode); the active mode with
  * the highest number wins. */
@@ -120,5 +122,12 @@ void GameCameraApplyShakes(void);
 void GameCameraScrimUpdate(void);
 void GameCameraRequestCut(void);
 void GameCameraSetModeScripted(u8 on, Gobj *primary, Gobj *target, u8 cut);
+
+void GameCamProbeHitPlane(CollisionProbe *probe);
+u8 GameCamPointInPoly(VECTOR *pos, CollisionFace *poly, s32 tolerance);
+void GameCamProbeRespond(CollisionProbe *probe);
+u8 GameCameraModeInit(Camera *cam);
+s32 GameCameraModePreUpdate(Camera *cam);
+s32 GameCameraModeUpdate(Camera *cam);
 
 #endif /* GAMECAM_H */

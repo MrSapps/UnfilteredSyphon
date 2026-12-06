@@ -40,14 +40,6 @@ typedef struct JoyBtnInfo {
     /* 0x1A */ u8 pad1A[2];
 } JoyBtnInfo;
 
-/* Directional inputs (mJoy.dirs, 0x1C bytes each). */
-typedef struct JoyDirInfo {
-    /* 0x00 */ s32 xSticks; /* JoyController.sticks the x part feeds (bit n), bit 5: locked */
-    /* 0x04 */ s32 zSticks; /* likewise for the z part */
-    /* 0x08 */ VECTOR dir;
-    /* 0x18 */ s32 type;    /* JoyDirDefault index within a set */
-} JoyDirInfo;
-
 /* The four directional inputs (JoyController.dirs) */
 #define JOY_DIR_ANALOG_RIGHT 0
 #define JOY_DIR_ANALOG_LEFT 1
@@ -67,54 +59,6 @@ typedef struct JoyDirInfo {
 #define JOY_MODE_WEAPON_SELECT 6 /* held weapon select (interface.c) */
 #define JOY_MODE_NO_DIR 7        /* directional input off */
 #define JOY_MODE_COUNT 8
-
-/* Combined directional input per stick (JoyController.sticks, 0x3C bytes). */
-typedef struct JoyStickState {
-    /* 0x00 */ VECTOR dir;
-    /* 0x10 */ VECTOR unit;
-    /* 0x20 */ s32 len;
-    /* 0x24 */ s32 srcX; /* JoyDirInfo index the x part came from, -1: none */
-    /* 0x28 */ s32 srcZ;
-    /* 0x2C */ VECTOR turn; /* camera stick (sticks[1]): camera turn; aim stick (sticks[3]): turn.vz counts the hold */
-} JoyStickState;
-
-/* Joystick controller state (the one instance is mJoy). */
-typedef struct JoyController {
-    /* 0x000 */ u8 initialized;
-    /* 0x001 */ u8 pad001[3];
-    /* 0x004 */ s32 mode; /* JOY_MODE_* */
-    /* 0x008 */ s32 prevMode;
-    /* 0x00C */ struct JoyBtnInfo *btns; /* mJoyBtnInfo[mode] */
-    /* 0x010 */ u8 deactivated;
-    /* 0x011 */ u8 menuDeactivated;
-    /* 0x012 */ u8 pad012[2];
-    /* 0x014 */ s32 walkButton; /* pad bit of the JOY_ACTION_WALK button */
-    /* 0x018 */ u8 walkDown;
-    /* 0x019 */ u8 pad019[3];
-    /* 0x01C */ s32 action0Button; /* pad bit of the JOY_ACTION_0 button */
-    /* 0x020 */ u8 action0Down;
-    /* 0x021 */ u8 pad021[3];
-    /* 0x024 */ s32 strafeRightButton;
-    /* 0x028 */ s32 strafeLeftButton;
-    /* 0x02C */ u8 strafeRightDown;
-    /* 0x02D */ u8 strafeLeftDown;
-    /* 0x02E */ u8 pad02E[2];
-    /* 0x030 */ s32 strafe;    /* JOY_STRAFE_*: the last pressed of the two */
-    /* 0x034 */ s32 unused034; /* only initialised (0xFD7) */
-    /* 0x038 */ JoyDirInfo *dirs;
-    /* 0x03C */ JoyStickState sticks[4];
-    /* 0x12C */ struct JoyDirDefault *dirDefaults; /* 4 per set, indexed by JoyDirInfo.type */
-    /* 0x130 */ u32 prevAimState;
-    /* 0x134 */ u32 aimState; /* 0..5 */
-    /* 0x138 */ s32 turnOverride; /* 3, 4: ...; cleared every frame by iJoyClearTurnOverride */
-    /* 0x13C */ s32 holdoffTicks; /* counts down, never set */
-    /* 0x140 */ u8 dirActive; /* 1: directional input stays off until released */
-    /* 0x141 */ u8 pad141[3];
-    /* 0x144 */ s32 sniperZoom; /* sniper zoom step, -0x2D..0x2D */
-    /* 0x148 */ s32 panTicks;   /* first-person side pan, signed by direction, up to 20 */
-    /* 0x14C */ s32 runTicks; /* 10 after a type 7 move, then counts down */
-    /* 0x150 */ u8 invertY;
-} JoyController;
 
 typedef struct JoyDirDefault {
     /* 0x0 */ s32 xSticks;
@@ -388,8 +332,6 @@ void GameSysJoystickInit(void) {
 }
 
 static u16 mJoyPrevButtons; /* .sbss: pad buttons of the previous frame */
-void iJoyUpdate(JoyController *joy, u8 *pad);
-s32 iJoyWeaponSelect(JoyController *joy);
 
 /* The movement stick is pushed. */
 static inline u8 JoyIsMoving(void) {
@@ -1552,11 +1494,6 @@ done:
     }
     GameCameraSetAction(action);
 }
-
-s32 iJoyMoveStick(JoyController *joy);
-s32 iJoyLookStick(JoyController *joy);
-void iJoyPickCameraAction(JoyController *joy);
-void iJoyUpdateAim(JoyController *joy);
 
 /* Per-frame update of a joystick controller from the raw pad data. */
 void iJoyUpdate(JoyController *joy, u8 *pad) {

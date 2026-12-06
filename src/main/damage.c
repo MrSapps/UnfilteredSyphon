@@ -54,36 +54,7 @@ static u8 mHitLimitsDirty = 1; /* bone angle limits not yet computed */
 static u8 mDamagePacketHead; /* first pending damage packet, DAMAGE_PACKET_NONE for none */
 static u8 mDamagePacketLast; /* last damage packet allocated */
 
-/* A thrown grenade (passed to its fuse timer callback). */
-typedef struct Grenade {
-    /* 0x00 */ VECTOR pos;
-    /* 0x10 */ s32 owner; /* gameObjectsInfo index of the thrower */
-    /* 0x14 */ s32 fuse;
-    /* 0x18 */ u8 active;
-} Grenade;
-
-void iDamageGasCloudTick(Grenade *g);
-
 static const VECTOR sGasCloudDir; /* gas cloud particle direction (rodata) */
-
-/* Delayed bullet impact (mDamagePackets[], 0x20 bytes each) */
-typedef struct DamagePacket {
-    /* 0x00 */ s32 x;
-    /* 0x04 */ s32 z;
-    /* 0x08 */ s16 y;
-    /* 0x0A */ s16 nx;
-    /* 0x0C */ s16 ny;
-    /* 0x0E */ s16 nz;
-    /* 0x10 */ s16 target; /* -1: terrain */
-    /* 0x12 */ s16 damage;
-    /* 0x14 */ s16 from;
-    /* 0x16 */ s16 by; /* what the shooter hit with */
-    /* 0x18 */ s32 kind;
-    /* 0x1C */ u8 delay;
-    /* 0x1D */ u8 next;
-    /* 0x1E */ u8 aimed;
-    /* 0x1F */ u8 pad1F;
-} DamagePacket;
 
 #define GOBJ_WEAPON_IS(g, w)                                                                         \
     ((g)->id != gPlayerOffset ? (GOBJ_INFO_WEAPON(&gameObjectsInfo[(g)->id]) != 0 &&                   \
@@ -96,8 +67,6 @@ typedef struct DamagePacket {
 static DamagePacket mDamagePackets[DAMAGE_PACKET_MAX];
 static Grenade mGasCloud;  /* the gas cloud's damage ticker */
 
-void DamagePacketFree(DamagePacket *packet, s32 prev); /* frees a packet */
-DamagePacket *DamagePacketAlloc(void); /* allocates a damage packet */
 void iDamageShowParticle(s32 id, Gobj *gobj, s32 kind, VECTOR *pos, VECTOR *normal);
 static const VECTOR sExplosionShakeVector; /* explosion camera shake vector (rodata) */
 

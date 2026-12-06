@@ -21,14 +21,6 @@
 
 static const VECTOR mMovementZeroVector = { 0, 0, 0, 0 };
 
-/* MovementGobjReset request. */
-typedef struct MovementResetInfo {
-    /* 0x0 */ u32 type; /* 0: matrix, 1: position + rotation matrix, 2: position + YXZ angles, 3: teleport */
-    /* 0x4 */ VECTOR *pos;
-    /* 0x8 */ VECTOR *dir;
-    /* 0xC */ s32 roll; /* type 3: EGSFrameSetOrientation roll around dir */
-} MovementResetInfo;
-
 /* Nearly zero, for the "has it stopped" checks. */
 #define IN_RANGE(x) ((u32)((x) + 0x2000) <= 0x4000)
 
@@ -43,8 +35,6 @@ static s32 mMovementUnusedHead = 0; /* unreferenced; between weapon.c's and move
 static Gobj *mMovementList = NULL; /* objects with movement */
 static s32 mMovementUnused = 0; /* unreferenced; that it is movement.c's is a guess */
 extern s32 gCASJoystickGobjID;
-
-void MovementGobjReset(Gobj *gobj, MovementResetInfo *info);
 
 #define MOVE_TYPE_STILL(t) ((t) == 5 || (t) == 8 || (t) == 9)
 #define MOVE_TYPE_MOVING(t) ((t) == 6 || (t) == 7)

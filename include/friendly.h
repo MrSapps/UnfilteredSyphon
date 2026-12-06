@@ -4,6 +4,14 @@
 #include "common.h"
 #include "gobj.h"
 
+/* A collision polygon handed to the friendly-collision code: up to 4 vertices + normal. */
+typedef struct FriendlyPoly {
+    /* 0x00 */ s32 count;
+    /* 0x04 */ VECTOR v[4];
+    /* 0x44 */ s32 nx, ny, nz;
+    /* 0x50 */ s32 pad50; /* nx, ny, nz are a VECTOR */
+} FriendlyPoly;
+
 /* FriendlyGobjGetFoundEdge kinds: friendly.c's face groups, by height relative to the character's
  * reference y; while a group has a best face, MoveInfo.edgeFlags bit (1 << kind) is set. */
 #define FRIENDLY_EDGE_LEDGE 3 /* edges around the feet */
@@ -26,5 +34,7 @@ void CollisionClearFakeFaces(void);
 void FriendlyGobjNegateFaceListYs(Gobj *gobj);
 void FriendlyGobjUnNegateFaceListYs(Gobj *gobj);
 void FriendlyGobjCollectGameObjectBoxFaces(Gobj *gobj);
+
+void CollisionGobjAddFakeFace(Gobj *gobj, FriendlyPoly *poly, u8 flags);
 
 #endif /* FRIENDLY_H */

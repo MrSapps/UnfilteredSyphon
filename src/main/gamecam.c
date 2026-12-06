@@ -135,12 +135,6 @@ extern s32 gCASJoystickGobjID;
 
 /* this file */
 void GameCameraActivate();
-void GameCamProbeHitPlane(CollisionProbe *probe);
-u8 GameCamPointInPoly(VECTOR *pos, CollisionFace *poly, s32 tolerance);
-void GameCamProbeRespond(CollisionProbe *probe);
-u8 GameCameraModeInit(Camera *cam);
-s32 GameCameraModePreUpdate(Camera *cam);
-s32 GameCameraModeUpdate(Camera *cam);
 
 /* .rdata */
 static const VECTOR mGameCamZero = { 0, 0, 0, 0 };

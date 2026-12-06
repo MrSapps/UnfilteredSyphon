@@ -31,14 +31,6 @@
 /* SPAD_LEAVE followed by a use of $sp: the assembler put a load-delay nop there. */
 #define SPAD_LEAVE_NOP() __asm__ volatile("lui $29, 0x1F80\n\tlw $29, 0($29)\n\tnop")
 
-/* A collision polygon handed to the friendly-collision code: up to 4 vertices + normal. */
-typedef struct FriendlyPoly {
-    /* 0x00 */ s32 count;
-    /* 0x04 */ VECTOR v[4];
-    /* 0x44 */ s32 nx, ny, nz;
-    /* 0x50 */ s32 pad50; /* nx, ny, nz are a VECTOR */
-} FriendlyPoly;
-
 /* Temporary faces (CollisionGobjAddFakeFace), cleared after every collision update. */
 typedef struct FakeFacePool {
     /* 0x000 */ s32 count;
@@ -99,7 +91,6 @@ typedef struct FaceCollect {
 } FaceCollect;
 
 static void iFriendlyFaceGroupFindBest(Gobj *gobj, struct FaceCollect *c, struct FaceGroup *g);
-void CollisionGobjAddFakeFace(Gobj *gobj, FriendlyPoly *poly, u8 flags);
 
 /* .data: the face groups' parameters are initialised, the rest is zero */
 static FaceCollect mFaceCollect = {

@@ -156,7 +156,6 @@ static inline u8 PathIsStopped(MoveInfo *path) {
 extern ActivationList *objActivationList;
 
 /* museum passes no movement vector ($a3 is left unset) */
-void ObjectMakeMinimumBox(Gobj *m, s32 w, s32 h, s32 d); /* init.ovl */
 
 #define START_TEX_ANIM(n) \
     (EGSDisplayInitTextureAnimation(texAnimTargets[n], texAnimFrames[n], TEX_ANIM_FRAMES, 0x3C, n)->h = 0x20)
