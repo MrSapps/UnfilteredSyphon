@@ -6,7 +6,6 @@ mDebugFlagStrings = 0x8010FF68; /* start of .sbss (system.c static), lib_sn __SN
 D_800FE5E8 = 0x800FE5E8; /* gPhysicsGravityAcceleration.vy (physics.c); movement.c reads it as a scalar */
 D_800FE5EC = 0x800FE5EC; /* gPhysicsGravityAcceleration.vz */
 D_801104A0 = 0x801104A0; /* start of .bss (system.c mExeTickTimers), the __bss word */
-D_80105F58 = 0x80105F58; /* &gWeaponInfo[0] + 0xC */
 /* inside strings.c's .data tables (damage, interface) */
 D_80107818 = 0x80107818; /* gStringSniperSpareText[1] */
 D_8010781C = 0x8010781C; /* gStringSniperSpareText[2] */

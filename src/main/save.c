@@ -96,12 +96,6 @@ typedef struct PlayerSave {
 } PlayerSave;
 
 /* Weapon table entry (0x20 bytes) */
-typedef struct WeaponDesc {
-    /* 0x00 */ u32 unk0 : 3;
-    u32 cas : 3;
-    /* 0x04 */ u8 unk04[0x1C];
-} WeaponDesc;
-
 /* gameObjectsInfo[] entry seen through its flags word at 0x24 */
 typedef struct GameObjectWeaponInfo {
     /* 0x00 */ u8 unk00[0x24];
@@ -117,7 +111,6 @@ static SaveData mSaveData;     /* gSaveData */
 static ContinueData mContinueData; /* gContinueData */
 extern PlayerSave mSOLState;
 extern WeaponSlot gWeaponState[WEAPON_COUNT];
-extern WeaponDesc D_80105F58[];
 extern GameObjectRuntime *gObjPlayer;
 extern u32 gWeaponsAvailable[];
 extern s32 gPlayerOffset;
@@ -223,13 +216,13 @@ s32 SavePlayerRestore(void) {
     WeaponReplace(gObjPlayer);
     /* the player's CAS comes from the weapon of the object it is linked to */
     PlayerCASInit(gObjPlayer,
-                  D_80105F58[gObjPlayer->id != gPlayerOffset
+                  gWeaponInfo[gObjPlayer->id != gPlayerOffset
                                  ? (GOBJ_WEAPON_INFO(gObjPlayer->id)->weapon
                                         ?: (GOBJ_WEAPON_INFO(gObjPlayer->id)->kind == 1   ? 0x13
                                             : GOBJ_WEAPON_INFO(gObjPlayer->id)->kind == 2 ? 0x14
                                                                                                  : 0))
                                  : gCurrentWeapon]
-                      .cas);
+                      .holdType);
     InterfaceWeaponChange();
     return 1;
 }
