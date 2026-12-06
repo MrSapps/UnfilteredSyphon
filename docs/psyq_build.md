@@ -9,23 +9,44 @@ was built with, see below), the link with **psylink
 ## One command
 
 ```
-python3 configure.py               # runs splat, writes build.ninja
+python3 configure.py               # tools/extract.py, then writes build.ninja
 ninja                              # -> build/psyq/scus_942.40, build/psyq/bin/*.ovl, SHA1 check
-tools/check_all.sh [--no-split]    # both, in the 500 MB systemd slice, under a lock
+tools/check_all.sh                 # both, in the 500 MB systemd slice, under a lock
 ```
 
-`--no-split` skips splat. What `build.ninja` does:
+Everything the build reads is committed, except the original files in `orig/`:
+
+| input | what it is |
+|---|---|
+| `src/`, `include/` | the C TUs and headers |
+| `asm/` | the hand-written game asm (`asm/main/losgte.s`, `egsgte.s`, `egshmdgte.s`, `egssort.s`, with the words they keep in `.text`), the 13 INCLUDE_ASM'd functions (`asm/main/nonmatchings/<tu>/`), each overlay's id word (`asm/<ovl>/header.s`; tcache's also gives its padding word and bss), and the `.s` files that `.incbin` the extracted bytes (`pchan_hog.s`, `hogs.s`, `asm/movie/psyq_libs.s`) |
+| `include/macro.inc`, `labels.inc`, `gte_macros.inc` | the asm macros (`glabel`, `dlabel`, GTE ops) |
+| `config/link_order.txt` | each module's objects in psylink include order |
+| `config/blobs.txt` | the bytes `tools/extract.py` copies out of `orig/` into `build/assets/` |
+| `config/psyq_libs.txt` | the Psy-Q library modules of the main exe, in link order |
+| `config/sections.txt` | where each object's sections are in the original (for `psyq_check_tu.py`, `data_owner.py`; not read by the build) |
+
+`tools/extract.py` checks each source file against `orig/SHA1SUMS` and writes only
+outputs whose bytes changed. What it extracts is game data (gPCHan, a 0x27700-byte hog in
+`.text`; INTRFACEHog and SPFXHog in the `load` group) and movie.ovl's Psy-Q library code
+and data (libpress, libmcrd, libcard: Sony code, never committed). The overlay is loaded at
+a fixed address, so those bytes need no relocations; `asm/movie/psyq_libs.s` only names
+the entry points the game calls. The main exe's library code and data come from the real
+4.3 libraries.
+
+What `build.ninja` does:
 
 | step | rule | output |
 |---|---|---|
 | every C TU (51 main, 14 overlays): `tools/psyq_cc.py -O2 -G8` (main) / `-G0` (overlays) `--aspsx 2.56`, compiled as `s/<tu>.c` | `psyqcc` | `build/psyq/cc/<tu>.obj` |
-| hand-written asm (losgte, egsgte, egssort*, egshmdgte, movie's DecDCTvlc2 and libraries, ...), splat data blobs, data-in-text, the hog and tcache binaries: GNU as | `as`, `bin` | `build/psyq/gnu/<path>.o` |
-| `tools/gen_psylink.py --libs --gnu-dir build/psyq/gnu --obj <tu>=build/psyq/cc/<tu>.obj ...`: converts the GNU-as objects with `elf2psyq.py`, extracts the library modules, writes the command file and `equates.txt` | `psylnk` | `build/psyq/siphon.lnk`, `build/psyq/obj/`, `build/psyq/lib/` |
+| every `.s` in `config/link_order.txt`: GNU as | `as` | `build/psyq/gnu/<path>.o` |
+| `tools/gen_psylink.py --gnu-dir build/psyq/gnu --obj <tu>=build/psyq/cc/<tu>.obj ...`: converts the GNU-as objects with `elf2psyq.py`, extracts the library modules, writes the command file | `psylnk` | `build/psyq/siphon.lnk`, `build/psyq/obj/`, `build/psyq/lib/` |
 | `tools/psyq_link.sh --no-compare`: psylink + `cpe2exe -CJ` | `psylink` | `build/psyq/scus_942.40`, `build/psyq/bin/*.ovl`, `siphon.map/.cpe/.sym` |
 | `sha1sum -c build/psyq/SHA1SUMS` (written by configure from `orig/SHA1SUMS`) | `sha1` | `build/psyq/.sha1ok` |
 
 ninja keeps its `.ninja_log`/`.ninja_deps` in `build/psyq` (`builddir`). ccpsx compiles get
-depfiles (from cpppsx's line markers) plus the INCLUDE_ASM'd `.s` files.
+depfiles (from cpppsx's line markers) plus the INCLUDE_ASM'd `.s` files; a `.s` depends on
+the asm macros and the files it `.incbin`s.
 
 **aspsx 2.56.** The game TUs were assembled with aspsx 2.56, not 4.3's 2.77: 2.56
 word-aligns every `.lcomm`, so plain C statics declared in address order reproduce the
@@ -38,14 +59,17 @@ data that way: it is egssortgs.c).
 
 **What it still depends on.**
 
-* splat's outputs, from `configure.py` itself: `asm/`, `assets/`, the linker scripts
-  `build/*.ld` (the object order) and `config/undefined_*_auto.*.txt`.
-* GNU binutils (`tools/bin/mipsel-linux-gnu-as`) for the asm segments, blobs and binaries.
+* `orig/`: `scus_942.40` and `bin/movie.ovl` for the extracted bytes, `siphon.map` for
+  the names and sizes of the commons (`commons.obj`, see below).
+* GNU binutils (`tools/bin/mipsel-linux-gnu-as`) for the `.s` files.
 * The SDK at `/home/snake/dev/psyq_sdk` (`psyq_4.3` bin/lib, `psyq_4.4/lib/patches/libcd.lib`;
   `PSYQ_SDK` overrides the 4.3 dir for the tools) and `wine`.
-* `orig/siphon.map`, for the names and sizes of the commons (`commons.obj`, see below).
-* Equate values come from the config text files (see [Equates](#equates)), the blob cuts
-  from the blob file names.
+
+There are no equates: every name an object references is defined by a game object, a
+library module, or psylink itself (`_<group>_org` ...); `gen_psylink.py` stops with the
+list of undefined names otherwise. A name exactly one other module defines (main calling
+`MenuExecute` in menu.ovl, a level overlay calling init.ovl's `LevelCreateGOBJ`, egsdev.c
+calling movie.ovl's `MemCardInit`) is linked by name, as in the original.
 
 **Wine.** `tools/psyq_wine.sh` uses a private prefix, `build/wineprefix` (or
 `PSYQ_WINEPREFIX`). It is created on first use under a lock (`build/wineprefix.lock`,
@@ -60,39 +84,20 @@ and cpe2exe write fixed names in `build/psyq` and run in a depth-1 pool. To stop
 prefix's server: `WINEPREFIX=$PWD/build/wineprefix wineserver -k` (never a bare
 `wineserver -k`, which may hit other wine sessions).
 
-## Equates
-
-psylink needs a value for every name some object references but no object defines.
-`gen_psylink.py` writes them as `name equ $value` and lists them in
-`build/psyq/equates.txt` (name, value, referencing module, source of the value). The values
-come from (`config/undefined_{syms,funcs}_auto.<mod>.txt`,
-`config/<mod>.syms.ld`, `config/syms.d/<mod>/*.ld`; for an overlay also main's), then
-`config/symbols/<mod>[.manual].txt`, and for splat's address labels (`D_80123456`,
-`func_...`, `jtbl_...`) the address in the name. Nothing is taken from a linked ELF any more,
-and since every C TU is a ccpsx object, no equate stands in for a global a C object
-defines (a name an object defines is never an equate). A name exactly one other module
-defines (main calling `MenuExecute` in menu.ovl, a level overlay calling init.ovl's
-`LevelCreateGOBJ`) is linked by name, as in the original. The remaining equates are interior
-addresses of objects still referenced by splat asm (INCLUDE_ASM'd functions, splat data
-blobs), psylink's section boundary symbols used by address (`D_80140FE0`, ...), the hog
-bases, scratchpad/KSEG1 hardware addresses, and the few names listed as TODOs in the
-sources.
-
 ## Running the steps by hand
 
 ```
-python3 configure.py && ninja                 # then add --gnu-dir build/psyq/gnu below
+python3 configure.py && ninja                 # GNU-as objects in build/psyq/gnu
 tools/psyq_check_tu.py --keep build/psyqtu main system ...    # ccpsx objects, checked per TU
-tools/gen_psylink.py --libs [--obj TU=build/psyqtu/TU.obj ...]   # build/psyq/siphon.lnk
+tools/gen_psylink.py --obj TU=build/psyqtu/TU.obj ...   # (every TU) build/psyq/siphon.lnk
 tools/psyq_link.sh                            # psylink + cpe2exe + compare -> 16x OK
 tools/psyq_mapdiff.py                         # optional: our map vs orig/siphon.map
 ```
 
-`gen_psylink.py` reads the GNU-as objects (hand-written asm, blobs, binaries) from
-`--gnu-dir` (`build.ninja` builds them in `build/psyq/gnu`) and the ccpsx objects from
-`--obj TU=file.obj`. An overlay TU's sections are renamed to `<ovl>.text` etc. and its
-clashing symbols to `<ovl>_<name>`. Without `--libs`, the `lib_*.s` asm objects are used
-instead of the real library modules, and the result is also 16x OK.
+`gen_psylink.py` reads the GNU-as objects from `--gnu-dir` (default `build/psyq/gnu`,
+where `build.ninja` builds them) and the ccpsx objects from `--obj TU=file.obj`, in
+`config/link_order.txt`'s order. An overlay object's sections are renamed to
+`<ovl>.text` etc. and its clashing symbols to `<ovl>_<name>`.
 `tools/psyq_objeq.py A.obj B.obj` compares two SN objects ignoring the source path record
 (aspsx writes the absolute path of the source it assembled).
 
@@ -136,10 +141,11 @@ How it works:
 
 * **Markers in source order.** Under `_PSYQ`, `include/common.h` makes
   `INCLUDE_ASM(dir, NAME)` emit `.psyq_include 1 "dir/NAME.s"` at file scope and
-  `.psyq_include 2 ...` inside a dummy function `__psyq_include_asm_NAME`. These are the
-  same two places as the GAS build's INC_PART 1/2 (`tools/split_parts.py`). cc1psx is
-  GCC 2.7.2 and buffers function bodies in the same way, so the parts land in the
-  same order.
+  `.psyq_include 2 ...` inside a dummy function `__psyq_include_asm_NAME`. cc1 2.7.2
+  writes data straight out but buffers function bodies (with their jump tables and
+  deferred constants) until the end of the file, so part 1 (the `.if INC_PART == 1`
+  block of the `.s`: data-stream rodata) and part 2 (code, jump tables) land where the
+  original function's pieces were.
 * **What the filter does.** `psyq_asm.py` replaces each marker with the matching
   INC_PART block, rewritten for aspsx. It removes the dummy function: its `.globl`, the
   `.ent`/`.frame`/`.end` lines, and cc1's `j $31`. After a part-1 block, it restores the
@@ -158,14 +164,14 @@ How it works:
     `.word label` in `.rdata` (jump tables) gets section-relative relocations.
 * **What the filter emits.**
   * An instruction without a relocation is written as `.word <encoding>`, taken from
-    the splat comment, so aspsx's parser and macros never see it.
+    the `/* offset vram encoding */` comment, so aspsx's parser and macros never see it.
   * The rest stay symbolic: `%hi`/`%lo`, `%gp_rel` (as the macro form above), and
     `j`/`jal` to a label.
   * aspsx ignores `.word` when it tracks delay slots. So the instruction after a
     symbolic `j`/`jal` is also written symbolically. Otherwise the next symbolic jump
     is rejected with "not allowed in a delay slot".
   * `.asciz` and `.short` become `.byte`. `glabel`/`dlabel` become `.globl`+label, as
-    in the GAS build. `jlabel` becomes a local label.
+    in include/macro.inc. `jlabel` becomes a local label.
 
 * **aspsx doesn't auto-align `.word`** (GNU as does). An INCLUDE_RODATA blob after
   data of odd size (a `__FILE__` string) lands unaligned; define it in C instead.
@@ -204,14 +210,13 @@ How it works:
   * A contribution that holds commons starts 8-aligned. Once a section has any commons
     at all (main `.sbss`/`.bss` always do), *every* object's contribution to it starts
     8-aligned. So in the original, no TU's `.sbss`/`.bss` can start at an address
-    ending in 4. A splat bss blob that does start at one is really the previous TU's
-    padding. `gen_psylink.py` drops those 4 bytes from the blob and turns any names
-    defined there into equates. A *C* object's bss that starts unaligned means the
-    TU boundary in the yaml is wrong; `psyq_check_tu.py` and the SHA1 check catch it.
+    ending in 4: such a gap is the previous TU's padding. A C object's bss that would
+    have to start unaligned means a wrong TU boundary; `psyq_check_tu.py` and the SHA1
+    check catch it.
   * Some commons can fall after `__sbss_orgend`, as in the original.
 
   In the original, every common (game and library alike) sits after all `.sbss`/`.bss` in
-  one run. To reproduce this, `--libs` turns every common declaration into a plain XREF
+  one run. To reproduce this, `gen_psylink.py` turns every common declaration into a plain XREF
   and declares all commons in one generated object (`obj/commons.obj`) that is
   included last:
   * Sizes come from the library or from the gap in siphon.map (`common_size`).
@@ -245,19 +250,13 @@ How it works:
   | `.sbss` | 0x80110228 | SNMAIN, right after egsanim |
   | `.bss`  | 0x80125278 | 0x29E0 bytes of library bss |
 
-  `gen_psylink.py` truncates the splat blobs that run past these addresses. It works
-  out the cuts from each blob's address, which splat puts in its file name
-  (`data_<file offset>`, `bss_<vram>`; `blob_vram`), and its size, so newly migrated TUs
-  need no changes here.
+  Every game byte before these is C or committed asm, so nothing has to be cut.
 
 ## Remaining work
 
-* The library parts of the data sections, and the ranges of the commons, are hard-coded
-  in `gen_psylink.py` (`LIB_DATA`, `COMMONS`), and the common names and sizes are read
-  from `orig/siphon.map`.
-* splat still produces `asm/`, `assets/` and the object order (`build/*.ld`). Every game
-  data section is now C (docs/data_layout.md), so what splat still has to supply is the
-  hand-written asm, the INCLUDE_ASM functions without matching C, the library blobs and
-  the hogs. Once those are committed sources, splat can go.
-* movie.ovl's libpress/libmcrd/libcard code is still GNU-assembled asm, including
-  DecDCTvlc2, which must stay asm.
+* The ranges of the commons are hard-coded in `gen_psylink.py` (`COMMONS`), and the
+  common names and sizes are read from `orig/siphon.map`.
+* movie.ovl's libpress/libmcrd/libcard code and data are extracted bytes. They are 4.3
+  library modules except DecDCTvlcSize2/DecDCTvlc2 (0x390 bytes at 0x801392F0, which
+  match no SDK module); linking the real modules into the overlay would make all but
+  those two come from the SDK.

@@ -602,4 +602,4 @@ Start with a read-only viewer that mounts a level directory, decodes WLDEMD sect
 
 ### Sources
 
-All facts are from this decompilation: `src/main/{egsfile,egshog,stream,terrain,collision,los,cobj,hotbox,egsdisp,egshmd,egsanim,egstex,sprite,animate,cas,playcas,object,path,npc,pickup,level,save}.c`, `src/init/init.c`, `include/{gameobj,gobj,level,egsframe}.h`, `asm/main/egssort*.s`, `egsgte.s`, `egshmdgte.s`, `losgte.s`, and the overlays under `src/<level>/`.
+All facts are from this decompilation: `src/main/{egsfile,egshog,stream,terrain,collision,los,cobj,hotbox,egsdisp,egshmd,egsanim,egstex,sprite,animate,cas,playcas,object,path,npc,pickup,level,save}.c`, `src/init/init.c`, `include/{gameobj,gobj,level,egsframe}.h`, `asm/main/egssort.s`, `egsgte.s`, `egshmdgte.s`, `losgte.s`, and the overlays under `src/<level>/`.
