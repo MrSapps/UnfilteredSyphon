@@ -454,7 +454,7 @@ void iMuseumInit(void) {
 
     stealthMoverId = -1;
     lockHintPlayed = 0;
-    SaveObjectivesNTimersReinit(&museumObjectives, 0);
+    SaveObjectivesNTimersReinit(&museumObjectives, NULL);
     if (gObjectives->unk18 == 0) {
         LevelObjectiveAdd(OBJ_SHADOW_PHAGAN, -1);
         if (gObjectives != NULL) {
@@ -724,7 +724,7 @@ void iMuseum2Init(void) {
     EGSDisplayQueueInterrupt(MuseumStartTexAnim3, 40, 0);
     EGSDisplayQueueInterrupt(MuseumStartTexAnim2, 50, 0);
     phaganShot = 0;
-    SaveObjectivesNTimersReinit(&museum2Objectives, 0);
+    SaveObjectivesNTimersReinit(&museum2Objectives, NULL);
     if (gObjectives->unk18 == 0) {
         LevelObjectiveAdd(OBJ_FIND_CARDKEYS, -1);
         LevelObjectiveAdd(OBJ_CAPTURE_BOTH, -1);

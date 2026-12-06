@@ -288,7 +288,7 @@ void iCatacombsInit(s32 mode) {
     GameObjectRuntime *mei;
     u32 completed;
 
-    SaveObjectivesNTimersReinit(&mCatacombsObjectives, 0);
+    SaveObjectivesNTimersReinit(&mCatacombsObjectives, NULL);
     if (gObjectives->unk18 == 0) {
         LevelObjectiveAdd(OBJ_FIND_PHAGAN, -1);
         if (gObjectives != NULL) {
@@ -466,7 +466,7 @@ void iChurchInit(void) {
     mSubjectsInoculated = 0;
     mChurchObjectives.primaryTexts[OBJ_KILL_SCIENTISTS] = mScientistsObjectiveText;
     mChurchObjectives.primaryTexts[OBJ_INOCULATE_SUBJECTS] = mSubjectsObjectiveText;
-    SaveObjectivesNTimersReinit(&mChurchObjectives, 0);
+    SaveObjectivesNTimersReinit(&mChurchObjectives, NULL);
     if (gObjectives->unk18 == 0) {
         LevelObjectiveAdd(OBJ_KILL_SCIENTISTS, -1);
         LevelObjectiveAdd(OBJ_INOCULATE_SUBJECTS, -1);

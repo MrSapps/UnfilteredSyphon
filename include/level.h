@@ -55,7 +55,7 @@ int ObjectInvisibleMatchToRefID(s16 id, s32 type);
 extern s32 gPlayerFlashlight;
 
 void InterfaceViralRadarInit(void);
-void SaveObjectivesNTimersReinit(void *info, s32 arg1);
+void SaveObjectivesNTimersReinit(LevelObjectives *objectives, s32 *timer);
 void SysStopSong(s32 arg0, s32 song);
 GameObjectRuntime *ObjectMatchToRefID(s16 id, s32 type);
 extern u8 gUsingSndBigFire;
@@ -107,7 +107,7 @@ void CASRequestAction(s32 id, s32 action);
 void StringObjectiveObjectsRemaining2(void *buf, void *fmt, void *remaining, void *arg3, s32 done, s32 total);
 void StringInteractObjectsRemaining(void *fmt, s32 left);
 void ObjectRefMultiSYSPOSTMSG0(s16 id, s32 msg, s32 arg2);
-void SaveCreateContinue(void);
+s32 SaveCreateContinue(void);
 void *PickupSetKeyCallback(void (*cb)()); /* returns the previous callback */
 
 extern s32 gPlayerOffset; /* object id of the player */

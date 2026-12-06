@@ -456,7 +456,7 @@ void iPark2Init(void) {
     s32 j;
 
     mBombDestroyed = 0;
-    SaveObjectivesNTimersReinit(&mPark2Objectives, 0);
+    SaveObjectivesNTimersReinit(&mPark2Objectives, NULL);
     LevelObjectiveAdd(OBJ_KILL_GIRDEUX, -1);
     if (gObjectives != NULL) {
         count = gObjectives->count;

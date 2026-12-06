@@ -532,7 +532,7 @@ void iParkInit(s32 mode) {
     InterfaceViralRadarInit();
     ParticleStartRain();
     parkObjectives.primaryTexts[OBJ_DISARM_BOMBS] = mBombsObjectiveText;
-    SaveObjectivesNTimersReinit(&parkObjectives, 0);
+    SaveObjectivesNTimersReinit(&parkObjectives, NULL);
     if (gObjectives->unk18 == 0) {
         LevelObjectiveAdd(OBJ_DISARM_BOMBS, -1);
         LevelObjectiveAdd(OBJ_FREEDOM_MEMORIAL, -1);

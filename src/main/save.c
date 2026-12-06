@@ -8,6 +8,7 @@
 #include "joystick.h"
 #include "weapon.h"
 #include "save.h"
+#include "level.h"
 #include "main.h"
 
 /* .sdata */
@@ -52,14 +53,6 @@ typedef struct ContinueObject {
 #define CONTINUE_OBJECTS_MAX 0x82
 #define SAVE_NO_COUNTDOWN 0x7FFFFFFF
 
-/* LevelObjectives (level.h) seen as its six bit words; level.h's prototypes of
- * SaveObjectivesNTimersReinit/SaveCreateContinue disagree with this file. */
-typedef struct SaveObjectives {
-    /* 0x00 */ u8 unk00[0x10];
-    /* 0x10 */ u32 bits[6]; /* completed, unk14, unk18, unk1C, unk20, unk24 */
-} SaveObjectives;
-
-extern SaveObjectives *gObjectives;
 
 /* Continue point (gContinueData) */
 typedef struct ContinueData {
@@ -136,15 +129,15 @@ void SaveObjectivesNTimersClear(void) {
     mContinueData.internalTimer = 0;
 }
 
-void SaveObjectivesNTimersReinit(SaveObjectives *objectives, s32 *timer) {
+void SaveObjectivesNTimersReinit(LevelObjectives *objectives, s32 *timer) {
     gObjectives = objectives;
     if (objectives != NULL) {
-        objectives->bits[0] = mContinueData.objectives[0];
-        objectives->bits[1] = mContinueData.objectives[1];
-        objectives->bits[2] = mContinueData.objectives[2];
-        objectives->bits[3] = mContinueData.objectives[3];
-        objectives->bits[4] = mContinueData.objectives[4];
-        objectives->bits[5] = mContinueData.objectives[5];
+        objectives->completed = mContinueData.objectives[0];
+        objectives->unk14 = mContinueData.objectives[1];
+        objectives->unk18 = mContinueData.objectives[2];
+        objectives->unk1C = mContinueData.objectives[3];
+        objectives->unk20 = mContinueData.objectives[4];
+        objectives->unk24 = mContinueData.objectives[5];
     }
     if (mContinueData.countdown == 0) {
         InterfaceCountdownAbort();
@@ -305,12 +298,12 @@ void SaveStoreContinue(void) {
     mContinueData.position[1] = FriendlyGobjGetReferenceY(gObjPlayer, 1) + 0x69;
 #line 325
     ASSERT(gObjectives != NULL);
-    mContinueData.objectives[0] = gObjectives->bits[0];
-    mContinueData.objectives[1] = gObjectives->bits[1];
-    mContinueData.objectives[2] = gObjectives->bits[2];
-    mContinueData.objectives[3] = gObjectives->bits[3];
-    mContinueData.objectives[4] = gObjectives->bits[4];
-    mContinueData.objectives[5] = gObjectives->bits[5];
+    mContinueData.objectives[0] = gObjectives->completed;
+    mContinueData.objectives[1] = gObjectives->unk14;
+    mContinueData.objectives[2] = gObjectives->unk18;
+    mContinueData.objectives[3] = gObjectives->unk1C;
+    mContinueData.objectives[4] = gObjectives->unk20;
+    mContinueData.objectives[5] = gObjectives->unk24;
     mContinueData.countdown = InterfaceCountdownGet();
     mContinueData.objects[0].id = -1;
     mContinueData.objects[0].data0 = 0;

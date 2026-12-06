@@ -746,7 +746,7 @@ void iBaseextInit(s32 mode) {
     ParticleInitBreath();
     baseextObjectives.primaryTexts[0] = chargesObjectiveText;
     baseextObjectives.primaryTexts[4] = missilesObjectiveText;
-    SaveObjectivesNTimersReinit(&baseextObjectives, (s32)&alertTime);
+    SaveObjectivesNTimersReinit(&baseextObjectives, (s32 *)&alertTime);
     if (gObjectives->unk18 == 0) {
         LevelObjectiveAdd(OBJ_PLANT_CHARGES, -1);
         LevelObjectiveAdd(OBJ_ELIMINATE_GABREK, -1);
@@ -869,7 +869,7 @@ void iBaseext2Init(s32 mode) {
     InterfaceStartCountdownAfterGameCam(0xB4, 0, Baseext2CountdownExpired);
     ParticleStartSnow();
     ParticleInitBreath();
-    SaveObjectivesNTimersReinit(&baseextObjectives, 0);
+    SaveObjectivesNTimersReinit(&baseextObjectives, NULL);
     skipIntroMovie = mode == 3;
     BaseextSetAlert((s32)gObjPlayer);
     LevelObjectiveAdd(OBJ_ESCAPE_GATE, -1);
@@ -1044,7 +1044,7 @@ void iBunkerInit(s32 mode) {
     missilesIndexed = 0;
     missileHitWarned = 0;
     baseextObjectives.primaryTexts[4] = missilesObjectiveText;
-    SaveObjectivesNTimersReinit(&baseextObjectives, (s32)&alertTime);
+    SaveObjectivesNTimersReinit(&baseextObjectives, (s32 *)&alertTime);
     SysStopSong(0, SND_WIND);
     skipIntroMovie = mode == 3;
     BaseextSetAlert((s32)gObjPlayer);

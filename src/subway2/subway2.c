@@ -312,7 +312,7 @@ void iSubway2Init(s32 mode) {
     mCountdownRunning = 0;
     mHazmatActive = 0;
     InterfaceViralRadarInit();
-    SaveObjectivesNTimersReinit(&mObjectives, 0);
+    SaveObjectivesNTimersReinit(&mObjectives, NULL);
     if (gObjectives->unk18 == 0) {
         LevelObjectiveAdd(OBJ_ELIMINATE_RHOEMER, -1);
     }

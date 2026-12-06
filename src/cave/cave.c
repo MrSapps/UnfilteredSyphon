@@ -385,7 +385,7 @@ void iCaveInit(void) {
     fallingLanded = 0;
     powerRerouted = 0;
     lockedHintPlayed = 0;
-    SaveObjectivesNTimersReinit(&caveObjectives, 0);
+    SaveObjectivesNTimersReinit(&caveObjectives, NULL);
     if (gObjectives->unk18 == 0) {
         LevelObjectiveAdd(OBJ_FIND_SILO, -1);
     }
@@ -425,7 +425,7 @@ static void *Cave2UseString(s16 id, s16 kind) {
 void iCave2Init(void) {
     fallingTriggered = 1;
     fallingLanded = 0;
-    SaveObjectivesNTimersReinit(&caveObjectives, 0);
+    SaveObjectivesNTimersReinit(&caveObjectives, NULL);
     LevelObjectiveAdd(OBJ_FIND_SILO, -1);
     LevelSetEOLCallback(Cave2EOLCallback);
     SetUseStringCallback(Cave2UseString);
@@ -721,7 +721,7 @@ void iSiloInit(void) {
     missileHitWarned = 0;
     commandDoorId = -1;
     bossDeathCamId = -1;
-    SaveObjectivesNTimersReinit(&siloObjectives, (s32)&timer);
+    SaveObjectivesNTimersReinit(&siloObjectives, &timer);
     if (gObjectives->unk18 == 0) {
         LevelObjectiveAdd(OBJ_RETRIEVE_CODES, -1);
         LevelObjectiveAdd(OBJ_ACCESS_COMPUTER, -1);

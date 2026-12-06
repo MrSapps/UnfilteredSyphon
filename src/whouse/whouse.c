@@ -171,7 +171,7 @@ void iInwhouseInit(s32 mode) {
     InterfaceStartCountdownAfterGameCam(INWHOUSE_SECONDS, 0, InwhouseTimerEndCallback);
     gLevelAlerted = 1;
     npcSetLevelAlert();
-    SaveObjectivesNTimersReinit(&mInwhouseObjectives, 0);
+    SaveObjectivesNTimersReinit(&mInwhouseObjectives, NULL);
     LevelObjectiveAdd(OBJ_FIND_ELEVATOR, -1);
     if (gObjectives != NULL) {
         count = gObjectives->count;
@@ -336,7 +336,7 @@ void iWhouseInit(void) {
     gLevelAlerted = 1;
     npcSetLevelAlert();
     mWhouseObjectives.primaryTexts[OBJ_TAG_CACHES] = mCachesObjectiveText;
-    SaveObjectivesNTimersReinit(&mWhouseObjectives, 0);
+    SaveObjectivesNTimersReinit(&mWhouseObjectives, NULL);
     if (gObjectives->unk18 == 0) {
         LevelObjectiveAdd(OBJ_INTERROGATE_ERIKSON, -1);
         LevelObjectiveAdd(OBJ_FENCES_OFF, -1);

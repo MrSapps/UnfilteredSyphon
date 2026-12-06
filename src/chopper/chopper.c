@@ -1483,7 +1483,7 @@ void iChopperLevelInit(void) {
     chopperId = -1;
     ParticleInitBreath();
     gBriefings = &chopperPreSwitchBriefings;
-    SaveObjectivesNTimersReinit(&mObjectives, 0);
+    SaveObjectivesNTimersReinit(&mObjectives, NULL);
     if (gObjectives->unk18 == 0) {
         LevelObjectiveAdd(OBJ_DISABLE_RADAR, -1);
     }

@@ -961,7 +961,7 @@ void iSubwayInit(void) {
     fogOut = -1;
     InterfaceViralRadarInit();
     TrainSystemInit(0x1680, 0x1680, 0x78, 0xD, 6);
-    SaveObjectivesNTimersReinit(&mSubwayObjectives, 0);
+    SaveObjectivesNTimersReinit(&mSubwayObjectives, NULL);
     i = 0;
     if (gObjectives->unk18 == 0) {
         LevelObjectiveAdd(OBJ_KRAVITCH_COMM_ARRAY, -1);
@@ -1389,7 +1389,7 @@ void iSubway3Init(s32 mode) {
     mPlatformNormal.vy = 0;
     mPlatformNormal.vz = 0x7C8C;
     GTEMath_VectorNormal(&mPlatformNormal, &mPlatformNormal);
-    SaveObjectivesNTimersReinit(&mSubway3Objectives, 0);
+    SaveObjectivesNTimersReinit(&mSubway3Objectives, NULL);
     LevelObjectiveAdd(OBJ_ELIMINATE_ARAMOV, -1);
     if (gObjectives != NULL) {
         gObjectives->unk24 |= 1 << OBJ_ELIMINATE_ARAMOV;
