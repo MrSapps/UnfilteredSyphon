@@ -562,9 +562,381 @@ void GameCameraUpdateLeadOffset(void) {
 }
 
 
+static inline void iVecSet(VECTOR32 *out, s32 x, s32 y, s32 z) {
+    out->vx = x;
+    out->vy = y;
+    out->vz = z;
+}
+
 /* Switches the camera to a mode: its view (offsets, distance, fov, angle limits and
  * springs), lead/watch frames and, for scripted modes, the script placement. */
+#ifdef NON_MATCHING
+static const VECTOR32 mGameCamMaskY = { 0, 1, 0, 0 };
+/* the eye springs at 3/4 the gain across (x/z) outside the look/aim/sniper views */
+static const VECTOR32 mGameCamGainScale = { 0xC00, 0x1000, 0xC00, 0 };
+
+/* The lead frame's facing direction (column 2), y up. */
+static inline void iLeadFacing(GameCamModeInfo *info, VECTOR32 *out) {
+    out->vx = info->leadFrame->m[0][2];
+    out->vy = info->leadFrame->m[1][2];
+    out->vz = info->leadFrame->m[2][2];
+    out->vy = -out->vy;
+}
+
+/* The gobj's display frame, if it has one. */
+#define GOBJ_FRAME(gobj, out)                     \
+    if ((gobj) != NULL && (gobj)->anim != NULL) { \
+        (out) = (gobj)->anim->frame;              \
+    }
+
+/* Scales a positive gain component by a 20.12 factor. */
+#define GAIN_SCALE(g, s)        \
+    if ((g) > 0) {              \
+        (g) = FIX12((g) * (s)); \
+    }
+
+s32 GameCameraApplyMode(s32 mode, u8 on, s32 cut) {
+    s32 oldMode = mGameCam.mode;
+    GameCamModeInfo *info = &mGameCam.modes[mode];
+    GameCamView *view = &mGameCam.views[info->view];
+    VECTOR32 yawMaxVel = mGameCamZero;
+    VECTOR32 mask = mGameCamZero;
+    s32 distance = view->distance; /* the fixed script placements zero it for this call */
+    VECTOR32 angleMaxAccel;
+    VECTOR32 goal;
+    VECTOR32 vec;
+    VECTOR32 ones; /* also the current angle in the look modes */
+    VECTOR32 dir;
+    VECTOR32 lead;
+    VECTOR32 *gainScale;
+    VECTOR32 watch; /* the watch point's gain, max acceleration and max velocity: the x values */
+
+    mask.vx = 1;
+    mask.vy = 1;
+    mask.vz = 1;
+    mGameCam.scriptType = GAMECAM_SCRIPT_NONE;
+
+    /* the view's yaw/pitch range */
+    CAM->access.vec = view->angleMax;
+    CAM->access.mask = mask;
+    CAM->access.apply = 1;
+    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_MAX);
+    CAM->access.vec = view->angleMin;
+    CAM->access.mask = mask;
+    CAM->access.apply = 1;
+    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_MIN);
+
+    /* a position slot overrides the mode's lead position (and moves posFrame there) */
+    if (mGameCam.slotList != NULL) {
+        mGameCam.modes[mode].lead = ((GameCamSlot *)mGameCam.slotList->data)->pos;
+        if (mGameCam.posFrame.pos.pad == 0) { /* pad: the real EGSFrame's hierarchy node */
+            mGameCam.posFrame.pos.vx = mGameCam.modes[mode].lead.vx;
+            mGameCam.posFrame.pos.vy = -mGameCam.modes[mode].lead.vy;
+            mGameCam.posFrame.pos.vz = mGameCam.modes[mode].lead.vz;
+        } else {
+            EGSFrameSetPosition(&mGameCam.posFrame, 0, &mGameCam.modes[mode].lead);
+        }
+    }
+
+    angleMaxAccel.vx = -1;
+    angleMaxAccel.vy = -1;
+    angleMaxAccel.vz = -1;
+    switch (mode) {
+    case GAMECAM_MODE_FIXED:
+    case GAMECAM_MODE_INTERACTION:
+        /* look from the fixed frame at the primary */
+        info->leadFrame = mGameCam.fixedFrame;
+        GOBJ_FRAME(mGameCam.primary, info->watchFrame);
+        if (mode == GAMECAM_MODE_FIXED) {
+            angleMaxAccel.vx = 0xB60B;
+            angleMaxAccel.vy = 0xB60B;
+            angleMaxAccel.vz = -1;
+        }
+        break;
+
+    case GAMECAM_MODE_TARGET:
+    case GAMECAM_MODE_SCRIPTED:
+        /* follow the primary, watch the target */
+        GOBJ_FRAME(mGameCam.primary, info->leadFrame);
+        GOBJ_FRAME(mGameCam.target, info->watchFrame);
+        angleMaxAccel.vx = 0xB60B;
+        angleMaxAccel.vy = 0xB60B;
+        angleMaxAccel.vz = -1;
+        break;
+
+    case GAMECAM_MODE_LOOK:
+    case GAMECAM_MODE_AIM:
+    case GAMECAM_MODE_SNIPER:
+    case GAMECAM_MODE_GRENADE:
+        /* from the primary, no watch frame: pitch from the view, yaw along its facing */
+        GOBJ_FRAME(mGameCam.primary, info->leadFrame);
+        info->watchFrame = NULL;
+        mask.vx = 1;
+        mask.vy = 0;
+        mask.vz = 0;
+        if (mode == GAMECAM_MODE_GRENADE) {
+            goal.vx = view->angle.vx;
+        } else {
+            mask.vx = 1;
+            mask.vy = 0;
+            mask.vz = 0;
+            GAMECAM_MOVE_CURRENT(CAM->move[CAMERA_MOVE_ANGLE], ones);
+            /* the view's pitch only if the current one is close to it */
+            if (ABS(view->angle.vx - ones.vx) <= 0x140) {
+                goal.vx = view->angle.vx;
+            } else {
+                goal.vx = ones.vx;
+            }
+            iLeadFacing(info, &dir);
+            lead.vy = ratan2(dir.vx, dir.vz);
+            EGSGeometryFIX_VectorGetAngleFromXZPlane(&dir, &lead.vx);
+            lead.vz = 0;
+            goal.vy = lead.vy;
+        }
+        CAM->access.vec = goal;
+        CAM->access.mask = mask;
+        CAM->access.apply = 1;
+        CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_GOAL);
+        break;
+
+    case GAMECAM_MODE_DEATH:
+        /* the placement GameCameraSetMode stored for the mode */
+        mGameCam.scriptType = mGameCam.modes[mode].scriptType;
+        mGameCam.primary = mGameCam.modes[mode].primary;
+        mGameCam.target = mGameCam.modes[mode].target;
+        lead = mGameCam.modes[mode].lead;
+        goal = mGameCam.modes[mode].watch;
+        mGameCam.cut = mGameCam.modes[mode].cut;
+        switch (mGameCam.modes[mode].scriptType) {
+        case GAMECAM_SCRIPT_FOLLOW:
+            /* follow the primary, yaw/pitch along the watch direction */
+            mGameCam.target = NULL;
+            GOBJ_FRAME(mGameCam.primary, info->leadFrame);
+            info->watchFrame = NULL;
+            vec.vx = 1;
+            vec.vy = 1;
+            vec.vz = 0;
+            CAM->access.vec = goal;
+            CAM->access.mask = vec;
+            CAM->access.apply = 1;
+            CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET_DIRECTION, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_GOAL);
+            break;
+        case GAMECAM_SCRIPT_FIXED:
+            /* look from lead at the primary */
+            mGameCam.target = NULL;
+            info->leadFrame = &mGameCam.posFrame;
+            GOBJ_FRAME(mGameCam.primary, info->watchFrame);
+            EGSFrameSetPosition(&mGameCam.posFrame, 0, &lead);
+            view->distance = 0;
+            break;
+        case GAMECAM_SCRIPT_HOLD:
+            /* stand at lead, looking along the watch direction */
+            mGameCam.primary = NULL;
+            mGameCam.target = NULL;
+            info->leadFrame = &mGameCam.posFrame;
+            info->watchFrame = NULL;
+            EGSFrameSetPosition(&mGameCam.posFrame, 0, &lead);
+            vec.vx = 1;
+            vec.vy = 1;
+            vec.vz = 0;
+            CAM->access.vec = goal;
+            CAM->access.mask = vec;
+            CAM->access.apply = 1;
+            CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET_DIRECTION, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_GOAL);
+            view->distance = 0;
+            break;
+        case GAMECAM_SCRIPT_ORBIT:
+            mGameCam.target = NULL;
+            GOBJ_FRAME(mGameCam.primary, info->leadFrame);
+            info->watchFrame = NULL;
+            break;
+        }
+        break;
+
+    case GAMECAM_MODE_FIXED_DIRECTION:
+        /* keep the camera's current yaw */
+        vec = mGameCamMaskY;
+        CameraAccessFrameInfo(CAM, CAMERA_ACCESS_GET, CAMERA_FRAME_SELF, CAMERA_FRAME_FIELD_ANGLE);
+        goal = CAM->access.vec;
+        CAM->access.vec = goal;
+        CAM->access.mask = vec;
+        CAM->access.apply = 1;
+        CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_GOAL);
+        /* fall through */
+    default:
+        /* follow and watch the primary */
+        GOBJ_FRAME(mGameCam.primary, info->leadFrame);
+        info->watchFrame = info->leadFrame;
+        if (mode == GAMECAM_MODE_HANG || mode == GAMECAM_MODE_ELEVATOR) {
+            /* pitch from the view */
+            mask.vx = 1;
+            mask.vy = 0;
+            mask.vz = 0;
+            CAM->access.vec = view->angle;
+            CAM->access.mask = mask;
+            CAM->access.apply = 1;
+            CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_GOAL);
+            if (mode == GAMECAM_MODE_HANG) {
+                angleMaxAccel.vx = -1;
+                angleMaxAccel.vy = 0x38E38;
+                angleMaxAccel.vz = -1;
+            }
+        } else {
+            angleMaxAccel.vx = 0xB60B;
+            angleMaxAccel.vy = -1;
+            angleMaxAccel.vz = -1;
+        }
+        break;
+
+    case GAMECAM_MODE_SNAP_TO_WALL:
+        break;
+    }
+
+    mask.vx = 1;
+    mask.vy = 1;
+    mask.vz = 0;
+    CAM->access.vec = angleMaxAccel;
+    CAM->access.mask = mask;
+    CAM->access.apply = 1;
+    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_MAX_ACCEL);
+
+    mGameCam.mode = mode;
+    CameraSetLeadFrame(CAM, info->leadFrame, &view->lead);
+    CameraSetWatchFrame(CAM, info->watchFrame, &view->watch);
+
+    /* the view's goals; coming out of a script camera they apply at once */
+    mask.vx = 1;
+    mask.vy = 1;
+    mask.vz = 1;
+    CAM->access.vec = view->offset;
+    CAM->access.mask = mask;
+    CAM->access.apply = 1;
+    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_LEAD_OFFSET, CAMERA_MOVE_FIELD_GOAL);
+    if (oldMode == GAMECAM_MODE_SCRIPTED) {
+        CAM->access.vec = view->offset;
+        CAM->access.mask = mask;
+        CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_LEAD_OFFSET, CAMERA_MOVE_FIELD_CURRENT);
+    }
+    mask.vx = 1;
+    mask.vy = 1;
+    mask.vz = 1;
+    CAM->access.vec = view->angle;
+    CAM->access.mask = mask;
+    CAM->access.apply = 1;
+    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_VIEW_ANGLE, CAMERA_MOVE_FIELD_GOAL);
+    if (oldMode == GAMECAM_MODE_SCRIPTED) {
+        CAM->access.vec = view->angle;
+        CAM->access.mask = mask;
+        CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_VIEW_ANGLE, CAMERA_MOVE_FIELD_CURRENT);
+    }
+    CAM->access.vec.vx = view->distance;
+    CAM->access.apply = 1;
+    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_DISTANCE, CAMERA_MOVE_FIELD_GOAL);
+    if (oldMode == GAMECAM_MODE_SCRIPTED) {
+        CAM->access.vec.vx = view->distance;
+        CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_DISTANCE, CAMERA_MOVE_FIELD_CURRENT);
+    }
+    if (view->fov >= 0) {
+        CAM->access.vec.vx = view->fov;
+        CAM->access.apply = 1;
+        CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_FOV, CAMERA_MOVE_FIELD_GOAL);
+    }
+
+    /* yaw speed limit */
+    yawMaxVel.vy = view->yawMaxVel;
+    mask.vx = 0;
+    mask.vy = 1;
+    mask.vz = 0;
+    CAM->access.vec = yawMaxVel;
+    CAM->access.mask = mask;
+    CAM->access.apply = 1;
+    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_MAX_VEL);
+
+    /* springs: position and eye per axis (the eye's gain scaled), the watch point with
+     * the x values on every axis */
+    mask.vx = 1;
+    mask.vy = 1;
+    mask.vz = 1;
+    goal = mGameCamGainScale;
+    if (mode == GAMECAM_MODE_AIM || mode == GAMECAM_MODE_SNIPER || mode == GAMECAM_MODE_LOOK) {
+        gainScale = NULL;
+    } else {
+        gainScale = &goal;
+    }
+    iVecSet(&watch, view->spring.gain.vx, view->spring.maxAccel.vx, view->spring.maxVel.vx);
+
+    if (&view->spring.gain != NULL) {
+        CAM->access.vec = view->spring.gain;
+        CAM->access.mask = mask;
+        CAM->access.apply = 1;
+        CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_POS, CAMERA_MOVE_FIELD_GAIN);
+        vec = view->spring.gain;
+        if (gainScale != NULL) {
+            GAIN_SCALE(vec.vx, gainScale->vx);
+            GAIN_SCALE(vec.vy, gainScale->vy);
+            GAIN_SCALE(vec.vz, gainScale->vz);
+        }
+        CAM->access.vec = vec;
+        CAM->access.mask = mask;
+        CAM->access.apply = 1;
+        CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_EYE, CAMERA_MOVE_FIELD_GAIN);
+    }
+    ones = mGameCamOnes;
+    vec.vx = watch.vx;
+    vec.vy = watch.vx;
+    vec.vz = watch.vx;
+    CAM->access.vec = vec;
+    CAM->access.mask = ones;
+    CAM->access.apply = 1;
+    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_WATCH, CAMERA_MOVE_FIELD_GAIN);
+
+    if (&view->spring.maxAccel != NULL) {
+        CAM->access.vec = view->spring.maxAccel;
+        CAM->access.mask = mask;
+        CAM->access.apply = 1;
+        CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_POS, CAMERA_MOVE_FIELD_MAX_ACCEL);
+        CAM->access.vec = view->spring.maxAccel;
+        CAM->access.mask = mask;
+        CAM->access.apply = 1;
+        CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_EYE, CAMERA_MOVE_FIELD_MAX_ACCEL);
+    }
+    ones = mGameCamOnes;
+    vec.vx = watch.vy;
+    vec.vy = watch.vy;
+    vec.vz = watch.vy;
+    CAM->access.vec = vec;
+    CAM->access.mask = ones;
+    CAM->access.apply = 1;
+    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_WATCH, CAMERA_MOVE_FIELD_MAX_ACCEL);
+
+    if (&view->spring.maxVel != NULL) {
+        CAM->access.vec = view->spring.maxVel;
+        CAM->access.mask = mask;
+        CAM->access.apply = 1;
+        CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_POS, CAMERA_MOVE_FIELD_MAX_VEL);
+        CAM->access.vec = view->spring.maxVel;
+        CAM->access.mask = mask;
+        CAM->access.apply = 1;
+        CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_EYE, CAMERA_MOVE_FIELD_MAX_VEL);
+    }
+    ones = mGameCamOnes;
+    vec.vx = watch.vz;
+    vec.vy = watch.vz;
+    vec.vz = watch.vz;
+    CAM->access.vec = vec;
+    CAM->access.mask = ones;
+    CAM->access.apply = 1;
+    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_WATCH, CAMERA_MOVE_FIELD_MAX_VEL);
+
+    if ((u8)cut == 1) {
+        GameCameraRequestCut();
+    }
+    view->distance = distance;
+    return 1;
+}
+#else
 INCLUDE_ASM("asm/main/nonmatchings/gamecam", GameCameraApplyMode);
+#endif
 
 /* Turns a mode on or off; returns 1 with the highest active mode's slot in *top when
  * mode is (or was) the one that counts. */
@@ -2919,12 +3291,6 @@ void CAMERAObjDispatch(SysMsg *msg) {
         }
         break;
     }
-}
-
-static inline void iVecSet(VECTOR32 *out, s32 x, s32 y, s32 z) {
-    out->vx = x;
-    out->vy = y;
-    out->vz = z;
 }
 
 /* An object's facing direction (frame column 2), y up. */
