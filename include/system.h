@@ -214,108 +214,43 @@ extern s32 gExeTick; /* game ticks while the game is running */
  * word aligned) and so must not see this one.
  */
 #ifndef SAVE_C
-extern u8 gContinueLevel[];
 #endif
 extern u8 gLevelReady;
-extern u8 gInEOLState;
 extern u8 mDebugWindow;
 
 void SysHalt(u8 mode);
 void SysStatePush(int state);
 void SysStatePop(void);
-void SysStopSound(void);
-void SysStopAllSongs(void);
 void SysPostMessage(u8 id, u8 priority, s32 from, s32 to, s32 d0, s32 d1, s32 d2, s32 d3);
 s32 SysLoadOverlay(char *name, u8 *addr, u8 viaBuffer);
 void SysLoadTextureCacheOverlay(char *name, u8 arg1);
 
 /* EGS file API; open/read return 0 on success. */
-s32 EGSFileOpen(char *path, s32 *file);
-void EGSFileGetBufferSize(s32 file, u32 *size);
-s32 EGSFileRead(s32 file, void *buf, u32 size, s32 *nread);
-void EGSFileClose(s32 *file);
-void *EGSMemMalloc(u32 size);
-void EGSMemRegisterVariableOverlayEnd(void *end);
 int sprintf(char *, const char *, ...);
 int DrawSync(int);
 int SysIsPaused(void);
 
-extern char *gLevelNames[];
 
 #define ABS(x) ((x) < 0 ? -(x) : (x))
 
-void SysSoundSetMasterVolume(s32 channel, s32 vol);
-s32 SysSoundGetMasterVolume(s32 channel);
-void GameSysSetLetterBoxMode(u32 mode);
-void InterfaceForceOff(void);
-void EGSDisplayFadeOff(void);
 int strcmp(const char *, const char *);
 char *strcpy(char *, const char *);
-void EGSDisplayFade(s32 dir, s32 speed, void (*done)(void));
-void SysStopXA(void);
 void SysStreamTextureCacheOverlay(char *name, void (*done)(s32));
-s32 StreamOverlay(char *path, void *dst, s32 size, u32 tag, void (*done)(s32));
 void StallFadeCallback(void);
-void SysPauseSound(u8 pause);
-void StreamSynchronous(void);
-void EGSDisplayStopLevel(void);
-void EGSMemSetHeap(void *heap);
-void EGSDisplayResetOTs(void);
-void EGSDisplayMalloc(u32 size);
-u32 EGSMemAvail(void);
 void SysMenuStallDone(void);
 void SysStall(char *overlay, s32 fadeSpeed, void (*callback)(void));
-extern void *gLevelRestartHeap;
 extern struct GameObjectRuntime *gObjPlayer; /* the player object */
 void StallOverlayCallback(void);
-void EGSDisplayMovieMalloc(void *buf, s32 size);
-void SysSetMusicExciteLevel(u8 level);
-void EGSDisplayFlush(void);
-void EGSDeviceGraphicsSetResolution(s32 w, s32 h);
-void EGSDisplayAddMovie(void *camera, s32 arg1);
-void PrepareMovieSound(void);
-u8 StreamLock(void);
-u8 SysSoundIsXAPlaying(void);
 void SysStopMovie(void);
 void SysPlayMovieCB(void);
-void EGSDisplayFadeFull(void);
-void EGSDeviceGraphicsSetColorMode(s32 mode);
 /* movie.ovl */
-s32 MovieSetStreamBufferNumSectors(s32 sectors);
-s32 MovieSetDoubleDecodeBuffers(u8 on);
-s32 MovieOpen(char *path, s32 arg1, s32 arg2, s32 arg3, void (*done)(void), void *buf, s32 bufSize);
-s32 MovieClose(void); /* falls off the end; callers use the junk result */
-void EGSDisplayDeleteMovie(void *camera);
-void EGSDisplayQueueInterrupt(void (*fn)(), s32 delay, s32 arg);
-void StreamVramPage(s32 page, s32 arg1);
-void GameSysEOL(void);
 void SysMovieFadeInDone(void);
 
 #define SYS_MOVIE_VRAM_PAGES 12
 extern u8 mMovieVramPages[SYS_MOVIE_VRAM_PAGES]; /* texture pages the movie decoder overwrites */
 extern u8 gTexturePageMap[];
 
-void UnpauseTerrainStream(void);
-void PauseTerrainStream(void);
-void TerrainUpdateActivation(s32);
-void GameSysTableHook(void);
-void SYSCasInit(void);
-void SYSCameraInit(void);
-void SYSMovementInit(void);
-void SYSGameInit(void);
-void ShadowInit(void);
 
-void EGSDebugInit(s32);
-u32 EGSMemInit(u32 top);
-s32 EGSDeviceGraphicsInit(s32 w, s32 h, s32);
-s32 EGSDeviceCounterInitSystemClock(void);
-s32 EGSDeviceCdInit(void);
-s32 EGSDeviceControllerInit(void);
-s32 EGSDeviceControllerVibrate(s32 cmd, s32 value, s32 ticks);
-void EGSDeviceRender(void);
-void EGSDisplayInit();
-void EGSDisplayReinitCameras(void);
-void EGSMiscMemcpy(void *dst, void *src, s32 words);
 void BreakDraw(void);
 
 extern u8 gSystemStopDebugDisplay;
@@ -326,5 +261,12 @@ void SysInit(u8 mode);
 void SysPlayMovie(MovieInfo *info);
 void SysSaveScreen(void);
 void SysStallCheck(void);
+
+/* Defined in system.c */
+void SysChangeLevel(u32 level);
+void SysExeTickQueueTimer(void (*callback)(s32), s32 ticks, s32 arg);
+s32 SysLoadData(char *name, void **buf, s32 size);
+
+extern u8 gInEOLState;
 
 #endif /* SYSTEM_H */

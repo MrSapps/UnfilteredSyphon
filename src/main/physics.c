@@ -2,15 +2,13 @@
 #include "gobj.h"
 #include "system.h"
 #include "physics.h"
+#include "egsgeom.h"
+#include "egsmath.h"
+#include "egsmem.h"
 
 /* .data (docs/data_migration.md) */
 VECTOR gPhysicsGravityAcceleration = { 0, -10518, 0, 0 }; /* added to accel each tick */
 
-s32 EGSMathFIXMul(s32 a, s32 b);
-s32 EGSMathFIXDiv(s32 a, s32 b);
-void EGSMath_VectorModulus(VECTOR *v, s32 *out);
-void EGSMath_VectorNegate(VECTOR *v, VECTOR *out);
-void EGSGeometry_VectorProjectOnPlane(VECTOR *v, VECTOR *normal, VECTOR *out);
 
 #define VECTOR_IS_ZERO(v) ((v)->vx == 0 && (v)->vy == 0 && (v)->vz == 0)
 

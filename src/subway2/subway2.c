@@ -7,6 +7,14 @@ static const char mEmptyString[] = "";
 #include "strings.h"
 #include "weapon.h"
 #include "sound.h"
+#include "damage.h"
+#include "interface.h"
+#include "npc.h"
+#include "object.h"
+#include "pickup.h"
+#include "save.h"
+#include "text.h"
+#include "player.h"
 
 /*
  * SUBWAY2: the collapsed terminal. Take the C4 from the explosives cache and plant it on the
@@ -115,7 +123,6 @@ static void Subway2DamagedCallback(s16 id, s16 by) {
     }
 }
 
-/* The original calls ObjectBombDeath with only three arguments (level.h has a fourth). */
 static void Subway2DestroyedCallback(s16 id, s16 by) {
     GameObjectRuntime *rt;
     s16 type;
@@ -128,7 +135,7 @@ static void Subway2DestroyedCallback(s16 id, s16 by) {
         }
     } else if (type == GOBJ_TYPE_BOMB) {
         if (!(rt->flags1 & GOBJ_FLAG1_DEFUSED)) {
-            ((void (*)(s32, s32, s32))ObjectBombDeath)(1, XA_BOMB_DETONATED, 0);
+            ObjectBombDeath(1, XA_BOMB_DETONATED, 0);
         }
     } else if (type == SUBWAY2_TYPE_PASSAGE) {
         if (rt->flags0 & GOBJ_FLAG0_USED) {
@@ -145,7 +152,7 @@ static s32 Subway2EOLCallback(void) {
         ret = 1;
         SysPlayXA(XA_SUBWAY2_DONE, 0, 1);
     } else {
-        ((void (*)(s32, s32, s32))ObjectBombDeath)(1, XA_SUBWAY2_LEFT_EARLY, 1);
+        ObjectBombDeath(1, XA_SUBWAY2_LEFT_EARLY, 1);
         ret = 0;
     }
     return ret;
@@ -222,7 +229,7 @@ static s32 Subway2QuipObjectCallback(s16 id) {
             info = &gameObjectsInfo[(s16)ref];
             if (info->flags24 & GOBJ_INFO_USED) {
                 ret = 0;
-            } else if (!gPlayerFlashlight) {
+            } else if (!gPlayerFlashlight.on) {
                 ret = 0;
             }
         } else if (type == GOBJ_TYPE_BOMB) {

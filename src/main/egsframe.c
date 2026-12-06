@@ -4,28 +4,9 @@
 #include "egsframe.h"
 #include "egsmath.h"
 #include "egsgeom.h"
+#include "egsmem.h"
 
 /* Not in egsframe.h while other TUs declare them returning void */
-int EGSFrameCreate(EGSFrame **out);
-int EGSFrameCreateWithNode(EGSFrame **out, EGSFrame *parent);
-int EGSFrameGetMatrix(EGSFrame *frame, EGSFrame *ref, MATRIX *out);
-int EGSFrameRotateLocalYXZ(EGSFrame *frame, VECTOR *rot);
-int EGSFrameSetRotationParentYXZ(EGSFrame *frame, VECTOR *rot);
-int EGSFrameSetRotationYXZ(EGSFrame *frame, EGSFrame *ref, VECTOR *rot);
-int EGSFrameSetRotationMatrix(EGSFrame *frame, EGSFrame *ref, MATRIX *m);
-int EGSFrameSetMatrix(EGSFrame *frame, EGSFrame *ref, MATRIX *m);
-int EGSFrameGetOrientation(EGSFrame *frame, EGSFrame *ref, VECTOR *out);
-int EGSFrameGetPosition(EGSFrame *frame, EGSFrame *ref, VECTOR *out);
-int EGSFrameSetPosition(EGSFrame *frame, EGSFrame *ref, VECTOR *pos);
-int EGSFrameGetLocalY(EGSFrame *frame, EGSFrame *ref, VECTOR *out);
-int EGSFrameGetLocalZ(EGSFrame *frame, EGSFrame *ref, VECTOR *out);
-int EGSFrameGetLocalAxes(EGSFrame *frame, EGSFrame *ref, VECTOR *x, VECTOR *y, VECTOR *z);
-int EGSFrameSetLocalAxes(EGSFrame *frame, EGSFrame *ref, VECTOR *x, VECTOR *y, VECTOR *z);
-int EGSFrameLookAt(EGSFrame *frame, EGSFrame *target, s32 arg2);
-int EGSFrameSetOrientation(EGSFrame *frame, EGSFrame *ref, VECTOR *dir, s32 roll);
-int EGSFrameLookAtPoint(EGSFrame *frame, EGSFrame *ref, VECTOR *point, s32 arg3);
-int EGSFrameTransformPoint(VECTOR *in, EGSFrame *frame, EGSFrame *ref, VECTOR *out);
-int EGSFrameTransformVector(VECTOR *in, EGSFrame *frame, EGSFrame *ref, VECTOR *out);
 int EGSFrameTransformSegment(EGSSegment *in, EGSFrame *frame, EGSFrame *ref, EGSSegment *out);
 int EGSFrameTransformLine(EGSSegment *in, EGSFrame *frame, EGSFrame *ref, EGSSegment *out);
 int EGSFrameTransformRay(EGSSegment *in, EGSFrame *frame, EGSFrame *ref, EGSSegment *out);

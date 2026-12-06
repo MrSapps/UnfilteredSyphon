@@ -2,6 +2,7 @@
 #define SOUND_H
 
 #include "common.h"
+#include "gameobj.h"
 
 /* XA speech lines (global track numbers, SysPlayXA) named so far */
 enum {
@@ -81,5 +82,26 @@ void SysInitMenuSoundBank(void);
 void SysSoundPlayPeriodicSong(s32 song, s32 arg1);
 void SysSoundSetShootingExciteLevel(void);
 s32 WhereIsThisFilePlease(char *name);
+void SndSysCheckXADoneCallback(void (*done)(void));
+void SoundPlayXACASAnimCB(s32 id, s32 event);
+void SoundProcessThreat(GameObjectRuntime *player);
+void SysInitSound(char *path, s32 arg1, void *unused2, s32 unused3);
+void SysPauseSound(u8 pause);
+s16 SysPlaySong(s32 type, s32 song, s32 arg2, s32 arg3);
+void SysPlayWpnSnd(s32 type, s32 song, s32 src, s32 variant);
+void SysPlayXA(s32 track, GameObjectRuntime *src, s32 queue);
+void SysSetMusicExciteLevel(u8 level);
+void SysSetSongVolPan(s32 type, s32 song, GameObjectRuntime *src, s32 newVol, s32 newPan);
+s32 SysSoundGetMasterVolume(s32 which);
+u8 SysSoundIsXAPlaying(void);
+s32 SysSoundPlayQueuedXA(s32 msg, s32 id);
+void SysSoundPlayRandXA(XARandTable *table);
+void SysSoundQueueXA(s32 level, s32 index);
+void SysSoundSetChaseExciteLevel(u8 level);
+void SysSoundSetMasterVolume(s32 which, s32 vol);
+void SysStopAllSongs(void);
+void SysStopSong(s32 type, s32 song);
+void SysStopSound(void);
+void SysStopXA(void);
 
 #endif /* SOUND_H */

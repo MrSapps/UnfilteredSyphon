@@ -4,6 +4,8 @@
 #include "common.h"
 #include "egsmath.h"
 #include "egsframe.h"
+#include "collision.h"
+#include "egsanim.h"
 
 struct GameObjectRuntime;
 
@@ -121,6 +123,23 @@ typedef struct LOSAnim {
 #define LOS_ANIM_BULLETS 0x4 /* CobjAddCollisionBoxGobj bullets: blocks and pushes */
 #define LOS_ANIM_ON_TRIANGLE 0x80 /* friendly.c: the ground face is a triangle */
 
+/* Terrain face as the line of sight tests it */
+typedef struct LOSTerrFace {
+    /* 0x00 */ union {
+        s32 flags; /* negative: a quad */
+        struct {
+            s16 unk00;
+            s16 material; /* low 6 bits: surface damage fx */
+        } half;
+    } hdr;
+    /* 0x04 */ u8 unk04[3];
+    /* 0x07 */ u8 v0;
+    /* 0x08 */ u8 v3;
+    /* 0x09 */ u8 unk09;
+    /* 0x0A */ u8 v1;
+    /* 0x0B */ u8 v2;
+} LOSTerrFace;
+
 /* Line of sight hit (0x50 bytes, losHitArray). */
 typedef struct LOSHit {
     /* 0x00 */ s32 unk00;
@@ -131,7 +150,10 @@ typedef struct LOSHit {
     /* 0x20 */ VECTOR point;
     /* 0x30 */ u8 unk30[0x18];
     /* 0x48 */ LOSAnim *owner;
-    /* 0x4C */ CobjInfo *node; /* the list entry hit (LOS_HIT_TERRAIN: the LOSTerrFace) */
+    /* 0x4C */ union {
+        CobjInfo *node;    /* the list entry hit (LOS_HIT_GOBJ, LOS_HIT_WINDOW) */
+        LOSTerrFace *face; /* LOS_HIT_TERRAIN */
+    } u;
 } LOSHit; /* size 0x50 */
 
 /* LOSHit.type: the TerrSector list the hit came from */
@@ -143,7 +165,7 @@ typedef struct LOSHit {
 
 /* Terrain sector (gTerrSector[], 0x3C bytes) with its collision state. */
 typedef struct TerrSector {
-    /* 0x00 */ void *anim;
+    /* 0x00 */ struct EGSAnim *anim; /* the sector's display anim (SetupTerrain) */
     /* 0x04 */ void *parts[4]; /* the streamed 64K segments of the sector's EMD (terrain.c) */
     /* 0x14 */ void *collisionModel;
     /* 0x18 */ u8 unk18;
@@ -166,7 +188,6 @@ typedef struct TerrSector {
 
 extern TerrSector gCobjDummySector_RotBox; /* rotated boxes */
 extern TerrSector gCobjDummySector_Gobj;   /* game object boxes and windows */
-extern TerrSector *gTerrSector;
 
 /* Defined in cobj.c */
 extern CobjInfo *sectorCobj;
@@ -181,5 +202,21 @@ extern CobjInfo dummyCobjInfo;
 extern s32 losWindowCount;
 s32 CobjLoop(CobjQuery *q);
 void InitBxv2(CobjBxv *bxv, CobjBounds *bounds, s32 pad);
+s32 CobjAddBulletCollisionBoxGobj(Gobj *gobj, u8 arg1, s32 arg2, u8 arg3);
+s32 CobjAddCollisionBoxGobj(Gobj *gobj, s32 arg1, s32 arg2, u8 solid, u8 bullets);
+s32 CobjAddWindowGobj(Gobj *gobj, u8 arg1, s32 arg2, u8 arg3);
+s32 CobjHandleHotBox(CobjInfo *node, CobjFilter *q, u8 *hit);
+s32 CobjInit(s32 unused);
+s32 CobjRemoveBulletCollisionBoxGobj(Gobj *gobj);
+s32 CobjRemoveCollisionBoxGobj(Gobj *gobj);
+s32 CobjRemoveWindowGobj(Gobj *gobj);
+s32 CollisionPhysicsGobj_DetectorMotion(Gobj *obj, Gobj *other, CollisionDetector *det, CollisionContact **hits, s32 count, u8 *sliding);
+void GTELOSLoop(CobjQuery *query, u8 windows, u8 arg2);
+void InitBxv(u8 *model);
+s32 LOSGetSortOrder(void);
+void PreSortHits(CobjQuery *query);
+extern u32 losSortedCount;
+extern LOSHit *losHitsSorted[LOS_HIT_MAX]; /* losHitArray entries, nearest first */
+extern Gobj *losWindowArray[];             /* the windows the last line of sight went through */
 
 #endif /* COBJ_H */

@@ -14,6 +14,14 @@
 #include "sniper.h"
 #include "egsdisp.h"
 #include "camera.h"
+#include "animate.h"
+#include "damage.h"
+#include "egsgeom.h"
+#include "level.h"
+#include "los.h"
+#include "npc.h"
+#include "particle.h"
+#include "sprite.h"
 
 /* sniper.c's data, defined in original order (docs/data_migration.md). */
 
@@ -33,53 +41,8 @@ typedef enum AimMode {
     AIM_SCOPE
 } AimMode;
 
-/* LOS hit types (cobj.c LOSHit.type) */
-#define LOS_HIT_TERRAIN 0
-#define LOS_HIT_GOBJ 1
-#define LOS_HIT_WINDOW 2
-
-/* cobj.c's LOSHit (losHitsSorted[] entries) */
-typedef struct SniperLOSOwner {
-    /* 0x00 */ u8 unk00[0x14];
-    /* 0x14 */ u16 id; /* low 10 bits: gameObjectsInfo index */
-} SniperLOSOwner;
-
-typedef struct SniperLOSPoly {
-    /* 0x00 */ s16 unk00;
-    /* 0x02 */ s16 flags; /* low 6 bits: surface damage fx */
-} SniperLOSPoly;
-
-typedef struct SniperLOSHit {
-    /* 0x00 */ s32 unk00;
-    /* 0x04 */ u32 z;
-    /* 0x08 */ s32 type; /* LOS_HIT_* */
-    /* 0x0C */ void *box;
-    /* 0x10 */ VECTOR normal;
-    /* 0x20 */ VECTOR point;
-    /* 0x30 */ u8 unk30[0x18];
-    /* 0x48 */ SniperLOSOwner *owner;
-    /* 0x4C */ SniperLOSPoly *poly;
-} SniperLOSHit; /* size 0x50 */
-
 /* Hit id of a LOS intersection: the object index, or -1 when it is not an object */
 #define LOS_HIT_ID(hit) ((hit) != NULL && (hit)->type == LOS_HIT_GOBJ ? (hit)->owner->id & 0x3FF : -1)
-
-/* los.c's LOSRequest (_LOSPointAlongDirection / _LOSPointAlongAngleDirectionYXZ) */
-typedef struct LOSRequest {
-    /* 0x00 */ VECTOR *from;
-    /* 0x04 */ VECTOR *to;
-    /* 0x08 */ GameObjectRuntime *fromObj; /* ignored by the test */
-    /* 0x0C */ GameObjectRuntime *toObj;
-    /* 0x10 */ VECTOR *dir;
-    /* 0x14 */ VECTOR *angles;
-    /* 0x18 */ s32 distance;
-    /* 0x1C */ u8 *noHit;
-    /* 0x20 */ VECTOR *hitPos;
-    /* 0x24 */ VECTOR *hitNormal;
-    /* 0x28 */ void *hitInfo;
-    /* 0x2C */ u8 *windowHit;
-    /* 0x30 */ void *windowInfo;
-} LOSRequest;
 
 #define SNIPER_LOS_DISTANCE 0x1900
 
@@ -108,15 +71,8 @@ static u8 mLOSWindowHit;
 /* Line-of-sight result (.bss) */
 static VECTOR mTargetPos;
 static VECTOR mTargetNormal;
-static SniperLOSHit mTargetHit;
+static LOSHit mTargetHit;
 static CobjInfo mLOSWindowInfo; /* sector info of the window the LOS hit */
-extern s32 losWindowCount;
-extern s32 losWindowArray[];
-extern s32 sWindowArray[];
-void _LOSPointAlongDirection(LOSRequest *req);
-void _LOSPointAlongAngleDirectionYXZ(LOSRequest *req);
-void AnimateGobjRequestAim(GameObjectRuntime *rt, VECTOR *hit, s32 arg2, s32 arg3);
-void TextRemoveString(u16 str);
 s32 SniperCamModeInit(Camera *cam);
 s32 SniperCamModePreUpdate(Camera *cam);
 s32 SniperCamModeUpdate(Camera *cam);
@@ -153,12 +109,7 @@ static CameraModeParams mCameraModeParams = {
         { { 0x2D82D, 0, 0 }, { 0x5B05B, 0, 0 }, { 0x800, 0, 0 } },
     },
 };
-extern s32 gPlayerOffset;
-extern SniperLOSHit *losHitsSorted[];
-extern s32 losSortedCount;
-extern SniperLOSHit *losBlocker;
 
-extern s16 gDefaultLevelDmgFX;
 extern void (*gHitNPCCallback)(s16 id, s32 bones);
 
 /* gSniperBonesHit bits (HMDLOSLoop) */
@@ -171,31 +122,9 @@ extern void (*gHitNPCCallback)(s16 id, s32 bones);
 #define DAMAGE_ACTION_KILL 0x58
 #define NEAR_DISTANCE 0x3C0
 
-void DamageGOBJ(s16 from, s16 by, s16 target, s16 damage, s16 action);
-void DamageExplosion(s32 from, VECTOR *pos, s32 arg2);
-void DamageGasCloud(s32 from, VECTOR *pos, s32 arg2);
-void DamageRadius(s16 from, VECTOR *pos, s32 damage, s32 arg3, s32 arg4, s32 arg5, s32 arg6);
-void DamageTerrain(s32 from, VECTOR *pos, VECTOR *normal, VECTOR *dir, s32 fx);
-s32 WeaponGetDeathAction(s32 weapon);
-void ParticleHitWall(s32 from, VECTOR *pos, VECTOR *normal, s32 color);
-void ParticleGrenadeLauncher(s16 id, VECTOR *pos);
-void ParticleTracer(GameObjectRuntime *rt, VECTOR *pos, s32 arg2);
-void NPCSoundGobj(s32 arg0, s32 from, void *move, s32 arg3);
-s32 BulletTextureGet(s32 fx);
-void EGSDisplayRegisterDamage(VECTOR *pos, VECTOR *normal, VECTOR *dir, s32 tex, s32 arg4);
-void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
 
 s32 HMDLOSLoop(GameObjectAnim *anim);
-u16 TextAddMarker(u16 id, void *msg, s32 duration, s32 arg3);
-void TextChangeStringDuration(u16 str, s32 ticks);
 
-void GameCameraSetModeGrenade(s32 on, s32 arg1, s32 arg2);
-void GameCameraSetModeAim(s32 on, s32 arg1, s32 arg2);
-void GameCameraSetModeSniper(s32 on, s32 arg1, s32 arg2);
-void EGSDisplayAddAnim(void *display, void *anim);
-void EGSDisplayDeleteAnim(void *display, void *anim);
-void EGSCameraSetProjectionAngle(void *display, s32 angle);
-void EGSGeometry_GetFuzzyXZDistancePoint2Point(void *a, void *b, s32 *dist);
 void SniperCheckLOS(GameObjectRuntime *rt);
 static int SniperGetAimMode(void);
 static void SniperAimModeOn(int mode);
@@ -383,11 +312,13 @@ VECTOR *SniperGetTarget(s32 *outId) {
     return &mTargetPos;
 }
 
+void TextChangeStringDuration(u16 str, s32 ticks);
+u16 TextAddMarker(u16 id, void *msg, s32 duration, s32 arg3);
 void SniperCheckHits(s32 weapon) {
     s32 count = losSortedCount;
     s32 i;
     s32 id;
-    SniperLOSHit *hit;
+    LOSHit *hit;
     GameObjectRuntime *obj;
     s32 bones;
 
@@ -451,10 +382,11 @@ void SniperCheckHits(s32 weapon) {
     (req).windowHit = &mLOSWindowHit;               \
     (req).windowInfo = &mLOSWindowInfo;
 
+void TextRemoveString(u16 str);
 void SniperCheckLOS(GameObjectRuntime *rt) {
     s32 weapon = gCurrentWeapon;
     u32 i;
-    SniperLOSHit *blocker;
+    LOSHit *blocker;
     VECTOR dir;
     VECTOR pos;
     VECTOR unused; /* unused; keeps the original stack layout */
@@ -516,7 +448,7 @@ void SniperCheckLOS(GameObjectRuntime *rt) {
         mTargetPos = blocker->point;
         mTargetNormal = blocker->normal;
         mTargetHit = *blocker;
-        mHitDmgFX = losBlocker->poly->flags;
+        mHitDmgFX = losBlocker->u.face->hdr.half.material;
         mHitDmgFX &= 0x3F;
     } else {
         mLOSNoHit = 1;
@@ -564,7 +496,7 @@ void SniperShoot(void) {
     gObjPlayer->target->targetNormal = mTargetNormal;
     if (sWindowCount != 0) {
         for (i = 0; i < sWindowCount; i++) {
-            DamageGOBJ(gPlayerOffset, gPlayerOffset, ((GameObjectRuntime *)sWindowArray[i])->id,
+            DamageGOBJ(gPlayerOffset, gPlayerOffset, sWindowArray[i]->id,
                        gWeaponInfo[weapon].damageNear, DAMAGE_ACTION_ARMOR);
         }
     }

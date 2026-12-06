@@ -6,6 +6,10 @@
 #include "egsfile.h"
 #include "main.h"
 #include "stream.h"
+#include "egshog.h"
+#include "egsmisc.h"
+#include "egsdebug.h"
+#include "sound.h"
 
 #define STREAM_NOT_INITIALISED ((EGSListNode *)0xCACACACA) /* gCurrentStreamReq before InitStreamRequests */
 
@@ -43,14 +47,6 @@ int CdReset(int mode);
 int CdPosToInt(CdlLOC *p);
 CdlLOC *CdIntToPos(int i, CdlLOC *p);
 int CdRead(int sectors, void *buf, int mode);
-void EGSListAddToEnd(EGSListNode **list, EGSListNode *after, void *data);
-u8 EGSHogGetBlockInfoFromHeader(void *header, s32 id, u32 *offset, u32 *size);
-void VramSwap(StreamReq *req);
-void AckVram(StreamReq *req);
-void FlushedStreamCallback(StreamReq *req);
-void CheckStreamRequests(u8 noStart);
-StreamReq *StreamRequest(void *addr, s32 sector, s32 numSectors, u8 sync,
-                         void (*callback)(StreamReq *), s32 arg);
 void DataStreamCallback(StreamReq *req);
 void DataStream(void *addr, s32 sector, s32 numSectors, s32 arg, void (*done)(s32));
 void FlushStreamReqList(EGSListNode **list);
@@ -71,6 +67,9 @@ void InitStreamRequests(void) {
         gStreamReqs[i].index = i;
     }
 }
+
+StreamReq *StreamRequest(void *addr, s32 sector, s32 numSectors, u8 sync,
+                         void (*callback)(StreamReq *), s32 arg);
 
 StreamReq *StreamRequest(void *addr, s32 sector, s32 numSectors, u8 sync,
                          void (*callback)(StreamReq *), s32 arg) {

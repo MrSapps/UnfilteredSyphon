@@ -15,6 +15,7 @@
 #define IFACE_MODE_CHANGING 9    /* gInterfaceCurrentMode while a change animates */
 
 /* Defined in interface.c */
+void (*InterfaceSetAddLevelSpecificNPCCallback(void (*cb)()))(); /* returns the previous callback */
 extern s32 gInterfaceCurrentMode;
 extern u8 gInterfaceOn;
 extern void *gInterfaceWindow;
@@ -28,6 +29,16 @@ u8 InterfaceRadarIsOn(void);
 s32 InterfaceSetMode(s32 mode); /* IFACE_MODE_*; returns the previous mode */
 void InterfaceSetRadarWorldRadius(s32 radius);
 void InterfaceSetSniperDoodads(s32 angle, s32 pitch, s32 zoom);
+void InterfaceAddBomb(s32 id);
+u8 InterfaceAnimate(void);
+void InterfaceCountdownAbort(void);
+void InterfaceForceOff(void);
+void InterfaceRemoveNPC(s32 id);
+void InterfaceSetChasePointerTarget(VECTOR *target);
+void InterfaceStartCountdown(s16 seconds, s16 endSeconds, void (*done)());
+void InterfaceStartCountdownAfterGameCam(s16 seconds, s16 endSeconds, void (*done)());
+void InterfaceViralRadarInit(void);
+void InterfaceWeaponSelect(u8 held, s32 dir);
 
 void InterfaceSetup(void);
 void InterfaceUpdate(void);

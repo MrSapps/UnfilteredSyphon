@@ -7,6 +7,16 @@ static const char mEmptyString[] = "";
 #include "weapon.h"
 #include "level.h"
 #include "system.h"
+#include "cas.h"
+#include "damage.h"
+#include "gamecam.h"
+#include "object.h"
+#include "pickup.h"
+#include "save.h"
+#include "sound.h"
+#include "strings.h"
+#include "text.h"
+#include "interface.h"
 
 /* Object types */
 #define TYPE_PHAGAN_CELL_TRIGGER 0x22 /* special object at Phagan's cell (movie trigger) */
@@ -202,7 +212,7 @@ static s32 CatacombsEOLCallback(s32 xa) {
         }
     }
     if (gMissionFailed) {
-        StringMissionFailedMsg(xa);
+        StringMissionFailedMsg();
     } else {
         LevelObjectivesIncomplete(gObjectivesIncompleteMsg);
     }

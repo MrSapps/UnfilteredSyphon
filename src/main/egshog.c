@@ -2,6 +2,8 @@
 #include "game.h"
 #include "egsmem.h"
 #include "egshog.h"
+#include "egsfile.h"
+#include "egsdebug.h"
 
 #define HOG_NAMES(hdr) ((char *)(hdr) + (hdr)->names)
 #define HOG_OFFSETS(hdr) ((s32 *)((u8 *)(hdr) + (hdr)->offsetTable))
@@ -9,13 +11,6 @@
 
 /* .sdata: only the literal "" (D_8010FF64), shared by the three path checks */
 
-void *EGSMemMalloc(u32 size);
-s32 EGSFileOpen(char *path, s32 *file);
-s32 EGSFileOpenPC(s32 arg0, char *path, s32 *file);
-s32 EGSFileGetBufferSize(s32 file, u32 *size);
-s32 EGSFileRead(s32 file, void *buf, u32 size, s32 *nread);
-s32 EGSFileRewind(s32 file);
-s32 EGSFileClose(s32 *file);
 int strcmp(const char *, const char *);
 int CdPosToInt(CdlLOC *p);
 

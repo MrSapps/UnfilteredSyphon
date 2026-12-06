@@ -123,5 +123,11 @@ s32 EGSAnimGetFrame(EGSAnim *anim, EGSFrame **frame);
 s32 EGSAnimSetBox(EGSAnim *anim, s32 unused, EGSBox *box);
 void InitMasters(void);
 s32 EGSAnimGetTransformedZ(EGSAnim *anim);
+EGSMasterAnim *EGSAnimCreateMasterAnim(void *model, u32 flags);
+s32 EGSAnimHMDCreate(void *model, void *anims, s32 unused, u8 shaded, EGSAnim **out, s32 copies);
+s32 EGSAnimHMDLinkModel(EGSAnim *anim, void *model);
+void EGSAnimHideDetailDef(EGSAnim *anim);
+void EGSAnimShowDetailDef(EGSAnim *anim);
+s32 EGSAnimSimpleCreate(void *model, EGSFrame *frame, u32 flags, EGSAnim **out);
 
 #endif /* EGSANIM_H */

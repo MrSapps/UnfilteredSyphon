@@ -23,4 +23,14 @@ typedef struct EGSHog {
     /* 0x04 */ s32 unk4;
 } EGSHog; /* size 0x8 */
 
+/* Defined in egshog.c */
+s32 EGSHogClose(EGSHog **hog);
+s32 EGSHogGetBlock(EGSHog *hog, s32 id, void **out);
+s32 EGSHogGetBlockByName(EGSHog *hog, char *name, void **out);
+s32 EGSHogGetBlockCount(EGSHog *hog);
+u8 EGSHogGetBlockInfoFromHeader(HogHeader *hdr, char *name, u32 *offset, u32 *size);
+s32 EGSHogGetBlockName(EGSHog *hog, s32 id, char **out);
+s32 EGSHogOpen(char *path, s32 unused, EGSHog **hog);
+s32 EGSHogOpenDirectoryOnly(char *path, s32 unused, HogHeader **out);
+
 #endif /* EGSHOG_H */

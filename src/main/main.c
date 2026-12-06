@@ -8,19 +8,14 @@
 #include "movie.h"
 #include "text.h"
 #include "egsdev.h"
+#include "init.h"
+#include "menu.h"
+#include "stream.h"
+#include "title.h"
+#include "egsmem.h"
 
 void ResetCallback(void);
-void EGSDeviceSetVideoType(s32 type);
-void CheckStreamRequests(s32 arg0);
-void EGSDisplaySort(s32 run, s32 tick);
-u16 TextReplaceString(u16 id, char *str);
-void TextRemoveString(u16 id);
-void TextRemoveWindowNow(u8 window);
-void TextSetStringIntensity(u16 id, s32 r, s32 g, s32 b);
-void TitleExecute(void); /* title.ovl */
-void MenuExecute(void);  /* menu.ovl */
 
-extern u16 gLoadingString; /* init.ovl: the "loading"/"loaded" message */
 
 /* .sdata; MainLoop reads the "" with lui/addiu */
 static char mMainEmptyString[] = "";
@@ -34,6 +29,8 @@ int main(void) {
     return 0;
 }
 
+void TextRemoveString(u16 id);
+void TextSetStringIntensity(u16 id, s32 r, s32 g, s32 b);
 void MainLoop(void) {
     Controller *pad;
     s32 state;

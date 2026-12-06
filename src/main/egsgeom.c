@@ -1,8 +1,8 @@
 #include "common.h"
 
 #include "egsgeom.h"
+#include "egsmath.h"
 
-int EGSMath_VectorModulus(VECTOR *v, s32 *out); /* egsmath.c */
 
 #define ABS(x) ((x) >= 0 ? (x) : -(x))
 #define MIN(a, b) ((a) < (b) ? (a) : (b))

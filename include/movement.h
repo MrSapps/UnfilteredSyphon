@@ -42,5 +42,23 @@ typedef struct CharacterMovement {
 s32 MovementGobjGetPosition(Gobj *gobj, VECTOR *out);
 s32 MovementGobjUpdateMovement(Gobj *gobj, u8 translation, u8 rotation);
 s32 MovementGobjUpdateVelocity(Gobj *gobj, u8 translation, u8 rotation);
+s32 MovementAddGobj(Gobj *gobj);
+s32 MovementBasicInfoReset(MovementBasicInfo *info, VECTOR *pos);
+s32 MovementBasicInfoUpdate(MovementBasicInfo *info, VECTOR *pos);
+s32 MovementBasicInfoUpdateCurrent(MovementBasicInfo *info);
+void MovementGobjCrouchCAS(s16 id, s32 action);
+s32 MovementGobjInit(Gobj *gobj, VECTOR *from, VECTOR *pos, VECTOR *dir, u8 addToList);
+s32 MovementGobjInitCAS(Gobj *gobj, s32 a1, s32 a2, s32 a3, s32 a4, s32 a5, s32 a6);
+void MovementGobjJumpCAS(s16 id);
+s32 MovementGobjLookAtPoint(Gobj *gobj, VECTOR *point, s32 roll);
+void MovementGobjMoveCAS(s16 id, s32 arg1);
+s32 MovementGobjRegisterCharacterMovement(Gobj *gobj, VECTOR *vel, s32 type);
+void MovementGobjTeleport(Gobj *gobj, VECTOR *pos, VECTOR *dir, s32 roll);
+void MovementGobjTeleport_ByXZLookAtPoint(Gobj *gobj, VECTOR *pos, VECTOR *lookAt, s32 arg3);
+s32 MovementGobjUpdatePosition(Gobj *gobj, u8 translation, u8 rotation);
+s32 MovementRemoveGobj(Gobj *gobj);
+s32 MovementUpdateAfterDisplay(void);
+s32 MovementUpdateBeforeDisplay(void);
+void SYSMovementInit(void);
 
 #endif /* MOVEMENT_H */

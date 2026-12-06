@@ -12,6 +12,12 @@
 #include "terrain.h"
 #include "cobj.h"
 #include "level.h"
+#include "egsdisp.h"
+#include "egsframe.h"
+#include "egsgeom.h"
+#include "hotbox.h"
+#include "physics.h"
+#include "egsdebug.h"
 
 /* cobj.c's data (docs/data_migration.md). The two zero words after sectorCobj in
  * .sdata are unreferenced and stay in the splat blob: their TU is unclear. */
@@ -50,15 +56,11 @@ static inline s32 LOSIsCameraBlocker(s32 type, s32 kind) {
 
 u32 losHitCount; /* common */
 u32 losSortedCount; /* common */
-extern LOSHit *losHitsSorted[LOS_HIT_MAX];
 
-s32 EGSMathFIXDiv(s32 a, s32 b);
 #define COBJ_NODE_MAX 150
 
 static CobjInfo mCobjNodePool[COBJ_NODE_MAX]; /* entry 0 is unused */
 
-void EGSMath_VectorModulus(void *v, s32 *out);
-s32 EGSMathFIXMul(s32 a, s32 b);
 s32 CobjListAdd(CobjInfo *node, CobjInfo **list);
 s32 CobjListAddCopy(CobjInfo *src, CobjInfo **list);
 s32 CobjListRemoveGobj(Gobj *gobj, CobjInfo **list);
@@ -129,7 +131,6 @@ void iCollisionPhysicsAddFloorPush(CollisionDetector *phys, CollisionContact **c
     }
 }
 
-s32 PhysicsGobjRegisterForce(Gobj *gobj, VECTOR *force);
 s32 iCollisionPhysicsGetKineticFrictionForce(VECTOR *v, s32 force, VECTOR *out);
 
 #define COBJ_COEF(hit, a, b)                \
@@ -386,7 +387,7 @@ s32 CobjRemoveWindowGobj(Gobj *gobj) {
     return 1;
 }
 
-s32 CobjInit(void) {
+s32 CobjInit(s32 unused) {
     s32 i;
     s32 j;
     CobjInfo *node;
@@ -451,10 +452,6 @@ typedef struct CobjBoxGobj {
     /* 0x08 */ CobjBoxModel *anim;
 } CobjBoxGobj;
 
-int EGSMath_MatrixInvert(MATRIX *in, MATRIX *out);
-int EGSGeometry_TransformRay(LOSRay *in, MATRIX *m, LOSRay *out);
-int EGSGeometry_GetIntersectRaySegment2UnrotBox(LOSRay *ray, CobjBoxBounds *box, s32 margin, u8 *hit,
-                                                VECTOR *point, VECTOR *normal);
 
 #define HB_ROT(node) ((CobjRotBox *)(node)->gobj)
 #define HB_GOBJ(node) (((CobjBoxGobj *)(node)->gobj)->anim)
@@ -828,9 +825,6 @@ s32 CobjHandleHotBox(CobjInfo *node, CobjFilter *q, u8 *hit) {
 }
 
 
-s32 HotboxCallback();
-extern LevelData *gLevData;
-void EGSDisplayGetSectorRotBoxList(void *model, u32 *count, u32 **boxes);
 
 /* The box scan is written as gotos: the hit blocks sit between the entry test and the loop body
  * (loop.c moves exit blocks to the barrier after the entry jump), and count is reloaded on each pass
@@ -1023,17 +1017,6 @@ typedef struct HMDLOSAnim {
     /* 0x18 */ MATRIX **frames;
 } HMDLOSAnim;
 
-/* Terrain face (negative first word: quad) */
-typedef struct LOSTerrFace {
-    /* 0x00 */ s32 flags;
-    /* 0x04 */ u8 unk04[3];
-    /* 0x07 */ u8 v0;
-    /* 0x08 */ u8 v3;
-    /* 0x09 */ u8 unk09;
-    /* 0x0A */ u8 v1;
-    /* 0x0B */ u8 v2;
-} LOSTerrFace;
-
 /* Terrain face hit by the sector pass */
 typedef struct LOSSectorHit {
     /* 0x00 */ LOSTerrFace *face;
@@ -1043,13 +1026,9 @@ typedef struct LOSSectorHit {
 extern LOSSectorHit losSectorHitArray[];
 u32 losSectorHitCount; /* common */
 
-void GobjLOSLoop(CobjQuery *query, s32 type, u8 forcedOnly);
-void LOSVerifyHits(CobjQuery *query);
-s32 LOSGeometry_GetIntersectLine2AnimFacePlane(LOSRay *ray, CollisionFace *face, VECTOR *point, VECTOR *normal);
 
 extern CollisionFace losAnimFace; /* the face being tested */
 LOSHit *losBlocker; /* common */
-void LOSSetupGTE(MATRIX *mtx);
 s32 LOSRotBoxV(void *bxv, s32 z, LOSHit *hit, void *ray);
 
 /* Weapon an object holds, by its GameObjectInfo weapon word */
@@ -1264,7 +1243,7 @@ void InitBxv(u8 *model) {
     InitBxv2((CobjBxv *)(model + 0x30), (CobjBounds *)model, (*(u32 *)(model + 0x28) & 0x8000) ? 0x29A : 0);
 }
 
-void PreSortHits(void) {
+void PreSortHits(CobjQuery *query) {
     u32 i;
 
     LOSSortHits();
@@ -1287,7 +1266,7 @@ void GTELOSFinish(CobjQuery *query, u8 windows, u8 forcedOnly) {
         sh = &losSectorHitArray[i];
         face = sh->face;
         kind = 3;
-        if (face->flags < 0) {
+        if (face->hdr.flags < 0) {
             kind = 4;
         }
         losAnimFace.count = kind;
@@ -1304,7 +1283,7 @@ void GTELOSFinish(CobjQuery *query, u8 windows, u8 forcedOnly) {
             losAnimFace.verts[3] = (SVECTOR *)(sh->verts + (face->v2 << 3) / 3);
         }
         if (LOSGeometry_GetIntersectLine2AnimFacePlane(&losRay, &losAnimFace, &hit->point, &hit->normal) == 0) {
-            hit->node = (CobjInfo *)face;
+            hit->u.face = face;
             hit->type = LOS_HIT_TERRAIN;
             hit->box = NULL;
             losHitCount++;
@@ -1345,12 +1324,7 @@ extern u8 gInvWSMatrix[];
 MATRIX *losInvMatrix; /* common */
 u16 losGCount; /* common */
 void GsSetProjection(s32 h);
-void EGSFrameSetPosition(void *frame, s32 arg1, VECTOR *pos);
-void EGSFrameSetOrientation(void *frame, s32 arg1, VECTOR *dir, s32 arg3);
-void LOSVectorNormal(VECTOR *in, VECTOR *out);
-void EGSDisplaySetAlternateViewpoint(void *frame);
 s16 EGSFastCalculateZ(s16 x, s16 y, s16 z);
-void EGSDisplayLOSSectorPolys(s32 sector, u8 steep, u8 arg2);
 
 /* GTELOSFinish(q, w, z) called on the scratchpad stack */
 #define GTELOS_FINISH(q, w, z)                                                            \

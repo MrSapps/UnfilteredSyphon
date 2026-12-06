@@ -208,18 +208,12 @@ s32 CdReadyCallback(s32 func);
 
 SoundBlock *FindSoundBlockByID(s32 id);
 SoundBlock *SoundRegisterVABPartly(SoundBlock *vh, u8 *vb, s32 size);
-s16 PlaySoundVolPan(SoundBlock *block, s16 snd, s16 vol, s16 pan);
-void StopSound(SoundBlock *block, s16 snd);
-void StopAllSoundsInBlock(SoundBlock *block);
 void ReleaseAllSoundBlocks(void);
 void ClearMIDIMuteStatus(void);
-void SetStereoMode(s16 mode);
 s32 SoundSeqCallback(s16 acc, s16 seq, s16 data);
 static void iXAQueueClear(void);
 static void iXASeek(s32 com, s32 pos);
 CdlLOC *CDLongToPos(u32 pos, CdlLOC *loc);
-s16 GetSoundVol(SoundBlock *block, s16 snd, s16 which);
-s16 GetSoundNote(SoundBlock *block, s16 snd, s16 which);
 static void iXACdReadyCB(s32 status);
 extern u8 gSeqTable[];
 s16 AddPan(s16 pan, s16 add);
@@ -264,11 +258,6 @@ void GetVolumesFromPan(s16 vol, s16 pan, s16 *left, s16 *right, s16 which);
 void SetMIDIVolPan(s16 vol, s16 pan);
 XABlock *FindXAByID(s32 id);
 s32 NextFreeXA(void);
-s32 PlayXADirect(XABlock *xa, s16 vol, s16 pan, s16 a3, s16 arg4, s32 arg5);
-void PlayMusicUnderscoreVolPan(SoundBlock *block, s16 snd, s16 vol, s16 pan);
-void SetSoundVol(SoundBlock *block, s16 snd, s16 vol, s16 a3, s16 arg4);
-void SetSoundPan(SoundBlock *block, s16 snd, s16 pan, s16 a3, s16 arg4);
-void SetSoundNote(SoundBlock *block, s16 snd, s16 note, s16 a3, s16 arg4);
 void KillAllEventsForSound(SoundBlock *block, s16 snd);
 SoundEvent *FindSoundEvent(s16 kind, SoundBlock *block, s16 id);
 SoundEvent *NewSoundEvent(s16 kind, SoundBlock *block, s16 id);
@@ -283,6 +272,7 @@ void SsUtSetDetVVol(s16 vc, s16 voll, s16 volr);
 s16 SsVabTransBody(u8 *addr, s16 vab);
 s16 SsVabOpenHeadSticky(u8 *addr, s16 vab, u32 sbaddr);
 
+void SetStereoMode(s16 mode);
 s32 SetupSound(s32 hasCD) {
     s16 i;
 
@@ -668,6 +658,7 @@ void ShutdownSound(void) {
     SsQuit();
 }
 
+s16 PlaySoundVolPan(SoundBlock *block, s16 snd, s16 vol, s16 pan);
 s16 PlaySoundVolPan(SoundBlock *block, s16 snd, s16 vol, s16 pan) {
     SoundEntry *sounds = block->sounds;
     s16 left, right;
@@ -871,6 +862,7 @@ s32 PlayXADirectByIDwCB(s32 id, s16 vol, s16 pan, s16 a3, s16 arg4, s32 arg5, vo
     return 0;
 }
 
+void PlayMusicUnderscoreVolPan(SoundBlock *block, s16 snd, s16 vol, s16 pan);
 void PlayMusicUnderscoreVolPan(SoundBlock *block, s16 snd, s16 vol, s16 pan) {
     SoundEntry *sounds;
 

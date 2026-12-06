@@ -2,6 +2,7 @@
 #define EGSHMD_H
 
 #include "common.h"
+#include "egsdisp.h"
 
 struct EGSAnim;
 struct EGSFrame;
@@ -66,5 +67,20 @@ extern s32 gImagePtr;
 void EGSDisplayRegisterSnifferAnim(void *anim);
 s32 HMDInitOT(void);
 void InitImages(void);
+s32 DoSortHMD(EGSHMDModel *hmd, s32 arg1, s32 arg2, EGSAnim *anim);
+void EGSDisplayAnimateHMD(EGSAnim *anim);
+void EGSDisplayHAnimate(EGSAnim *anim, HAnimation *ha, u8 apply);
+void EGSDisplayInfraredOff(EGSCamera *camera);
+void EGSDisplayInfraredOn(EGSCamera *camera, s32 mode);
+void EGSDisplayRegisterInfraredModel(void *model);
+void SortHMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer);
+extern u8 gDLA_npc_gun_flash[0xB4];
+
+/* Defined in egshmdgte.s */
+void EGSDisplayPointColor(EGSSectorModel *sector, EGSPointSource *acc);
+void EGSDisplaySetGTEAmbient(s32 r, s32 g, s32 b);
+s32 EGSDisplaySortHMD(EGSHMDModel *hmd, s32 arg1, s32 arg2, EGSAnim *anim);
+s32 EGSDisplaySortSmallHMD(EGSHMDModel *hmd, s32 arg1, s32 arg2, EGSAnim *anim);
+void EGSRotMatYXZ(SVECTOR *rot, MATRIX *mat);
 
 #endif /* EGSHMD_H */

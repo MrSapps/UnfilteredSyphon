@@ -5,6 +5,12 @@
 #include "gobj.h"
 #include "level.h"
 #include "hotbox.h"
+#include "damage.h"
+#include "egsdisp.h"
+#include "gamecam.h"
+#include "npc.h"
+#include "particle.h"
+#include "cas.h"
 
 /* CAS actions requested on the climbing boxes */
 #define CAS_ACTION_CLIMB_START 0x35
@@ -17,14 +23,8 @@
 
 extern u8 gElectricFenceFlag;
 extern u8 gPlayerOnFireFlag;
-void ParticleSparkFence(VECTOR *pos, s32 color);
-void DamageGOBJ(s32 a, s32 b, s32 id, u8 damage, s32 type);
-void GameCameraSetModeFixed(s32 on, s32 arg1, s32 camera, s32 arg3, s32 arg4);
-void NPCEnableGenerator(s32 id);
 void printf();
 int rand(void);
-void EGSDisplayGetSectorRotBoxList(void *sector, u32 *count, Hotbox **boxes);
-void NPCInitHotBoxGenerator(s32 id);
 
 void HotboxInit(void *sector) {
     u32 count;
@@ -90,7 +90,7 @@ s32 HotboxCallback(Hotbox **event) {
             pos.vy = -pos.vy;
             ParticleSparkFence(&pos, SPARK_FENCE_COLOR);
         }
-        DamageGOBJ(-1, -1, player->id, box->data, DAMAGE_TYPE_ELECTRIC);
+        DamageGOBJ(-1, -1, player->id, (u8)box->data, DAMAGE_TYPE_ELECTRIC); /* the damage is data's low byte */
         return 1;
     }
     if (type == HOTBOX_CLIMB || type == HOTBOX_CLIMB_UP) {

@@ -7,9 +7,10 @@
 #include "egsdisp.h"
 #include "camera.h"
 #include "gamecam.h"
+#include "egsgeom.h"
+#include "egsmath.h"
+#include "gtegeo.h"
 
-s32 EGSMathFIXMul(s32 a, s32 b);
-void EGSGeometry_VectorRotateYXZ(VECTOR *in, VECTOR *angles, VECTOR *out);
 
 /* Straight ahead, rotated by the request's angles */
 static const VECTOR sLOSForward = { 0, 0, 0x1000, 0 };
@@ -30,11 +31,7 @@ void LOSGetGobjLOSTestPoint(Gobj *gobj, VECTOR *out) {
 }
 
 extern u16 gGabeSector;
-extern Gobj *losWindowArray[]; /* the windows the last line of sight went through */
 
-s32 EGSMath_VectorModulus(VECTOR *v, s32 *out);
-void GTELOSLoop(CobjQuery *query, u8 windows, u8 forcedOnly);
-void WindowLOSLoop(CobjQuery *query);
 
 #define HALF(x) ((x) >= 0 ? (x) >> 1 : -(-(x) >> 1))
 

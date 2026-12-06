@@ -53,5 +53,14 @@ typedef struct EGSFile {
 /* Defined in egsfile.c */
 CdlFILE *EGSFileSearchCD(CdlFILE *fp, char *name);
 extern u8 gIsStreamingFlag;
+int EGSFileClose(EGSFile **file);
+int EGSFileGetBufferSize(EGSFile *file, u32 *size);
+int EGSFileOpen(char *name, EGSFile **out);
+int EGSFileOpenFog(char *name);
+int EGSFileOpenPC(char *dir, char *name, EGSFile **out);
+int EGSFileRead(EGSFile *file, void *buf, u32 size, u32 *nread);
+int EGSFileRewind(EGSFile *file);
+int EGSFileStreamPause(u8 stop);
+int EGSFileStreamPlay(EGSFile *file, u8 mode, void (*done)(void));
 
 #endif /* EGSFILE_H */

@@ -16,42 +16,30 @@
 #include "egsdev.h"
 #include "egsdisp.h"
 #include "camera.h"
+#include "baseext.h"
+#include "cave.h"
+#include "chopper.h"
+#include "init.h"
+#include "movement.h"
+#include "museum.h"
+#include "object.h"
+#include "park2.h"
+#include "player.h"
+#include "subway.h"
+#include "title.h"
+#include "whouse.h"
+#include "egsdebug.h"
+#include "egsmem.h"
+#include "interface.h"
+#include "level.h"
+#include "movie.h"
+#include "save.h"
+#include "snddrv.h"
+#include "sound.h"
+#include "terrain.h"
 
-void PLAYERObjDispatch(SysMsg *msg);
-void NPCObjDispatch(SysMsg *msg);
-void COMPUTERObjDispatch(SysMsg *msg);
-void DOORObjDispatch(SysMsg *msg);
-void CAMERAObjDispatch(SysMsg *msg);
-void ELEVATORObjDispatch(SysMsg *msg);
-void SPECIALObjDispatch(SysMsg *msg);
-void FIREObjDispatch(SysMsg *msg);
-void GENObjDispatch(SysMsg *msg);
-void LASERObjDispatch(SysMsg *msg);
-void LIGHTObjDispatch(SysMsg *msg);
-void INTERACTObjDispatch(SysMsg *msg);
-void SWITCHObjDispatch(SysMsg *msg);
-void GLASSObjDispatch(SysMsg *msg);
-void TGTObjDispatch(SysMsg *msg);
-void ANIMATEDObjDispatch(SysMsg *msg);
-void NPCGenDispatch(SysMsg *msg);
-void BOMBObjDispatch(SysMsg *msg);
-void EFFECTS2ObjDispatch(SysMsg *msg);
-void EFFECTSObjDispatch(SysMsg *msg);
-void ROTATINGObjDispatch(SysMsg *msg);
-void PICKUPObjDispatch(SysMsg *msg);
 static void SysMsgEnterOverlay(SysMsg *msg);
-void ENTEROverlay(SysMsg *msg); /* init.ovl */
 /* level overlays' object handlers */
-void CHOPPERObjDispatch(SysMsg *msg);    /* chopper.ovl */
-void FALLINGObjDispatch(SysMsg *msg);    /* cave.ovl */
-void SPOTLIGHTObjDispatch(SysMsg *msg);  /* baseext.ovl */
-void ALERTLIGHTObjDispatch(SysMsg *msg); /* baseext.ovl */
-void PLATFORMObjDispatch(SysMsg *msg);   /* whouse.ovl */
-void TRAINObjDispatch(SysMsg *msg);      /* subway.ovl */
-void BOSSObjDispatch(SysMsg *msg);       /* park2.ovl */
-void TGTMUSEUMObjDispatch(SysMsg *msg);  /* museum.ovl */
-void TGTMUSEUM2ObjDispatch(SysMsg *msg); /* museum.ovl */
-void TitleSaveScreen(void);     /* title.ovl */
 
 /* .data */
 SysMsgHandler gDispatchFunctions[125] = {
@@ -128,17 +116,6 @@ u8 gStallLoaded;
 
 extern s16 gGabeSector;
 extern char **gSectorMap; /* 0x10 bytes per sector, name first */
-u8 TextAddWindow(s32 x, s32 y, s32 w, s32 h);
-void TextSpriteInitialize(void *buf, s32 count);
-u16 TextAddString(u8 window, char *str, s32 ticks, void *sprites);
-void TextAddStringMulti(u8 window, s32 n, char **strs, s32 ticks, void *sprites, u16 *ids);
-void TextSetStringIntensity(u16 str, s32 r, s32 g, s32 b);
-u16 TextReplaceString(u16 str, char *text);
-void TextRemoveWindow(u8 window);
-void EGSDisplayGetLoad(s16 *a, s16 *b, s32 *c, char **text);
-void FriendlyPreparePlayerAndCameraFaceListsBeforeUse(s32);
-void MovementUpdateAfterDisplay(void);
-void MovementUpdateBeforeDisplay(void);
 void SysExeTickUpdate(void);
 static void SysSortMsgQueue(SysMsgQueue *src, SysMsgQueue *dst);
 
@@ -148,7 +125,7 @@ static void SysEnterState(u32 state, int push);
 void SysChangeLevel(u32 level) {
 #line 329
     ASSERT(level < LEVEL_COUNT);
-    gContinueLevel[0] = 0;
+    gContinueLevel = 0;
     SysHalt(SYS_HALT_CHANGE_LEVEL);
     gSysInfo.level = level;
 }
@@ -226,6 +203,10 @@ void CopyMsgToSysQueue(SysMsg *msg) {
     EGSMiscMemcpy(&mSysMsgQueue.msgs[mSysMsgQueue.count], msg, sizeof(SysMsg) / 4);
     mSysMsgQueue.count++;
 }
+
+void TextAddStringMulti(u8 window, s32 n, char **strs, s32 ticks, void *sprites, u16 *ids);
+
+void TextSetStringIntensity(u16 str, s32 r, s32 g, s32 b);
 
 /* Dispatch loop tells: the count test reads `queue->count` with queue re-set to the symbol
  * after msg = &SYM.msgs[i], so cse's use_related_value turns SYM into (SYM+4 reg) - 4
@@ -756,7 +737,7 @@ void SysPlayMovieCB(void) {
     gMovieInfo.playing = 1;
     EGSDisplayFlush();
     EGSDeviceGraphicsSetResolution(gMovieInfo.width, gMovieInfo.height);
-    EGSDisplayAddMovie(gCamera->display, 1);
+    ((s32 (*)())EGSDisplayAddMovie)(gCamera->display, 1); /* the original passes an extra argument here (only matches that way) */
     PrepareMovieSound();
 }
 

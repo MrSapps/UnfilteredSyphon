@@ -33,4 +33,14 @@ u8 _LOSGobjAlongDirection(LOSRequest *req);
 u8 _LOSGobjAlongAngleDirectionYXZ(LOSRequest *req);
 u8 _LOSPoint2PointCollide(LOSRequest *req);
 
+/* Defined in losgte.s */
+u32 LOSCalculateZ(s32 x, s32 y, s32 z);
+s32 LOSOnScreen(s32 a, s32 b);
+void LOSSetupGTE(MATRIX *mtx);
+void LOSSetupGTEBoth(MATRIX *m, MATRIX *rev);
+void LOSVectorNormal(VECTOR *in, VECTOR *out);
+
+/* Defined in cobj.c; declared here, as cobj.c must not see it before its definition (common order). */
+extern LOSHit *losBlocker; /* what stopped the last line of sight, NULL: nothing */
+
 #endif /* LOS_H */

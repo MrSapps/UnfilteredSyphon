@@ -9,6 +9,10 @@
 #include "egsdisp.h"
 #include "camera.h"
 #include "gamecam.h"
+#include "egshmd.h"
+#include "egsmisc.h"
+#include "egsdebug.h"
+#include "egsmem.h"
 
 /* cas.c's data, defined in original order (docs/data_migration.md). */
 
@@ -27,18 +31,8 @@ static s32 mCASDelayStart; /* delay start tick */
 static CASQueue mCASFrameRequests = { 0 }; /* this frame's de-duplicated action list */
 CASSequence gNullSequence = { -1, 0, 0, 0, { 0xFF, 0xFF, 0xFF }, { 0, 0, 0 }, 0xFF }; /* matches nothing */
 
-extern s32 gSystemTick;
 
-u8 EGSListFind(EGSListNode **list, s32 arg1, void *data);
-void *EGSDisplayGetHAWithType(void *anim, s32 type);
-void *EGSDisplayGetHA(void *anim, s32 action);
-void EGSDisplayHAStartUnique(void *anim, s32 anim1, s32 arg2);
-void EGSDisplayHASetCurrentFrame(void *anim, s32 anim1, s32 frame);
-void EGSDisplayAnimateHMD(void *anim);
 void EGSFrameUpdateHierarchy(void *frame);
-void EGSDisplayHAStop(void *anim, s16 anim1);
-void EGSDisplayHAStart3(void *anim, s16 anim1, s32 frame, s32 layer, s32 blend);
-struct CASHipMotion *EGSDisplayHAGetHipMotionArray(void *ha);
 int rcos(int a);
 static void iCASFinishSlots();
 

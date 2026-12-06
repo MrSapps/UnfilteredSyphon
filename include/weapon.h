@@ -2,6 +2,7 @@
 #define WEAPON_H
 
 #include "common.h"
+#include "gobj.h"
 
 /* Weapon/item ids: index into gWeaponInfo (model file in the comment) */
 #define WEAPON_NONE 0
@@ -96,5 +97,24 @@ typedef struct WeaponSaveInfo {
 typedef void (*WeaponCallback)();
 
 typedef void (*WeaponFiredCallback)(s16 id, s16 weapon);
+
+/* Defined in weapon.c */
+void WeaponAdd(s32 weapon, s32 rounds);
+void WeaponDrop(Gobj *gobj, u8 keep);
+s32 WeaponGetDeathAction(s32 weapon);
+s32 WeaponGetSaveInfo(WeaponSaveInfo *out);
+s32 WeaponGetTip(Gobj *gobj, VECTOR *tip);
+u16 WeaponMakeRoundsString(u16 textId, s32 weapon);
+void WeaponPlayReloadSndCASAnimCB(s16 id, s32 arg1, s32 quiet);
+u8 WeaponReload(s32 weapon);
+void WeaponRemove(s32 weapon);
+void WeaponReplace(Gobj *gobj);
+s32 WeaponRestoreSaveInfo(WeaponSaveInfo *in);
+void WeaponSelect(Gobj *gobj, s32 weapon, s32 quiet);
+WeaponCallback WeaponSetTaserHitNpcCallback(WeaponCallback cb);
+WeaponFiredCallback WeaponSetWeaponFiredCallback(WeaponFiredCallback cb);
+void WeaponSubRound(Gobj *gobj);
+void WeaponTaser(Gobj *gobj, u8 fire);
+extern u32 gWeaponsAvailable[1];
 
 #endif /* WEAPON_H */

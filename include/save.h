@@ -3,6 +3,7 @@
 
 #include "common.h"
 #include "weapon.h"
+#include "level.h"
 
 /* Per-weapon inventory entry; slot 0 is not written to the memory card */
 typedef struct WeaponSlot {
@@ -36,5 +37,14 @@ void SaveInternalTimer(s32 timer);
 void SaveObjectivesNTimersClear(void);
 void SavePrepareMemoryCardSave(void);
 void SaveReturnToSOL(void);
+s32 SaveCreateContinue(void);
+void SaveGetDataBuffer(SaveData **buf, s32 *size);
+u8 SaveIsPlayerVirginal(void);
+s32 SaveMemoryCardLoaded(void);
+void SaveObjectivesNTimersReinit(LevelObjectives *objectives, s32 *timer);
+s32 SavePlayerPreserve(void);
+s32 SavePlayerRestore(void);
+s32 SaveRestoreContinue(void);
+extern u8 gContinueLevel;
 
 #endif /* SAVE_H */

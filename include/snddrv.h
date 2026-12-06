@@ -64,5 +64,25 @@ s16 SoundRegisterVABComplete(void);
 void StopMusicUnderscore(void);
 void StopXA(void);
 void UnprepareXA(void);
+s32 CDPosToLong(CdlLOC *loc);
+s16 GetSoundNote(SoundBlock *block, s16 snd, s16 which);
+s16 GetSoundVol(SoundBlock *block, s16 snd, s16 which);
+void PauseAllLoops(s32 pause);
+s32 PlayXADirect(XABlock *xa, s16 track, s16 vol, s16 pan, s16 allowCue, s32 arg5);
+void PrepareMovieSound(void);
+void ReleaseMIDI(MIDIDesc *midi);
+void ReleaseOneSoundBlock(SoundBlock *block);
+void ReleaseXA(XABlock *xa);
+void SetMIDIRegister(s32 reg, s16 value);
+void SetSoundNote(SoundBlock *block, s16 snd, s16 note, s16 time, s16 mode);
+void SetSoundPan(SoundBlock *block, s16 snd, s16 pan, s16 dir, s16 time);
+void SetSoundVol(SoundBlock *block, s16 snd, s16 vol, s16 time, s16 mode);
+void SetupAllLoaded(s16 revType, s16 revDepth);
+s32 SetupSound(s32 hasCD);
+s32 SoundRegisterMIDI(MIDIDesc *midi);
+SoundBlock *SoundRegisterVAB(SoundBlock *vh, u8 *vb);
+XABlock *SoundRegisterXA(XABlock *xa);
+void StopAllSoundsInBlock(SoundBlock *block);
+void StopSound(SoundBlock *block, s16 snd);
 
 #endif /* SNDDRV_H */

@@ -27,6 +27,32 @@ static const char mEmptyString[] = "";
 #include "text.h"
 #include "egstex.h"
 #include "egshog.h"
+#include "baseext.h"
+#include "cave.h"
+#include "chopper.h"
+#include "cobj.h"
+#include "collision.h"
+#include "egsanim.h"
+#include "egsdev.h"
+#include "egsfile.h"
+#include "egsframe.h"
+#include "egshmd.h"
+#include "init.h"
+#include "levspec.h"
+#include "movement.h"
+#include "museum.h"
+#include "park.h"
+#include "park2.h"
+#include "path.h"
+#include "physics.h"
+#include "player.h"
+#include "snddrv.h"
+#include "sprite.h"
+#include "subway.h"
+#include "subway2.h"
+#include "weapon.h"
+#include "whouse.h"
+#include "egsdebug.h"
 
 /*
  * init.ovl: level loading (overlay, data and hog files), game object creation and
@@ -94,71 +120,23 @@ typedef struct InitRuntime {
 #define ENTER_LEVEL 2     /* load the level */
 #define ENTER_RESTART 3   /* restart the loaded level */
 
-void InterfaceAnimate(void);
-void EGSDisplaySort(s32 arg0, s32 arg1);
-void TextSetStringIntensity(u16 str, s32 r, s32 g, s32 b);
 
 /* main.exe */
 extern u8 initOvlSize[]; /* linker constant: size of init.ovl */
 
-extern TextChar *gInitHeap;
-u8 LevelGameObjectIsInvisibleClass(s16 id);
-u8 TextAddWindow(s32 x, s32 y, s32 w, s32 h);
-void TextSetWindowColor(u8 window, s32 r, s32 g, s32 b);
-u16 TextAddString(u8 window, char *str, s32 ticks, TextChar *sprites);
-s32 TextStringLength(u16 id, s32 arg1);
-void TextSpriteInitialize(void *buf, s32 count);
 int strlen(const char *);
 int strcmp(const char *, const char *);
 extern u8 gINTRFACEHog[];
 extern u8 gSPFXHog[];
-extern u8 gMultiTextures[];
 
-s32 EGSHogGetBlockCount(EGSHog *hog);
-s32 EGSHogGetBlock(EGSHog *hog, s32 index, void *out);
-void SpriteSetupInterface(EGSHog *hog);
-void SetupMultiTextures(EGSHog *hog, s32 count, void *textures);
-void SpriteCreateFootFx(EGSHog *hog);
-extern LevelData *gLevData;
 extern LevelData levdata;
 extern u8 target[];
 extern u8 gElectricFenceFlag;
 extern void *gGameCamScriptEndCallback;
 extern void *gHitNPCCallback;
-extern s32 mNextTickAllowMsgIncompleteObjectives;
-extern s32 mNextTickAllowMsgMissionFailed;
-s32 EGSHogOpen(char *path, s32 arg1, s32 arg2);
-void SysLoadData(char *path, void *addr, s32 size);
-void LevelCreateGOBJ(s16 id, s32 arg1);
-void TargetInitGobj(void *rt, void *profile, s32 arg2, s32 arg3);
-void SysExeTickQueueTimer(void (*cb)(), s32 ticks, void *arg);
-void UseBeaconUpdate();
-void PathSetupEX(void *rt, s32 arg1);
-void MovementGobjInit(void *rt, s32 arg1, s32 arg2, s32 arg3, s32 arg4);
-void PhysicsGobjBasicInit(void *rt, s32 arg1, s32 arg2);
-void CollisionGobjBasicInit(void *rt, s32 arg1, s32 arg2, s32 arg3, s32 arg4, s32 arg5);
-void LevelSetObjectiveInstructionsCallback(void (*cb)());
-void LevelSetDirectionPointerFlag(u8 flag);
-void WeaponSetTaserHitNpcCallback(void (*cb)());
 
-void PathSetPositionToPoint(void *rt, s32 point);
-u8 IsWideDoor(void *rt);
-s32 PathGetVelocity(void *rt);
-s32 PathGetNumPoints(void *rt);
-void InitBxv(InitModel *model);
-u8 PickupGetData(void);
-u8 LevelGameObjectHasModel(s16 id);
 
-void LevelGetModel(char *name, s32 *model);
 char *strcat(char *, const char *);
-s32 EGSHogGetBlockByName(s32 hog, char *name, s32 *block);
-void EGSAnimHMDCreate(s32 model, s32 hmd, s32 arg2, s32 arg3, InitAnim **anim, s32 arg5);
-void FixupEMDGameObject(s32 model, InitAnim *anim);
-void EGSAnimSimpleCreate(s32 model, MATRIX *mat, s32 flags, InitAnim **anim);
-void LevelGetGameObjectStartPosition(s16 id, VECTOR *pos);
-void LevelGetGameObjectMatrix(s16 id, MATRIX *mat);
-void EGSFrameSetPosition(void *frame, s32 arg1, VECTOR *pos);
-void EGSFrameSetRotationMatrix(void *frame, s32 arg1, MATRIX *mat);
 void EGSFrameUpdateHierarchy(void *frame);
 
 void UseObjectTeleportCameraSetup(InitRuntime *rt);
@@ -174,25 +152,6 @@ static char *mLevelOverlayNames[LEVEL_COUNT] = {
 };
 
 /* Level briefings, defined by the level overlays */
-extern Briefing subwayBriefings;
-extern Briefing subway2Briefings;
-extern Briefing subway3Briefings;
-extern Briefing parkBriefings;
-extern Briefing park2Briefings;
-extern Briefing museumBriefings;
-extern Briefing museum2Briefings;
-extern Briefing baseextBriefings;
-extern Briefing bunkerBriefings;
-extern Briefing baseext2Briefings;
-extern Briefing chopperPreSwitchBriefings;
-extern Briefing churchBriefings;
-extern Briefing church2Briefings;
-extern Briefing catacombsBriefings;
-extern Briefing whouseBriefings;
-extern Briefing inwhouseBriefings;
-extern Briefing caveBriefings;
-extern Briefing cave2Briefings;
-extern Briefing siloBriefings;
 
 /* briefing per level */
 static Briefing *mLevelBriefings[LEVEL_COUNT] = {
@@ -207,24 +166,6 @@ u16 gLoadingString = 0xFFFF;
 static s32 mInLoadCallback = 0; /* in LevelLoadCallback */
 
 /* Level init hooks (LevelSpecificInit), defined by the level overlays */
-void iSubwayInit(s32 mode);
-void iSubway2Init(s32 mode);
-void iSubway3Init(s32 mode);
-void iParkInit(s32 mode);
-void iPark2Init(s32 mode);
-void iMuseumInit(s32 mode);
-void iMuseum2Init(s32 mode);
-void iBaseextInit(s32 mode);
-void iBunkerInit(s32 mode);
-void iChopperLevelInit(s32 mode);
-void iBaseext2Init(s32 mode);
-void iChurchInit(s32 mode);
-void iCatacombsInit(s32 mode);
-void iWhouseInit(s32 mode);
-void iInwhouseInit(s32 mode);
-void iCaveInit(s32 mode);
-void iCave2Init(s32 mode);
-void iSiloInit(s32 mode);
 
 /* level init hook per level */
 static void (*const mLevelInitFuncs[LEVEL_COUNT])(s32 mode) = {
@@ -273,7 +214,6 @@ typedef struct InitActivationList {
     /* 0x04 */ s32 *ids;
 } InitActivationList;
 
-extern LevelLoadHeader *levelLoadHeader;
 extern WorldBin *gWorldBin;
 extern s32 gNumSectors;
 extern s32 gLevelUniqueGameObjCount;
@@ -437,7 +377,6 @@ void LevelCreateGOBJ(s16 id, s32 hmd) {
     rt->healthInfo = &gameObjectsInfo[rt->id].health;
 }
 
-void EGSDisplayRegisterInfraredModel(s32 model);
 
 /* Finds each model in the permanent hog: tries <name>.GMD, then .HMD, then .EMD. */
 #define FIND_MODEL(name, model)                                                              \
@@ -524,7 +463,7 @@ static void LevelCreateRuntimes(void) {
             rt++;
         } else {
             info = &gameObjectsInfo[(s16)i];
-            *(u16 *)info->unk26 = 0;
+            info->flags26 = 0;
             info->flags24 = 0;
             info->runtime = NULL;
         }
@@ -567,6 +506,8 @@ static void LoadCommonHog(char *name) {
     }
 }
 
+void TextSetStringIntensity(u16 str, s32 r, s32 g, s32 b);
+
 /* Per-tick callback while the level loads: animates the interface and the "loading" text. */
 void LevelLoadCallback(void) {
     if (mInLoadCallback == 0) {
@@ -591,6 +532,8 @@ void LevelLoadCallback(void) {
         mInLoadCallback = 0;
     }
 }
+
+s32 TextStringLength(u16 id, s32 arg1);
 
 /* Shows the mission briefing while the level loads. */
 static void LevelShowBriefing(void) {
@@ -644,27 +587,13 @@ typedef struct InitRect {
 
 extern u8 gPCHan[];
 extern EGSHog gFakeHanHog;
-extern EGSHog *gHanHogFile;
 extern EGSHog hanLvlHogFile;
-extern EGSHog *gHanLvlHogFile;
 extern EGSHog permHogFile;
 extern s16 gGabeSector;
-void LoadPlayerAnimations(s32 arg0, ...);
-void SetupSound(s32 arg0);
-void EGSFileOpenFog(char *path);
-u16 TextAddPersistentString(char *str, TextChar *sprites, s32 x, s32 y);
-u16 TextReplaceString(u16 id, char *str);
-void EGSDeviceCounterSetPeriodicCallback(void (*cb)(void), s32 period, s32 *id);
-void EGSDeviceCounterUnsetPeriodicCallback(s32 id);
-void SysInitSound(char *path, s32 arg1, void *arg2, s32 arg3);
 void LoadImage(InitRect *rect, void *data);
-void EGSHogClose(void *hog);
-void EGSDisplaySetTerrainFog(s32 dist, s32 color);
 void CASAnimInit(void);
-void SetupTerrain(s32 arg0, s32 arg1);
-void CobjInit(s32 arg0);
-void CollisionInit(void);
-void GameCameraActivateAndDisplay(s32 arg0, GameObjectRuntime *rt);
+
+u16 TextAddPersistentString(char *str, TextChar *sprites, s32 x, s32 y);
 
 /* MSG_START handler (SysInit posts it): loads (or reloads) the level and sets up every subsystem. */
 void ENTEROverlay(SysMsg *msg) {
@@ -1479,7 +1408,7 @@ void PICKUPObjInit(InitRuntime *rt) {
 
     rt->kind = GOBJ_KIND_PICKUP;
     if (*(s32 *)&gameObjectsInfo[rt->id].flags24 != 0) {
-        rt->flags1 = PickupGetData();
+        rt->flags1 = PickupGetData((Gobj *)rt);
         *(s32 *)&gameObjectsInfo[rt->id].flags24 = 0;
     }
     if (LevelGameObjectHasModel(rt->id)) {
@@ -1543,8 +1472,6 @@ void SWITCHObjInit(InitRuntime *rt, s32 type) {
     }
 }
 
-void EGSFrameCreateWithNode(MATRIX **frame, MATRIX *parent);
-void EGSFrameSetMatrix(void *frame, s32 arg1, MATRIX *m);
 
 /* Re-creates rt's frame as a child of parent, keeping its matrix (y flipped). */
 #define INIT_ATTACH_FRAME(rt, parent)                                              \
@@ -1604,7 +1531,7 @@ void ObjectSetupCar(s16 id) {
 
 void TGTObjInit(InitRuntime *rt, s32 type) {
     if (type == OBJ_TYPE_CAR && *(s32 *)&gameObjectsInfo[rt->id].flags24 != 0) {
-        rt->flags1 = PickupGetData();
+        rt->flags1 = PickupGetData((Gobj *)rt);
         *(s32 *)&gameObjectsInfo[rt->id].flags24 = 0;
     }
     LevelCreateGOBJ(rt->id, 0);

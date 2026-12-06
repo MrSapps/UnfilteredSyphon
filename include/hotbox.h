@@ -23,4 +23,8 @@ typedef struct Hotbox {
     /* 0x44 */ s32 data; /* per type, see below */
 } Hotbox;
 
+/* Defined in hotbox.c */
+s32 HotboxCallback(Hotbox **event);
+void HotboxInit(void *sector);
+
 #endif /* HOTBOX_H */

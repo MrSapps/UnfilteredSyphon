@@ -1,6 +1,7 @@
 #include "common.h"
 #include "game.h"
 #include "egstex.h"
+#include "egsdebug.h"
 /* .sdata, then .bss, in original order */
 
 #define VRAM_SLOT_MAX 50

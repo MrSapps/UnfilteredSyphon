@@ -2,6 +2,7 @@
 #include "game.h"
 #include "system.h"
 #include "egsmem.h"
+#include "egsdebug.h"
 
 /* This TU's .sdata is defined after EGSMemInit, which reaches it with lui/sw: aspsx
  * only uses $gp for symbols defined earlier in the file. */

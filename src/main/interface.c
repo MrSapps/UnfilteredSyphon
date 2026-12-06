@@ -15,6 +15,13 @@
 #include "egsdisp.h"
 #include "camera.h"
 #include "gamecam.h"
+#include "cas.h"
+#include "egsdev.h"
+#include "egshmd.h"
+#include "egsmath.h"
+#include "egstex.h"
+#include "level.h"
+#include "title.h"
 
 /* Screen-space point, passed by value (PsyQ DVECTOR layout). */
 typedef struct IfacePoint {
@@ -175,36 +182,14 @@ SVECTOR mTargetCursorPosition; /* .pad: target cursor lines shown (0, 1, 2) */
 
 extern VECTOR mBombPosition; /* pad holds the bomb's object id */
 extern IfacePoly4 mBombPoly;
-extern s32 gCurrentWeapon;
-extern s32 gSystemTick;
 
-void EGSDisplayAddPoly(void *camera, void *poly);
-void EGSDisplayDeletePoly(void *camera, void *poly);
-void EGSDisplayBuildPoly4F(void *poly, s32 arg1, s32 arg2, s32 arg3, s32 arg4, s32 arg5);
 void iInterfaceRadarRemove(void);
 void iInterfaceRadarAdd(void);
 void iDeleteTargetCursor(void);
 void InterfaceMetersUpdate(void);
-u16 WeaponMakeRoundsString(u16 str, s32 weapon);
-void TextRemoveString();
-void EGSDisplayInfraredOn(void *camera, s32 mode);
-void EGSDisplayInfraredOff(); /* takes only the camera (egshmd.c); one caller passes a stray mode */
-u8 TextAddWindow(s32 x, s32 y, s32 w, s32 h);
-void TextSetWindowMini(u8 window, s32 on);
-void TextSetWindowColor(u8 window, s32 r, s32 g, s32 b);
-void TextRemoveWindow(u8 window);
-u16 TextAddString(u8 window, char *str, s32 arg2, s32 arg3);
-u16 TextAddPersistentString(char *fmt, char *buf, s32 x, s32 y);
-void TextSetStringJustification(u16 str, s32 just);
-void SysExeTickQueueTimer(void (*fn)(), s32 ticks, void (*arg)());
-s32 GameCamCheckScriptCamDoneCallback();
 void InterfaceCountdownDisplay(void);
-void InterfaceStartCountdown(s16 seconds, s16 endSeconds, void (*done)());
-void SpriteHideMulti(void *window, IfaceMulti *multi);
-void SpriteShowMulti(void *window, IfaceMulti *multi);
 void *memcpy(void *dst, void *src, s32 n);
 int rand(void);
-u8 AnimateMemCardScreen(u8 on, s32 level); /* title.ovl */
 
 /* Health meter texture header handed to InterfaceHealthMeterTexture. */
 typedef struct IfaceTexture {
@@ -221,14 +206,6 @@ u8 InterfaceModeScannerAnimate(u8 active);
 u8 InterfaceModeBriefingAnimate(u8 active);
 u8 InterfaceModeMemCardAnimate(u8 active);
 
-void SpriteSetMultiXY(IfaceMulti *multi, s32 x, s32 y);
-void SpriteDestroyMulti(IfaceMulti *multi);
-void SpriteDisposeTemporary(void *sprite);
-void EGSDisplayDeleteSprite(void *camera, IfaceSprite *sprite);
-s32 EGSTextureSetSpriteTransparency(IfaceSprite *sprite, s32 mode);
-void EGSDisplayBuildLineF(IfaceLine *line, s32 color, s32 xy0, s32 xy1);
-s32 WeaponGetNextID(s32 weapon);
-s32 WeaponGetPreviousID(s32 weapon);
 void InterfaceWeaponSelectCreateIcons(s32 weapon);
 
 /* Gouraud quad (EGS display link + POLY_G4). */
@@ -310,23 +287,13 @@ static IfaceMulti mWeaponSelectIcons[7];   /* weapon select icons, [3] is the cu
 #define SNIFFER_LINES ((IfaceSnifferLine *)mCursorLines)
 
 int ratan2(int y, int x);
-void GTEMath_VectorNormal(VECTOR *in, VECTOR *out);
 #define FIX12(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
 extern const IfaceIconDef mWeaponIconDefs[];
-extern s16 gLevelSpecificNpcID;
-extern s16 gLevelSpecificNpcID2;
-extern char *gLevelSpecificNpcName;
-extern char *gLevelSpecificNpc2Name;
-u16 TextAddMarker(u16 objId, char *str, s32 arg2, s32 arg3);
 void InterfaceTargetCursorUpdate(void);
 void InterfaceRadarUpdate(void);
-void WeaponUpdate(void);
 void iInterfaceDoSniffer(void);
 void InterfaceScopeNoiseUpdate(void);
 void InterfaceScannerFillerText(void);
-IfaceSprite *SpriteGetTemporary(s32 count);
-IfaceSprite *SpriteGet(s32 idx);
-void SpriteCreateMulti(IfaceMulti *multi, s32 count, IfaceSprite *sprites);
 
 extern const s32 mMenuVertices[];          /* menu background vertices, (y << 16) | x */
 extern const u8 mMenuQuads[7][4];       /* menu background quads (indices into mMenuVertices) */
@@ -379,12 +346,8 @@ void InterfacePlaceQuad(IfacePoly4 *poly, IfacePoint pos, s32 w, s32 h) {
     poly->xy[3] = right | ((pos.vy + h) << 16);
 }
 
-extern Gobj *gObjPlayer;
 
-void TextRemoveWindowNow(u8 window);
 
-u16 TextReplaceString(u16 str, char *text);
-void TextSetStringIntensity(u16 str, u8 r, u8 g, u8 b);
 
 /* A colour word with byte access (r, g, b, code). */
 typedef union IfaceColor {
@@ -419,9 +382,7 @@ typedef struct IfaceSnifferLine {
     /* 0x14 */ s16 x1, y1;
 } IfaceSnifferLine;
 
-void EGSDisplayTransformWorldPointToScreen(VECTOR *world, void *camera, VECTOR *screen);
 
-VECTOR *SniperGetTarget(s32 arg0);
 void InterfaceTargetCursorDrawLarge(VECTOR *screen, s32 fresh);
 void InterfaceTargetCursorDrawSmall(VECTOR *screen, s32 fresh);
 void InterfaceTargetGetAimPoint(VECTOR *out);
@@ -429,19 +390,9 @@ void InterfaceTargetCursorClampMove(VECTOR *pos);
 
 #define XY(x, y) ((u16)(x) | ((u16)(y) << 16))
 
-extern s32 gPlayerOffset;
-void WeaponSelect(Gobj *obj, s32 action, s32 arg2);
-void WeaponReload(s32 weapon);
-void CASRequestAction(s32 id, s32 action);
-s32 GameSysJoystickSetMode(s32 mode);
 void InterfaceWeaponSelectDestroyIcons(void);
 void InterfaceWeaponSelectScroll(s32 weapon, s32 dir);
 
-extern char *gHeadMsg;
-extern char *gWeaponMsg;
-extern char *gHandMsg;
-extern char *gBodyMsg;
-extern char *gLimbMsg;
 int sprintf(char *buf, const char *fmt, ...);
 
 INCLUDE_RODATA("asm/main/nonmatchings/interface", sIfaceRdataOnes);
@@ -533,18 +484,13 @@ static inline s32 iRadarOrigin(void) {
 const VECTOR mIfaceZeroVector = {0, 0, 0};
 extern const IfacePoint mMeterOrigins[];   /* meter origins */
 extern const s32 mMeterColors[];          /* meter colours */
-void EGSDeviceGraphicsGetResolution(u16 *w, u16 *h);
 void EGSCameraCreate(s32 arg0, VECTOR *pos, s32 arg2, void *arg3, s32 arg4, s32 arg5, s32 arg6, void **out);
-void EGSDisplayAddSprite(void *window, IfaceSprite *sprite);
-void EGSDisplayBuildPoly3F(void *prim, s32 color, s32 xy0, s32 xy1, s32 xy2);
-void EGSDisplayBuildPoly3G(void *prim, s32 c0, s32 xy0, s32 xy1, s32 xy2, s32 c1, s32 c2);
-void EGSDisplayBuildPoly4G(void *prim, s32 c0, s32 xy0, s32 xy1, s32 xy2, s32 xy3, s32 c1, s32 c2, s32 c3);
 void LoadImage(RECT *rect, void *pixels);
-void SpriteSuperSetXY(IfaceSprite *sprites, s32 count, s32 x, s32 y);
-void TextSpriteInitialize(void *buf, s32 count);
 
 #define OFFSCREEN 0x04000400
 
+u16 TextAddPersistentString(char *fmt, char *buf, s32 x, s32 y);
+void TextSetStringIntensity(u16 str, u8 r, u8 g, u8 b);
 void InterfaceSetup(void) {
     VECTOR pos;
     u16 w;
@@ -587,7 +533,7 @@ void InterfaceSetup(void) {
     {
         IfaceSprite *bg = &mRadarBackground;
 
-        *bg = *SpriteGet(0);
+        *bg = *(IfaceSprite *)SpriteGet(0);
         bg->pri = 7;
         EGSTextureSetSpriteTransparency(bg, 1);
         EGSDisplayAddSprite(gInterfaceWindow, bg);
@@ -1184,6 +1130,7 @@ void InterfaceRadarUpdateBombPointer(VECTOR *pos) {
     mBombPoly.xy[2] = 0x04000400;
 }
 
+u16 TextAddMarker(u16 objId, char *str, s32 arg2, s32 arg3);
 void InterfaceAddNPC(s32 id) {
     mRadarNPCIds[gameObjectsInfo[id].runtime->npc->slot] = id;
     if (gLevelSpecificNpcName != NULL && id == gLevelSpecificNpcID) {
@@ -1436,10 +1383,6 @@ s32 InterfaceMeterBracketResize(s32 idx, u8 grow) {
 }
 
 extern const u8 mModeKeepsCursor[];
-extern char *gHealthMsg;
-extern char *gArmorMsg;
-extern char *gTargetMsg;
-extern char *gDangerMsg;
 
 /* Moves a meter quad's left or right edge (xy[0]/xy[2] or xy[1]/xy[3]). */
 static inline void iMeterEdge(IfacePoint *xy, s16 top, s16 bottom) {
@@ -1457,7 +1400,10 @@ static inline void iMeterEdge(IfacePoint *xy, s16 top, s16 bottom) {
     n = MAX(want, (cur) - 5);     \
     n = MIN(n, (cur) + 5)
 
+void TextRemoveString();
+
 #ifdef NON_MATCHING
+
 /* (r6F, 105 -> 85) armor/health read through block temps (a s16 field in s32 armor kept the raw
  * value in s2). Left: the orig's meter edges use a base reg (lui a1 = &mMeters[k].xy[0], stores
  * at 0x24(a1)/8(a0)) and lhu (HImode adds): cse1 makes those (plus P k) addresses from
@@ -2280,6 +2226,7 @@ void InterfaceStartCountdownAfterGameCam(s16 seconds, s16 endSeconds, void (*don
     SysExeTickQueueTimer(GameCamCheckScriptCamDoneCallback, 20, InterfaceStartDeferredCountdown);
 }
 
+void TextSetStringJustification(u16 str, s32 just);
 void InterfaceStartCountdown(s16 seconds, s16 endSeconds, void (*done)()) {
     mCountdownDone = done;
     mCountdownTicks = seconds * 20;
@@ -2592,12 +2539,13 @@ IfaceLine *InterfaceShowLines(IfaceLine *lines, s32 count, s32 color, s32 trans)
     return lines;
 }
 
-void TextMoveString(u16 str, s32 x, s32 y);
 
 /* n * lvl / 12; inlined, so a constant n stays a mult. */
 static inline s32 iLevelScale(s32 n, s32 lvl) {
     return n * lvl / 12;
 }
+
+void TextMoveString(u16 str, s32 x, s32 y);
 
 /* Radar view (mode 1): one zoom step of the radar frame, weapon icons and text. */
 u8 InterfaceModeNormalAnimate(u8 active) {
@@ -3713,7 +3661,7 @@ u8 InterfaceModeScannerAnimate(u8 active) {
             mCursorLines[6].xy0 = XY(192, 0);
             mCursorLines[7].xy0 = XY(-192, 0);
         } else {
-            EGSDisplayInfraredOff(gCamera->display, 1);
+            EGSDisplayInfraredOff(gCamera->display);
             InterfaceSetViewColors(0x503028, 0xE77E6B, 0xD0D0D0);
             SysStatePush(6);
             for (i = 0; i < 28; i++) {

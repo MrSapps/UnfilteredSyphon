@@ -11,6 +11,11 @@
 #include "egsdisp.h"
 #include "camera.h"
 #include "gamecam.h"
+#include "cas.h"
+#include "egsframe.h"
+#include "egsgeom.h"
+#include "shadow.h"
+#include "egsmem.h"
 
 /* A polygon flattened onto its dominant plane (x/z hold the two kept axes). */
 typedef struct CollPoly2D {
@@ -18,35 +23,12 @@ typedef struct CollPoly2D {
     /* 0x04 */ VECTOR v[5];
 } CollPoly2D;
 
-/* A moving sphere tested against one face. */
-typedef struct CollisionProbe {
-    /* 0x00 */ VECTOR pos;
-    /* 0x10 */ s32 radius;
-    /* 0x14 */ VECTOR move;
-    /* 0x24 */ CollisionFace *poly;
-    /* 0x28 */ s32 frontTolerance; /* hits faces up to this far (<< 12) beyond the sphere... */
-    /* 0x2C */ s32 backTolerance;  /* ...and with the center this far behind them */
-    /* 0x30 */ s32 edgeTolerance;  /* contact may be this far outside the face's edges (<< 12) */
-    /* 0x34 */ s32 slideLimit;     /* approach speed up to which the sphere is pushed out and slides */
-    /* 0x38 */ u8 hit;
-    /* 0x3C */ s32 dist;      /* signed distance of pos from the plane, << 12 */
-    /* 0x40 */ s32 planeDist; /* -(move . normal) */
-    /* 0x44 */ VECTOR contact;
-    /* 0x54 */ VECTOR response;       /* correction of the move: moveCorrection + depenetration */
-    /* 0x64 */ VECTOR moveCorrection; /* cancels the move into the face */
-    /* 0x74 */ VECTOR depenetration;  /* pushes the sphere out of the face */
-} CollisionProbe;
-
-s32 EGSFrameSetPosition(EGSFrame *frame, EGSFrame *ref, VECTOR *pos);
-s32 EGSFrameSetOrientation(EGSFrame *frame, s32 arg1, VECTOR *dir, s32 roll);
-s32 EGSMathINT_SolveLinear2VectorEquationForParameters(VECTOR *v, s32 *out);
 
 /* The camera frame. */
 #define CAM_FRAME gCamera->display->frame
 /* 12.12 fixed point dot product. */
 #define DOT_FIX(a, b) (EGSMathFIXMul((a).vx, (b).vx) + EGSMathFIXMul((a).vy, (b).vy) + EGSMathFIXMul((a).vz, (b).vz))
 
-s32 EGSMathFIX_VectorClipToLength(VECTOR *v, s32 length, VECTOR *out);
 #define HALVE(x) ((x) >= 0 ? (x) >> 1 : -(-(x) >> 1))
 /* libgte.h */
 #define copyVector(v0, v1) (v0)->vx = (v1)->vx, (v0)->vy = (v1)->vy, (v0)->vz = (v1)->vz
@@ -67,8 +49,6 @@ typedef struct CollBox {
 /* Scratch for the 2/3-plane solve in CollisionSolveContactPlanes (bss). */
 static VECTOR mSolvePlanes[4];
 static s32 mSolveParams[6];
-s32 EGSMathINT_SolveLinear3VectorEquationForParameters(VECTOR *v, s32 *out);
-s32 EGSMath_VectorModulus(VECTOR *v, s32 *out);
 
 #define GOBJ_GRABBING(obj) \
     ((obj) != NULL && (obj)->move != NULL && (obj)->move->coll != NULL && (obj)->move->coll->mode == COLL_MODE_GRAB)
@@ -97,18 +77,9 @@ s32 EGSMath_VectorModulus(VECTOR *v, s32 *out);
 
 static const VECTOR sCollisionZeroVector = { 0, 0, 0, 0 }; /* this TU's whole .rdata */
 
-void EGSFrameTransformPoint(VECTOR *in, EGSFrame *frame, EGSFrame *ref, VECTOR *out);
-s32 MovementBasicInfoReset(MovementBasicInfo *info, VECTOR *pos);
 void CollisionProbeTestPlane(CollisionProbe *p);
 static u8 CollPolyContainsPoint(VECTOR *pt, CollisionFace *poly, s32 tol);
 void CollisionProbeGetResponse(CollisionProbe *p);
-s8 *CASGetHipMotion(s16 id);
-u8 JoystickGobjIsInFullRetreat(Gobj *gobj);
-s32 EGSFrameTransformVector(VECTOR *in, EGSFrame *frame, EGSFrame *ref, VECTOR *out);
-s32 MovementBasicInfoUpdate(MovementBasicInfo *info, VECTOR *pos);
-s32 MovementBasicInfoUpdateCurrent(MovementBasicInfo *info);
-s32 EGSMath_VectorModulus(VECTOR *v, s32 *out);
-s32 EGSMathINT_VectorScaleToLength(VECTOR *v, s32 length, VECTOR *out);
 s32 CollisionGobjUpdateDetectorPositions(Gobj *obj);
 s32 CollisionGobjUpdateHoldDetector(Gobj *obj, u8 attach);
 void CollisionDetectorCollideFaces(Gobj *obj, CollisionDetector *det, s32 slideLimit, CollisionContact **contacts, s32 *count);
@@ -116,15 +87,12 @@ static s32 CollisionGobjUpdateModeGrab(Gobj *obj);
 static s32 CollisionGobjUpdateModePhysics(Gobj *obj);
 s32 CollisionGobjUpdateFallFlags(Gobj *obj);
 void CollisionGobjApplyAngularFriction(Gobj *obj);
-s32 MovementGobjUpdatePosition(Gobj *obj, s32 a, s32 b);
 s32 CollisionDetectorInitParams(CollisionDetector *det, CollisionDetectorParams *params, Gobj *ref);
 s32 CollisionDetectorRemoveFromList(CollisionDetector *det, CollisionDetector **list);
 s32 CollisionGobjSetModeGrab(Gobj *obj, CollisionGrab *grab);
 s32 CollisionGobjSetMode(Gobj *obj, s32 *mode);
 u8 CollisionGobjGetInfo(Gobj *obj, CollisionInfo **out);
 void OuterProduct0(VECTOR *a, VECTOR *b, VECTOR *out);
-void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
-u8 ShadowCalculateProjectionMatrix(VECTOR *normal, void *out);
 
 /* Tests mask in the aligned word holding the (possibly unaligned) halfword at p. */
 static inline s32 FlagWordTest(void *p, u32 mask) {

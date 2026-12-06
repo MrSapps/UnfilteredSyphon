@@ -13,6 +13,15 @@
 #include "damage.h"
 #include "egsdisp.h"
 #include "camera.h"
+#include "animate.h"
+#include "cas.h"
+#include "egsanim.h"
+#include "egsgeom.h"
+#include "egsmisc.h"
+#include "level.h"
+#include "sound.h"
+#include "sprite.h"
+#include "text.h"
 
 /* damage.c's data is all defined in C (docs/data_migration.md). */
 
@@ -54,7 +63,6 @@ typedef struct DamageDisplayNode {
 
 extern VECTOR gExplosionPosition;
 static VECTOR mDamageHitPos; /* .bss: position of the hit being applied */
-void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
 
 static DamageCallback mDamagedCallback = NULL; /* .sdata: damaged callback */
 static DamageCallback mDestroyedCallback = NULL; /* destroyed callback */
@@ -71,26 +79,11 @@ typedef struct Grenade {
     /* 0x18 */ u8 active;
 } Grenade;
 
-extern s32 gPlayerOffset;
 
-s32 BulletTextureGet(s16 material);
-void EGSDisplayRegisterDamage(void *arg0, void *arg1, void *arg2, s32 tex, Gobj *gobj);
-void NPCDropPickupStuff(s16 id);
-void EGSAnimShowDetailDef(GameObjectAnim *anim);
-s32 DamageRadius(s16 id, VECTOR *pos, s32 damage, s32 inner, s32 outer, s32 kind, u8 self);
-void SysExeTickQueueTimer(void (*cb)(), s32 ticks, void *arg);
-void DamageGOBJ(s16 from, s16 by, s16 to, s16 amount, s16 type);
-void DamageGobjCAS(s16 id, s32 action);
-void CASRequestAction(s32 id, s32 action);
 void iDamageGasCloudTick(Grenade *g);
 
 static const VECTOR sGasCloudDir; /* gas cloud particle direction (rodata) */
 
-void DamageDestroyImmediately(s32 by, s32 id);
-void NPCPutFireOnNPCShow(s16 id);
-void SysPlaySong(s32 arg0, s32 song, s32 arg2, void *arg3);
-void ParticleExplosion(s32 id, VECTOR *pos, void *dir, s32 size, s32 arg4);
-void ParticleFire(s16 id, VECTOR *pos, s32 arg2, s32 color, s32 arg4, s32 arg5, s32 arg6);
 /* Delayed bullet impact (mDamagePackets[], 0x20 bytes each) */
 typedef struct DamagePacket {
     /* 0x00 */ s32 x;
@@ -123,17 +116,10 @@ static Grenade mGasCloud;  /* the gas cloud's damage ticker */
 
 void DamageGobjCAS2(s16 target, s16 from, s16 by, s32 amount, s32 kind, s32 aimed, VECTOR *pos, VECTOR *normal);
 void DamagePacketFree(DamagePacket *packet, s32 prev); /* frees a packet */
-void ParticleGrenadeLauncher(s16 id, VECTOR *pos);
-void ParticleTracer(Gobj *gobj, VECTOR *pos, s32 arg2);
 DamagePacket *DamagePacketAlloc(void); /* allocates a damage packet */
 void iDamageShowParticle(s32 id, Gobj *gobj, s32 kind, VECTOR *pos, VECTOR *normal);
 static const VECTOR sExplosionShakeVector; /* explosion camera shake vector (rodata) */
 
-void WeaponDoFiredCallback(s32 id, s32 weapon);
-void GameCameraShakeStart(void *state, s32 ticks, s32 arg2, void *vec, s32 arg4, void *pos);
-void TextAddMarker(u16 id, void *msg, s32 arg2, s32 arg3);
-void NPCSoundGobj(s32 arg0, void *arg1, void *arg2, s32 arg3);
-void ParticleHitWall(void *arg0, void *arg1, void *arg2, s32 color);
 
 /* Damage packets: delayed bullet impacts in a free-list of mDamagePackets. */
 DamagePacket *DamagePacketAlloc(void) {
@@ -289,11 +275,6 @@ static const VECTOR sDamageZeroVector; /* zero vector (rodata) */
 extern u8 gTargetModeFlag;
 extern u8 gPlayerOnFireFlag;
 void DamageShowObjectBulletHole(s16 id, void *pos, void *normal);
-void EGSMathFIX_VectorScaleToLength(VECTOR *v, s32 length, VECTOR *out);
-void DamageDeathCAS(s16 id, s32 action);
-void AnimateGobjRequestHit(Gobj *gobj, VECTOR *dir, u8 mode);
-void AnimateGobjElectrocute(Gobj *gobj);
-void DamageShowFlakJacketMsg();
 
 static const VECTOR sDamageZeroVector = { 0, 0, 0, 0 };
 static const VECTOR sGasCloudDir = { 0, 0x1000, 0, 0 };
@@ -312,19 +293,6 @@ typedef struct DamageBox {
 } DamageBox;
 
 extern u8 gPlayerOnFireFlag;
-s32 EGSDisplayRegisterHMDDamage(GameObjectAnim *anim, s32 bone, VECTOR *in, VECTOR *out, u8 byVertex);
-void ParticleHitGobj(s32 id, s32 gobjId, VECTOR *pos, VECTOR *normal);
-void ParticleWood(s32 id, VECTOR *pos, VECTOR *normal, s32 color);
-void ParticleHitFlakJacket(s32 id, s32 gobjId, VECTOR *pos, VECTOR *normal);
-void ParticleHitSnow(s32 id, VECTOR *pos, s32 color);
-void ParticleHitWallChopper(s32 id, VECTOR *pos, VECTOR *normal, s32 color);
-void ParticleHitChopper(s32 id, VECTOR *pos, VECTOR *normal);
-void EGSCollideGetTransformedBox(GameObjectAnim *anim, s32 unused, DamageBox *out);
-void EGSGeometry_GetBoundingBox(VECTOR *pts, s32 n, DamageSegment *out);
-void ParticleGlassPaneCeiling(s32 id, s32 gobjId, VECTOR *min, VECTOR *max);
-void ParticleGlassPaneWall(s32 id, s32 gobjId, VECTOR *min, VECTOR *max, VECTOR *normal);
-void ParticleGlassPoint(s32 id, s32 gobjId, VECTOR *pos);
-void ParticleSparkSphere(VECTOR *pos, s32 color);
 
 
 /* Glass that can still break: alive, not broken yet and hit hard enough. */
@@ -627,6 +595,7 @@ void DamageInit(void) {
     mDamagePacketHead = DAMAGE_PACKET_NONE;
 }
 
+void TextAddMarker(u16 id, void *msg, s32 arg2, s32 arg3);
 void DamageShowFlakJacketMsg(id)
     u16 id;
 {
@@ -1148,6 +1117,7 @@ s32 DamageRadius(s16 id, VECTOR *pos, s32 damage, s32 inner, s32 outer, s32 kind
     return hits;
 }
 
+void WeaponDoFiredCallback(s32 id, s32 weapon);
 void DamageExplosion(s32 id, VECTOR *pos, u8 grenade) {
     VECTOR dir = sGasCloudDir;
     VECTOR shake = sExplosionShakeVector;

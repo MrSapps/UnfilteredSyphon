@@ -17,6 +17,10 @@ static const char mEmptyString[] = "";
 #include "text.h"
 #include "egstex.h"
 #include "sound.h"
+#include "cas.h"
+#include "levspec.h"
+#include "egsdebug.h"
+#include "terrain.h"
 
 /*
  * menu.ovl: the pause menu (options, controller setup, objectives and level map).
@@ -368,53 +372,14 @@ typedef struct MapLocation {
 
 /* main.exe */
 extern s32 gAmbientLight;
-extern EGSCamera gCameraArray[];
 extern MenuLine *gMenuLines;
 extern MenuQuad *gMenuPolys;
-void SysChangeLevel(u32 level);
-void TextSetStringIntensity(u16 str, s32 r, s32 g, s32 b);
-u16 TextAddString(u8 window, char *str, s32 ticks, TextChar *chars);
-s32 TextStringLength(u16 str, s32 all);
-void TextRemoveString(u16 str);
-s32 TextRemoveWindow(u8 window);
-s32 TextRemoveWindowNow(u8 window);
 void InterfacePlaceQuad(MenuQuad *quad, s32 xy, s32 arg2, s32 arg3);
-void EGSDisplayAddPoly(void *window, void *poly);
-void EGSDisplayDeletePoly(void *window, void *poly);
-void EGSDisplayDeleteSprite(void *window, TextChar *sprite);
 void LoadImage(RECT *rect, u32 *p);
 void StoreImage(RECT *rect, u32 *p);
-void WeaponSelect(Gobj *obj, s32 weapon, s32 arg2);
-u8 LevelZoom(s32 arg0);
-void TextSetWindowColor(u8 window, s32 r, s32 g, s32 b);
-void TextSetWindowMini(u8 window, s32 on);
 s32 ratan2(s32 y, s32 x);
-void *EGSDisplayPacketAreaMalloc(u32 size);
-s32 LevelGetMenuHogHeader(void);
 void InterfaceBuildMenuBackgroundPolys(MenuQuad *polys);
-void TextSpriteInitialize(TextChar *chars, s32 count);
-u8 TextAddWindow(s32 x, s32 y, s32 w, s32 h);
-void TextSetStringSpeed(u16 str, s32 speed);
-void OpenHogForStreaming(char *path, s32 header);
-void TextActivateAllWindows(s32 on);
-void EGSDisplayPacketAreaFree(void);
 s32 rcos(s32 a);
-u16 TextAddPersistentString(char *str, TextChar *chars, s16 x, s16 y);
-s32 LevelDoEOL(u8 force);
-void CASReset(s16 id);
-void CatacombRescueCheatZoomPoint(void); /* level overlay (CATACOMB) */
-void EGSDisplayAddSprite(void *window, TextChar *sprite);
-void TextAddStringMulti(u8 window, s32 count, char **strs, s32 ticks, TextChar *chars, u16 *ids);
-void WeaponMakeRoundsString(u16 str, s32 weapon);
-u16 TextReplaceString(u16 str, char *text);
-void TextSetStringJustification(u16 str, s32 just);
-RECT *TextStringRect(u16 str, s32 all);
-void InterfaceAnimate(void);
-void EGSDisplayBuildLineF(MenuLine *line, s32 color, s32 xy0, s32 xy1);
-void EGSDisplayBuildPoly4F(MenuQuad *quad, s32 color, s32 xy0, s32 xy1, s32 xy2, s32 xy3);
-void EGSDisplayBuildPoly4G(MenuQuad *quad, s32 c0, s32 xy0, s32 xy1, s32 xy2, s32 xy3, s32 c1, s32 c2, s32 c3);
-s32 StreamHogBlock(char *name, void *dst, u32 size, s32 tag, void (*done)());
-void JoystickSetFlightControls(u8 enable);
 
 /* The game view (display camera 0) behind the menu.  Through a pointer, the flags
  * access keeps its constant address (gCameraArray[0].flags gets it cse'd into a register). */
@@ -1011,6 +976,7 @@ void MenuMapPulseMarkers(void) {
     setQuadColour(mMapArrow, MenuBlendColour(BGR_ARROW, 0x5CFF) | CODE_POLY_F4);
 }
 
+s32 TextStringLength(u16 str, s32 all);
 void MenuSetHelp(s32 help) {
     TextChar *chars;
     char *str;
@@ -1041,6 +1007,7 @@ void MenuSetHighlight(s32 x, s32 y, s32 w, s32 h) {
     mHighlightPosDelta = 0;
 }
 
+void TextRemoveString(u16 str);
 void MenuSwitch(s32 menu) {
     s32 old = mMenu;
     u8 sub;
@@ -1161,6 +1128,8 @@ void MenuDialog(char *msg, u32 type, s32 cursor, void (*done)()) {
             break;
     }
 }
+
+void TextSetStringIntensity(u16 str, s32 r, s32 g, s32 b);
 
 /* Colours the two choices of an on/off row: the active one green (on) or red (off), bright
  * when the row is selected. */
@@ -1306,6 +1275,8 @@ void MenuBriefingSelect(void) {
     MenuBriefingPage(mCursor + 1);
 }
 
+u8 LevelZoom(s32 arg0);
+s32 LevelDoEOL(u8 force);
 void MenuCheatsSelect(void) {
     Gobj *player;
     s32 v;
@@ -1646,6 +1617,9 @@ void MenuDialogMove(s32 cursor) {
     }
 }
 
+void TextSetStringSpeed(u16 str, s32 speed);
+u16 TextAddPersistentString(char *str, TextChar *chars, s16 x, s16 y);
+void TextSetStringJustification(u16 str, s32 just);
 void MenuMapMove(s32 cursor) {
     s32 old;
     const MapLocation *loc;
@@ -1726,6 +1700,7 @@ void MenuGammaMove(s32 cursor) {
 void MenuCenteringMove(s32 cursor) {
 }
 
+void TextAddStringMulti(u8 window, s32 count, char **strs, s32 ticks, TextChar *chars, u16 *ids);
 void MenuWeaponsMove(s32 cursor) {
     u16 ids[2];
     s32 n;

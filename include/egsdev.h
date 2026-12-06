@@ -116,5 +116,18 @@ void EGSDeviceUnhang(void);
 s32 EGSDeviceControllerRead(Controller **out, u32 port);
 s32 EGSDeviceControllerPoll(void);
 s32 EGSDeviceControllerVibrate(s32 cmd, s32 value, s32 ticks);
+s32 EGSDeviceCdInit(void);
+s32 EGSDeviceControllerInit(void);
+s32 EGSDeviceCounterInitSystemClock(void);
+s32 EGSDeviceCounterSetPeriodicCallback(void (*func)(Callback *), s32 period, Callback **out);
+s32 EGSDeviceCounterUnsetPeriodicCallback(Callback *cb);
+s32 EGSDeviceGraphicsGetColorMode(s32 *out);
+s32 EGSDeviceGraphicsGetDrawingEnvironment(void **out);
+s32 EGSDeviceGraphicsGetResolution(u16 *w, u16 *h);
+s32 EGSDeviceGraphicsInit(s32 w, s32 h, s32 mode);
+void EGSDeviceGraphicsSetColorMode(s32 mode);
+void EGSDeviceGraphicsSetResolution(s32 w, s32 h);
+void EGSDeviceRender(void);
+void EGSDeviceSetVideoType(s16 mode);
 
 #endif /* EGSDEV_H */

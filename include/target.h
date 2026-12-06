@@ -47,5 +47,13 @@ typedef struct TargetProfile {
 void TargetCalcProb(s32 id);
 void TargetInit(void);
 void TargetSetThreatLevel(s32 id);
+void TargetAcquire(GameObjectRuntime *rt, s32 mode);
+void TargetAcquireCAS(s16 id, s32 action);
+void TargetAcquireNoneCAS(s16 id, s32 action);
+void TargetAimCAS(s16 id);
+void TargetInitGobj(Gobj *rt, TargetInfo *target, s32 kind, u8 level);
+void TargetSetCAS(s16 id, s32 action);
+s32 TargetShoot(GameObjectRuntime *rt, u8 canHit, s32 unused);
+s32 TargetViewConeCheck(s32 id, VECTOR *from, VECTOR *dir, s32 range, s32 fov, VECTOR *to);
 
 #endif /* TARGET_H */

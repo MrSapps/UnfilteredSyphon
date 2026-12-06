@@ -10,6 +10,11 @@
 #include "egsdisp.h"
 #include "camera.h"
 #include "gamecam.h"
+#include "egsmisc.h"
+#include "egstex.h"
+#include "level.h"
+#include "egsdebug.h"
+#include "sound.h"
 
 /*
  * Text windows, strings and floating markers. Its .text starts with the marker and
@@ -126,25 +131,17 @@ static TextLine mTextMarkerLines[TEXT_MARKER_LINES];
 
 void iTextScheduleUpdate(void);
 void iTextJustify(TextString *s);
-void EGSTextureSetSpriteTransparency(TextChar *sprite, s32 on);
-u16 TextAddString(u8 window, char *str, s32 ticks, TextChar *sprites);
 u16 iTextLayout();
 u32 iTextUpdateList(TextWindow *w);
 void EGSCameraCreate(s32 arg0, void *arg1, s32 arg2, void *arg3, s32 arg4, s32 arg5, s32 arg6, void **out);
-void EGSDisplayBuildLineF(TextLine *line, s32 arg1, s32 arg2, s32 arg3);
 void iTextGetWindowOffsets(TextWindow *w, s16 *x, s16 *y);
-void EGSListAddToEnd(EGSListNode **list, EGSListNode *after, void *data);
-void TextSpriteInitialize(TextChar *sprites, s32 n);
-RECT *TextStringRect(u16 id, s32 all);
 void iTextMove();
-void EGSDisplayDeleteSprite(void *camera, TextChar *sprite);
 void iTextExpire(TextString *s); /* also called from hotbox.c */
 static void iTextFree(TextString *s);
 static void iTextFadeOut(TextString *s);
 static void iTextFadeToColor(TextString *s);
 s32 iTextReveal(TextString *s);
 void iTextPlaceMarker(TextString *s, s32 index);
-void EGSDisplaySetupTransformWorldToScreen(void *display);
 u8 iTextRemoveWindow(TextWindow *w);
 u8 iTextSetGlyph(u8 c, TextChar *ch, u8 mini);
 
@@ -179,11 +176,7 @@ typedef struct TextNPC {
 
 #define HALF(x) ((x) >= 0 ? (x) >> 1 : -(-(x) >> 1))
 
-u8 LevelGameObjectHasModel(s32 id);
-void EGSFrameTransformVector(TextVector *in, void *frame, s32 arg2, TextVector *out);
 void EGSDisplayTransformWorldToScreen(TextVector *in, TextVector *out);
-void EGSDisplayAddPoly(void *camera, void *poly);
-void EGSDisplayDeletePoly(void *camera, void *poly);
 
 void iTextScheduleUpdate(void) {
     if (gSystemTick + 1 < mTextNextUpdateTick) {

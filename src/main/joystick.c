@@ -13,6 +13,12 @@
 #include "egsdev.h"
 #include "main.h"
 #include "egsdisp.h"
+#include "egsgeom.h"
+#include "egsmath.h"
+#include "los.h"
+#include "movement.h"
+#include "system.h"
+#include "cas.h"
 
 static const VECTOR mJoyZeroVector = { 0, 0, 0, 0 };
 static const VECTOR mJoyFixedCameraMove = { -0xAA, 0, 0, 0 }; /* camera move in the fixed camera modes */
@@ -116,7 +122,6 @@ typedef struct JoyDirDefault {
 } JoyDirDefault;
 #define JOY_DIR_SETS 5
 
-void InterfaceWeaponSelect(s32 select, s32 dir);
 
 /* Bit n of a bit array that may start at an unaligned address. */
 static inline u8 JoyTestBit(u8 *bits, s32 n) {
@@ -207,9 +212,6 @@ static JoyDirDefault mJoyDirDefaults[JOY_DIR_SETS * JOY_DIR_COUNT] = {
 };
 extern s32 gCASJoystickGobjID;
 
-void MovementGobjTeleport();
-void MovementGobjTeleport_ByXZLookAtPoint();
-u8 JoystickGobjIsInFullRetreat();
 u8 JoystickIsDirInputDeactivated(void);
 u8 JoystickGobjIsInFastWalkBack(Gobj *gobj);
 
@@ -323,7 +325,6 @@ void iJoyInitButtonsMode3(void);
 void iJoyInitButtonsMode2(void);
 void iJoyInitButtonsMode6(void);
 void iJoyInitButtonsMode7(void);
-s32 GameSysJoystickSetMode(s32 mode);
 
 /* GameSysJoystickInit reaches mJoy.sticks[].turn from &mJoy.walkDown (TODO: a better
  * spelling; mJoy.sticks[i].turn and pointers into JoyStickState do not match). */
@@ -397,11 +398,7 @@ void GameSysJoystickInit(void) {
     mJoy.runTicks = 0;
 }
 
-extern u8 gPlayerRadioFlag;
-extern s32 gSystemTick;
 static u16 mJoyPrevButtons; /* .sbss: pad buttons of the previous frame */
-void SysStopMovie(void);
-Gobj *GameCameraGetPrimaryGobj(void);
 void iJoyUpdate(JoyController *joy, u8 *pad);
 s32 iJoyWeaponSelect(JoyController *joy);
 
@@ -675,8 +672,6 @@ void iJoyUpdateStrafe(JoyController *joy, u32 *pad) {
     }
 }
 
-s32 EGSMath_VectorModulus(VECTOR *v, s32 *out);
-void GTEMath_VectorNormal(VECTOR *in, VECTOR *out);
 
 #define JOY_SIGN(x, mag) ((x) > 0 ? (mag) : (x) < 0 ? -(mag) : 0)
 
@@ -784,23 +779,9 @@ void iJoyClearTurnOverride(JoyController *joy) {
     joy->turnOverride = 0;
 }
 
-s32 EGSMathFIXMul(s32 a, s32 b);
 
-/* Joystick-side view of a CharacterMovement (movement.c) for turning. */
-typedef struct JoyTurnMove {
-    /* 0x00 */ s32 turnSpeedStill;
-    /* 0x04 */ s32 turnSpeedMoving;
-    /* 0x08 */ VECTOR input; /* stick direction, character relative */
-    /* 0x18 */ VECTOR vel;
-    /* 0x28 */ s32 speed;
-    /* 0x2C */ VECTOR dir; /* overrides vel when nonzero */
-    /* 0x3C */ s32 type;     /* 5, 8, 9: standing still */
-} JoyTurnMove;
-
-#define JOY_TURNMOVE(gobj) ((JoyTurnMove *)(gobj)->move->charMove)
 
 s32 ratan2(s32 y, s32 x);
-void EGSGeometry_AngleInterpolate(s32 from, s32 to, s32 step, u8 mode, s32 *out, s32 *remain);
 
 #define JOY_FIX_TO_INT(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
 
@@ -818,7 +799,7 @@ static inline void JoyAngleToMatrixYXZ(VECTOR *angle, MATRIX *m) {
 }
 
 static inline u8 JoyGobjIsStill(Gobj *gobj) {
-    s32 type = JOY_TURNMOVE(gobj)->type;
+    s32 type = gobj->move->charMove->type;
     s32 still = 0;
 
     if ((gobj->cas->flags & 2) || type == 5 || type == 8 || type == 9) {
@@ -912,9 +893,6 @@ void iJoyLocalToWorld(VECTOR *local, VECTOR *world, u8 toWorld) {
     }
 }
 
-s32 MovementGobjRegisterCharacterMovement(Gobj *gobj, VECTOR *vel, s32 type);
-u8 GameCameraCheckJoystickMode(s32 mode);
-Gobj *GameCameraGetPrimaryGobj(void);
 
 typedef struct JoyCollInfo {
     /* 0x00 */ s32 mode; /* 1: grabbing */
@@ -957,7 +935,7 @@ s32 iJoyMoveStick(JoyController *joy) {
     VECTOR world = mJoyZeroVector;
     Gobj *gobj = gameObjectsInfo[gCASJoystickGobjID].runtime;
     JoyStickState *stick = &joy->sticks[0];
-    JoyTurnMove *cm;
+    CharacterMovement *cm;
     s32 type;
     VECTOR fwd;
     VECTOR local;
@@ -968,10 +946,10 @@ s32 iJoyMoveStick(JoyController *joy) {
     u8 notAhead;
     s32 dot;
 
-    if (gobj == NULL || gobj->move == NULL || JOY_TURNMOVE(gobj) == NULL) {
+    if (gobj == NULL || gobj->move == NULL || gobj->move->charMove == NULL) {
         return 0;
     }
-    cm = JOY_TURNMOVE(gobj);
+    cm = gobj->move->charMove;
     type = cm->type;
     JoyGobjGetNextAngle(gobj, &angle);
     {
@@ -1083,8 +1061,6 @@ s32 iJoyMoveStick(JoyController *joy) {
     return 1;
 }
 
-Camera *SniperGetCam(void);
-void LOSGetGobjLOSTestPoint(Gobj *gobj, VECTOR *out);
 
 /* Angle of the look stick; behind the player when aiming. */
 #define JOY_LOOK_ANGLE(look) ratan2((look)->unit.vx, (look)->unit.vz)
@@ -1124,7 +1100,7 @@ s32 iJoyLookStick(JoyController *joy) {
     gobj = gameObjectsInfo[gCASJoystickGobjID].runtime;
     flags = mJoyZeroVector;
     look = &joy->sticks[2];
-    ty = JOY_TURNMOVE(gobj)->type;
+    ty = gobj->move->charMove->type;
     if ((gobj->cas->flags & 2) || ty == 5 || ty == 8 || ty == 9) {
         stillTmp = 1;
     }
@@ -1435,7 +1411,7 @@ void iJoyUpdateAim(JoyController *joy) {
     u32 state = joy->aimState;
     Gobj *gobj = gameObjectsInfo[gCASJoystickGobjID].runtime;
     VECTOR v = joy->sticks[3].unit;
-    s32 type = JOY_TURNMOVE(gobj)->type;
+    s32 type = gobj->move->charMove->type;
     JoyStickState *aim = &joy->sticks[3];
     s32 lowY;
     s32 highY;
@@ -1503,17 +1479,17 @@ void iJoyPickCameraAction(JoyController *joy) {
     JoyStickState *strafe = &joy->sticks[1];
     Gobj *gobj = gameObjectsInfo[gCASJoystickGobjID].runtime;
     JoyStickState *look = &joy->sticks[2];
-    JoyTurnMove *cm;
+    CharacterMovement *cm;
     u8 fpsCam;
     s32 action;
     VECTOR angle;
     VECTOR fwd;
     s32 dist;
 
-    if (gobj == NULL || gobj->move == NULL || JOY_TURNMOVE(gobj) == NULL) {
+    if (gobj == NULL || gobj->move == NULL || gobj->move->charMove == NULL) {
         return;
     }
-    cm = JOY_TURNMOVE(gobj);
+    cm = gobj->move->charMove;
     fpsCam = 0;
     if (GameCameraCheckMode(0) || GameCameraCheckMode(1) || GameCameraCheckMode(2) || GameCameraCheckMode(3) ||
         GameCameraCheckMode(8)) {
@@ -1545,9 +1521,9 @@ void iJoyPickCameraAction(JoyController *joy) {
             cm->type = strafe->dir.vx > 0 ? 9 : 8;
         }
         if (joy->aimState >= 2 && GameCameraCheckMode(9)) {
-            cm->dir.vx = -cm->vel.vx;
-            cm->dir.vy = -cm->vel.vy;
-            cm->dir.vz = -cm->vel.vz;
+            cm->faceDir.vx = -cm->vel.vx;
+            cm->faceDir.vy = -cm->vel.vy;
+            cm->faceDir.vz = -cm->vel.vz;
             goto done;
         }
         if ((GameCameraCheckMode(14) || GameCameraCheckMode(15) || GameCameraCheckMode(16) ||
@@ -1566,24 +1542,24 @@ void iJoyPickCameraAction(JoyController *joy) {
         }
         if (joy->strafe != 0) {
         followVel:
-            cm->dir = cm->vel;
+            cm->faceDir = cm->vel;
             goto done;
         }
         if ((JoyGobjIsStill(gobj) && gobj->cas->active != 9 && !(gobj->cas->flags & 0x400)) ||
             JOY_VEC_NONZERO(look->dir)) {
         faceFwd:
-            cm->dir = fwd;
+            cm->faceDir = fwd;
         }
         goto done;
     clear:
-        cm->dir.vx = 0;
-        cm->dir.vy = 0;
-        cm->dir.vz = 0;
+        cm->faceDir.vx = 0;
+        cm->faceDir.vy = 0;
+        cm->faceDir.vz = 0;
     }
 done:
     if (joy->aimState == 3) {
         action = 7;
-        cm->dir = fwd;
+        cm->faceDir = fwd;
     }
     if (joy->aimState >= 2 && (fpsCam || GameCameraCheckMode(9))) {
         GameCameraCurrentModeGetDefaultDistance(&dist);
@@ -1685,7 +1661,7 @@ void iJoyUpdate(JoyController *joy, u8 *pad) {
 /* Turn the joystick character towards its movement direction (returned in out). */
 void JoystickGobjTurn(VECTOR *out) {
     Gobj *gobj = gameObjectsInfo[gCASJoystickGobjID].runtime;
-    JoyTurnMove *cm;
+    CharacterMovement *cm;
     VECTOR vel;
     VECTOR angle;
     VECTOR fwd;
@@ -1696,12 +1672,12 @@ void JoystickGobjTurn(VECTOR *out) {
     s32 speed;
     s32 diff;
 
-    if (gobj == NULL || gobj->move == NULL || JOY_TURNMOVE(gobj) == NULL) {
+    if (gobj == NULL || gobj->move == NULL || gobj->move->charMove == NULL) {
         return;
     }
-    cm = JOY_TURNMOVE(gobj);
-    if (cm->dir.vx != 0 || cm->dir.vy != 0 || cm->dir.vz != 0) {
-        *out = cm->dir;
+    cm = gobj->move->charMove;
+    if (cm->faceDir.vx != 0 || cm->faceDir.vy != 0 || cm->faceDir.vz != 0) {
+        *out = cm->faceDir;
     } else {
         *out = cm->vel;
     }
@@ -1756,8 +1732,8 @@ void JoystickGobjTurn(VECTOR *out) {
             gobj->move->rotation.next.accel.vz += push.vz;
         }
     }
-    if (cm->dir.vx != 0 || cm->dir.vy != 0 || cm->dir.vz != 0) {
-        *out = cm->dir;
+    if (cm->faceDir.vx != 0 || cm->faceDir.vy != 0 || cm->faceDir.vz != 0) {
+        *out = cm->faceDir;
     } else {
         *out = cm->vel;
     }
@@ -1790,17 +1766,17 @@ s32 iJoyWeaponSelect(JoyController *joy) {
     return 1;
 }
 
-void JoystickGobjTeleport(Gobj *gobj, s32 x, s32 y, s32 z) {
+void JoystickGobjTeleport(Gobj *gobj, VECTOR *pos, VECTOR *dir, s32 roll) {
     if (gobj == gameObjectsInfo[gCASJoystickGobjID].runtime) {
-        MovementGobjTeleport(gobj, x, y, z);
+        MovementGobjTeleport(gobj, pos, dir, roll);
         GameCameraRequestGetBehind();
         JoystickDirInputDeactivate(5, 0);
     }
 }
 
-void JoystickGobjTeleport_ByXZLookAtPoint(Gobj *gobj, s32 x, s32 z, s32 arg3) {
+void JoystickGobjTeleport_ByXZLookAtPoint(Gobj *gobj, VECTOR *pos, VECTOR *lookAt, s32 arg3) {
     if (gobj == gameObjectsInfo[gCASJoystickGobjID].runtime) {
-        MovementGobjTeleport_ByXZLookAtPoint(gobj, x, z, arg3);
+        MovementGobjTeleport_ByXZLookAtPoint(gobj, pos, lookAt, arg3);
         GameCameraRequestGetBehind();
         JoystickDirInputDeactivate(5, 0);
     }

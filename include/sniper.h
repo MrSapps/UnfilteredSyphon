@@ -2,6 +2,7 @@
 #define SNIPER_H
 
 #include "common.h"
+#include "camera.h"
 
 /* gSniperMode: how the player is aiming */
 #define SNIPER_MODE_OFF 0
@@ -23,10 +24,14 @@ extern s32 gSniperMode;
 extern struct Camera gSniperCam; /* the scope camera (a common) */
 extern SniperView gSniperView;
 extern s32 sWindowCount;
+extern Gobj *sWindowArray[]; /* losWindowArray of the last sniper line of sight */
 void SniperInit(void);
 u8 SniperSetMode(u8 on);
 void SniperShoot(void);
 void SniperUpdate(void);
 u8 SniperToggleMode(void);
+Camera *SniperGetCam(void);
+VECTOR *SniperGetTarget(s32 *outId);
+s32 SniperSetupCamera(void);
 
 #endif /* SNIPER_H */

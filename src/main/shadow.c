@@ -9,6 +9,8 @@
 #include "gameobj.h"
 #include "gobj.h"
 #include "movement.h"
+#include "egsgeom.h"
+#include "egsmath.h"
 
 /* This TU's data is defined in C (docs/data_migration.md): .rdata mOneVector and
  * sShadowUpVector; mShadowRequestList (.sbss) and the pools (.bss) are commons. */
@@ -50,10 +52,7 @@ EGSListNode *mShadowRequestList; /* common */
 extern Shadow mShadowPool[SHADOW_POOL_SIZE];
 extern u16 mShadowTexture[32][16]; /* 16x32 15-bit shadow blob, built by ShadowInit */
 
-void EGSListRemove(EGSListNode **list, EGSListNode *node);
-void EGSDisplayDeletePoly(void *camera, void *poly);
 void LoadImage(ShadowRect *rect, void *data);
-void EGSMath_VectorModulus(void *v, s32 *out);
 #define SHADOW_MAX(a, b) ((a) > (b) ? (a) : (b))
 #define SHADOW_MIN(a, b) ((a) > (b) ? (b) : (a))
 #define SHADOW_MAX3(a, b, c) ((a) < SHADOW_MAX2(b, c) ? (s16)SHADOW_MAX2(b, c) : (a))
@@ -62,7 +61,6 @@ void EGSMath_VectorModulus(void *v, s32 *out);
 /* 20.12 fixed point to integer, rounding towards zero */
 #define SHADOW_FIX(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
 
-void EGSDisplaySetupTransformLocalToScreen(void *camera, void *matrix);
 void EGSDisplayTransformWorldToScreen(VECTOR *in, VECTOR *out);
 u8 ShadowGetFootprint(Gobj *obj, VECTOR *center, VECTOR *points, s32 count);
 u8 ShadowGetColor(Gobj *obj, u8 *rgb);
@@ -79,7 +77,6 @@ typedef struct ShadowTex {
 } ShadowTex;
 
 void EGSDisplayBuildPoly4FT(Shadow *shadow, s32 xy0, s32 xy1, s32 xy2, s32 xy3, s32 color, ShadowTex *tex, s32 arg7);
-void EGSDisplayAddPoly(void *camera, void *poly);
 static u8 iShadowDraw(Gobj *obj, Shadow *shadow, s32 count);
 
 /* Plane through point with the given normal */
@@ -90,8 +87,6 @@ typedef struct ShadowPlane {
 
 #define setVector(v, x, y, z) ((v)->vx = (x), (v)->vy = (y), (v)->vz = (z))
 
-void EGSGeometryINT_PointProjectOnPlaneAlongY(VECTOR *p, ShadowPlane *plane, u8 *ok, s32 *y);
-int EGSMathFIX_VectorScaleToLength(VECTOR *v, s32 length, VECTOR *out);
 static const VECTOR sShadowUpVector; /* {0, 0x1000, 0}: up, shared with ShadowGetFootprint */
 
 void SetRotMatrix(MATRIX *m);

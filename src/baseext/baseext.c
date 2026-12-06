@@ -15,6 +15,21 @@ static const char mEmptyString[] = "";
 #include "camera.h"
 #include "gamecam.h"
 #include "sound.h"
+#include "cobj.h"
+#include "collision.h"
+#include "damage.h"
+#include "egsanim.h"
+#include "egsframe.h"
+#include "init.h"
+#include "movement.h"
+#include "object.h"
+#include "path.h"
+#include "physics.h"
+#include "pickup.h"
+#include "strings.h"
+#include "target.h"
+#include "egsmem.h"
+#include "text.h"
 
 /*
  * baseext.ovl holds the level code for BASEEXT, BASEEXT2 and BUNKER (iBaseextInit,
@@ -267,16 +282,6 @@ static u8 skipIntroMovie;   /* restarted from a continue: the alert music may st
 #define OBJECTIVE_DONE(n) (gObjectives != NULL && (gObjectives->completed & (1 << (n))))
 
 /* main.exe */
-void SysExeTickQueueTimer(void (*cb)(s32), s32 ticks, s32 arg);
-void SysSoundQueueXA(s32 arg0, s32 track);
-void StringContactMeiXingMsg(void);
-void DamageKillAllPeople(s32 by, s32 kind);
-void DamageGOBJ(s32 arg0, s16 id, s16 by, s16 amount, s32 kind);
-GameObjectRuntime *iObjectFindNearbyLight(GameObjectRuntime *rt, s32 type);
-void ObjectUpdateAmbientObjectSetting(s16 id, s32 arg1);
-void ObjectSetAmbientSndIdxCallback(s32 (*cb)());
-void InterfaceStartCountdownAfterGameCam(s32 seconds, s32 arg1, void (*done)());
-void LevelSetDirectionPointerFlag(u8 flag);
 
 typedef struct LightColor {
     /* 0x00 */ u8 unk00[4];
@@ -338,31 +343,6 @@ typedef struct BaseextDisplayObj {
     /* 0x14 */ u16 id; /* low 10 bits object id, 0x2000 = game object */
 } BaseextDisplayObj;
 
-s32 PathGetNumPoints(GameObjectRuntime *rt);
-u8 PathObjectIsAtPoint(GameObjectRuntime *rt, s32 point);
-void PathHandleEx(void *rt, void *scale, s32 b, s32 c, s32 d, s32 e, u8 *done);
-void PathSetupEX(LightRuntime *rt, s32 arg1);
-void PathGetPoint(LightRuntime *rt, s32 index, VECTOR *out);
-u8 UseObjectAlreadyInList(s16 id);
-void MovementAddGobj(LightRuntime *rt);
-void MovementRemoveGobj(LightRuntime *rt);
-void MovementGobjInit(LightRuntime *rt, s32 a, s32 b, s32 c, s32 d);
-void PhysicsGobjBasicInit(LightRuntime *rt, s32 a, s32 b);
-void CollisionGobjBasicInit(LightRuntime *rt, s32 a, s32 b, s32 c, s32 d, s32 e);
-void CobjAddBulletCollisionBoxGobj(LightRuntime *rt, s32 a, s32 b, s32 c);
-void CobjRemoveBulletCollisionBoxGobj(LightRuntime *rt);
-void TargetInitGobj(LightRuntime *rt, void *profile, s32 a, s32 b);
-void EGSAnimHideDetailDef(BaseextAnim *anim);
-void EGSAnimShowDetailDef(BaseextAnim *anim);
-void EGSFrameLookAtPoint(EGSFrame *frame, s32 arg1, VECTOR *point, s32 arg3);
-BaseextTexAnim *EGSDisplayInitTextureAnimation(void *a, void *b, s32 c, s32 d, s32 e);
-void EGSDisplayFlashlightInit(BaseextFlashlight *light);
-void EGSDisplayFlashlightParams(BaseextFlashlight *light, s32 a, s32 b, s32 c);
-void EGSDisplayFlashlightFrame(BaseextFlashlight *light, EGSFrame *frame, s32 arg2);
-void EGSDisplayFlashlightOn(s32 light);
-void EGSDisplayFlashlightOff(s32 light);
-void LevelCreateGOBJ(s16 id, s32 hmd); /* init.ovl */
-extern u8 gObjPathScaleVector[];
 
 void iBaseextDetonateExplosives(GameObjectRuntime *rt);
 void iBaseextExplosivesDeath(s16 reason);
@@ -871,6 +851,7 @@ void iBaseext2Init(s32 mode) {
     gDefaultLevelDmgFX = 11;
 }
 
+void PathHandleEx(void *rt, void *scale, s32 b, s32 c, s32 d, s32 e, u8 *done);
 void BunkerMissileAction(GameObjectRuntime *rt) {
     u8 done;
     s32 ref;
@@ -1183,7 +1164,7 @@ void SPOTLIGHTObjDispatch(SysMsg *msg) {
             frame->matrix.t[0] = move->translation.cur.pos.vx;
             frame->matrix.t[1] = move->translation.cur.pos.vy;
             frame->matrix.t[2] = move->translation.cur.pos.vz;
-            PathHandleEx(rt, gObjPathScaleVector, 1, 0, -1, -1, &done);
+            PathHandleEx(rt, &gObjPathScaleVector, 1, 0, -1, -1, &done);
             frame->matrix.t[0] += rt->move->pendingMove.vx;
             frame->matrix.t[1] += rt->move->pendingMove.vy;
             frame->matrix.t[2] += rt->move->pendingMove.vz;

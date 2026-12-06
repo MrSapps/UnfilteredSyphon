@@ -9,6 +9,10 @@ static const char mEmptyString[] = "";
 #include "save.h"
 #include "strings.h"
 #include "text.h"
+#include "egsdev.h"
+#include "egsdisp.h"
+#include "egsdebug.h"
+#include "stream.h"
 
 /*
  * title.ovl: the title screen menu and the memory card load/save screens
@@ -123,7 +127,6 @@ s32 MemCardGetDirentry(s32 chan, char *name, DIRENTRY *dir, s32 *files, s32 ofs,
 s32 MemCardSync(s32 mode, s32 *cmds, s32 *rslt);
 s32 MemCardCreateFile(s32 chan, char *file, s32 blocks);
 s32 MemCardFormat(s32 chan);
-void MovieSetLoopFlag(s32 flag);
 
 typedef struct TitleRGB {
     u8 r, g, b;
@@ -144,6 +147,12 @@ typedef struct EGSTexture {
     /* 0x00 */ void *data;
     /* 0x04 */ u8 unk04[0x2C];
 } EGSTexture; /* size 0x30 */
+
+/* egstex.h is not included: this file has its own view of its types */
+void EGSTextureCreate(EGSTexture *tex);
+void EGSTextureLoad(EGSTexture *tex);
+void EGSTextureCreateSprite(EGSTexture *tex, EGSSprite *sprite, s32 x, s32 y, s32 arg4, s32 arg5);
+void EGSTextureSetSpriteTransparency(EGSSprite *sprite, s32 on);
 
 /* EGSDisplay primitives: a list link and a type, then the GPU packet. */
 typedef struct TitlePolyF4 {
@@ -212,33 +221,6 @@ typedef struct SyphonHeader {
 } SyphonHeader; /* size 0x80 */
 
 /* main.exe */
-void EGSDisplayBuildPoly4F(void *poly, u32 color, s32 xy0, s32 xy1, s32 xy2, s32 xy3);
-void EGSDisplayBuildLineF(void *line, u32 color, s32 xy0, s32 xy1);
-void EGSDisplayAddPoly(void *camera, void *poly);
-void EGSDisplayDeletePoly(void *camera, void *poly);
-void EGSDisplayAddSprite(void *camera, EGSSprite *sprite);
-void EGSDisplayDeleteSprite(void *camera, EGSSprite *sprite);
-void *EGSDisplayPacketAreaMalloc(s32 size);
-void EGSDisplayPacketAreaFree(void);
-void EGSDisplayTextOverMovies(s32 on);
-void EGSTextureCreate(EGSTexture *tex);
-void EGSTextureLoad(EGSTexture *tex);
-void EGSTextureCreateSprite(EGSTexture *tex, EGSSprite *sprite, s32 x, s32 y, s32 arg4, s32 arg5);
-void EGSTextureSetSpriteTransparency(EGSSprite *sprite, s32 on);
-void EGSDeviceControllerRead(u8 **pad, s32 port);
-void SysLoadData(char *path, void *addr, s32 size);
-void SysChangeLevel(s32 level);
-void SaveGetDataBuffer(void **buf, s32 *size);
-void SaveMemoryCardLoaded(void);
-void InterfaceAnimate(void);
-u8 TextAddWindow(s32 x, s32 y, s32 w, s32 h);
-void TextRemoveWindowNow(u8 window);
-void TextSpriteInitialize(void *buf, s32 count);
-u16 TextAddString(u8 window, char *str, s32 ticks, EGSSprite *sprites);
-void TextAddStringMulti(u8 window, s32 count, char **strs, s32 ticks, EGSSprite *sprites, u16 *ids);
-void TextSetStringIntensity(u16 id, s32 r, s32 g, s32 b);
-RECT *TextStringRect(u16 id, s32 arg1);
-s32 TextStringLength(u16 id, s32 arg1);
 
 /* .bss */
 static s32 mCardOpQueue[10];             /* card op queue (ring) */
@@ -1075,6 +1057,8 @@ static void TitleMainSelect(s32 item) {
     mCurItem = item;
 }
 
+void TextSetStringIntensity(u16 id, s32 r, s32 g, s32 b);
+
 static void TitleMenuSelect(s32 item) {
     TitleMenuEntry *menu;
     s32 count;
@@ -1246,6 +1230,10 @@ static void TitleMainUpdate(void) {
         SpritePutRGB(&mTitleScreenSprite[i], &c);
     }
 }
+
+void TextAddStringMulti(u8 window, s32 count, char **strs, s32 ticks, EGSSprite *sprites, u16 *ids);
+
+s32 TextStringLength(u16 id, s32 arg1);
 
 /* Builds the text of the current menu. */
 static void TitleBuildMenu(void) {

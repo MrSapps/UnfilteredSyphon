@@ -18,7 +18,7 @@ typedef struct GameObjectInfo {
     /* 0x00 */ s32 modelIndex; /* index into gameObjectsModelInfo */
     /* 0x04 */ MATRIX matrix; /* placement; t[] is the start position */
     /* 0x24 */ u16 flags24; /* GOBJ_INFO_*; low byte: carried weapon (NPCs) */
-    /* 0x26 */ u8 unk26[2]; /* cleared with flags24 at level init (init.c) */
+    /* 0x26 */ u16 flags26; /* cleared with flags24 at level init (init.c) */
     /* 0x28 */ s32 pathStart;
     /* 0x2C */ s32 path;
     /* 0x30 */ s32 refId; /* linked object id, -1 if none */
@@ -227,8 +227,8 @@ enum GobjType {
     GOBJ_TYPE_WINDOW = 0x6D      /* [LIGHT] window shots go through */
 };
 
-extern GameObjectInfo *gameObjectsInfo;
+
 extern GameObjectModelInfo *gameObjectsModelInfo;
 extern s32 gLevelGameObjCount;
-
+extern GameObjectInfo *gameObjectsInfo;
 #endif /* GAMEOBJ_H */
