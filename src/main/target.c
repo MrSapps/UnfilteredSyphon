@@ -128,12 +128,6 @@ typedef struct TargetPolyNode {
     /* 0x08 */ TargetPoly poly;
 } TargetPolyNode;
 
-/* GameObjectAnim +0x1C: ambient light at the gobj */
-typedef struct TargetLight {
-    /* 0x00 */ u8 unk00[4];
-    /* 0x04 */ s16 r, g, b;
-} TargetLight;
-#define GOBJ_LIGHT(rt) (*(TargetLight **)&(rt)->anim->unk1C[0])
 #define GOBJ_POLYS(rt) ((TargetPolyNode *)(rt)->anim->faceList)
 
 void GameCameraSetModeTarget(s32 on, s32 arg1, GameObjectRuntime *target, s32 arg3);
@@ -368,7 +362,7 @@ void TargetResetScores(TargetInfo *target) {
 void TargetCalcProb(s32 id) {
     GameObjectRuntime *rt;
     TargetInfo *target;
-    TargetLight *light;
+    EGSAnimLight *light;
     s32 penalty;
     s16 i;
 
@@ -393,7 +387,7 @@ void TargetCalcProb(s32 id) {
         }
         target->actions[i](rt);
     }
-    light = GOBJ_LIGHT(gameObjectsInfo[target->targetId].runtime);
+    light = gameObjectsInfo[target->targetId].runtime->anim->light;
     if (light->r + light->g + light->b < 0x400) {
         if (rt->id == gPlayerOffset) {
             if (!gPlayerFlashlight) {
@@ -516,7 +510,7 @@ visible:
         dir.vz = rt->anim->frame->matrix.m[2][2];
         dir.vy = -dir.vy;
     } else {
-        EGSFrameGetOrientation(rt->anim->frames[14], 0, &dir);
+        EGSFrameGetOrientation(rt->anim->data.frames[14], 0, &dir);
         dir.vx = -dir.vx;
         dir.vy = -dir.vy;
         dir.vz = -dir.vz;
@@ -850,7 +844,7 @@ void TargetAimCAS(s16 id) {
           && (t = gameObjectsInfo[rt->target->targetId].runtime, !(rt->cas->flags & 0x200)) && !gPlayerFlashlight)
          || (gTargetModeFlag && rt->target->targetId >= 0 && (rt->target->flags & TARGET_FLAG_IN_SIGHT)))
         && (!(t->kind == GOBJ_KIND_PLAYER || t->kind == GOBJ_KIND_NPC)
-            || ((t->anim->model->flags & GOBJ_MODEL_FLAG_400000) && !(t->anim->unk00[8] & 0x10) && t->move != NULL))
+            || ((t->anim->master->flags & EGS_MASTER_HMD) && !(t->anim->flags & EGS_ANIM_UNPOSED) && t->move != NULL))
         && t->target != NULL && t->move != NULL) {
         AnimateGobjRequestAim(rt, NULL, 0, 0);
         return;

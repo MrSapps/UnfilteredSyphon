@@ -517,7 +517,7 @@ void PLATFORMObjDispatch(SysMsg *msg) {
         }
         m->flags0 = 0;
         m->flags1 &= 0xF8;
-        m->anim->unk00[9] = 0x40;
+        m->anim->lightAttr = EGS_ANIM_LIGHT_TERRAIN;
         MovementGobjInit(m, 0, 0, 0, 0);
         PhysicsGobjBasicInit(m, 0x2000, 1);
         CollisionGobjBasicInit(m, MOVE(m)->translation.cur.pos.vy, 0x666, 0x800, 1, 0xC00);

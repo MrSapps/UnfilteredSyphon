@@ -16,7 +16,7 @@ typedef struct PathData {
 u8 LevelGetPathInfo(s32 id, s32 *velocity, PathData **path);
 u8 GameSysInitMoveInfo(MoveInfo **out);
 void GameSysRequestMove(Gobj *gobj);
-s32 EGSAnimGetFrame(GameObjectAnim *anim, EGSFrame **frame);
+s32 EGSAnimGetFrame(EGSAnim *anim, EGSFrame **frame);
 s32 EGSFrameGetPosition(EGSFrame *frame, s32 arg1, VECTOR *pos);
 void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR *pos);
 void EGSFrameSetOrientation(EGSFrame *frame, s32 arg1, VECTOR *dir, s32 arg3);

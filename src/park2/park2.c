@@ -14,6 +14,8 @@ static const char mEmptyString[] = "";
 #include "gamecam.h"
 #include "weapon.h"
 #include "sound.h"
+#include "egstex.h"
+#include "sprite.h"
 
 /* Object types */
 #define TYPE_HANS 0x3C /* the boss: killing him ends the level */
@@ -35,7 +37,7 @@ static const char mEmptyString[] = "";
 #define CAS_NUM_ANIM_SETS 99
 #define CAS_ACTION_HANS_STAND 5
 
-/* Hans' bones (GameObjectAnim.frames) */
+/* Hans' bones (EGSAnim.frames) */
 #define HANS_BONE_GUN 8   /* its matrix aims the flamethrower */
 #define HANS_BONE_HAND 13 /* the weapon is attached here */
 
@@ -108,18 +110,6 @@ typedef struct FlamePoly {
     /* 0x2E */ u16 pad3;
 } FlamePoly; /* size 0x30 */
 
-/* sprite.c's texture groups */
-typedef struct EGSTexture {
-    u8 unk00[0x2C];
-} EGSTexture;
-
-typedef struct SpriteGroup {
-    /* 0x00 */ s32 count;
-    /* 0x04 */ char **names;
-    /* 0x08 */ EGSTexture *textures;
-} SpriteGroup;
-
-extern SpriteGroup gMultiTextures[];
 extern u8 gPlayerOnFireFlag;
 extern s32 gPlayerNumConsecutiveHits;
 
@@ -154,7 +144,7 @@ void NPCDoDamage(GameObjectRuntime *rt);
 void NPCActivate(u16 id);
 void NPCDeactivate(s32 id);
 void NPCGobjInit(GameObjectRuntime *rt);
-void EGSDisplayHMDCache(GameObjectAnim *anim, s32 arg1);
+void EGSDisplayHMDCache(EGSAnim *anim, s32 arg1);
 void LevelGetGameObjectMatrix(s16 id, MATRIX *mat);
 void DamageDeathCAS(), DamageGobjCAS(), MovementGobjMoveCAS();
 
@@ -378,7 +368,7 @@ static void Park2WeaponFiredCallback(s32 by, s16 weapon, s32 arg2, s32 arg3) {
 }
 
 void iPark2Init(void) {
-    GameObjectModel *model;
+    EGSMasterAnim *model;
     s32 count;
     s32 i;
     s32 j;
@@ -399,7 +389,7 @@ void iPark2Init(void) {
     WeaponSetWeaponFiredCallback(Park2WeaponFiredCallback);
     for (j = 0; j < gLevelGameObjCount; j++) {
         if (GOBJ_TYPE(j) == TYPE_42) {
-            model = gameObjectsInfo[j].runtime->anim->model;
+            model = gameObjectsInfo[j].runtime->anim->master;
             model->flags |= MODEL_FLAG_NEAR_DRAW;
             break;
         }
@@ -548,10 +538,10 @@ void BOSSObjDispatch(SysMsg *msg) {
             for (i = id - 1; i >= 0; i--) {
                 rt = gameObjectsInfo[i].runtime;
                 if (gameObjectsInfo[rt->id].refId == id) {
-                    rt->anim->frame = mHans->anim->frames[HANS_BONE_HAND];
-                    rt->anim->frames = NULL;
-                    rt->anim->unk00[9] = 0x11;
-                    rt->anim->frames = (struct EGSFrame **)mHans->anim; /* for an attached object: the holder's anim */
+                    rt->anim->frame = mHans->anim->data.frames[HANS_BONE_HAND];
+                    rt->anim->data.frames = NULL;
+                    rt->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 1;
+                    rt->anim->data.frames = (struct EGSFrame **)mHans->anim; /* for an attached object: the holder's anim */
                     break;
                 }
             }
@@ -884,15 +874,15 @@ static s32 FlamethrowerFire(VECTOR *target) {
             aim.vy = tip.vy + vy * steps;
             aim.vz = tip.vz + dir.vz;
             AnimateGobjRequestAim(mHans, &aim, 1, 0);
-            mat.m[0][0] = mHans->anim->frames[HANS_BONE_GUN]->matrix.m[0][0];
-            mat.m[0][1] = -mHans->anim->frames[HANS_BONE_GUN]->matrix.m[0][1];
-            mat.m[0][2] = mHans->anim->frames[HANS_BONE_GUN]->matrix.m[0][2];
-            mat.m[1][0] = -mHans->anim->frames[HANS_BONE_GUN]->matrix.m[1][0];
-            mat.m[1][1] = mHans->anim->frames[HANS_BONE_GUN]->matrix.m[1][1];
-            mat.m[1][2] = -mHans->anim->frames[HANS_BONE_GUN]->matrix.m[1][2];
-            mat.m[2][0] = mHans->anim->frames[HANS_BONE_GUN]->matrix.m[2][0];
-            mat.m[2][1] = -mHans->anim->frames[HANS_BONE_GUN]->matrix.m[2][1];
-            mat.m[2][2] = mHans->anim->frames[HANS_BONE_GUN]->matrix.m[2][2];
+            mat.m[0][0] = mHans->anim->data.frames[HANS_BONE_GUN]->matrix.m[0][0];
+            mat.m[0][1] = -mHans->anim->data.frames[HANS_BONE_GUN]->matrix.m[0][1];
+            mat.m[0][2] = mHans->anim->data.frames[HANS_BONE_GUN]->matrix.m[0][2];
+            mat.m[1][0] = -mHans->anim->data.frames[HANS_BONE_GUN]->matrix.m[1][0];
+            mat.m[1][1] = mHans->anim->data.frames[HANS_BONE_GUN]->matrix.m[1][1];
+            mat.m[1][2] = -mHans->anim->data.frames[HANS_BONE_GUN]->matrix.m[1][2];
+            mat.m[2][0] = mHans->anim->data.frames[HANS_BONE_GUN]->matrix.m[2][0];
+            mat.m[2][1] = -mHans->anim->data.frames[HANS_BONE_GUN]->matrix.m[2][1];
+            mat.m[2][2] = mHans->anim->data.frames[HANS_BONE_GUN]->matrix.m[2][2];
             dir.vx = mat.m[0][1];
             dir.vy = mat.m[1][1];
             dir.vz = mat.m[2][1];

@@ -185,7 +185,7 @@ s32 BulletTextureGet(s32 fx);
 void EGSDisplayRegisterDamage(VECTOR *pos, VECTOR *normal, VECTOR *dir, s32 tex, s32 arg4);
 void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
 
-s32 HMDLOSLoop(GameObjectAnim *anim);
+s32 HMDLOSLoop(EGSAnim *anim);
 u16 TextAddMarker(u16 id, void *msg, s32 duration, s32 arg3);
 void TextChangeStringDuration(u16 str, s32 ticks);
 
@@ -295,7 +295,7 @@ static void SniperAimModeOff(void) {
         GameCameraSetModeSniper(0, 0, 0);
     add_anim:
         EGSDisplayAddAnim(gCamera->display, gObjPlayer->anim);
-        gObjPlayer->anim->unk00[8] &= ~0x10;
+        gObjPlayer->anim->flags &= ~EGS_ANIM_UNPOSED;
         break;
     case AIM_NONE:
     default:

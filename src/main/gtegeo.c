@@ -30,7 +30,7 @@ void GobjLOSLoop(CobjQuery *query, s32 type, u8 forcedOnly);
 void LOSSetupGTE(MATRIX *mtx);
 u32 LOSCalculateZ(s32 x, s32 y, s32 z);
 void LOSVerifyHits(CobjQuery *query);
-void InitBxv(LOSModel *model);
+void InitBxv(EGSMasterAnim *master);
 s32 LOSOnScreen(s32 a, s32 b);
 s32 LOSRotBoxV(CobjBxv *box, s16 endZ, LOSHit *hit, LOSRay *ray);
 void OuterProduct0(VECTOR *a, VECTOR *b, VECTOR *out);
@@ -86,7 +86,7 @@ void WindowLOSLoop(CobjQuery *query) {
 void GobjLOSLoop(CobjQuery *query, s32 type, u8 forcedOnly) {
     CobjInfo *node;
     GameObjectRuntime *gobj;
-    LOSModel *model;
+    EGSMasterAnim *model;
     CobjBxv *box;
     LOSHit *hit;
     GameObjectRuntime *ignore0;
@@ -104,7 +104,7 @@ void GobjLOSLoop(CobjQuery *query, s32 type, u8 forcedOnly) {
     hit = &losHitArray[losHitCount];
     while (node != NULL) {
         gobj = node->gobj;
-        model = (LOSModel *)gobj->anim->model;
+        model = gobj->anim->master;
         objType = GOBJ_TYPE(gobj->id);
         state = gobj->kind;
         f = 0;
@@ -112,10 +112,10 @@ void GobjLOSLoop(CobjQuery *query, s32 type, u8 forcedOnly) {
             f = 1;
         }
         forced = f;
-        if (model->box.state == -1) {
+        if (model->bxv.state == -1) {
             InitBxv(model);
         }
-        box = &model->box;
+        box = &model->bxv;
         if (!forced) {
             box->mode = -1;
         } else {
@@ -128,7 +128,7 @@ void GobjLOSLoop(CobjQuery *query, s32 type, u8 forcedOnly) {
         LOSSetupGTE(&gobj->anim->frame->matrix);
         if (forced || LOSOnScreen(6000, 150)) {
             losGCount++;
-            hit->owner = (LOSAnim *)gobj->anim;
+            hit->owner = gobj->anim;
             if (LOSRotBoxV(box, losEndPointZ, hit, &losRay)) {
                 hit->node = node;
                 hit->type = type;
@@ -374,7 +374,7 @@ void LOSSortHits(void) {
         isGobj = hit->type == 1;
         hit->z = LOSCalculateZ(hit->point.vx, hit->point.vy, hit->point.vz);
         if (isGobj) {
-            runtime = gameObjectsInfo[hit->owner->id & 0x3FF].runtime;
+            runtime = gameObjectsInfo[hit->owner->owner & EGS_ANIM_OWNER_INDEX].runtime;
             if (runtime != NULL && (u32)(runtime->kind - 1) < 2) {
                 mtx = &runtime->anim->frame->matrix;
                 hit->z = LOSCalculateZ(mtx->t[0], -mtx->t[1], mtx->t[2]);
@@ -452,7 +452,7 @@ static inline void iSetCollisionBoxOwner(u16 *owner, s32 id) {
 }
 
 s32 iCobjHandleCollisionBox_RegisterBox(GameObjectRuntime *gobj, GameObjectRuntime *owner, s32 box) {
-    CobjBounds bounds;
+    EGSBox bounds;
     MATRIX m;
     VECTOR axis[3];
     VECTOR minProj[3];
@@ -467,7 +467,7 @@ s32 iCobjHandleCollisionBox_RegisterBox(GameObjectRuntime *gobj, GameObjectRunti
     s32 a;
     s32 s;
 
-    bounds = ((LOSModel *)gobj->anim->model)->bounds;
+    bounds = gobj->anim->master->box;
     t = bounds.min.vy;
     bounds.min.vy = bounds.max.vy;
     bounds.max.vy = t;
@@ -612,10 +612,10 @@ void GobjCollideLoop(GameObjectRuntime *gobj) {
     VECTOR pos;
     VECTOR otherPos;
     CobjBxv box;
-    EGSListNode *node; /* data: the LOSAnim */
-    LOSAnim *self;
-    LOSAnim *anim;
-    LOSModel *model;
+    EGSListNode *node; /* data: the EGSAnim */
+    EGSAnim *self;
+    EGSAnim *anim;
+    EGSMasterAnim *model;
     GameObjectRuntime *target;
     u32 modelFlags;
     s32 boxCount;
@@ -623,7 +623,7 @@ void GobjCollideLoop(GameObjectRuntime *gobj) {
     u8 isCharacter;
 
     node = gCameraArray[0].anims;
-    self = (LOSAnim *)gobj->anim;
+    self = gobj->anim;
     GsSetProjection(20);
     pos.vx = gobj->anim->frame->matrix.t[0];
     pos.vy = gobj->anim->frame->matrix.t[1];
@@ -648,55 +648,55 @@ void GobjCollideLoop(GameObjectRuntime *gobj) {
     hitp = &hit;
     while (node != NULL) {
         anim = node->data;
-        model = anim->model;
-        flags = anim->collideFlags;
-        if (anim == self || !(flags & 6)) {
+        model = anim->master;
+        flags = anim->flags3;
+        if (anim == self || !(flags & EGS_ANIM3_COLLISION_BOX)) {
             node = node->next;
             continue;
         }
         {
-            if (model->box.state == -1) {
+            if (model->bxv.state == -1) {
                 InitBxv(model);
             }
             otherPos.vx = anim->frame->matrix.t[0];
             otherPos.vy = anim->frame->matrix.t[1];
             otherPos.vz = anim->frame->matrix.t[2];
             otherPos.vy = -otherPos.vy;
-            if (GetFuzzyDistancePoint2Point(&pos, &otherPos) > model->box.verts[0].pad) {
+            if (GetFuzzyDistancePoint2Point(&pos, &otherPos) > model->bxv.verts[0].pad) {
                 node = node->next;
                 continue;
             }
             {
-                if (flags & 2) {
-                    CobjBounds saved;
+                if (flags & EGS_ANIM3_SOLID) {
+                    EGSBox saved;
 
-                    target = gameObjectsInfo[anim->id & 0x3FF].runtime;
+                    target = gameObjectsInfo[anim->owner & EGS_ANIM_OWNER_INDEX].runtime;
                     modelFlags = model->flags;
                     isCharacter = (u32)(target->kind - 1) < 2;
 #line 645
                     ASSERT(boxCount < 15);
                     if (isCharacter) {
-                        saved = model->bounds;
-                        model->bounds.max.vz = 0x80;
-                        model->bounds.min.vz = -0x40;
-                        model->bounds.max.vx = 0x30;
-                        model->bounds.min.vx = -0x30;
+                        saved = model->box;
+                        model->box.max.vz = 0x80;
+                        model->box.min.vz = -0x40;
+                        model->box.max.vx = 0x30;
+                        model->box.min.vx = -0x30;
                     }
                     iCobjHandleCollisionBox_RegisterBox(target, gobj, boxCount++);
                     if (isCharacter) {
-                        model->bounds = saved;
+                        model->box = saved;
                     }
-                    if (!(modelFlags & 0x410000)) {
-                        anim->collided = 1;
+                    if (!(modelFlags & (EGS_MASTER_HMD | EGS_MASTER_ATTACHED))) {
+                        anim->side = 1;
                     }
                 }
-                if (flags & 4) {
+                if (flags & EGS_ANIM3_BULLETS) {
                     LOSSetupGTEBoth(&anim->frame->matrix, &losRevMatrix);
                     hitp->owner = anim;
-                    if (GOBJ_TYPE(anim->id & 0x3FF) == 0x20) {
-                        InitBxv2(&box, model, -0x29A);
+                    if (GOBJ_TYPE(anim->owner & EGS_ANIM_OWNER_INDEX) == 0x20) {
+                        InitBxv2(&box, &model->box, -0x29A);
                     } else {
-                        InitBxv2(&box, model, -0x32);
+                        InitBxv2(&box, &model->box, -0x32);
                     }
                     if (LOSRotBoxV(&box, -0x29A, hitp, &losRay)) {
                         LOSSetupGTE(&gEGSIdentityMatrix);
@@ -710,11 +710,11 @@ void GobjCollideLoop(GameObjectRuntime *gobj) {
                                 GameObjectRuntime *other;
                                 MoveInfo *move;
 
-                                other = gameObjectsInfo[anim->id & 0x3FF].runtime;
+                                other = gameObjectsInfo[anim->owner & EGS_ANIM_OWNER_INDEX].runtime;
                                 if (other != NULL && other->move != NULL) {
                                     push = other->move->pendingMove;
                                 }
-                                if ((flags & 2) && (push.vx != 0 || push.vy != 0 || push.vz != 0)) {
+                                if ((flags & EGS_ANIM3_SOLID) && (push.vx != 0 || push.vy != 0 || push.vz != 0)) {
                                     move = gobj->move;
                                     move->pendingMove.vx += push.vx;
                                     move->pendingMove.vy += push.vy;

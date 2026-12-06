@@ -47,7 +47,7 @@ static volatile s32 mSystemClockTick; /* counted in the VSync IRQ */
 static Callback *mCallbackList;       /* active periodic callbacks */
 static u8 mCallbacksBusy;             /* set while the list is walked or changed */
 /* .bss */
-static u8 mCrashDrawMode[12];         /* crash screen DR_MODE */
+static DR_MODE mCrashDrawMode;         /* crash screen draw mode */
 static Controller mControllers[CONTROLLER_COUNT];
 static u8 mPadBuffers[2][0x22];       /* raw PadInitDirect buffers, one per port */
 static s32 mFrameTimes[FRAME_TIME_COUNT]; /* system clock tick of each recent frame */
@@ -493,7 +493,7 @@ void GsSwapDispBuff(void);
 void SetSprt(void *p);
 u16 GetClut(s32 x, s32 y);
 u16 GetTPage(s32 tp, s32 abr, s32 x, s32 y);
-void SetDrawMode(void *p, s32 dfe, s32 dtd, s32 tpage, void *tw);
+void SetDrawMode(DR_MODE *p, s32 dfe, s32 dtd, s32 tpage, RECT *tw);
 
 /*
  * VSync IRQ handler: counts the system tick and runs the periodic callbacks. If the
@@ -529,8 +529,8 @@ void ServiceCallbacks(void) {
             mCrashSprite.y = 100;
             ResetGraph(1);
             GsSwapDispBuff();
-            SetDrawMode(mCrashDrawMode, 0, 0, GetTPage(1, 1, 0x340, 0), NULL);
-            DrawPrim(mCrashDrawMode);
+            SetDrawMode(&mCrashDrawMode, 0, 0, GetTPage(1, 1, 0x340, 0), NULL);
+            DrawPrim(&mCrashDrawMode);
             EmergencyPrintNum(&mCrashSprite, tc->epc, 8);
             mCrashSprite.x += 20;
             EmergencyPrintNum(&mCrashSprite, tc->ra, 8);

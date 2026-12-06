@@ -79,7 +79,7 @@ typedef struct GameCamState {
     /* 0x085 */ u8 collided; /* the eye was pushed out of something this frame */
     /* 0x086 */ u8 cut;
     /* 0x088 */ VECTOR leadOffset; /* CAMERA_MOVE_LEAD_OFFSET in world space */
-    /* 0x098 */ GameObjectAnim *scrimAnim;
+    /* 0x098 */ EGSAnim *scrimAnim;
     /* 0x09C */ s32 scrimRate; /* <0: scrolling at -rate */
     /* 0x0A0 */ s8 scrimOn;    /* -1: no scrim */
     /* 0x0A4 */ EGSListNode *shakeList;
@@ -120,7 +120,7 @@ typedef struct GameCamPoly {
     /* 0x14 */ SVECTOR *verts[4];
 } GameCamPoly;
 
-/* Collision face list node (gCameraAnim/GameObjectAnim face lists, friendly.c's FakeFace). */
+/* Collision face list node (gCameraAnim/EGSAnim face lists, friendly.c's FakeFace). */
 typedef struct GameCamFace {
     /* 0x00 */ struct GameCamFace *prev;
     /* 0x04 */ struct GameCamFace *next;
@@ -152,12 +152,6 @@ typedef struct GameCamPoly2D {
     /* 0x00 */ s32 count;
     /* 0x04 */ VECTOR v[5];
 } GameCamPoly2D;
-
-/* Axis-aligned box. */
-typedef struct GameCamBox {
-    VECTOR min;
-    VECTOR max;
-} GameCamBox;
 
 /* Level path (LevelGetPathInfo): count points of 8 bytes. */
 typedef struct GameCamPath {
@@ -215,8 +209,8 @@ void EGSFrameSetOrientation(EGSFrame *frame, s32 arg1, VECTOR *dir, s32 arg3);
 void EGSMath_VectorModulus(VECTOR *v, s32 *out);
 void GTEMath_VectorNormal(VECTOR *in, VECTOR *out);
 void FriendlyPreparePlayerAndCameraFaceListsBeforeUse(u8 collect);
-/* The camera's anim block (egsdisp.c); its face list sits where GameObjectAnim keeps one. */
-extern GameObjectAnim gCameraAnim;
+/* The camera's anim block (egsdisp.c); its face list sits where EGSAnim keeps one. */
+extern EGSAnim gCameraAnim;
 extern s32 gCASJoystickGobjID;
 
 /* this file */
@@ -2453,7 +2447,7 @@ void GameCamProbePoly(GameCamProbe *probe) {
     }
 }
 
-void GameCamSweepBox(VECTOR *pos, s32 radius, s32 yLow, s32 yHigh, VECTOR *delta, s32 rxz, s32 ry, GameCamBox *box) {
+void GameCamSweepBox(VECTOR *pos, s32 radius, s32 yLow, s32 yHigh, VECTOR *delta, s32 rxz, s32 ry, EGSBox *box) {
     box->min.vx = pos->vx + FIX12(delta->vx <= 0 ? delta->vx - rxz : -rxz) - radius;
     box->min.vy = yLow + FIX12(delta->vy <= 0 ? delta->vy - ry : -ry);
     box->min.vz = pos->vz + FIX12(delta->vz <= 0 ? delta->vz - rxz : -rxz) - radius;
@@ -2462,7 +2456,7 @@ void GameCamSweepBox(VECTOR *pos, s32 radius, s32 yLow, s32 yHigh, VECTOR *delta
     box->max.vz = pos->vz + FIX12(MAX(delta->vz, 0) + rxz) + radius;
 }
 
-u8 GameCamBoxTouchesPoly(GameCamBox *box, GameCamPoly *poly) {
+u8 GameCamBoxTouchesPoly(EGSBox *box, GameCamPoly *poly) {
     SVECTOR *a = poly->verts[0];
     SVECTOR *b = poly->verts[1];
     SVECTOR *c = poly->verts[2];
@@ -2548,7 +2542,7 @@ static inline void iDotSV(SVECTOR *a, VECTOR *b, s32 *out) {
 u8 GameCamCollide(VECTOR *cur, VECTOR *d, VECTOR *dir, VECTOR *pos) {
     VECTOR ndir;
     GameCamProbe probe;
-    GameCamBox box;
+    EGSBox box;
     VECTOR push;
     s32 dot;
     u8 hit;
@@ -3234,7 +3228,7 @@ void CAMERAObjDispatch(SysMsg *msg) {
             gobj->healthInfo->health = 10;
             gobj->flags23 |= GOBJ_FLAG23_DISABLED;
             gobj->anim = EGSMemMalloc(0x1C);
-            gobj->anim->model = NULL;
+            gobj->anim->master = NULL;
             EGSFrameCreate(&gobj->anim->frame);
             *(s32 *)&gameObjectsInfo[gobj->id].flags24 = 0;
             EGSFrameSetMatrix(gobj->anim->frame, 0, &gameObjectsInfo[gobj->id].matrix);

@@ -2,6 +2,7 @@
 #define CAS_H
 
 #include "common.h"
+#include "egsmath.h"
 
 /*
  * Character animation system tables. A gobj's CASState points at a CASAnimSet table
@@ -26,11 +27,6 @@ typedef struct CASSequence {
     /* 0x15 */ u8 pad15[3];
 } CASSequence; /* size 0x18 */
 
-/* Collision box copied over the gobj's model header while an anim set runs */
-typedef struct CASModelData {
-    s32 w[8];
-} CASModelData;
-
 /* What a CAS action does (0x2C bytes, CAS_NUM_ANIM_SETS per character). */
 typedef struct CASAnimSet {
     /* 0x00 */ u32 stateMask; /* request states it may run in (bit per state), 0: any */
@@ -43,7 +39,7 @@ typedef struct CASAnimSet {
     /* 0x18 */ CASSequence *sequences;
     /* 0x1C */ void (*onDone)(); /* (s16 id, s32 set), called if the action asks for it */
     /* 0x20 */ s32 doneMsg;      /* message posted if the action asks for it */
-    /* 0x24 */ CASModelData *modelData;
+    /* 0x24 */ EGSBox *box; /* copied over the model's box (EGSMasterAnim.box) while the set runs */
     /* 0x28 */ u8 pad28[2];
     /* 0x2A */ s16 numSequences; /* counted by CASInit */
 } CASAnimSet; /* size 0x2C */

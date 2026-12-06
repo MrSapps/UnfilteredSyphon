@@ -10,6 +10,13 @@ typedef struct EGSBox {
     /* 0x10 */ VECTOR max;
 } EGSBox; /* size 0x20 */
 
+/* Rotated box built by InitBxv2 from model bounds (0x48 bytes, EGSMasterAnim.bxv). */
+typedef struct CobjBxv {
+    /* 0x00 */ s32 mode;      /* InitBxv2: 0x80; GobjLOSLoop: 0 for doors and the like, -1 otherwise */
+    /* 0x04 */ SVECTOR verts[8]; /* verts[0].pad: radius of the collision test range */
+    /* 0x44 */ s32 state;     /* -1 until InitBxv ran */
+} CobjBxv; /* size 0x48 */
+
 /* Segment / line / ray: a point and a second point or direction. */
 typedef struct EGSSegment {
     /* 0x00 */ VECTOR p0;

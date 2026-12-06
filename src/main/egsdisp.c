@@ -34,29 +34,7 @@ typedef struct DISPENV {
     /* 0x10 */ u8 isinter, isrgb24, pad0, pad1;
 } DISPENV;
 
-typedef struct GsBOXF {
-    /* 0x00 */ u32 attribute;
-    /* 0x04 */ s16 x, y;
-    /* 0x08 */ u16 w, h;
-    /* 0x0C */ u8 r, g, b;
-} GsBOXF;
-
-typedef struct DR_AREA {
-    /* 0x00 */ u32 tag;
-    /* 0x04 */ u32 code[2];
-} DR_AREA;
-
-typedef struct DR_TPAGE {
-    /* 0x00 */ u32 tag;
-    /* 0x04 */ u32 code[1];
-} DR_TPAGE;
-
-typedef struct DR_MODE {
-    /* 0x00 */ u32 tag;
-    /* 0x04 */ u32 code[2];
-} DR_MODE;
-
-/* libgs/libgpu calls on the types above (psyq.h has neither) */
+/* libgs/libgpu calls on psyq.h's drawing primitives */
 void GsSortBoxFill(GsBOXF *box, GsOT *ot, u16 pri);
 void SetDrawArea(DR_AREA *p, RECT *r);
 void SetDrawMode(DR_MODE *p, s32 dfe, s32 dtd, u16 tpage, RECT *tw);

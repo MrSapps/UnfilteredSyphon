@@ -32,13 +32,8 @@ struct {
     s16 objId; /* object it targets, -1 for none */
 } mUseInfo;
 extern s32 gPlayerOffset;
-/* Player flashlight (EGS display light); the first word is nonzero while it is on */
-typedef struct PlayerFlashlight {
-    /* 0x00 */ s32 on;
-    /* 0x04 */ u8 unk04[0x1C];
-} PlayerFlashlight;
-extern PlayerFlashlight gPlayerFlashlight;
-extern u8 mPlayerFlashlightPS[];
+extern EGSFlashlight gPlayerFlashlight; /* node: non-NULL while on */
+extern EGSPointSource mPlayerFlashlightPS;
 
 /* .bss (0x80113D88..0x80115638) */
 static CollisionContact *mBodyContacts[15]; /* body contacts */
@@ -79,17 +74,17 @@ extern u8 gPlayerOnFireFlag;
 void LevelGetHMDModel(char *name, void **out);
 void LevelGetModel(char *name, void **out);
 void LevelGetGameObjectMatrix(s16 id, MATRIX *m);
-s32 EGSAnimHMDCreate(void *model, void *anims, s32 unused, u8 shaded, GameObjectAnim **out, s32 arg5);
-void EGSAnimSetReferenceAnim(GameObjectAnim *anim);
-void EGSAnimSimpleCreate(void *model, struct EGSFrame *frame, s32 flags, GameObjectAnim **out);
+s32 EGSAnimHMDCreate(void *model, void *anims, s32 unused, u8 shaded, EGSAnim **out, s32 arg5);
+void EGSAnimSetReferenceAnim(EGSAnim *anim);
+void EGSAnimSimpleCreate(void *model, struct EGSFrame *frame, s32 flags, EGSAnim **out);
 void EGSDisplayAddAnim(void *display, void *anim);
 void CobjAddBulletCollisionBoxGobj(Gobj *gobj, s32 arg1, s32 arg2, s32 arg3);
-void EGSDisplayPointSourceInit(void *ps);
-void EGSDisplayPointSourceFrame(void *ps, struct EGSFrame *frame);
-void EGSDisplayPointSourceParams(void *ps, s32 radius, s32 color);
-void EGSDisplayFlashlightInit(void *light);
-void EGSDisplayFlashlightFrame(void *light, struct EGSFrame *frame, s32 arg2);
-void EGSDisplayFlashlightParams(void *light, u8 r, u8 g, u8 b);
+void EGSDisplayPointSourceInit(EGSPointSource *ps);
+void EGSDisplayPointSourceFrame(EGSPointSource *ps, struct EGSFrame *frame);
+void EGSDisplayPointSourceParams(EGSPointSource *ps, s32 radius, s32 color);
+void EGSDisplayFlashlightInit(EGSFlashlight *light);
+void EGSDisplayFlashlightFrame(EGSFlashlight *light, struct EGSFrame *frame, s32 arg2);
+void EGSDisplayFlashlightParams(EGSFlashlight *light, u8 r, u8 g, u8 b);
 void MovementGobjInit(Gobj *gobj, MATRIX *m, s32 arg2, s32 arg3, s32 arg4);
 void MovementGobjInitCAS(Gobj *gobj, s32 a1, s32 a2, s32 a3, s32 a4, s32 a5, s32 a6);
 void PhysicsGobjBasicInit(Gobj *gobj, s32 arg1, s32 arg2);
@@ -157,10 +152,10 @@ void ParticleFootSplash(u8 right);
 void PlayerJumpFeet(Gobj *gobj, u32 action);
 void WeaponTaser(Gobj *gobj, s32 arg1);
 void InterfaceWeaponSelect(s32 arg0, s32 arg1);
-void EGSDisplayFlashlightOn(void *light);
-void EGSDisplayFlashlightOff(void *light);
-void EGSDisplayPointSourceOn(void *ps);
-void EGSDisplayPointSourceOff(void *ps);
+void EGSDisplayFlashlightOn(EGSFlashlight *light);
+void EGSDisplayFlashlightOff(EGSFlashlight *light);
+void EGSDisplayPointSourceOn(EGSPointSource *ps);
+void EGSDisplayPointSourceOff(EGSPointSource *ps);
 void GameCameraSetModeFixed(s32 on, s32 arg1, void *pos, GameCamSlot *slot, s32 arg4);
 u8 SysSoundIsXAQueued(void);
 void LevelRemoveContactMeiXingMsgForRadio(void);
@@ -173,7 +168,7 @@ VECTOR *SniperGetTarget(s32 *outId);
 void WeaponThrowGrenade(Gobj *gobj, Gobj *target, s32 power, VECTOR *aim);
 
 void iWeaponGrenadeCB(Gobj *grenade);
-void EGSDisplayDeleteAnim(void *display, GameObjectAnim *anim);
+void EGSDisplayDeleteAnim(void *display, EGSAnim *anim);
 void DamageExplosion(s32 id, VECTOR *pos, u8 grenade);
 void DamageGasCloud(s32 id, VECTOR *pos, s8 active);
 void MovementRemoveGobj(Gobj *gobj);
@@ -228,7 +223,7 @@ void WeaponSubRound(Gobj *gobj);
 s16 WeaponGetDeathAction(s32 weapon);
 void WeaponDoFiredCallback(s32 id, s32 weapon);
 s32 TargetShoot(Gobj *gobj, s32 arg1, s32 arg2);
-void EGSAnimGunFlash2(GameObjectAnim *anim, s32 time, u32 color);
+void EGSAnimGunFlash2(EGSAnim *anim, s32 time, u32 color);
 u8 GameSysIsTime(s32 since, u32 ticks);
 void DamageGOBJ(s16 from, s16 by, s16 to, s16 amount, s16 type);
 void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
@@ -371,12 +366,6 @@ s32 SysSoundPlayQueuedXA(s32 msg, s32 id);
 void iPlayerShoot(Gobj *gobj, s32 action);
 extern u8 gTargetModeFlag;
 
-/* GameObjectAnim fields used here */
-typedef struct PlayerAnimView {
-    /* 0x00 */ u8 unk00[0x16];
-    /* 0x16 */ s16 riding; /* set while the object rides an elevator */
-} PlayerAnimView;
-
 void PLAYERObjDispatch(SysMsg *msg) {
     Gobj *gobj = gameObjectsInfo[msg->to].runtime;
     struct EGSFrame *frame = NULL;
@@ -424,9 +413,9 @@ void PLAYERObjDispatch(SysMsg *msg) {
         }
         AnimateGobj(gobj, 1, 0);
         if ((gobj->cas->flags & 0x100002) == 0x100002) {
-            gobj->anim->unk00[0xB] |= 1;
+            gobj->anim->flags3 |= EGS_ANIM3_NEAR_BIAS;
         } else {
-            gobj->anim->unk00[0xB] &= ~1;
+            gobj->anim->flags3 &= ~EGS_ANIM3_NEAR_BIAS;
         }
         if (mInHazard == 0 && (gobj->move->edgeFlags & 0x40000)) {
             gobj->move->edgeFlags &= ~0x40000;
@@ -517,7 +506,7 @@ void PLAYERObjDispatch(SysMsg *msg) {
         }
         break;
     case MSG_RIDE_START:
-        ((PlayerAnimView *)gameObjectsInfo[msg->from].runtime->anim)->riding = 1;
+        gameObjectsInfo[msg->from].runtime->anim->side = 1; /* riding the elevator */
         if (gSniperMode != 0) {
             CASRequestAction(gobj->id, 0xD);
         }
@@ -526,7 +515,7 @@ void PLAYERObjDispatch(SysMsg *msg) {
         GameCameraSetModeElevator(1, 0, 0);
         break;
     case MSG_RIDE_STOP:
-        ((PlayerAnimView *)gameObjectsInfo[msg->from].runtime->anim)->riding = 0;
+        gameObjectsInfo[msg->from].runtime->anim->side = 0;
         GameCameraSetModeElevator(0, 0, 0);
         JoystickActivate();
         break;
@@ -603,16 +592,16 @@ void PlayerCreate(Gobj *gobj, struct EGSFrame **frameOut, MoveInfo *move) {
 
     LevelGetHMDModel("GABE.HMD", &mGabeAnim);
     EGSAnimHMDCreate(mGabeAnim, iAnimationArray, 0, 0x1E, &gobj->anim, 0);
-    *(u16 *)&gobj->anim->unk14[0] = gobj->id + 0x2000;
+    gobj->anim->owner = gobj->id + EGS_ANIM_OWNER_GOBJ;
     EGSAnimSetReferenceAnim(gobj->anim);
     gobj->anim = gobj->anim;
     gObjPlayer = gobj;
     EGSDisplayAddAnim(gCamera->display, gobj->anim);
-    *(s16 *)&gobj->anim->unk14[2] = -1;
+    gobj->anim->side = -1;
     CobjAddBulletCollisionBoxGobj(gobj, 1, 0, 0);
-    EGSDisplayPointSourceInit(mPlayerFlashlightPS);
-    EGSDisplayPointSourceFrame(mPlayerFlashlightPS, gobj->anim->frames[8]);
-    EGSDisplayPointSourceParams(mPlayerFlashlightPS, 0xC8, 0x20282828);
+    EGSDisplayPointSourceInit(&mPlayerFlashlightPS);
+    EGSDisplayPointSourceFrame(&mPlayerFlashlightPS, gobj->anim->data.frames[8]);
+    EGSDisplayPointSourceParams(&mPlayerFlashlightPS, 0xC8, 0x20282828);
     *frameOut = gobj->anim->frame;
     LevelGetGameObjectMatrix(gobj->id, &m);
     pos.vx = m.t[0];
@@ -633,9 +622,9 @@ void PlayerCreate(Gobj *gobj, struct EGSFrame **frameOut, MoveInfo *move) {
         EGSFrameCreate(&mGrenadeFrame[i]);
         LevelGetModel("GRENADE.GMD", &model);
         EGSAnimSimpleCreate(model, mGrenadeFrame[i], 0x04010000, &mGrenadeGobj[i]->anim);
-        mGrenadeGobj[i]->anim->frames = NULL;
-        mGrenadeGobj[i]->anim->unk00[9] = 0x11;
-        mGrenadeGobj[i]->anim->frames = NULL;
+        mGrenadeGobj[i]->anim->data.frames = NULL;
+        mGrenadeGobj[i]->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 1;
+        mGrenadeGobj[i]->anim->data.frames = NULL;
         mGrenadeGobj[i]->move = NULL;
         MovementGobjInit(mGrenadeGobj[i], &m, 0, 0, 0);
         PhysicsGobjBasicInit(mGrenadeGobj[i], 0x1000, 1);
@@ -657,7 +646,7 @@ void PlayerCreate(Gobj *gobj, struct EGSFrame **frameOut, MoveInfo *move) {
     } while (0);
     gobj->kind = GOBJ_KIND_PLAYER;
     EGSDisplayFlashlightInit(&gPlayerFlashlight);
-    EGSDisplayFlashlightFrame(&gPlayerFlashlight, gobj->anim->frames[0], 1);
+    EGSDisplayFlashlightFrame(&gPlayerFlashlight, gobj->anim->data.frames[0], 1);
     EGSDisplayFlashlightParams(&gPlayerFlashlight, gLevData->flashlightR, gLevData->flashlightG, gLevData->flashlightB);
     mShootInfo.released = 1;
     mShootInfo.lastTick = 0;
@@ -680,10 +669,10 @@ void PlayerCreate(Gobj *gobj, struct EGSFrame **frameOut, MoveInfo *move) {
 void PlayerFlashlightSet(u8 on) {
     if (on) {
         EGSDisplayFlashlightOn(&gPlayerFlashlight);
-        EGSDisplayPointSourceOn(mPlayerFlashlightPS);
+        EGSDisplayPointSourceOn(&mPlayerFlashlightPS);
     } else {
         EGSDisplayFlashlightOff(&gPlayerFlashlight);
-        EGSDisplayPointSourceOff(mPlayerFlashlightPS);
+        EGSDisplayPointSourceOff(&mPlayerFlashlightPS);
     }
     UseMsgUpdate4FlashlightChange();
 }
@@ -717,7 +706,7 @@ s32 PlayerCollisionInit(Gobj *gobj) {
     desc.contacts = mBodyContacts;
     CollisionDetectorCreate(&mBodyCollisionDetector, &desc, gobj);
 
-    desc.frame = gobj->anim->frames[0xE];
+    desc.frame = gobj->anim->data.frames[0xE];
     desc.offset.vx = 0;
     desc.offset.vy = -4;
     desc.offset.vz = 0;
@@ -733,7 +722,7 @@ s32 PlayerCollisionInit(Gobj *gobj) {
     desc.contacts = mHeadContacts;
     CollisionDetectorCreate(&mHeadCollisionDetector, &desc, gobj);
 
-    desc.frame = gobj->anim->frames[7];
+    desc.frame = gobj->anim->data.frames[7];
     desc.offset.vx = 0;
     desc.offset.vy = 3;
     desc.offset.vz = -5;
@@ -749,7 +738,7 @@ s32 PlayerCollisionInit(Gobj *gobj) {
     desc.contacts = mFeetContacts;
     CollisionDetectorCreate(&mPlayerFeetCollisionDetector_Right, &desc, gobj);
 
-    desc.frame = gobj->anim->frames[1];
+    desc.frame = gobj->anim->data.frames[1];
     desc.offset.vx = 0;
     desc.offset.vy = 3;
     desc.offset.vz = -5;
@@ -797,8 +786,8 @@ void PlayerLandCASAnimCB(s16 id) {
         SysPlaySong(0, gSoundFootstep[0] + 2, gobj, 0);
     }
     if (mFootFx == 2) {
-        EGSDisplayRegisterFootprint(gobj->anim->frames[7], SpriteFootFxTextureGet(0), &normal);
-        EGSDisplayRegisterFootprint(gobj->anim->frames[1], SpriteFootFxTextureGet(1), &normal);
+        EGSDisplayRegisterFootprint(gobj->anim->data.frames[7], SpriteFootFxTextureGet(0), &normal);
+        EGSDisplayRegisterFootprint(gobj->anim->data.frames[1], SpriteFootFxTextureGet(1), &normal);
     }
 }
 
@@ -830,7 +819,7 @@ void PlayerFootCB(s16 id, s32 arg1, s32 arg2, u8 right) {
         SysPlaySong(0, gSoundFootstep[0] + r, gobj, 0);
     }
     if (mFootFx == 2) {
-        f = gobj->anim->frames[right ? 7 : 1];
+        f = gobj->anim->data.frames[right ? 7 : 1];
         EGSDisplayRegisterFootprint(f, SpriteFootFxTextureGet(right == 0), (normal = gobj->move->edgeNormal, &normal));
     }
 }
@@ -1176,7 +1165,7 @@ void PlayerChangeWpnCAS(s16 id, s32 action) {
         InterfaceWeaponSelect(0, 0);
         WeaponReplace(gobj);
         hold = gWeaponInfo[GOBJ_INFO_NPC_WEAPON(&gameObjectsInfo[gobj->id])].holdType;
-        if (gPlayerFlashlight.on) {
+        if (gPlayerFlashlight.node) {
             PlayerFlashlightSet(0);
         }
         switch (hold) {
@@ -1381,7 +1370,7 @@ void iPlayerShoot(Gobj *gobj, s32 action) {
     } else if (action == 8) {
         mShootInfo.released = 1;
         if (weapon == WEAPON_FLASHLIGHT) {
-            if (gPlayerFlashlight.on) {
+            if (gPlayerFlashlight.node) {
                 CASRequestAction(gobj->id, 0x2C);
                 PlayerFlashlightSet(0);
             } else {
@@ -1650,15 +1639,15 @@ void WeaponThrowGrenade(Gobj *gobj, Gobj *target, s32 power, VECTOR *aim) {
         slot = &mGrenadeGobj[0];
     }
     grenade = *slot;
-    pos.vx = gobj->anim->frames[8]->matrix.t[0];
-    pos.vy = gobj->anim->frames[8]->matrix.t[1];
-    pos.vz = gobj->anim->frames[8]->matrix.t[2];
+    pos.vx = gobj->anim->data.frames[8]->matrix.t[0];
+    pos.vy = gobj->anim->data.frames[8]->matrix.t[1];
+    pos.vz = gobj->anim->data.frames[8]->matrix.t[2];
     pos.vy = -pos.vy;
     if (target == NULL && aim == NULL) {
         if (gobj->cas->flags & 0x2000000) {
-            dir.vx = gobj->anim->frames[0]->matrix.m[0][2];
-            dir.vy = gobj->anim->frames[0]->matrix.m[1][2];
-            dir.vz = gobj->anim->frames[0]->matrix.m[2][2];
+            dir.vx = gobj->anim->data.frames[0]->matrix.m[0][2];
+            dir.vy = gobj->anim->data.frames[0]->matrix.m[1][2];
+            dir.vz = gobj->anim->data.frames[0]->matrix.m[2][2];
             dir.vy = -dir.vy;
             dir.vx = -dir.vx;
             dir.vy = -dir.vy;

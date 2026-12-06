@@ -32,42 +32,13 @@ static const char mEmptyString[] = "";
  * the per-type object init functions (objinit.c is #included into this file).
  */
 
-/* Model of an animation (GameObjectModel / egsdisp.c's EGSModel): the bounding box first. */
-typedef struct InitModel {
-    /* 0x00 */ s32 min[4]; /* x, y, z */
-    /* 0x10 */ s32 max[4];
-    /* 0x20 */ void *display;
-    /* 0x24 */ s32 xrayModel; /* drawn with the infrared/x-ray goggles */
-    /* 0x28 */ u32 flags;
-    /* 0x2C */ u8 unk2C[0xE];
-    /* 0x3A */ s16 boxRadius; /* collision box (at 0x30, InitBxv) test range */
-} InitModel;
-
-/* GameObjectRuntime.anim as seen by the object init functions. */
-typedef struct InitAnim {
-    /* 0x00 */ u8 unk00[8];
-    /* 0x08 */ u8 flags08;
-    /* 0x09 */ u8 lightAttr; /* ANIM_LIGHT_* */
-    /* 0x0A */ u8 flags0A;
-    /* 0x0B */ u8 flags0B;
-    /* 0x0C */ MATRIX *frame;
-    /* 0x10 */ InitModel *model;
-    /* 0x14 */ s16 owner; /* ANIM_OWNER_GOBJ | gameObjectsInfo index */
-    /* 0x16 */ u8 unk16[2];
-    /* 0x18 */ s32 lightCache; /* ANIM_LIGHT_TERRAIN: terrain colour, 0 until computed */
-} InitAnim;
-
-#define ANIM_OWNER_GOBJ 0x2000 /* InitAnim.owner: the anim belongs to a placed object */
-#define ANIM_HAS_XRAY 8        /* InitAnim.flags0A: model->xrayModel is set */
-
-
 /* GameObjectRuntime as seen by the object init functions. */
 typedef struct InitRuntime {
     /* 0x00 */ u8 flags0;
     /* 0x01 */ u8 flags1;
     /* 0x02 */ s16 id;
     /* 0x04 */ s32 typeData; /* per type: linked camera id, a tick, a velocity... */
-    /* 0x08 */ InitAnim *anim;
+    /* 0x08 */ EGSAnim *anim;
     /* 0x0C */ MoveInfo *move;
     /* 0x10 */ void *cas;
     /* 0x14 */ void *target;
@@ -149,16 +120,16 @@ void PathSetPositionToPoint(void *rt, s32 point);
 u8 IsWideDoor(void *rt);
 s32 PathGetVelocity(void *rt);
 s32 PathGetNumPoints(void *rt);
-void InitBxv(InitModel *model);
+void InitBxv(EGSMasterAnim *master);
 u8 PickupGetData(void);
 u8 LevelGameObjectHasModel(s16 id);
 
 void LevelGetModel(char *name, s32 *model);
 char *strcat(char *, const char *);
 s32 EGSHogGetBlockByName(s32 hog, char *name, s32 *block);
-void EGSAnimHMDCreate(s32 model, s32 hmd, s32 arg2, s32 arg3, InitAnim **anim, s32 arg5);
-void FixupEMDGameObject(s32 model, InitAnim *anim);
-void EGSAnimSimpleCreate(s32 model, MATRIX *mat, s32 flags, InitAnim **anim);
+void EGSAnimHMDCreate(s32 model, s32 hmd, s32 arg2, s32 arg3, EGSAnim **anim, s32 arg5);
+void FixupEMDGameObject(s32 model, EGSAnim *anim);
+void EGSAnimSimpleCreate(s32 model, MATRIX *mat, s32 flags, EGSAnim **anim);
 void LevelGetGameObjectStartPosition(s16 id, VECTOR *pos);
 void LevelGetGameObjectMatrix(s16 id, MATRIX *mat);
 void EGSFrameSetPosition(void *frame, s32 arg1, VECTOR *pos);
@@ -349,7 +320,7 @@ void LevelCreateGOBJ(s16 id, s32 hmd) {
     MATRIX mat;
     VECTOR pos;
     s32 han;
-    InitAnim *anim;
+    EGSAnim *anim;
     InitRuntime *rt;
     GameObjectInfo *info;
     GameObjectModelInfo *mi;
@@ -378,7 +349,7 @@ void LevelCreateGOBJ(s16 id, s32 hmd) {
                 strcat(gameObjectsModelInfo[idx].model, ".HAN");
                 EGSHogGetBlockByName(gPermHogFile, gameObjectsModelInfo[idx].model, &han);
                 EGSAnimHMDCreate(model, han, 0, 0, &anim, 0);
-                anim->flags08 |= 0x20;
+                anim->flags |= EGS_ANIM_UPDATE_FRAMES;
             } else {
                 EGSAnimHMDCreate(model, hmd, 0, 1, &anim, 5);
             }
@@ -395,7 +366,7 @@ void LevelCreateGOBJ(s16 id, s32 hmd) {
         }
         if (anim != NULL) {
             frame = anim->frame;
-            anim->owner = id + ANIM_OWNER_GOBJ;
+            anim->owner = id + EGS_ANIM_OWNER_GOBJ;
             LevelGetGameObjectStartPosition(id, &pos);
             EGSFrameSetPosition(frame, 0, &pos);
             LevelGetGameObjectMatrix(id, &mat);
@@ -407,8 +378,8 @@ void LevelCreateGOBJ(s16 id, s32 hmd) {
     }
     rt->anim = anim;
     if (anim != NULL && xmodel != 0) {
-        anim->model->xrayModel = xmodel;
-        rt->anim->flags0A |= ANIM_HAS_XRAY;
+        anim->master->detail.addr = xmodel;
+        rt->anim->flags2 |= EGS_ANIM2_HAS_DETAIL;
     }
     rt->healthInfo = &gameObjectsInfo[rt->id].health;
 }
@@ -867,25 +838,25 @@ void LevelSpecificInit(s32 arg0) {
 /* Grows the collision box to at least w x h x d. */
 void ObjectMakeMinimumBox(InitRuntime *rt, s32 w, s32 h, s32 d) {
     if (rt->anim != NULL) {
-        InitModel *box = rt->anim->model;
-        s32 sx = box->max[0] - box->min[0];
+        EGSMasterAnim *box = rt->anim->master;
+        s32 sx = box->box.max.vx - box->box.min.vx;
         s32 sy, sz;
         if (sx < w) {
             sx = (w - sx) >> 1;
-            box->min[0] -= sx;
-            box->max[0] += sx;
+            box->box.min.vx -= sx;
+            box->box.max.vx += sx;
         }
-        sy = box->max[1] - box->min[1];
+        sy = box->box.max.vy - box->box.min.vy;
         if (sy < h) {
             sy = (h - sy) >> 1;
-            box->min[1] -= sy;
-            box->max[1] += sy;
+            box->box.min.vy -= sy;
+            box->box.max.vy += sy;
         }
-        sz = box->max[2] - box->min[2];
+        sz = box->box.max.vz - box->box.min.vz;
         if (sz < d) {
             sz = (d - sz) >> 1;
-            box->min[2] -= sz;
-            box->max[2] += sz;
+            box->box.min.vz -= sz;
+            box->box.max.vz += sz;
         }
     }
 }
@@ -893,25 +864,25 @@ void ObjectMakeMinimumBox(InitRuntime *rt, s32 w, s32 h, s32 d) {
 /* Shrinks the collision box to at most w x h x d. */
 void ObjectMakeMaximumBox(InitRuntime *rt, s32 w, s32 h, s32 d) {
     if (rt->anim != NULL) {
-        InitModel *box = rt->anim->model;
-        s32 sx = box->max[0] - box->min[0];
+        EGSMasterAnim *box = rt->anim->master;
+        s32 sx = box->box.max.vx - box->box.min.vx;
         s32 sy, sz;
         if (w < sx) {
             sx = (sx - w) >> 1;
-            box->min[0] += sx;
-            box->max[0] -= sx;
+            box->box.min.vx += sx;
+            box->box.max.vx -= sx;
         }
-        sy = box->max[1] - box->min[1];
+        sy = box->box.max.vy - box->box.min.vy;
         if (h < sy) {
             sy = (sy - h) >> 1;
-            box->min[1] += sy;
-            box->max[1] -= sy;
+            box->box.min.vy += sy;
+            box->box.max.vy -= sy;
         }
-        sz = box->max[2] - box->min[2];
+        sz = box->box.max.vz - box->box.min.vz;
         if (d < sz) {
             sz = (sz - d) >> 1;
-            box->min[2] += sz;
-            box->max[2] -= sz;
+            box->box.min.vz += sz;
+            box->box.max.vz -= sz;
         }
     }
 }
@@ -922,8 +893,8 @@ void ObjectMakeMaximumBox(InitRuntime *rt, s32 w, s32 h, s32 d) {
 void ObjectRaiseTopOfBoxIfTooShort(InitRuntime *rt, s32 h) {
     MATRIX m;
     VECTOR axes[3];
-    InitAnim *anim;
-    InitModel *box;
+    EGSAnim *anim;
+    EGSMasterAnim *box;
     s32 ax;
     s32 ay;
     s32 az;
@@ -933,16 +904,16 @@ void ObjectRaiseTopOfBoxIfTooShort(InitRuntime *rt, s32 h) {
 
     anim = rt->anim;
     if (anim != NULL) {
-        box = anim->model;
-        m.m[0][0] = rt->anim->frame->m[0][0];
-        m.m[0][1] = -rt->anim->frame->m[0][1];
-        m.m[0][2] = rt->anim->frame->m[0][2];
-        m.m[1][0] = -rt->anim->frame->m[1][0];
-        m.m[1][1] = rt->anim->frame->m[1][1];
-        m.m[1][2] = -rt->anim->frame->m[1][2];
-        m.m[2][0] = rt->anim->frame->m[2][0];
-        m.m[2][1] = -rt->anim->frame->m[2][1];
-        m.m[2][2] = rt->anim->frame->m[2][2];
+        box = anim->master;
+        m.m[0][0] = rt->anim->frame->matrix.m[0][0];
+        m.m[0][1] = -rt->anim->frame->matrix.m[0][1];
+        m.m[0][2] = rt->anim->frame->matrix.m[0][2];
+        m.m[1][0] = -rt->anim->frame->matrix.m[1][0];
+        m.m[1][1] = rt->anim->frame->matrix.m[1][1];
+        m.m[1][2] = -rt->anim->frame->matrix.m[1][2];
+        m.m[2][0] = rt->anim->frame->matrix.m[2][0];
+        m.m[2][1] = -rt->anim->frame->matrix.m[2][1];
+        m.m[2][2] = rt->anim->frame->matrix.m[2][2];
         axes[0].vx = m.m[0][0];
         axes[0].vy = m.m[1][0];
         axes[0].vz = m.m[2][0];
@@ -957,37 +928,37 @@ void ObjectRaiseTopOfBoxIfTooShort(InitRuntime *rt, s32 h) {
         az = axes[2].vy >= 0 ? axes[2].vy : -axes[2].vy;
         up = INIT_MAX(ax, INIT_MAX(ay, az));
         if (up == ax) {
-            len = box->max[0] - box->min[0];
+            len = box->box.max.vx - box->box.min.vx;
             grow = h - len;
             if (grow < 0) {
                 grow = 0;
             }
             if (axes[0].vy >= 0) {
-                box->max[0] += grow;
+                box->box.max.vx += grow;
             } else {
-                box->min[0] -= grow;
+                box->box.min.vx -= grow;
             }
         } else if (up == ay) {
-            len = box->max[1] - box->min[1];
+            len = box->box.max.vy - box->box.min.vy;
             grow = h - len;
             if (grow < 0) {
                 grow = 0;
             }
             if (axes[1].vy >= 0) {
-                box->min[1] -= grow;
+                box->box.min.vy -= grow;
             } else {
-                box->max[1] += grow;
+                box->box.max.vy += grow;
             }
         } else if (up == az) {
-            len = box->max[2] - box->min[2];
+            len = box->box.max.vz - box->box.min.vz;
             grow = h - len;
             if (grow < 0) {
                 grow = 0;
             }
             if (axes[2].vy >= 0) {
-                box->max[2] += grow;
+                box->box.max.vz += grow;
             } else {
-                box->min[2] -= grow;
+                box->box.min.vz -= grow;
             }
         }
     }
@@ -1015,7 +986,7 @@ static void ObjectCreateKeycardModel(s16 id) {
     VECTOR pos;
     s32 model;
     s32 xmodel;
-    InitAnim *anim;
+    EGSAnim *anim;
     InitRuntime *rt;
     void *frame;
     GameObjectInfo *info;
@@ -1035,9 +1006,9 @@ static void ObjectCreateKeycardModel(s16 id) {
         *(s32 *)&info->flags24 = 0;
         EGSAnimSimpleCreate(model, &info->matrix, 0x04010000, &anim);
         if (anim != NULL) {
-            anim->lightCache = 0;
-            anim->lightAttr = ANIM_LIGHT_FIXED | 1;
-            anim->owner = id + ANIM_OWNER_GOBJ;
+            anim->data.color = 0;
+            anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 1;
+            anim->owner = id + EGS_ANIM_OWNER_GOBJ;
             frame = anim->frame;
             LevelGetGameObjectStartPosition(id, &pos);
             EGSFrameSetPosition(frame, 0, &pos);
@@ -1050,8 +1021,8 @@ static void ObjectCreateKeycardModel(s16 id) {
     }
     rt->anim = anim;
     if (anim != NULL && xmodel != 0) {
-        anim->model->xrayModel = xmodel;
-        rt->anim->flags0A |= ANIM_HAS_XRAY;
+        anim->master->detail.addr = xmodel;
+        rt->anim->flags2 |= EGS_ANIM2_HAS_DETAIL;
     }
     rt->healthInfo = &gameObjectsInfo[rt->id].health;
 }
@@ -1062,7 +1033,7 @@ void AUTOPICKUPObjInit(InitRuntime *rt) {
     rt->kind = GOBJ_KIND_GENERIC;
     ObjectCreateKeycardModel(rt->id);
     rt->flags1 = 0x40;
-    rt->anim->flags08 |= 8;
+    rt->anim->flags |= EGS_ANIM_HIDDEN;
     health = rt->healthInfo;
     rt->flags0 &= 0x9D;
     health->armor = HEALTH_INVULNERABLE;
@@ -1074,7 +1045,7 @@ void BOMBObjInit(InitRuntime *rt) {
     rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
     TargetInitGobj(rt, target, 0, 0);
-    rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
+    rt->anim->lightAttr = EGS_ANIM_LIGHT_TERRAIN;
     rt->flags0 &= ~GOBJ_FLAG0_USED;
     rt->flags1 &= ~0x80;
     rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
@@ -1085,7 +1056,7 @@ void BOMBObjInit(InitRuntime *rt) {
 void COMPUTERObjInit(InitRuntime *rt, s32 type) {
     rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
-    rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
+    rt->anim->lightAttr = EGS_ANIM_LIGHT_TERRAIN;
     rt->flags0 &= 0x16;
     if (type != 5) {
         rt->flags0 &= ~GOBJ_FLAG0_LOCKED;
@@ -1133,7 +1104,7 @@ void DOORObjInit(InitRuntime *rt, s32 type) {
 
     rt->kind = GOBJ_KIND_DOOR;
     LevelCreateGOBJ(rt->id, 0);
-    rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
+    rt->anim->lightAttr = EGS_ANIM_LIGHT_TERRAIN;
     PathSetupEX(rt, 1);
     if (rt->move != NULL) {
         PathSetPositionToPoint(rt, 0);
@@ -1170,8 +1141,8 @@ void DOORObjInit(InitRuntime *rt, s32 type) {
         rt->flags20 |= GOBJ_FLAG20_IGNORE_OBJECT_DAMAGE;
     }
     ObjectMakeMinimumBox(rt, 0x20, 0x10, 0x20);
-    rt->anim->flags0A |= 0x20;
-    rt->anim->model->flags |= 0x8000;
+    rt->anim->flags2 |= EGS_ANIM2_FAR_VISIBLE;
+    rt->anim->master->flags |= EGS_MASTER_BXV_WIDE;
     rt->flags1 &= 0x80;
     hi = rt->flags1;
     if (type != 0x3B && type != 7) {
@@ -1190,7 +1161,7 @@ void EFFECTSObjInit(InitRuntime *rt, s32 type) {
 
     rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
-    rt->anim->flags08 |= 8;
+    rt->anim->flags |= EGS_ANIM_HIDDEN;
     if (type == 0x75) {
         if (gameObjectsInfo[rt->id].pathStart != 0) {
             n = gameObjectsInfo[rt->id].pathStart;
@@ -1216,7 +1187,7 @@ void ELEVATORObjInit(InitRuntime *rt, s32 type) {
 
     rt->kind = GOBJ_KIND_ELEVATOR;
     LevelCreateGOBJ(rt->id, 0);
-    rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
+    rt->anim->lightAttr = EGS_ANIM_LIGHT_TERRAIN;
     PathSetupEX(rt, 1);
     if (rt->move != NULL) {
         rt->flags1 |= 0x80;
@@ -1262,8 +1233,8 @@ void FIREObjInit(InitRuntime *rt, s32 type) {
     case 0x27:
     case 0x30:
     case 0x5A:
-        rt->anim->flags0B |= 0x10;
-        rt->anim->flags08 |= 8;
+        rt->anim->flags3 |= EGS_ANIM3_BEHIND;
+        rt->anim->flags |= EGS_ANIM_HIDDEN;
         break;
     }
     rt->typeData = 0;
@@ -1278,16 +1249,16 @@ void GENObjInit(InitRuntime *rt) {
     LevelCreateGOBJ(rt->id, 0);
     switch (type) {
     case 0x11:
-        rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
+        rt->anim->lightAttr = EGS_ANIM_LIGHT_TERRAIN;
         rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         break;
     case 0x4E:
-        rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
+        rt->anim->lightAttr = EGS_ANIM_LIGHT_TERRAIN;
         rt->flags20 |= GOBJ_FLAG20_KEEP_UPRIGHT;
         break;
     case 0x19:
-        rt->anim->lightCache = 0;
-        rt->anim->lightAttr = ANIM_LIGHT_FIXED | 8;
+        rt->anim->data.color = 0;
+        rt->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 8;
         rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         break;
     }
@@ -1302,8 +1273,8 @@ void GLASSObjInit(InitRuntime *rt, s32 type) {
     rt->flags0 &= 0x7D;
     rt->flags1 &= 0x7F;
     if (type == 0x20) {
-        InitBxv(rt->anim->model);
-        rt->anim->model->boxRadius = 0x180;
+        InitBxv(rt->anim->master);
+        rt->anim->master->bxv.verts[0].pad = 0x180;
     }
     if (type != 0x4D && type != 0x70) {
         if (type != 0x51 && type != 0x52) {
@@ -1311,15 +1282,15 @@ void GLASSObjInit(InitRuntime *rt, s32 type) {
         } else {
             rt->flags0 |= 1;
         }
-        rt->anim->lightCache = 0;
-        rt->anim->lightAttr = ANIM_LIGHT_FIXED | 4;
+        rt->anim->data.color = 0;
+        rt->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 4;
     } else {
         rt->flags0 |= 1;
-        rt->anim->lightCache = 0;
-        rt->anim->lightAttr = ANIM_LIGHT_FIXED | 7;
+        rt->anim->data.color = 0;
+        rt->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 7;
         rt->flags20 |= GOBJ_FLAG20_KEEP_UPRIGHT;
     }
-    if (rt->anim->flags0A & ANIM_HAS_XRAY) {
+    if (rt->anim->flags2 & EGS_ANIM2_HAS_DETAIL) {
         rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
     } else {
         rt->flags20 &= 0x7F;
@@ -1336,7 +1307,7 @@ void GLASSObjInit(InitRuntime *rt, s32 type) {
 
 void INTERACTObjInit(InitRuntime *rt, s32 type) {
     GameObjectHealth *health;
-    InitAnim *anim;
+    EGSAnim *anim;
 
     rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
@@ -1346,26 +1317,26 @@ void INTERACTObjInit(InitRuntime *rt, s32 type) {
     switch (type) {
     case 0x57:
         ObjectRaiseTopOfBoxIfTooShort(rt, 0x30);
-        rt->anim->lightCache = 0;
-        rt->anim->lightAttr = ANIM_LIGHT_FIXED | 0;
+        rt->anim->data.color = 0;
+        rt->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 0;
         health = rt->healthInfo;
         health->armor = HEALTH_INVULNERABLE;
         health->health = HEALTH_INVULNERABLE;
         break;
     default:
         anim = rt->anim;
-        anim->lightAttr = ANIM_LIGHT_TERRAIN;
+        anim->lightAttr = EGS_ANIM_LIGHT_TERRAIN;
         health = rt->healthInfo;
         health->armor = HEALTH_INVULNERABLE;
         health->health = HEALTH_INVULNERABLE;
         break;
     case 0x58:
-        rt->anim->flags08 |= 8;
+        rt->anim->flags |= EGS_ANIM_HIDDEN;
         TargetInitGobj(rt, target, 0, 0);
         break;
     case 0x59:
         anim = rt->anim;
-        anim->flags08 |= 8;
+        anim->flags |= EGS_ANIM_HIDDEN;
         health = rt->healthInfo;
         health->armor = HEALTH_INVULNERABLE;
         health->health = HEALTH_INVULNERABLE;
@@ -1374,13 +1345,13 @@ void INTERACTObjInit(InitRuntime *rt, s32 type) {
     case 0x64:
         TargetInitGobj(rt, target, 0, 0);
         if (rt->move != NULL) {
-            rt->anim->lightCache = 0;
-            rt->anim->lightAttr = ANIM_LIGHT_FIXED | 6;
-            rt->anim->flags0A |= 0x20;
-            rt->anim->model->flags |= 0x8000;
+            rt->anim->data.color = 0;
+            rt->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 6;
+            rt->anim->flags2 |= EGS_ANIM2_FAR_VISIBLE;
+            rt->anim->master->flags |= EGS_MASTER_BXV_WIDE;
             rt->flags0 |= GOBJ_FLAG0_USED;
         } else {
-            rt->anim->flags08 |= 8;
+            rt->anim->flags |= EGS_ANIM_HIDDEN;
         }
         break;
     case 0x6C:
@@ -1399,8 +1370,8 @@ void LASERObjInit(InitRuntime *rt) {
     rt->flags0 &= 0x3F;
     health->armor = HEALTH_INVULNERABLE;
     health->health = HEALTH_INVULNERABLE;
-    rt->anim->lightCache = 0;
-    rt->anim->lightAttr = ANIM_LIGHT_FIXED | 7;
+    rt->anim->data.color = 0;
+    rt->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 7;
 }
 
 void LIGHTObjInit(InitRuntime *rt, s32 type) {
@@ -1411,8 +1382,8 @@ void LIGHTObjInit(InitRuntime *rt, s32 type) {
     rt->kind = GOBJ_KIND_LIGHT;
     rt->activationRange = 0xA0;
     rt->cas = NULL;
-    rt->anim->lightCache = 0;
-    rt->anim->lightAttr = ANIM_LIGHT_FIXED | 7;
+    rt->anim->data.color = 0;
+    rt->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 7;
     rt->flags0 = (rt->flags0 | 2) & 0x37;
     rt->flags1 &= 0x7F;
     PathSetupEX(rt, type == 0x6D);
@@ -1460,10 +1431,10 @@ void PICKUPObjInit(InitRuntime *rt) {
     if (LevelGameObjectHasModel(rt->id)) {
         LevelCreateGOBJ(rt->id, 0);
         if (GOBJ_TYPE(rt->id) != 0x4F) {
-            rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
+            rt->anim->lightAttr = EGS_ANIM_LIGHT_TERRAIN;
         } else {
-            rt->anim->lightCache = 0;
-            rt->anim->lightAttr = ANIM_LIGHT_FIXED | 0;
+            rt->anim->data.color = 0;
+            rt->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 0;
         }
         ObjectRaiseTopOfBoxIfTooShort(rt, 0x30);
     }
@@ -1477,7 +1448,7 @@ void PICKUPObjInit(InitRuntime *rt) {
 void ROTATINGObjInit(InitRuntime *rt) {
     rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
-    rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
+    rt->anim->lightAttr = EGS_ANIM_LIGHT_TERRAIN;
     MovementGobjInit(rt, 0, 0, 0, 0);
     PhysicsGobjBasicInit(rt, 0x2000, 1);
     CollisionGobjBasicInit(rt, rt->move->translation.cur.pos.vy, 0x666, 0x1000, 0x800, 0);
@@ -1489,10 +1460,10 @@ void SWITCHObjInit(InitRuntime *rt, s32 type) {
     rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
     if (type != 0x79 && type != 0x7A && type != 0x7B && type != 0x7C) {
-        rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
+        rt->anim->lightAttr = EGS_ANIM_LIGHT_TERRAIN;
     } else {
-        rt->anim->lightCache = 0;
-        rt->anim->lightAttr = ANIM_LIGHT_FIXED | 0;
+        rt->anim->data.color = 0;
+        rt->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 0;
     }
     rt->flags0 &= 0x9F;
     if (type != 0x1C && type != 0x7A) {
@@ -1524,18 +1495,18 @@ void EGSFrameSetMatrix(void *frame, s32 arg1, MATRIX *m);
 /* Re-creates rt's frame as a child of parent, keeping its matrix (y flipped). */
 #define INIT_ATTACH_FRAME(rt, parent)                                              \
     if (&(rt)->anim->frame != NULL && (rt)->anim->frame != NULL) {                 \
-        m.m[0][0] = (rt)->anim->frame->m[0][0];                        \
-        m.m[0][1] = -(rt)->anim->frame->m[0][1];                       \
-        m.m[0][2] = (rt)->anim->frame->m[0][2];                        \
-        m.m[1][0] = -(rt)->anim->frame->m[1][0];                       \
-        m.m[1][1] = (rt)->anim->frame->m[1][1];                        \
-        m.m[1][2] = -(rt)->anim->frame->m[1][2];                       \
-        m.m[2][0] = (rt)->anim->frame->m[2][0];                        \
-        m.m[2][1] = -(rt)->anim->frame->m[2][1];                       \
-        m.m[2][2] = (rt)->anim->frame->m[2][2];                        \
-        m.t[0] = (rt)->anim->frame->t[0];                              \
-        m.t[1] = -(rt)->anim->frame->t[1];                             \
-        m.t[2] = (rt)->anim->frame->t[2];                              \
+        m.m[0][0] = (rt)->anim->frame->matrix.m[0][0];                             \
+        m.m[0][1] = -(rt)->anim->frame->matrix.m[0][1];                            \
+        m.m[0][2] = (rt)->anim->frame->matrix.m[0][2];                             \
+        m.m[1][0] = -(rt)->anim->frame->matrix.m[1][0];                            \
+        m.m[1][1] = (rt)->anim->frame->matrix.m[1][1];                             \
+        m.m[1][2] = -(rt)->anim->frame->matrix.m[1][2];                            \
+        m.m[2][0] = (rt)->anim->frame->matrix.m[2][0];                             \
+        m.m[2][1] = -(rt)->anim->frame->matrix.m[2][1];                            \
+        m.m[2][2] = (rt)->anim->frame->matrix.m[2][2];                             \
+        m.t[0] = (rt)->anim->frame->matrix.t[0];                                   \
+        m.t[1] = -(rt)->anim->frame->matrix.t[1];                                  \
+        m.t[2] = (rt)->anim->frame->matrix.t[2];                                   \
         EGSFrameCreateWithNode(&(rt)->anim->frame, parent);                        \
         EGSFrameSetMatrix((rt)->anim->frame, 0, &m);                               \
         EGSFrameUpdateHierarchy((rt)->anim->frame);                                \
@@ -1558,15 +1529,15 @@ void ObjectSetupCar(s16 id) {
     type = GOBJ_TYPE(next);
     if (type == OBJ_TYPE_CAR) {
         car = (InitRuntime *)gameObjectsInfo[next].runtime;
-        carPos.vx = car->anim->frame->t[0];
-        carPos.vy = car->anim->frame->t[1];
-        carPos.vz = car->anim->frame->t[2];
+        carPos.vx = car->anim->frame->matrix.t[0];
+        carPos.vy = car->anim->frame->matrix.t[1];
+        carPos.vz = car->anim->frame->matrix.t[2];
         carPos.vy = -carPos.vy;
-        pos.vx = rt->anim->frame->t[0];
-        pos.vy = rt->anim->frame->t[1];
-        pos.vz = rt->anim->frame->t[2];
+        pos.vx = rt->anim->frame->matrix.t[0];
+        pos.vy = rt->anim->frame->matrix.t[1];
+        pos.vz = rt->anim->frame->matrix.t[2];
         pos.vy = -pos.vy;
-        car->anim->model->min[1] = carPos.vy - pos.vy + rt->anim->model->max[1];
+        car->anim->master->box.min.vy = carPos.vy - pos.vy + rt->anim->master->box.max.vy;
         INIT_ATTACH_FRAME(car, NULL);
         INIT_ATTACH_FRAME(rt, car->anim->frame);
         next = gameObjectsInfo[car->id].refId;
@@ -1590,14 +1561,14 @@ void TGTObjInit(InitRuntime *rt, s32 type) {
     ObjectMakeMinimumBox(rt, 0x10, 0x10, 0x10);
     switch (type) {
     case 0x67:
-        rt->anim->flags08 |= 8;
+        rt->anim->flags |= EGS_ANIM_HIDDEN;
         break;
     case 0x3D:
     case 0x66:
         MovementGobjInit(rt, 0, 0, 0, 0);
         PhysicsGobjBasicInit(rt, 0x3000, 1);
         CollisionGobjBasicInit(rt, rt->move->translation.cur.pos.vy, 0x666, 0x1000, 0x800, 0);
-        rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
+        rt->anim->lightAttr = EGS_ANIM_LIGHT_TERRAIN;
         rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         break;
     case OBJ_TYPE_CAR:
@@ -1605,10 +1576,10 @@ void TGTObjInit(InitRuntime *rt, s32 type) {
         rt->typeData = 0;
         rt->flags0 &= ~GOBJ_FLAG0_USED;
         rt->flags1 = (rt->flags1 & 0x80) | 1;
-        rt->anim->lightCache = 0;
-        rt->anim->lightAttr = ANIM_LIGHT_FIXED | 8;
-        rt->anim->flags0A |= 0x20;
-        rt->anim->model->flags |= 0x8000;
+        rt->anim->data.color = 0;
+        rt->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 8;
+        rt->anim->flags2 |= EGS_ANIM2_FAR_VISIBLE;
+        rt->anim->master->flags |= EGS_MASTER_BXV_WIDE;
         MovementGobjInit(rt, 0, 0, 0, 0);
         PhysicsGobjBasicInit(rt, 0x10000, 1);
         CollisionGobjBasicInit(rt, rt->move->translation.cur.pos.vy, 0x666, 0x800, -1, 0xC00);
@@ -1617,19 +1588,19 @@ void TGTObjInit(InitRuntime *rt, s32 type) {
     case 0x38:
         rt->typeData = 0;
         rt->activationRange = 0x8C;
-        rt->anim->flags08 |= 8;
+        rt->anim->flags |= EGS_ANIM_HIDDEN;
         rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         break;
     case 0x44:
-        rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
+        rt->anim->lightAttr = EGS_ANIM_LIGHT_TERRAIN;
         rt->flags20 |= GOBJ_FLAG20_KEEP_UPRIGHT;
         break;
     case 0x42:
-        rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
+        rt->anim->lightAttr = EGS_ANIM_LIGHT_TERRAIN;
         break;
     case 0x21:
     default:
-        rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
+        rt->anim->lightAttr = EGS_ANIM_LIGHT_TERRAIN;
         rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         break;
     }
