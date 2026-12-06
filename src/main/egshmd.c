@@ -62,7 +62,7 @@ static const char mEGSHMDSourceFile[] = "s/egshmd.c";
 s32 gInfraredColor;
 
 /* The original keeps a dead ret=0 in s2 but returns a literal 0 on both paths: s2 needs a use that survives
- * flow/global-alloc but emits no code. Tried (r5A..r9W): REG_EQUIV single-set ret, dead counters, in-loop
+ * flow/global-alloc but emits no code. Tried without success: REG_EQUIV single-set ret, dead counters, in-loop
  * `ret = ret`, ret placed after the loop's first branch (not hoisted -> real addu), combine-folded uses
  * (`ret & count`, `ret != 0`: ret is set twice so combine's nonzero_bits is unknown). */
 s32 EGSDisplayCalculateHMDTerrainLighting(EGSListNode *node, EGSAnim *anim, SVECTOR *out) {
@@ -305,19 +305,13 @@ s32 EGSDisplayOnScreen(s32 dist, s32 arg1);
 #define SORT_MAX 6
 
 #ifdef NON_MATCHING
-/* register allocation: different pseudos spill and the reload registers are s0/s5/s7 instead of s3/s5/s7.
- * r11AC: the original's spill slots run 0x38 camera, 0x40 sortBuffer, 0x48 gabe, 0x50 count,
- * 0x58 index, 0x60 fogNear, 0x68 fogFar, 0x70 fogOn, 0x78 savedPacket, 0x80 infrared,
- * 0x88 sniffer, 0x90 snifferModel (pseudo = declaration order, now matched); fogRange lives in fp
- * and image in s6 there, ours spills fogRange (frame 0x120 vs 0x118). fogNear's initialiser goes
- * through a separate pseudo (andi -> 0xD8 slot -> copied to 0x60).
- * r12AD: 434 -> 274 by giving the first loop its own anim pointer (one pseudo spanning both loops
- * conflicted with everything). The 0xD8 slot is shared by the andi temp and the &sorted giv: both
- * were global-alloc'd to s3 and kicked out when reload took s3 as a spill reg (alter_reg reuses
- * spill_stack_slot[from_reg]), so the original's reload picks s3/s5/s7, ours s0/s5/s7. Tried with no
- * gain: splitting isSniffer/z/dist per loop, a distinct i/t/d in the later loops, gabe/count/index
- * assigned after the decls, (u16)/&= forms for fogNear. Forcing fogRange into $fp: 434 -> 365
- * before the split, but 274 -> 307 after it, so the fp/s6 choice is not the main remaining cost. */
+/* Sorts a camera's HMD models: picks the up to SORT_MAX nearest on screen (Gabe first), sets
+ * their fog/infrared/sniffer lighting and sorts them into the OT.
+ * Not matching yet (about 274 diff lines; the INCLUDE_ASM below is the build source): register
+ * allocation. The original keeps fogRange in $fp and image in s6 (ours spills fogRange, frame 0x120
+ * vs 0x118) and its reload registers are s3/s5/s7 (ours s0/s5/s7); the spill slot order (camera,
+ * sortBuffer, gabe, count, index, fogNear, fogFar, fogOn, savedPacket, infrared, sniffer,
+ * snifferModel = declaration order) already matches. */
 void SortHMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer)
 {
     EGSAnim *sorted[SORT_MAX];

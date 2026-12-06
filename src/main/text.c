@@ -1337,7 +1337,7 @@ void TextSetStringIntensity(u8 id, u8 r, u8 g, u8 b) {
 
 /* The original stores s->serial between the (u8)sum << 8 and the id & 0xFF with id's reload
  * (lhu 0x10(sp)) ahead of the sb; sched2 cannot produce that order (its QImode sb carries an anti
- * dependence on the insn holding the spilled id's death note; r4G..r15AM). Two empty volatile asms
+ * dependence on the insn holding the spilled id's death note). Two empty volatile asms
  * pin it instead: the first takes id (forcing the reload there, which `id & 0xFF` then inherits)
  * and the (u8)sum temp, the second is the sb. */
 /* Swap in new text for a live string, keeping its position; returns the new id. */

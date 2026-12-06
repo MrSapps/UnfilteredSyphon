@@ -1516,7 +1516,7 @@ void InitAnimStruct(CASAction *slots, s32 count) {
 
 extern CASAction gCASAnimInfo[];
 
-/* r13AF..r17: gcc 2.7.2 quirks reproduced here (see git log for the trace):
+/* The table setup reproduces these gcc 2.7.2 effects (git log has the trace):
  * - cse1 stops at LOOP_END, so after each empty do-while(0) a constant-address store (gCASAnimInfo[k].f)
  *   becomes s0-relative while a cas[k].f MEM is folded back to an absolute address by cse2; the
  *   do-whiles are also sched barriers (the insn after the notes is scheduled first).

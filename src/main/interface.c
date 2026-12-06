@@ -1280,44 +1280,11 @@ void TextRemoveString();
 
 #ifdef NON_MATCHING
 
-/* (r6F, 105 -> 85) armor/health read through block temps (a s16 field in s32 armor kept the raw
- * value in s2). Left: the orig's meter edges use a base reg (lui a1 = &mMeters[k].xy[0], stores
- * at 0x24(a1)/8(a0)) and lhu (HImode adds): cse1 makes those (plus P k) addresses from
- * use_related_value, but cse2's find_best_addr folds (plus P k) back to constants whenever P's
- * constant is known in its extended block (a do-while(0) macro keeps only REG addresses); so the
- * orig's base was probably not cse-known (set before an if/else join?). Also health s0/s1 swap and
- * the danger clamp branch layout. Armor edge: base/dst pointers set before IFACE_STEP keep reg addresses.
- * (r7I) a function-scope P = mMeters[0].xy (set at the top or after InterfaceMeterBracketResize) with
- * a/b = &P[9]/&P[1] and iMeterEdge(&P[10], ...) only gets 85 -> 80: the orig re-materialises
- * lui/addiu P in each edge block (P is a per-block constant, a/b separate regs, top stores folded
- * to 0x24(P)/0x28(P), bottom stores through a/b +8).
- * (r13AG) target edge alone, tried: inline iMeterStep(xy, n) { iMeterEdge(&xy[1], xy[0].vx+n,
- * xy[2].vx+n); } on mMeters[2].xy (const arg is substituted by integrate.c -> absolute);
- * a pointer tp = mMeters[2].xy set early: before `str =` cse1 relates the color/shown
- * accesses to it (lh 0(tp)); after `shown =` same; before `level = -1` (separate EBB) tp gets
- * s3 and all edge accesses use it (0x4/0xC(tp)). The orig's per-block lui/addiu at the edge
- * label + a2 = P+4 + `8(a2)` looks like a pseudo that cse never saw as constant (update_equiv_regs
- * single-use replacement after cse2, or a reload rematerialisation), not yet reproduced.
- * (r14AJ) iMeterEdge takes s16 top/bottom: the orig loads the edges with lhu (HImode add).
- * Tried for the edges: block/inline `e = &xy[1]; e[0].vx = xy[0].vx + n` (absolute as before).
- * iBlendColor's `addiu v0,sp,0x20; addu v1,v0` (mix base pseudo + giv copy) not reproduced by
- * *(mix+i), p = mix, IfaceColor mix / m = &mix (105).
- * (r15 85 -> 9) The edge blocks now match via empty `"=r"(P) : "0"(P)` asm on the base and edge
- * pointers (cse never sees them as constants, so 8(e) stays a reg store) plus `register ... __asm__("$5"/"$6"/"$4")`
- * pins; the danger clamp is `if (>= 3) { if (> 50) } else`. Left (9): the two iBlendColor
- * `addiu v0,sp,0x20; addu v1,v0` copies (asm-hidden p, *p++, pointer-param iBlendInto all fail), the
- * target `shown` lh xy[0] scheduled late (after the lbu) with subu in the bne delay slot, and the
- * danger IFACE_STEP temp ($3 in the orig, $4 here).
- * (r16, 11/4 -> 9/3) the FAKE twice-set asm on `str` is no longer needed (str gets s0 with the pins) so
- * `lhu s0,0x280(gp)` is direct. Tried without effect: iBlendColor via `u8 *p = mix` (folded unless p lives
- * after the loop, then it keeps a reg and the read goes through it), asm-hidden p before/inside the loop,
- * IfaceColor mix, pointer-increment loops; target `shown` statement permutations and volatile-asm barriers
- * for the late lh xy[0]; danger temp pinned/asm'd/hand-expanded.
- * (r17, 9 -> 3 diff lines) iBlendColor: loop writes mix[i] (so cse folds the bound to sp+0x23) and
- * `p = mix; asm("" : : "r"(p))` before it keeps a pseudo holding sp+0x20 that cse2 turns into the giv
- * `addu` copy. IFACE_STEP in the target/danger blocks is expanded with `register s32 hi` pinned to
- * $4 / $3 (p409 prefers a0 otherwise). Left (3): target block `lh xy[0]` is hoisted above the `sw`
- * (orig: in the lbu delay slot); 60 + 240 statement-order permutations of A/B/str/xy1/xy0/sub: none. */
+/* Not matching yet (3 diff lines; the INCLUDE_ASM below is the build source): in the target
+ * block the original loads xy[0] (lh) in the lbu delay slot, ours hoists it above the sw; no
+ * statement order tried reproduces it. The empty asm on the edge base pointers (so cse never
+ * sees them as constants), the register pins and the iBlendColor pointer asm reproduce the
+ * original's addressing and allocation elsewhere. */
 /* Status meters: armor/health, target health and danger, each with its caption. The bars
  * move at most 5 pixels a frame toward their value; an empty armor bar or a full danger
  * bar pulses. */
@@ -2829,15 +2796,11 @@ INCLUDE_ASM("asm/main/nonmatchings/interface", InterfaceModeScopeAnimate);
 #endif
 
 #ifdef NON_MATCHING
-/* (r8T, 156 -> 136) busy returns written in place (loop.c moves the in-loop return block to the
- * last outer BARRIER, inside the inlined iSetupDirectionSprites), EGSDisplayInfraredOff takes one
- * arg, spr[2].mx = ((w3 >> 1) - 1) + w2. Left: before the goggle-frame loop the original schedules
- * the scale mult first (ours last) and allocates the hoisted lvl*50/lvl*31 quotients differently
- * (orig uses fp, spills one sign word at 0x20); the rangefinder/zoom-bar code after it also differs.
- * (r14AJ, 136 -> 126) scale as one chained assignment `spr[1].scalex = ... = (lvl << 12) / 12`
- * puts its mult first, as in the orig. Left: the 8 hoisted lvl*50 / lvl*31 quotient halves (hi>>1
- * and sign for +-A, +-B) are allocated in a different order: orig sign(lvl*31) -> fp and
- * sign(-(lvl*31)) spilled to 0x20 (s7 reload reg); ours spills sign(lvl*31), never uses fp. */
+/* Not matching yet (about 126 diff lines; the INCLUDE_ASM below is the build source): the eight
+ * hoisted lvl*50 / lvl*31 quotient halves before the goggle-frame loop are allocated in a
+ * different order (the original keeps the sign of lvl*31 in $fp and spills the sign of -(lvl*31)
+ * to 0x20; ours spills the first and never uses $fp), and the rangefinder/zoom-bar code after it
+ * differs as a result. */
 /* Infrared view (mode 3): one zoom step of the goggle frame, rangefinder and sprites. */
 u8 InterfaceModeNightvisionAnimate(u8 active) {
     EGSSprite *spr = SpriteGet(0x2E); /* goggle frame, 5 sprites */

@@ -83,23 +83,14 @@ s32 FuzzyXZDistancePoint2Point(VECTOR *a, VECTOR *b) {
 }
 
 #ifdef NON_MATCHING
-/* r7K first C draft, 228/863 masked diff lines (control flow follows the original). The original
- * reaches gTerrainFog/gFogFlag/gRunFlag/gFLCount/gGameTick/dTicks/gInfraredColor* with lui/lw
- * (only gOTStart, this TU's own, through $gp). Most call-crossing values live in stack slots reloaded through t1-t3 (slot order
- * 0x90.. = declaration order below). Left: anim gets s2 (orig s1, shared with sortBuffer), the
- * sortBuffer*0x14 / camera spill schedule at entry, and reload-register (t1-t3) choices that stop
- * jump2 cross-jumping the bias stores (-72/-10). A while loop whose run test does its own
- * advance (as the original layout suggests) scores worse (274).
- * r14AI (228 -> 178): anim now gets s1 (the bias magnitude uses `v`, not `d`, so d's priority drops below
- * anim's); angle is s32 (lh into fp, no sll/sra); the wide range test is an if/else into a block-local
- * `in` (bnez; slti 0x501 in the slot; slti 0x821; beqz); 600 - a is computed before the sh clamp.
- * Left: angle (fp in orig) still outranks sumG/sumB (s6/s7), frame is 8 bytes smaller (one spill slot
- * fewer: offset spill at 0x138, orig 0x140), entry schedule of the camera spill / sortBuffer*5.
- * r15 (178 -> 108): empty asm uses of sumG/sumB lift them above angle so angle gets fp; the camera
- * view copy uses its own pointer cf (f's long live range had taken t0); `ot` loaded first; b twice-set
- * keeps the (s16)b sign-extend; cap folded into a ternary. Left: orig has one more (unreferenced)
- * stack-slot pseudo before the sortBuffer*20 spill (0x138 hole), loop-head load order of e->angle
- * (orig lw wide first), the bias/far/range/att init store order, r/g/b temp copies in the 0x40 branch. */
+/* Sorts a camera's models into its OT: for each shown model, the GTE back colour comes from the
+ * flashlights in range (gFLArray), the terrain fog and the infrared/sniffer view, then the model is
+ * animated and sorted (HMDs through DoSortHMD).
+ * Not matching yet (about 108 diff lines; the INCLUDE_ASM below is the build source). The control
+ * flow follows the original. Still different: the original has one more stack slot (a hole at 0x138
+ * before the sortBuffer * 20 spill), the loop-head load order of e->angle, the store order of the
+ * bias/far/range/att initialisers, and the r/g/b temp copies in the 0x40 branch. The empty asm uses
+ * of sumG/sumB reproduce the original's register priorities (angle in $fp). */
 
 /* GTE far (back) colour: RBK, GBK, BBK */
 #define gte_SetBackColor(r, g, b) \

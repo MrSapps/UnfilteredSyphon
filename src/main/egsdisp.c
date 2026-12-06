@@ -1514,35 +1514,13 @@ void EGSDisplayPacketAreaFree(void) {
 }
 
 #ifdef NON_MATCHING
-/* 7 diff lines (r7K, was 8). The do {} while (0) (sched barrier) keeps sched1 from sinking the
- * birthing-boosted param copies down to the EGSFrameCreate call, so their live lengths grow and
- * pos/dist/region/priority/otShift get s2-s6 as in the original. r7K: `s32 id; u16 index = id;`
- * (a mode-changing copy survives cse; a same-mode u16/s16 copy is merged by cse2) plus an
- * s32-param inline doing the (s16) cast gives the original's plain move into s0. Left: the (s16)
- * extension lands in v1 (original a1, so v0/v1/a0 were all busy there at local-alloc; the la of
- * gCameraArray is pinned after the chain by the loop-note barrier) and parent's a0 copy is
- * scheduled later than in the original. r8Q: original sll v0/sra a1 means the sra dest was NOT tied to the
- * sll temp (local-alloc combine_regs refuses when the dest already has a qty or dies twice); reusing `id`/`err`
- * as the extension dest unties it (sll v0; sra v1) but costs 15-21 lines elsewhere. a1 also needs v1/a0 busy.
- * r9W: the a0/a1 param copies are a never-scheduled leading run in sched1 (sched.c skips reg-source SETs
- * up to the first note), so a0 can't stay live; moving gCameraID's increment after GetCam (v1 live) is 22.
- * r10AA: loading gCameraArray into a local before the index math (`EGSCamera *b = gCameraArray; b + (s16)i`)
- * keeps the base live across the chain (gets a0) and pushes the extension to v1 (10): a1 needs one more busy reg.
- * r14AI: prototypes match (EGSFrameCreate/Get/SetPosition, GsInitCoordinate2). `void *parentArg` + copy
- * to break the leading param-copy run is merged by cse (no change).
- * r15AO: la.sh: the sext dest is q2 (tied with the sll temp, life 24-34), overlapping only the chain
- * qty (v0); the gCameraID load (q0) dies at 22, so X gets v1. Base local + `gCameraID = id + 1` after
- * the index math: 20-26; `s16 i = index` / `id = (s16)index` / `err = (s16)index` dests: 15-21.
- * r16: 7 -> 2 diff lines. The sext lands in a1 (exact bytes) with an asm that does the pair itself and
- * clobbers v0/v1/a0 so local-alloc has only a1 left:
- *   { s32 x; __asm__("sll $2,%1,16\n\tsra %0,$2,16" : "=r"(x) : "r"(index) : "$2", "$3", "$4");
- *     camera = &gCameraArray[x]; }   (replaces GetCam(index); the a0 clobber is what frees a1: v1 only = 6)
- * Left: the a0 copy `addu s7,a0` + `sw s7` sit after the lbu s6 pair; the original puts them first (before
- * `sw s8; lw s8`). sched2 ready lists: the stack-arg loads are blocked 1 cycle after each store, so the
- * independent a0 copy (class 3, lowest LUID) fills the gap right after `sw s2`; in the original the loads
- * win there, i.e. insn 4 must not be ready (some successor still unscheduled). No effect: asm("" ::
- * "r"(parent)) (perturbs alloc: 15-26), $4 clobbers at every statement, asm `addu %0,$4,$0` as the parent
- * copy (moves it LATER), volatile/do-while barriers around id = gCameraID++ (13-18), parent pinned at $23. */
+/* Creates camera gCameraID (EGSCamera slot, frame under `parent`, GsCOORDINATE2 view) at pos,
+ * looking dist ahead, and links it into the camera list by priority.
+ * Not matching yet (2 diff lines; the INCLUDE_ASM below is the build source): the copy of the
+ * parent argument (`addu s7,a0` and its `sw`) is scheduled after the lbu pair instead of first.
+ * The asm in the body forces the original's a1 for the (s16) index extension; the do {} while (0)
+ * keeps sched1 from sinking the argument copies, which gives pos/dist/region/priority/otShift
+ * the original's s2-s6. */
 static inline EGSCamera *GetCam(s32 i) { return &gCameraArray[(s16)i]; }
 s32 EGSCameraCreate(EGSFrame *parent, VECTOR *pos, u16 dist, void *region, u16 priority, u8 otShift, s32 unused, EGSCamera **out) {
     s32 id;
