@@ -380,6 +380,8 @@ void EGSDisplayBuildPoly3F(EGSPrim *p, u32 color, u32 v0, u32 v1, u32 v2);
 void EGSDisplayBuildPoly3FT(EGSPrim *p, u32 color, u32 v0, u32 uv0, u32 v1, u32 uv1, u32 v2, u32 uv2);
 void EGSDisplayBuildPoly3G(EGSPrim *p, u32 c0, u32 v0, u32 v1, u32 v2, u32 c1, u32 c2);
 void EGSDisplayBuildPoly4F(EGSPrim *p, u32 color, u32 v0, u32 v1, u32 v2, u32 v3);
+void EGSDisplayBuildPoly4FT(EGSPolyFT4 *p, u32 xy0, u32 xy1, u32 xy2, u32 xy3, u32 color, struct EGSTexture *tex, s32 abr);
+void EGSDisplayTransformWorldToScreen(VECTOR *world, VECTOR *screen); /* egsgte.s: screen x, y and z of a world point */
 void EGSDisplayBuildPoly4G(EGSPrim *p, u32 c0, u32 v0, u32 v1, u32 v2, u32 v3, u32 c1, u32 c2, u32 c3);
 s32 EGSDisplayDeleteAnim(EGSCamera *camera, EGSAnim *anim);
 s32 EGSDisplayDeleteMovie(EGSCamera *camera);

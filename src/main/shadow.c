@@ -4,6 +4,7 @@
 #include "sniper.h"
 #include "shadow.h"
 #include "egsdisp.h"
+#include "egstex.h"
 #include "camera.h"
 #include "gamecam.h"
 #include "gameobj.h"
@@ -15,21 +16,11 @@
 /* This TU's data is defined in C (docs/data_layout.md): .rdata mOneVector and
  * sShadowUpVector; mShadowRequestList (.sbss) and the pools (.bss) are commons. */
 
-/* One shadow polygon (0x30 bytes); data is nonzero while it is in the display list */
-typedef struct ShadowPoly {
-    /* 0x00 */ s32 data;
-    /* 0x04 */ s32 z;
-    /* 0x08 */ u32 tag;
-    /* 0x0C */ u8 r, g, b;
-    /* 0x0F */ u8 flags; /* GPU code */
-    /* 0x10 */ u32 xyuv[8]; /* POLY_FT4 xy0, uv0/clut, xy1, uv1/tpage, xy2, uv2, xy3, uv3 */
-} ShadowPoly;
-
 #define SHADOW_POOL_SIZE 6
 #define SHADOW_POLYS 4
 
 typedef struct Shadow {
-    /* 0x00 */ ShadowPoly polys[SHADOW_POLYS];
+    /* 0x00 */ EGSPolyFT4 polys[SHADOW_POLYS];
 } Shadow; /* size 0xC0 */
 
 EGSListNode *mShadowRequestList; /* common */
@@ -44,25 +35,8 @@ extern u16 mShadowTexture[32][16]; /* 16x32 15-bit shadow blob, built by ShadowI
 /* 20.12 fixed point to integer, rounding towards zero */
 #define SHADOW_FIX(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
 
-void EGSDisplayTransformWorldToScreen(VECTOR *in, VECTOR *out);
 static void iShadowBuildPoly(Shadow *shadow, VECTOR *center, VECTOR *points, s32 count, u8 *rgb);
 
-/* Texture description handed to EGSDisplayBuildPoly4FT: the first 0x20 bytes of an EGSTexture
- * (mode, rect, clut: its image.pmode, px/py/pw/ph, cx/cy) */
-typedef struct ShadowTex {
-    /* 0x00 */ u32 *tim;
-    /* 0x04 */ void *slot;
-    /* 0x08 */ u8 animated;
-    /* 0x09 */ u8 loaded;
-    /* 0x0A */ u8 pad0A[2];
-    /* 0x0C */ s32 mode;
-    /* 0x10 */ RECT rect;
-    /* 0x18 */ u32 *pixel;
-    /* 0x1C */ s16 clutX;
-    /* 0x1E */ s16 clutY;
-} ShadowTex;
-
-void EGSDisplayBuildPoly4FT(Shadow *shadow, s32 xy0, s32 xy1, s32 xy2, s32 xy3, s32 color, ShadowTex *tex, s32 arg7);
 static u8 iShadowDraw(Gobj *obj, Shadow *shadow, s32 count);
 
 /* Plane through point with the given normal */
@@ -92,7 +66,7 @@ void ShadowInit(void) {
     mShadowRequestList = NULL;
     for (i = 0; i < SHADOW_POOL_SIZE; i++) {
         for (j = SHADOW_POLYS - 1; j >= 0; j--) {
-            mShadowPool[i].polys[j].data = 0;
+            mShadowPool[i].polys[j].node = NULL;
         }
     }
     for (i = 0; i < 32; i++) {
@@ -129,37 +103,36 @@ u8 ShadowGetColor(Gobj *obj, u8 *rgb) {
 }
 
 static void iShadowBuildPoly(Shadow *shadow, VECTOR *center, VECTOR *points, s32 count, u8 *rgb) {
-    ShadowTex tex;
-    VECTOR unused; /* allocated but never used */
+    EGSTexture tex;
     s32 z;
     s32 i;
 
     if (count == 4) {
         i = 0;
         if (points[0].vz > 0 && points[1].vz > 0 && points[2].vz > 0 && points[3].vz > 0) {
-            tex.mode = 2;
-            tex.rect.x = 0x300;
-            tex.rect.y = 0xA0;
-            tex.rect.w = 0x10;
-            tex.rect.h = 0x20;
-            tex.clutX = 0x300;
-            tex.clutY = 0x1E3;
-            EGSDisplayBuildPoly4FT(shadow, points[0].vx - (points[0].vy << 16), points[1].vx - (points[1].vy << 16),
+            tex.image.pmode = 2;
+            tex.image.px = 0x300;
+            tex.image.py = 0xA0;
+            tex.image.pw = 0x10;
+            tex.image.ph = 0x20;
+            tex.image.cx = 0x300;
+            tex.image.cy = 0x1E3;
+            EGSDisplayBuildPoly4FT(&shadow->polys[0], points[0].vx - (points[0].vy << 16), points[1].vx - (points[1].vy << 16),
                                    points[3].vx - (points[3].vy << 16), points[2].vx - (points[2].vy << 16),
                                    ((rgb[2] >> 2) << 16) + ((rgb[1] >> 2) << 8) + (rgb[0] >> 2), &tex, 2);
-            shadow->polys[0].flags |= 2;
+            setSemiTrans(&shadow->polys[0].tag, 1);
             z = (center->vz - 0x80) * 3 / 16;
             if (z < 0) {
                 z = 0;
             }
-            shadow->polys[0].z = z;
-            if (shadow->polys[0].data == 0) {
+            shadow->polys[0].pri = z;
+            if (shadow->polys[0].node == NULL) {
                 EGSDisplayAddPoly(gCamera->display, &shadow->polys[0]);
             }
             i = 1;
         }
         for (; i < SHADOW_POLYS; i++) {
-            if (shadow->polys[i].data != 0) {
+            if (shadow->polys[i].node != NULL) {
                 EGSDisplayDeletePoly(gCamera->display, &shadow->polys[i]);
             }
         }
@@ -407,11 +380,11 @@ static u8 iShadowDraw(Gobj *obj, Shadow *shadow, s32 count) {
     return 0;
 }
 
-static void iShadowHidePolys(ShadowPoly *polys) {
+static void iShadowHidePolys(EGSPolyFT4 *polys) {
     s32 i;
 
     for (i = 0; i < SHADOW_POLYS; i++) {
-        if (polys[i].data != 0) {
+        if (polys[i].node != NULL) {
             EGSDisplayDeletePoly(gCamera->display, &polys[i]);
         }
     }

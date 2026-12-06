@@ -85,38 +85,9 @@ typedef struct FlameJetPos {
     /* 0x04 */ s16 vel[3];
 } FlameJetPos; /* size 0xC */
 
-/* EGS display polygon: the display's header, then a POLY_FT4 without its tag */
-typedef struct FlamePoly {
-    /* 0x00 */ s32 tag; /* 0: not in the display */
-    /* 0x04 */ u32 otz;
-    /* 0x08 */ u32 gpuTag; /* GPU packet length */
-    /* 0x0C */ union {
-        s32 word;
-        struct {
-            u8 r, g, b, code;
-        } c;
-    } rgbc;
-    /* 0x10 */ s32 xy0;
-    /* 0x14 */ u8 u0, v0;
-    /* 0x16 */ u16 clut;
-    /* 0x18 */ s32 xy1;
-    /* 0x1C */ u8 u1, v1;
-    /* 0x1E */ u16 tpage;
-    /* 0x20 */ s32 xy2;
-    /* 0x24 */ u8 u2, v2;
-    /* 0x26 */ u16 pad2;
-    /* 0x28 */ s32 xy3;
-    /* 0x2C */ u8 u3, v3;
-    /* 0x2E */ u16 pad3;
-} FlamePoly; /* size 0x30 */
-
-
-
 
 extern u8 gPlayerOnFireFlag;
 
-void EGSDisplayTransformWorldToScreen(VECTOR *in, VECTOR *out);
-void EGSDisplayBuildPoly4FT(void *poly, s32 arg1, s32 arg2, s32 arg3, s32 arg4, s32 arg5, EGSTexture *tex, s32 arg7);
 
 static void Park2DamagedCallback(s16 id, s16 by);
 static s32 HansUpdateFlameBurst(void);
@@ -285,7 +256,7 @@ static s32 mBossHogBlocks[8];      /* gHansAnimFiles, loaded */
 /* commons: psylink lays them out after the .bss */
 EGSFrame *mFlamePools[FLAME_POOL_COUNT];
 VECTOR mFlamethrowerEnd[FLAME_JET_COUNT]; /* where each jet segment is aimed */
-FlamePoly mFlamethrowerJet[FLAME_JET_COUNT];
+EGSPolyFT4 mFlamethrowerJet[FLAME_JET_COUNT];
 s32 mFlameHandle[FLAME_POOL_COUNT];       /* fire particle handles */
 VECTOR mFlamethrowerEndNormal[FLAME_JET_COUNT]; /* surface normal hit by each segment */
 CASAction mHansAnimInfo[HANS_ANIM_COUNT];
@@ -535,13 +506,13 @@ void BOSSObjDispatch(SysMsg *msg) {
 }
 
 static void FlamethrowerInit(void) {
-    FlamePoly *poly;
+    EGSPolyFT4 *poly;
     s32 i;
 
     poly = mFlamethrowerJet;
     for (i = 0; i < FLAME_JET_COUNT; i++, poly++) {
         EGSDisplayBuildPoly4FT(poly, 0, 0, 0, 0, 0, &gMultiTextures[TEX_GROUP_EXPLOSION].textures[2 + (i & 3)], 1);
-        poly->tag = 0;
+        poly->node = NULL;
     }
     for (i = 0; i < FLAME_JET_COUNT; i++) {
         EGSFrameCreate(&mFlamethrowerJetPos[i].frame);
@@ -615,8 +586,8 @@ static void FlamethrowerUpdate(void) {
     VECTOR cur;
     VECTOR nxt;
     s32 dist;
-    FlamePoly *poly;
-    FlamePoly *nextPoly;
+    EGSPolyFT4 *poly;
+    EGSPolyFT4 *nextPoly;
     FlameJetPos *jet;
     FlameJetPos *next;
     u8 onFire;
@@ -640,7 +611,7 @@ static void FlamethrowerUpdate(void) {
         } else {
             nextPoly = mFlamethrowerJet;
         }
-        if (poly->tag == 0) {
+        if (poly->node == NULL) {
             continue;
         }
         jet = &mFlamethrowerJetPos[i];
@@ -669,7 +640,7 @@ static void FlamethrowerUpdate(void) {
         cur.vy = jet->frame->matrix.t[1];
         cur.vz = jet->frame->matrix.t[2];
         cur.vy = -cur.vy;
-        if (nextPoly->tag != 0) {
+        if (nextPoly->node != NULL) {
             if (i == FLAME_JET_COUNT - 1) {
                 next = mFlamethrowerJetPos;
                 nxt.vx = next->frame->matrix.t[0];
@@ -752,7 +723,7 @@ static void FlamethrowerUpdate(void) {
         if (z < 0) {
             z = 0;
         }
-        poly->otz = (u32)(z * 3) >> 2;
+        poly->pri = (u32)(z * 3) >> 2;
         poly->xy0 = ((nxt.vx - w) & 0xFFFF) | ((-nxt.vy - h) << 16);
         poly->xy1 = ((nxt.vx + w) & 0xFFFF) | ((h - nxt.vy) << 16);
         poly->xy2 = ((cur.vx - w) & 0xFFFF) | ((-cur.vy - h) << 16);
@@ -783,7 +754,7 @@ static s32 FlamethrowerFire(VECTOR *target) {
     VECTOR dir;
     s32 display;
     s32 dist;
-    FlamePoly *poly;
+    EGSPolyFT4 *poly;
     FlameJetPos *jet;
     VECTOR *nrm;
     EGSPointSource *ps;
@@ -804,7 +775,7 @@ static s32 FlamethrowerFire(VECTOR *target) {
     if (target != NULL) {
         jet = &mFlamethrowerJetPos[mNextJet];
         poly = &mFlamethrowerJet[mNextJet];
-        if (poly->tag == 0) {
+        if (poly->node == NULL) {
             CameraGetDisplay(gCamera, &display);
             EGSDisplayAddPoly(display, poly);
         }
@@ -878,12 +849,12 @@ static s32 FlamethrowerFire(VECTOR *target) {
         }
         r = rand() & 0x7F;
         g = rand() & 0xCF;
-        poly->rgbc.word = ((rand() & 0xFF) << 16) + ((g + 0x30) << 8) + (r + 0x80) + 0x2C000000;
+        poly->code = ((rand() & 0xFF) << 16) + ((g + 0x30) << 8) + (r + 0x80) + 0x2C000000;
         poly->xy3 = OFFSCREEN_XY;
         poly->xy2 = OFFSCREEN_XY;
         poly->xy1 = OFFSCREEN_XY;
         poly->xy0 = OFFSCREEN_XY;
-        poly->rgbc.c.code |= 2; /* semi-transparent */
+        setSemiTrans(&poly->tag, 1);
         if ((mNextJet & 0xF) == 3) {
             n = mNextJet >> 4;
             rnd = rand() & 0xFFF;

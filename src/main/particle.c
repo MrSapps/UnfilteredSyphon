@@ -189,7 +189,6 @@ static VECTOR mWireDir; /* wire direction */
 static VECTOR mWind; /* wind (x, z used) */
 #line 171
 
-void EGSDisplayTransformWorldToScreen(VECTOR *world, VECTOR *screen);
 
 void debug(void) {
 }

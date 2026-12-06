@@ -341,7 +341,7 @@ void EGSDisplayBuildPoly4FTrans(EGSPrim *p, u32 color, u32 v0, u32 v1, u32 v2, u
     p->data[3] = v3;
     if (abr < 4) {
         p->data[4] = abr;
-        ((u8 *)&p->code)[3] |= 2;
+        setSemiTrans(&p->tag, 1);
     } else {
         p->data[4] = 4;
     }
@@ -428,7 +428,7 @@ void EGSDisplayBuildPoly4GTrans(EGSPrim *p, u32 c0, u32 v0, u32 v1, u32 v2, u32 
     p->data[5] = c3;
     if (abr < 4) {
         p->data[7] = abr;
-        ((u8 *)&p->code)[3] |= 2;
+        setSemiTrans(&p->tag, 1);
     } else {
         p->data[7] = 4;
     }

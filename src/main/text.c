@@ -107,13 +107,7 @@ static const u8 mGlyphFace[4][3] = { { 0x5E, 0xB8, 0x0B }, { 0x52, 0xAF, 0x09 },
 static const u8 mGlyphPadMisc[4][3] = { { 0x52, 0x81, 0x15 }, { 0x00, 0x01, 0x00 }, { 0x00, 0x01, 0x00 }, { 0x52, 0x7C, 0x06 } };
 
 /* Marker and justify helpers */
-typedef struct {
-    s32 vx, vy, vz;
-} TextVector;
-
 #define HALF(x) ((x) >= 0 ? (x) >> 1 : -(-(x) >> 1))
-
-void EGSDisplayTransformWorldToScreen(TextVector *in, TextVector *out);
 
 void iTextScheduleUpdate(void) {
     if (gSystemTick + 1 < mTextNextUpdateTick) {
@@ -177,9 +171,9 @@ void iTextMove(TextString *text, s32 x, s32 y) {
  * object while the string is shown. Off-screen markers are parked below.
  */
 void iTextPlaceMarker(TextString *s, s32 index) {
-    TextVector pos;
-    TextVector at;
-    TextVector head;
+    VECTOR pos;
+    VECTOR at;
+    VECTOR head;
     void *display;
     TextChar *chars;
     GameObjectRuntime *gobj;
