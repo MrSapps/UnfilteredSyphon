@@ -28,7 +28,7 @@ typedef struct ParticleGroup {
     /* 0x10 */ s16 dy;
     /* 0x12 */ s16 dz;
     /* 0x14 */ s16 gobjId; /* object the particles stick to */
-    /* 0x16 */ s16 unk16;
+    /* 0x16 */ s16 detonate; /* nonzero: explode (DamageExplosion) once the group is over */
     /* 0x18 */ s16 owner; /* object id of the shooter */
     /* 0x1A */ s16 wind;
     /* 0x1C */ s16 aux; /* floor height, or the texture set of sprite groups */
@@ -37,12 +37,12 @@ typedef struct ParticleGroup {
     /* 0x22 */ u8 halfLife;
     /* 0x23 */ u8 size;
     /* 0x24 */ u8 maxSize;
-    /* 0x25 */ u8 unk25;
+    /* 0x25 */ u8 subType; /* glass: shard plane (3: xy, 6: zy); sprites (drawType 4): sprites are in the display */
     /* 0x26 */ s8 depthBias; /* OT depth bias + 16 */
     /* 0x27 */ u8 count;
     /* 0x28 */ u8 index; /* own index in group[] */
     /* 0x29 */ u8 slot; /* index in groupUpdateList */
-    /* 0x2A */ u8 unk2A[2];
+    /* 0x2A */ u8 pad2A[2];
     /* 0x2C */ s32 updateType; /* index into updateFunc[] */
     /* 0x30 */ s32 drawType; /* index into drawFunc[] */
 } ParticleGroup; /* size 0x34 */
@@ -66,9 +66,9 @@ typedef struct Particle {
     /* 0x54 */ s16 wz;
     /* 0x56 */ s16 size; /* triangles: angle of the second vertex */
     /* 0x58 */ u8 unk58[4];
-    /* 0x5C */ s16 unk5C; /* size / 2 + 0x800; triangles: angle of the third vertex */
-    /* 0x5E */ s16 unk5E;
-    /* 0x60 */ s16 unk60;
+    /* 0x5C */ s16 angle3; /* size / 2 + 0x800; triangles: angle of the third vertex */
+    /* 0x5E */ s16 unk5E; /* glass shards: verts[2].radius of ParticleTriView, shrinks by 3 per tick */
+    /* 0x60 */ s16 life; /* starting state (lifetime); bouncing shells: bounce energy */
     /* 0x62 */ s16 angle; /* sprites: texture set */
     /* 0x64 */ s16 spin; /* added to angle each frame; sprites: animation frame */
     /* 0x66 */ u8 unk66[2];
@@ -233,11 +233,6 @@ typedef struct PlayerAnimView {
     /* 0x16 */ s16 unk16;
 } PlayerAnimView;
 
-/* View of GameObjectAnim's per-bone frame table. */
-typedef struct AnimFramesView {
-    /* 0x00 */ u8 unk00[0x18];
-    /* 0x18 */ EGSFrame **frames;
-} AnimFramesView;
 
 extern GameObjectRuntime *gObjPlayer;
 
@@ -301,10 +296,10 @@ void ParticleInit(void) {
         group[i].head = -1;
         group[i].maxSize = 0xFF;
         group[i].count = 0;
-        group[i].unk25 = 0;
+        group[i].subType = 0;
         group[i].depthBias = 0;
         group[i].id = -1;
-        group[i].unk16 = 0;
+        group[i].detonate = 0;
         group[i].index = i;
         groupUpdateList[i] = 0xFF;
     }
@@ -357,7 +352,7 @@ void ParticleFree(ParticleGroup *g, Particle *p, s32 prev, s32 index) {
     if (g->updateType != 9) {
         if (g->drawType != 4) {
             EGSDisplayDeletePoly(display, p->prim);
-        } else if (g->unk25) {
+        } else if (g->subType) {
             EGSDisplayDeleteSprite(display, p->prim);
         }
     }
@@ -368,9 +363,9 @@ void ParticleFree(ParticleGroup *g, Particle *p, s32 prev, s32 index) {
         if (g->head < 0) {
             /* divides by the size twice */
             mGroupAllocCursor = (g - group) / sizeof(ParticleGroup);
-            g->unk16 = 0;
+            g->detonate = 0;
             g->count = 0;
-            g->unk25 = 0;
+            g->subType = 0;
             g->depthBias = 0;
             g->drawType = PARTICLE_DRAW_NONE;
             if (mFireLightGroup == g) {
@@ -634,7 +629,7 @@ void ParticleStart(ParticleGroup *g, s32 count) {
             p->angle = rand();
             size = (mStartSizeRange & rand()) - (mStartSizeRange >> 1) + mStartSize;
             p->size = size;
-            p->unk5C = (size >> 1) + 0x800;
+            p->angle3 = (size >> 1) + 0x800;
             p->spin = (mStartAngleRange & rand()) - (mStartAngleRange >> 1);
             prim = p->prim;
             if (g->flags & 0x8000) {
@@ -707,13 +702,13 @@ void ParticleBreath(s32 id) {
     if (id == gPlayerOffset && gSniperMode && gCurrentWeapon == WEAPON_SNIPER_RIFLE) {
         return;
     }
-    pos.vx = ((AnimFramesView *)gobj->anim)->frames[0]->matrix.t[0];
-    pos.vy = ((AnimFramesView *)gobj->anim)->frames[0]->matrix.t[1];
-    pos.vz = ((AnimFramesView *)gobj->anim)->frames[0]->matrix.t[2];
+    pos.vx = gobj->anim->frames[0]->matrix.t[0];
+    pos.vy = gobj->anim->frames[0]->matrix.t[1];
+    pos.vz = gobj->anim->frames[0]->matrix.t[2];
     pos.vy = -pos.vy + 8;
-    dir.vx = ((AnimFramesView *)gobj->anim)->frames[0]->matrix.m[0][2];
-    dir.vy = ((AnimFramesView *)gobj->anim)->frames[0]->matrix.m[1][2];
-    dir.vz = ((AnimFramesView *)gobj->anim)->frames[0]->matrix.m[2][2];
+    dir.vx = gobj->anim->frames[0]->matrix.m[0][2];
+    dir.vy = gobj->anim->frames[0]->matrix.m[1][2];
+    dir.vz = gobj->anim->frames[0]->matrix.m[2][2];
     dir.vy = -dir.vy;
     ParticleInitLifeColorNoInfrared(8, 0x1E1E1E);
     mStartFlags = 0x10;
@@ -740,7 +735,7 @@ void ParticleBreath(s32 id) {
         p->pos.vy = pos.vy;
         p->pos.vz = pos.vz + (p->vel.vz << 2);
         p->state = (rand() & 7) + 12;
-        p->unk60 = p->state;
+        p->life = p->state;
         EGSTextureSetSpriteTransparency((EGSSprite *)p->prim, 1);
     }
 }
@@ -773,7 +768,7 @@ s32 ParticleDamageDelay(s32 id, VECTOR *target) {
         if (GOBJ_TYPE(gobj->id) != 3) {
             return 0;
         }
-        gun = ((AnimFramesView *)gobj->anim)->frames[4];
+        gun = gobj->anim->frames[4];
         tip.vx = gun->matrix.t[0];
         tip.vy = gun->matrix.t[1];
         tip.vz = gun->matrix.t[2];
@@ -824,9 +819,9 @@ void ParticleTaserGetDestination(GameObjectRuntime *target, VECTOR *out) {
     if (mTaserFromSniper) {
         *out = *SniperGetTarget(tmp);
     } else if (target != NULL) {
-        out->vx = ((AnimFramesView *)target->anim)->frames[mTaserTargetBone]->matrix.t[0];
-        out->vy = ((AnimFramesView *)target->anim)->frames[mTaserTargetBone]->matrix.t[1];
-        out->vz = ((AnimFramesView *)target->anim)->frames[mTaserTargetBone]->matrix.t[2];
+        out->vx = target->anim->frames[mTaserTargetBone]->matrix.t[0];
+        out->vy = target->anim->frames[mTaserTargetBone]->matrix.t[1];
+        out->vz = target->anim->frames[mTaserTargetBone]->matrix.t[2];
         out->vy = -out->vy;
     } else {
         *out = mTaserShooter->target->losPos;
@@ -851,9 +846,9 @@ void ParticleTaser(VECTOR *pos) {
     mTaserShooter = gObjPlayer;
     mTaserFromSniper = gSniperMode;
     if (target != NULL) {
-        dest.vx = ((AnimFramesView *)target->anim)->frames[mTaserTargetBone]->matrix.t[0];
-        dest.vy = ((AnimFramesView *)target->anim)->frames[mTaserTargetBone]->matrix.t[1];
-        dest.vz = ((AnimFramesView *)target->anim)->frames[mTaserTargetBone]->matrix.t[2];
+        dest.vx = target->anim->frames[mTaserTargetBone]->matrix.t[0];
+        dest.vy = target->anim->frames[mTaserTargetBone]->matrix.t[1];
+        dest.vz = target->anim->frames[mTaserTargetBone]->matrix.t[2];
         dest.vy = -dest.vy;
     } else {
         dest = *pos;
@@ -1218,7 +1213,7 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR *target) {
         VECTOR dir;
         EGSFrame *gun;
 
-        gun = ((AnimFramesView *)gobj->anim)->frames[4];
+        gun = gobj->anim->frames[4];
         mGunTip.vx = gun->matrix.t[0];
         mGunTip.vy = gun->matrix.t[1];
         mGunTip.vz = gun->matrix.t[2];
@@ -1292,18 +1287,18 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR *target) {
 
             fd = &mGunTip;
             fd->vx = anim->frames[8]->matrix.t[0];
-            fd->vy = ((FootAnimView *)gobj->anim)->frames[8]->matrix.t[1];
-            fd->vz = ((FootAnimView *)gobj->anim)->frames[8]->matrix.t[2];
+            fd->vy = gobj->anim->frames[8]->matrix.t[1];
+            fd->vz = gobj->anim->frames[8]->matrix.t[2];
             fd->vy = -fd->vy + 8;
-            mat.m[0][0] = ((FootAnimView *)gobj->anim)->frames[8]->matrix.m[0][0];
-            mat.m[0][1] = -((FootAnimView *)gobj->anim)->frames[8]->matrix.m[0][1];
-            mat.m[0][2] = ((FootAnimView *)gobj->anim)->frames[8]->matrix.m[0][2];
-            mat.m[1][0] = -((FootAnimView *)gobj->anim)->frames[8]->matrix.m[1][0];
-            mat.m[1][1] = ((FootAnimView *)gobj->anim)->frames[8]->matrix.m[1][1];
-            mat.m[1][2] = -((FootAnimView *)gobj->anim)->frames[8]->matrix.m[1][2];
-            mat.m[2][0] = ((FootAnimView *)gobj->anim)->frames[8]->matrix.m[2][0];
-            mat.m[2][1] = -((FootAnimView *)gobj->anim)->frames[8]->matrix.m[2][1];
-            mat.m[2][2] = ((FootAnimView *)gobj->anim)->frames[8]->matrix.m[2][2];
+            mat.m[0][0] = gobj->anim->frames[8]->matrix.m[0][0];
+            mat.m[0][1] = -gobj->anim->frames[8]->matrix.m[0][1];
+            mat.m[0][2] = gobj->anim->frames[8]->matrix.m[0][2];
+            mat.m[1][0] = -gobj->anim->frames[8]->matrix.m[1][0];
+            mat.m[1][1] = gobj->anim->frames[8]->matrix.m[1][1];
+            mat.m[1][2] = -gobj->anim->frames[8]->matrix.m[1][2];
+            mat.m[2][0] = gobj->anim->frames[8]->matrix.m[2][0];
+            mat.m[2][1] = -gobj->anim->frames[8]->matrix.m[2][1];
+            mat.m[2][2] = gobj->anim->frames[8]->matrix.m[2][2];
             mShotDir.vx = mat.m[0][1];
             mShotDir.vy = mat.m[1][1];
             mShotDir.vz = mat.m[2][1];
@@ -1323,9 +1318,9 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR *target) {
             register void *pa __asm__("$4");
 
             p = &mParticles[g->head];
-            hand.vx = ((FootAnimView *)gobj->anim)->frames[7]->matrix.t[0];
-            hand.vy = ((FootAnimView *)gobj->anim)->frames[7]->matrix.t[1];
-            hand.vz = ((FootAnimView *)gobj->anim)->frames[7]->matrix.t[2];
+            hand.vx = gobj->anim->frames[7]->matrix.t[0];
+            hand.vy = gobj->anim->frames[7]->matrix.t[1];
+            hand.vz = gobj->anim->frames[7]->matrix.t[2];
             hand.vy = -hand.vy;
             mLastShellGroup = g;
             floor = mDefaultFloorY;
@@ -1343,7 +1338,7 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR *target) {
             p->vel.vz = mShotDir.vz >> 12;
             p->angle = rand() & 0x7FF;
             p->spin = 0x100;
-            p->unk60 = 7;
+            p->life = 7;
             pa = p->prim;
             c = light9 >> 10;
             EGSDisplayBuildLineF(pa, (c << 16) + ((light - c) << 8) + light, 0x190, 0x190);
@@ -1385,15 +1380,15 @@ void ParticleFootSplash(s32 foot) {
             bone = BONE_RIGHT_FOOT;
         }
         pos.vx = anim->frames[bone]->matrix.t[0];
-        pos.vy = ((FootAnimView *)gObjPlayer->anim)->frames[bone]->matrix.t[1];
-        pos.vz = ((FootAnimView *)gObjPlayer->anim)->frames[bone]->matrix.t[2];
+        pos.vy = gObjPlayer->anim->frames[bone]->matrix.t[1];
+        pos.vz = gObjPlayer->anim->frames[bone]->matrix.t[2];
         pos.vy = -pos.vy;
         pos.vy = mDefaultFloorY; /* the foot height is overridden by the floor */
         ParticleInitAngle(0x555, 0, 0xFF);
         ParticleInitLifeColorFade(8, color);
-        dir.vx = ((FootAnimView *)gObjPlayer->anim)->frame->matrix.m[0][2];
-        dir.vy = ((FootAnimView *)gObjPlayer->anim)->frame->matrix.m[1][2];
-        dir.vz = ((FootAnimView *)gObjPlayer->anim)->frame->matrix.m[2][2];
+        dir.vx = gObjPlayer->anim->frame->matrix.m[0][2];
+        dir.vy = gObjPlayer->anim->frame->matrix.m[1][2];
+        dir.vz = gObjPlayer->anim->frame->matrix.m[2][2];
         dir.vy = -dir.vy;
         tmp = dir.vx;
         dir.vx = dir.vz;
@@ -1657,7 +1652,7 @@ ParticleGroup *iParticleExplosion(s32 unused, VECTOR *pos, s32 count, s32 type, 
         i = g->head;
         scale = (size64 + (size << 5)) >> 12;
         g->size = scale;
-        g->unk25 = 0;
+        g->subType = 0;
         if (type == 0) {
             if (id < 0) {
                 g->aux = 2;
@@ -1687,7 +1682,7 @@ ParticleGroup *iParticleExplosion(s32 unused, VECTOR *pos, s32 count, s32 type, 
             }
             p->vel.vy = p->vel.vy < 0 ? -p->vel.vy : p->vel.vy;
             p->state = (rand() & 7) + base;
-            p->unk60 = p->state;
+            p->life = p->state;
             EGSTextureSetSpriteTransparency((EGSSprite *)p->prim, mode);
             p->spin = base;
             p->angle = g->aux;
@@ -1874,9 +1869,9 @@ void ParticleFireShow(s16 id, VECTOR *pos, s32 size, s32 type) {
             for (i = g->head; i >= 0; i = p->next) {
                 p = &mParticles[i];
                 p->vel = v;
-                p->unk60 = 18;
+                p->life = 18;
                 p->state = life;
-                life += p->unk60 / div;
+                life += p->life / div;
             }
             g->dx = v.vx;
             g->dy = v.vy >> 12;
@@ -2067,7 +2062,7 @@ void ParticleGrenadeLauncher(s32 id, VECTOR *target) {
         g->x = target->vx;
         g->y = target->vy;
         g->z = target->vz;
-        g->unk16 = -1;
+        g->detonate = -1;
         g->updateType = 9;
         g->drawType = 5;
         g->owner = id;
@@ -2162,9 +2157,9 @@ void ParticleFireWaveDeath(void) {
                 for (idx = g->head; idx >= 0; idx = p->next) {
                     p = &mParticles[idx];
                     p->vel = vel;
-                    p->unk60 = 12;
+                    p->life = 12;
                     p->state = delay;
-                    delay += (s16)(p->unk60 / 3);
+                    delay += (s16)(p->life / 3);
                 }
                 g->x = i - 1;
                 g->wind = 0;
@@ -2865,7 +2860,7 @@ ParticleGroup *ParticleGlassPaneWall(s32 shooter, s32 id, VECTOR *min, VECTOR *m
         }
     }
     if (g != NULL && (i = g->head) >= 0) {
-        g->unk25 = plane;
+        g->subType = plane;
         spin = (rand() & 0x3F) - 0x1F;
         stepY = (max->vy - min->vy) / rows;
         pos.vy = min->vy;
@@ -3026,7 +3021,7 @@ ParticleGroup *ParticleGlassPaneCeiling(s32 unused, s32 id, VECTOR *min, VECTOR 
         VECTOR pos;
         VECTOR edge;
 
-        g->unk25 = 3;
+        g->subType = 3;
         spin = (rand() & 0x3F) - 0x1F;
         stepY = (max->vy - min->vy) / rows;
         stepX = (max->vx - min->vx) / rows;
@@ -3324,7 +3319,7 @@ void ParticleUpdateExplosion(ParticleGroup *g) {
                     g->size -= g->size >> 4;
                 }
             }
-            p->state = p->unk60 = p->spin + (rand() & 7);
+            p->state = p->life = p->spin + (rand() & 7);
             range = g->size * 127;
             spread = range >> 7;
             p->pos.vx = (spread & rand()) - (offset = range >> 8) + g->x;
@@ -3373,7 +3368,7 @@ void ParticleUpdateExplosion(ParticleGroup *g) {
             continue;
         }
     show:
-        frame = p->spin * p->state / p->unk60;
+        frame = p->spin * p->state / p->life;
         sprite = (EGSSprite *)p->prim;
         if ((s32)g->fade >= 0) {
             set = g->aux;
@@ -3530,10 +3525,10 @@ void ParticleDisplayPolyFlat4(ParticleGroup *g) {
             }
         }
     }
-    if (g->unk25 == 0) {
+    if (g->subType == 0) {
         if (scale != 0) {
             added = 1;
-            g->unk25 = 1;
+            g->subType = 1;
         }
     } else if (scale == 0) {
         CameraGetDisplay(gCamera, display2);
@@ -3541,7 +3536,7 @@ void ParticleDisplayPolyFlat4(ParticleGroup *g) {
             e = &mParticles[i];
             EGSDisplayDeleteSprite(display2[0], e->prim);
         }
-        g->unk25 = 0;
+        g->subType = 0;
         return;
     }
     while (i >= 0) {
@@ -3751,9 +3746,9 @@ void ParticleDisplayRain(ParticleGroup *g) {
         head &= 0xFF00FF00;
         tail &= 0xFF00;
     }
-    player.vx = ((AnimFramesView *)gobj->anim)->frames[13]->matrix.t[0];
-    player.vy = ((AnimFramesView *)gobj->anim)->frames[13]->matrix.t[1];
-    player.vz = ((AnimFramesView *)gobj->anim)->frames[13]->matrix.t[2];
+    player.vx = gobj->anim->frames[13]->matrix.t[0];
+    player.vy = gobj->anim->frames[13]->matrix.t[1];
+    player.vz = gobj->anim->frames[13]->matrix.t[2];
     top = player.vy = -player.vy;
     floor = ParticleFindFloor(mDefaultFloorY);
     cam.vx = (*mCameraFrame)->matrix.t[0];
@@ -3953,8 +3948,8 @@ void ParticleUpdateSnow(ParticleGroup *g) {
         x = screen.vx + (rcos(angle + p->size) >> 11);
         y = (screen.vy + (rsin(angle + p->size) >> 11)) << 16;
         poly->xy1 = (u16)x - y;
-        x = screen.vx + (rcos(angle + p->unk5C) >> 11);
-        y = (screen.vy + (rsin(angle + p->unk5C) >> 11)) << 16;
+        x = screen.vx + (rcos(angle + p->angle3) >> 11);
+        y = (screen.vy + (rsin(angle + p->angle3) >> 11)) << 16;
         poly->xy2 = (u16)x - y;
         if (color & 0xFF000000) {
             poly->rgbc0.word = (color & 0xFFFFFF) | 0x20000000;
@@ -4025,11 +4020,11 @@ void ParticleDisplayPolyWorld(ParticleGroup *g) {
                 p->color -= g->fade;
             }
             /* do-while(0) keeps its loop notes: a sched barrier that keeps the color load ahead
-             * of the unk25 test (else the birthing boost sinks it and reorg steals li 3) */
+             * of the subType test (else the birthing boost sinks it and reorg steals li 3) */
             do {
                 color = p->color;
             } while (0);
-            if (g->unk25 == 3) {
+            if (g->subType == 3) {
                 v.vx = p->pos.vx + ((TRI(p)->verts[0].radius * rcos(angle + TRI(p)->verts[0].angle)) >> 12);
                 v.vy = p->pos.vy + ((TRI(p)->verts[0].radius * rsin(angle + TRI(p)->verts[0].angle)) >> 12);
                 v.vz = p->pos.vz + TRI(p)->verts[0].offset;
@@ -4058,7 +4053,7 @@ void ParticleDisplayPolyWorld(ParticleGroup *g) {
                 }
                 prev = i;
                 xy2 = (u16)screen.vx - (screen.vy << 16);
-            } else if (g->unk25 == 6) {
+            } else if (g->subType == 6) {
                 w.vz = p->pos.vz + ((TRI(p)->verts[0].radius * rcos(angle + TRI(p)->verts[0].angle)) >> 12);
                 w.vy = p->pos.vy + ((TRI(p)->verts[0].radius * rsin(angle + TRI(p)->verts[0].angle)) >> 12);
                 w.vx = p->pos.vx + TRI(p)->verts[0].offset;
@@ -4138,17 +4133,12 @@ void ParticleDisplayPolyWorld(ParticleGroup *g) {
     }
 }
 
-/* View of MoveInfo's velocity */
-typedef struct MoveVelView {
-    /* 0x00 */ VECTOR pos;
-    /* 0x10 */ VECTOR vel; /* << 12 */
-} MoveVelView;
 
 /* Shared particle step; returns 0 when the particle died */
 s32 ParticleUpdateMovement(ParticleGroup *g, Particle *p) {
     u32 flags = g->flags;
     s32 alive = 1;
-    MoveVelView *move;
+    MoveInfo *move;
     s16 life;
     s32 half;
     s32 quarter;
@@ -4166,10 +4156,10 @@ s32 ParticleUpdateMovement(ParticleGroup *g, Particle *p) {
         p->color -= g->fade;
     }
     if (g->flags & 0x20000) {
-        move = (MoveVelView *)gameObjectsInfo[g->gobjId].runtime->move;
-        p->pos.vx += move->vel.vx >> 12;
-        p->pos.vy += move->vel.vy >> 12;
-        p->pos.vz += move->vel.vz >> 12;
+        move = gameObjectsInfo[g->gobjId].runtime->move;
+        p->pos.vx += move->translation.cur.delta.vx >> 12;
+        p->pos.vy += move->translation.cur.delta.vy >> 12;
+        p->pos.vz += move->translation.cur.delta.vz >> 12;
     }
     p->pos.vy += p->vel.vy >= 0 ? p->vel.vy >> 12 : -(-p->vel.vy >> 12);
     p->pos.vx += p->vel.vx;
@@ -4223,7 +4213,7 @@ void ParticleUpdateLineMeter(ParticleGroup *g) {
     s32 next;
     Particle *p;
     ParticleLine *line;
-    MoveVelView *move;
+    MoveInfo *move;
     s32 depth;
     s32 bias;
     u32 color;
@@ -4232,10 +4222,10 @@ void ParticleUpdateLineMeter(ParticleGroup *g) {
         p = &mParticles[i];
         next = p->next;
         if (g->flags & 0x10000) {
-            move = (MoveVelView *)gameObjectsInfo[g->gobjId].runtime->move;
-            p->pos.vx += move->vel.vx >> 13;
-            p->pos.vy += move->vel.vy >> 13;
-            p->pos.vz += move->vel.vz >> 13;
+            move = gameObjectsInfo[g->gobjId].runtime->move;
+            p->pos.vx += move->translation.cur.delta.vx >> 13;
+            p->pos.vy += move->translation.cur.delta.vy >> 13;
+            p->pos.vz += move->translation.cur.delta.vz >> 13;
         }
         EGSDisplayTransformWorldToScreen(&p->pos, &screen);
         line = (ParticleLine *)p->prim;
@@ -4365,8 +4355,8 @@ void ParticleDisplayPolyFlat(ParticleGroup *g) {
             x = center.vx + (rcos(angle + p->size) >> (12 - mTriangleSizeShift));
             y = center.vy + (rsin(angle + p->size) >> (12 - mTriangleSizeShift));
             poly->xy1 = -(y << 16) + (u16)x;
-            x = center.vx + (rcos(angle + p->unk5C) >> (12 - mTriangleSizeShift));
-            y = center.vy + (rsin(angle + p->unk5C) >> (12 - mTriangleSizeShift));
+            x = center.vx + (rcos(angle + p->angle3) >> (12 - mTriangleSizeShift));
+            y = center.vy + (rsin(angle + p->angle3) >> (12 - mTriangleSizeShift));
             poly->xy2 = -(y << 16) + (u16)x;
             if (g->flags & 0x200) {
                 poly->rgbc0.c.code |= 2;
@@ -4497,9 +4487,9 @@ void ParticleUpdateShell(ParticleGroup *g) {
             p->pos.vy += p->vel.vy >> 12;
             p->pos.vz += p->vel.vz;
             if (p->pos.vy < g->aux) {
-                energy = p->unk60;
+                energy = p->life;
                 half = energy >> 1;
-                p->unk60 = half;
+                p->life = half;
                 if (energy < 2) {
                     p->vel.vx = 0;
                     p->vel.vy = 0;
@@ -4594,11 +4584,6 @@ void ParticleUpdateGrenadeLauncher(ParticleGroup *g);
 void ssUpdateAndDisplay(ParticleGroup *g);
 void ParticleUpdateFireLight(void);
 
-/* View of the player's per-bone frame table (GameObjectAnim + 0x18) */
-typedef struct TaserAnimView {
-    /* 0x00 */ u8 unk00[0x18];
-    /* 0x18 */ EGSFrame **frames;
-} TaserAnimView;
 
 void ParticleUpdate(void) {
     VECTOR pos;
@@ -4624,7 +4609,7 @@ void ParticleUpdate(void) {
             g = &group[groupUpdateList[i]];
             if (g->head >= 0) {
                 if (g->count == 0) {
-                    if (g->unk16 != 0) {
+                    if (g->detonate != 0) {
                         if (g->updateType == 9) {
                             id = g->owner;
                             pos.vx = g->x;
@@ -4637,7 +4622,7 @@ void ParticleUpdate(void) {
                             }
                             DamageExplosion(id, &pos, 1);
                         }
-                        g->unk16 = 0;
+                        g->detonate = 0;
                     }
                 } else if (g->updateType == 9) {
                     ParticleUpdateGrenadeLauncher(g);
@@ -4648,13 +4633,13 @@ void ParticleUpdate(void) {
             if (!gSniperMode) {
                 WeaponGetTip(gObjPlayer, &mWireStart);
             } else {
-                mWireStart.vx = ((TaserAnimView *)gObjPlayer->anim)->frames[11]->matrix.t[0];
-                mWireStart.vy = ((TaserAnimView *)gObjPlayer->anim)->frames[11]->matrix.t[1];
-                mWireStart.vz = ((TaserAnimView *)gObjPlayer->anim)->frames[11]->matrix.t[2];
+                mWireStart.vx = gObjPlayer->anim->frames[11]->matrix.t[0];
+                mWireStart.vy = gObjPlayer->anim->frames[11]->matrix.t[1];
+                mWireStart.vz = gObjPlayer->anim->frames[11]->matrix.t[2];
                 mWireStart.vy = -mWireStart.vy;
-                base.vx = ((TaserAnimView *)gObjPlayer->anim)->frames[5]->matrix.t[0];
-                base.vy = ((TaserAnimView *)gObjPlayer->anim)->frames[5]->matrix.t[1];
-                base.vz = ((TaserAnimView *)gObjPlayer->anim)->frames[5]->matrix.t[2];
+                base.vx = gObjPlayer->anim->frames[5]->matrix.t[0];
+                base.vy = gObjPlayer->anim->frames[5]->matrix.t[1];
+                base.vz = gObjPlayer->anim->frames[5]->matrix.t[2];
                 base.vy = -base.vy;
                 mWireStart.vx += mWireStart.vx - base.vx;
                 mWireStart.vz += mWireStart.vz - base.vz;
