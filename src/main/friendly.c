@@ -434,7 +434,7 @@ static s32 iFriendlyGobjFindGroundFace(Gobj *gobj, u8 *found, CollisionFace **fa
 static void iFriendlyGobjUpdateGround(Gobj *gobj) {
     u8 found;
     CollisionFace *face;
-    s32 unk20;
+    s32 floorY;
     s32 dist;
 
     if (gobj == NULL || gobj->move == NULL || gobj->move->coll == NULL) {
@@ -451,7 +451,7 @@ static void iFriendlyGobjUpdateGround(Gobj *gobj) {
             gobj->move->edgeFlags &= ~MOVE_EDGE_NEAR_GROUND;
         }
     }
-    iFriendlyGobjFindGroundFace(gobj, &found, &face, &unk20, &dist);
+    iFriendlyGobjFindGroundFace(gobj, &found, &face, &floorY, &dist);
     gobj->move->coll->ground = face;
     if (face != NULL && face->count == 3) { /* standing on a triangle */
         gobj->anim->unk00[0xB] |= 0x80;

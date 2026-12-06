@@ -17,7 +17,7 @@ typedef struct MovementResetInfo {
     /* 0x0 */ u32 type; /* 0: matrix, 1: position + rotation matrix, 2: position + YXZ angles, 3: teleport */
     /* 0x4 */ VECTOR *pos;
     /* 0x8 */ VECTOR *dir;
-    /* 0xC */ s32 unkC;
+    /* 0xC */ s32 roll; /* type 3: EGSFrameSetOrientation roll around dir */
 } MovementResetInfo;
 
 
@@ -328,7 +328,7 @@ void MovementGobjReset(Gobj *gobj, MovementResetInfo *info) {
                 EGSFrameSetPosition(frame, 0, info->pos);
             }
             if (info->dir != NULL) {
-                EGSFrameSetOrientation(frame, 0, info->dir, info->unkC);
+                EGSFrameSetOrientation(frame, 0, info->dir, info->roll);
             }
             break;
     }
@@ -466,7 +466,7 @@ s32 MovementRemoveGobj(Gobj *gobj) {
     return 1;
 }
 
-/* Bounding heights of a character from its bone frames (lowest / unk11C). */
+/* Bounding heights of a character from its bone frames (lowest / highest). */
 s32 MovementCharacterUpdateBounds(Gobj *gobj) {
     VECTOR p;
     EGSFrame *f;
@@ -1156,14 +1156,14 @@ s32 MovementCharacterEdgeActions(Gobj *gobj) {
     return 1;
 }
 
-void MovementGobjTeleport(Gobj *gobj, VECTOR *pos, VECTOR *dir, s32 arg3) {
+void MovementGobjTeleport(Gobj *gobj, VECTOR *pos, VECTOR *dir, s32 roll) {
     MovementResetInfo info;
 
     if (gobj != NULL && gobj->move != NULL && (gobj)->move->charMove != NULL) {
         info.type = 3;
         info.pos = pos;
         info.dir = dir;
-        info.unkC = arg3;
+        info.roll = roll;
         MovementGobjReset(gobj, &info);
         MovementGobjInitCAS(gobj, 0, 0, 0, 0, 0, 0);
         CollisionGobjBasicInit(gobj, MOVE_NO_GROUND, -1, -1, -1, -1);
