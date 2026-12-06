@@ -1,6 +1,4 @@
 #include "common.h"
-#include "egsdisp.h"
-#include "egsdisp.h"
 #include "gameobj.h"
 #include "egsframe.h"
 #include "game.h"
@@ -143,7 +141,6 @@ typedef struct CollisionBoxFace {
 extern SVECTOR mCollisionBoxVertices[][2][2][2];
 extern CollisionBoxFace mCollisionBoxFaces[][3][2];
 extern u8 mCollisionBoxFaceFlags[][3][2];
-extern LOSNode *D_80128A20[];
 extern MATRIX losFrame;
 extern MATRIX losRevMatrix;
 extern LOSAnimFace losAnimFace;
@@ -227,7 +224,7 @@ void GobjLOSLoop(LOSQuery *query, s32 type, u8 forcedOnly) {
     u8 forced;
     s32 f;
 
-    node = D_80128A20[type];
+    node = (LOSNode *)gCobjDummySector_Gobj.lists[type];
     ignore0 = query->ignore0;
     ignore1 = query->ignore1;
     losAnimFace.count = 3;
