@@ -38,9 +38,6 @@ static const char mEmptyString[] = "";
 
 /* Object message ids (SysMsg.id), shared by every dispatcher */
 
-/* MuseumAnim.lightAttr */
-#define ANIM_LIGHT_FIXED 0x10 /* low 4 bits: brightness */
-#define ANIM_LIGHT_TERRAIN 0x40
 /* MuseumAnim.flags2 */
 #define ANIM_FAR_VISIBLE 0x20
 /* PathState.collFlags */

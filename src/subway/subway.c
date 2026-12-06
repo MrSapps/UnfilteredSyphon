@@ -41,8 +41,6 @@ static const char mEmptyString[] = "";
 
 /* Object messages (SysMsg.id) */
 
-/* SubwayAnim.lightAttr (egsdisp.c's model drawing) */
-#define ANIM_LIGHT_FAR 0x80 /* still drawn half as far again into the fog */
 
 /* SubwayAnim.flags8 */
 #define ANIM_FLAG_HIDDEN 0x08

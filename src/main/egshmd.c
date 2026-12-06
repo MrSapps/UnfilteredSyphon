@@ -12,102 +12,9 @@
 
 /* This TU's .data/.sdata are defined below in original order (docs/data_migration.md). */
 
-/* Per-damage-id lists of values copied to the scratchpad (0x3C bytes). */
-typedef struct DamageEntry {
-    /* 0x00 */ void *obj;
-    /* 0x04 */ u8 unk04[8];
-    /* 0x0C */ s32 count;
-    /* 0x10 */ s32 values[11];
-} DamageEntry;
-
-typedef struct HMDSkeleton {
-    /* 0x00 */ u8 unk00[4];
-    /* 0x04 */ s32 boneCount;
-} HMDSkeleton;
-
-typedef struct DamageCache {
-    /* 0x00 */ s32 count;
-    /* 0x04 */ DamageEntry *entries;
-    /* 0x08 */ u8 unk08[0x18];
-    /* 0x20 */ HMDSkeleton *skeleton;
-} DamageCache;
-
-struct EGSHMD;
-
-/*
- * One running hierarchical animation. The keyframe stream at cur starts with an
- * 0xFn marker byte and a frame code (0xFC = end, 1 = translation included), then a
- * big-endian 16-bit bone mask, then per masked bone a delta-packed rotation.
- */
-typedef struct HMDAnimObj {
-    /* 0x00 */ u8 unk00[4];
-    /* 0x04 */ s16 id;
-    /* 0x06 */ u8 unk06[2];
-    /* 0x08 */ union {
-        u32 all; /* bit 28: loop, bit 29: blending */
-        u8 steps; /* blend steps left */
-    } flags;
-    /* 0x0C */ u8 *start;
-    /* 0x10 */ u8 *cur;
-    /* 0x14 */ s32 code;
-    /* 0x18 */ u8 unk18[4];
-    /* 0x1C */ void (*callback)(struct EGSHMD *hmd, s32 event, s32 arg);
-    /* 0x20 */ u32 callbackFlags; /* 0x04000000 | code: on that frame, 0x10000000: on loop */
-    /* 0x24 */ s32 callbackArg;
-    /* 0x28 */ s32 type;
-    /* 0x2C */ s32 loops;
-    /* 0x30 */ u8 unk30[4];
-    /* 0x34 */ SVECTOR targets[1]; /* blend target rotation per bone */
-} HMDAnimObj;
-
-typedef struct HMDAnimNode {
-    /* 0x00 */ HMDAnimObj *obj;
-    /* 0x04 */ u8 unk04[4];
-    /* 0x08 */ struct HMDAnimNode *next;
-} HMDAnimNode;
-
-typedef struct EGSHMD {
-    /* 0x00 */ u32 flags0; /* bit 0: small model */
-    /* 0x04 */ u8 unk04[2];
-    /* 0x06 */ u16 flags;
-    /* 0x08 */ u8 unk08[8];
-    /* 0x10 */ DamageCache *damage;
-    /* 0x14 */ u8 unk14[4];
-    /* 0x18 */ EGSFrame **frames; /* one per bone */
-    /* 0x1C */ u8 unk1C[4];
-    /* 0x20 */ HMDAnimNode *animList;
-    /* 0x24 */ SVECTOR *rotations; /* one per bone */
-} EGSHMD;
-
-/* Display object handed to the HMD sorters (cf. GameObjectAnim). */
-typedef struct EGSDisplayObj {
-    /* 0x00 */ u8 unk00[8];
-    /* 0x08 */ union {
-        u32 all;
-        u8 b[4]; /* b[0]: draw flags, b[2]: light flags */
-    } flags;
-    /* 0x0C */ void *frame; /* EGSFrame */
-    /* 0x10 */ u8 unk10[8];
-    /* 0x18 */ MATRIX **coord;
-    /* 0x1C */ void **dla;
-} EGSDisplayObj;
-
-/* Infrared image slots (0x44 bytes): packets of up to 6 models drawn into a private area. */
-typedef struct EGSImage {
-    /* 0x00 */ u8 unk00[4];
-    /* 0x04 */ u8 *start;
-    /* 0x08 */ u8 *end;
-    /* 0x0C */ u8 *packets;
-    /* 0x10 */ u8 *marks[6]; /* packet start per model */
-    /* 0x28 */ s32 depths[6];
-    /* 0x40 */ s32 levels; /* models in the image */
-} EGSImage;
-
-#define EGS_IMAGE_MAX 5
 
 extern GsOT hmdOtbl[24];
-extern EGSImage gImages[EGS_IMAGE_MAX];
-extern DamageCache gGabeCache;
+extern HMDCacheList gGabeCache;
 
 /* .data */
 VECTOR gNPCGouraudLight = { 0x960, 0, 0x960, 0 };
@@ -129,17 +36,17 @@ u8 gDLA_npc_gun_flash[0xB4] = {
     0x00, 0x0A, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x08, 0x80, 0x07, 0x00, 0x00,
     0x40, 0x06, 0x00, 0x00, 0x00, 0x00, 0xA0, 0x05, 0x00, 0x05, 0x00, 0x00,
 };
-/* gImageColors (0x80107B18, 0x18 bytes, unreferenced; egsdisp reads it from +4) follows
- * in the splat blob: it may be this file's or egssort's (hand-written asm). */
+/* gImageColors (0x80107B18, 0x18 bytes, read by egsdisp) follows in the splat blob: it may be
+ * this file's or egssort's (hand-written asm). */
 
 /* .sdata */
 void *gHMDDLA = gDLA_none;
 void *gInfraredModel = NULL;
-struct HMDSortAnim *gSnifferAnim = NULL;
+EGSAnim *gSnifferAnim = NULL;
 s32 gGabeZ = 0;
 u8 *gImageEnd = NULL;
 s32 gGouraudLightLevel = 0;
-void (*gHADoneCallback)(EGSHMD *hmd) = NULL;
+void (*gHADoneCallback)(EGSAnim *anim) = NULL;
 s32 gImagePtr = 0;
 s32 gInfraredColorNormal = 0xFF00FF00;
 s32 gInfraredColorSniffer = 0x360087F9;
@@ -150,20 +57,18 @@ static char mIRErrorString[7] = "IR ERR"; /* SortHMDs (asm) still refers to it b
 
 /* commons */
 s32 gInfraredColor;
-extern MATRIX GsLIGHTWSMATRIX;
 
-void EGSFrameUpdateHierarchy(void *frame);
-s32 EGSDisplaySortHMD(EGSHMD *hmd, s32 arg1, s32 arg2, EGSDisplayObj *obj);
-s32 EGSDisplaySortSmallHMD(EGSHMD *hmd, s32 arg1, s32 arg2, EGSDisplayObj *obj);
+void EGSFrameUpdateHierarchy(EGSFrame *frame);
+s32 EGSDisplaySortHMD(EGSHMDModel *hmd, s32 arg1, s32 arg2, EGSAnim *anim);
+s32 EGSDisplaySortSmallHMD(EGSHMDModel *hmd, s32 arg1, s32 arg2, EGSAnim *anim);
 
 void *EGSMemMalloc(u32 size);
-void GsClearOt(u16 offset, u16 point, GsOT *ot);
 void *EGSDisplayPacketAreaMalloc(s32 size);
-void EGSDisplayPacketAreaFree(EGSHMD *hmd);
-void EGSDisplayHAnimate(EGSHMD *hmd, HMDAnimObj *obj, u8 apply);
+void EGSDisplayPacketAreaFree(void);
+void EGSDisplayHAnimate(EGSAnim *anim, HAnimation *ha, u8 apply);
 s32 Fooble(s32 a, s32 b);
 void EGSRotMatYXZ(SVECTOR *rot, MATRIX *mat);
-void EGSDisplayHAStop(EGSHMD *hmd, s32 id);
+s32 EGSDisplayHAStop(EGSAnim *anim, s32 id);
 
 s32 HMDInitOT(void)
 {
@@ -177,7 +82,7 @@ s32 HMDInitOT(void)
     return 0x6000;
 }
 
-void EGSDisplayInfraredOn(EGSHMD *hmd, s32 mode)
+void EGSDisplayInfraredOn(EGSCamera *camera, s32 mode)
 {
     u8 *area;
     int i;
@@ -186,7 +91,7 @@ void EGSDisplayInfraredOn(EGSHMD *hmd, s32 mode)
 #line 261
     ASSERT(area != NULL);
     ASSERT(mode < 2);
-    hmd->flags |= 0x10;
+    camera->flags |= EGS_CAMERA_INFRARED;
     gInfraredColor = gInfraredModes[mode];
     for (i = 0; i < EGS_IMAGE_MAX; i++) {
         gImages[i].packets = area;
@@ -197,29 +102,29 @@ void EGSDisplayInfraredOn(EGSHMD *hmd, s32 mode)
     gImagePtr = 0;
 }
 
-void EGSDisplayInfraredOff(EGSHMD *hmd)
+void EGSDisplayInfraredOff(EGSCamera *camera)
 {
-    hmd->flags &= ~0x10;
-    EGSDisplayPacketAreaFree(hmd);
+    camera->flags &= ~EGS_CAMERA_INFRARED;
+    EGSDisplayPacketAreaFree();
 }
 
-void egsDisplaySetupDamage(EGSHMD *hmd, EGSDisplayObj *obj)
+void egsDisplaySetupDamage(EGSHMDModel *hmd, EGSAnim *anim)
 {
     s32 *dst = (s32 *)0x1F8000C0;
-    DamageCache *cache = hmd->damage;
-    DamageEntry *entry;
+    HMDCacheList *cache = hmd->cache;
+    HMDCacheEntry *entry;
     int i, j, n;
 
-    if (obj == gCameraArray[0].refAnim) {
+    if (anim == gCameraArray[0].refAnim) {
         cache = &gGabeCache;
     }
     if (cache != NULL) {
         for (i = 0; i < cache->count; i++) {
             entry = &cache->entries[i];
-            if (entry->obj == obj) {
-                n = entry->count;
+            if (entry->owner == anim) {
+                n = entry->numDamage;
                 for (j = 0; j < n; j++) {
-                    *dst++ = entry->values[j];
+                    *dst++ = entry->damage[j];
                 }
                 break;
             }
@@ -228,27 +133,28 @@ void egsDisplaySetupDamage(EGSHMD *hmd, EGSDisplayObj *obj)
     *dst = 0;
 }
 
-s32 DoSortHMD(EGSHMD *hmd, s32 arg1, s32 arg2, EGSDisplayObj *obj)
+s32 DoSortHMD(EGSHMDModel *hmd, s32 arg1, s32 arg2, EGSAnim *anim)
 {
     VECTOR dir;
     MATRIX *coord;
     void *dla;
-    u8 small = hmd->flags0 & 1;
+    u8 small = hmd->flags & 1;
     s32 ret;
 
-    if (obj->flags.all & 0xA0) {
-        EGSFrameUpdateHierarchy(obj->frame);
-        obj->flags.b[0] &= 0x7F;
+    /* the original tests the flags as a word here (lw, not lbu) */
+    if (*(u32 *)&anim->flags & (EGS_ANIM_FORCE_UPDATE | EGS_ANIM_UPDATE_FRAMES)) {
+        EGSFrameUpdateHierarchy(anim->frame);
+        anim->flags &= ~EGS_ANIM_FORCE_UPDATE;
     }
-    if (obj->flags.b[0] & 0x14) {
-        if (obj->flags.b[0] & 4) {
-            obj->flags.b[0] &= ~4;
+    if (anim->flags & (EGS_ANIM_UNPOSED | EGS_ANIM_SKIP_FRAME)) {
+        if (anim->flags & EGS_ANIM_SKIP_FRAME) {
+            anim->flags &= ~EGS_ANIM_SKIP_FRAME;
         }
         return 0;
     }
-    if (obj->flags.b[2] & 0x10) {
-        coord = *obj->coord;
-        dla = *obj->dla;
+    if (anim->flags2 & EGS_ANIM2_GUN_FLASH) {
+        coord = &anim->data.frames[0]->matrix;
+        dla = anim->light->dla;
         dir.vx = coord->m[0][2];
         dir.vy = coord->m[1][2];
         dir.vz = coord->m[2][2];
@@ -263,13 +169,13 @@ s32 DoSortHMD(EGSHMD *hmd, s32 arg1, s32 arg2, EGSDisplayObj *obj)
         GsLIGHTWSMATRIX.m[0][1] = dir.vy;
         GsLIGHTWSMATRIX.m[0][2] = dir.vz;
     }
-    egsDisplaySetupDamage(hmd, obj);
+    egsDisplaySetupDamage(hmd, anim);
     if (small) {
-        ret = EGSDisplaySortSmallHMD(hmd, arg1, arg2, obj);
+        ret = EGSDisplaySortSmallHMD(hmd, arg1, arg2, anim);
     } else {
-        ret = EGSDisplaySortHMD(hmd, arg1, arg2, obj);
+        ret = EGSDisplaySortHMD(hmd, arg1, arg2, anim);
     }
-    obj->flags.b[0] |= 0x40;
+    anim->flags |= EGS_ANIM_DRAWN;
     gHMDDLA = gDLA_none;
     return ret;
 }
@@ -284,71 +190,18 @@ void InitImages(void)
     gImagePtr = 0;
 }
 
-/* Display list node (camera->anims) */
-/* View of EGSCamera */
-typedef struct HMDCamera {
-    /* 0x00 */ u8 unk00[6];
-    /* 0x06 */ u16 flags; /* 0x10: infrared view */
-    /* 0x08 */ u8 unk08;
-    /* 0x09 */ u8 index; /* non-zero for the secondary (rear view) camera */
-} HMDCamera;
-
-/* View of GameObjectModel */
-typedef struct HMDSortModel {
-    /* 0x00 */ u8 unk00[0x20];
-    /* 0x20 */ EGSHMD *hmd;
-    /* 0x24 */ EGSHMD *farHmd; /* low detail model */
-    /* 0x28 */ u32 flags; /* 0x400000: visible, 0x2000000: only in sniffer view */
-} HMDSortModel;
-
-/* Per-object light parameters (anim + 0x1C) */
-typedef struct HMDSortLight {
-    /* 0x00 */ void *dla;
-    /* 0x04 */ s16 r, g, b;
-    /* 0x0A */ u8 unk0A[8];
-    /* 0x12 */ s16 fog; /* 0..100 */
-} HMDSortLight;
-
-/* View of GameObjectAnim as seen by the sorter */
-typedef struct HMDSortAnim {
-    /* 0x00 */ u8 unk00[8];
-    /* 0x08 */ u8 flags8; /* 8: hidden */
-    /* 0x09 */ u8 flags9;
-    /* 0x0A */ u8 flagsA; /* 0x10: no fog cull, 0x40: far clip */
-    /* 0x0B */ u8 flagsB;
-    /* 0x0C */ void *frame;
-    /* 0x10 */ HMDSortModel *model;
-    /* 0x14 */ u8 unk14[2];
-    /* 0x16 */ s16 side; /* +-1: z bias direction */
-    /* 0x18 */ EGSFrame **frames;
-    /* 0x1C */ HMDSortLight *light;
-    /* 0x20 */ void *animList;
-    /* 0x24 */ SVECTOR *rotations;
-} HMDSortAnim;
-
-/* View of EGSPointSource (0x2C bytes) */
-typedef struct HMDPointSource {
-    /* 0x00 */ u8 unk00[8];
-    /* 0x08 */ HMDSortAnim *anim;
-    /* 0x0C */ u8 unk0C[0x1C];
-    /* 0x28 */ HMDSortAnim *anim2;
-} HMDPointSource;
-
 typedef struct Str7 {
     char c[7];
 } Str7;
 
-extern HMDSortAnim *gHMDSortArray[];
-extern HMDPointSource gPointSourceArray[];
+extern EGSAnim *gHMDSortArray[];
 extern GsOT gOtbl[];
 extern u8 *GsOUT_PACKET_P;
 extern VECTOR gPCGouraudLight;
 
-void EGSDisplaySetupGTE(void *frame);
+void EGSDisplaySetupGTE(EGSFrame *frame);
 s32 EGSDisplayOnScreen(s32 dist, s32 arg1);
-void GsSetFlatLight(s32 id, VECTOR *light);
-void GsSortOt(GsOT *src, GsOT *dst);
-void EGSDisplayAnimateHMD(EGSHMD *hmd);
+void EGSDisplayAnimateHMD(EGSAnim *anim);
 
 /* GTE far (back) colour: RBK, GBK, BBK */
 #define gte_SetBackColor(r, g, b) \
@@ -378,12 +231,12 @@ void EGSDisplayAnimateHMD(EGSHMD *hmd);
  * gain: splitting isSniffer/z/dist per loop, a distinct i/t/d in the later loops, gabe/count/index
  * assigned after the decls, (u16)/&= forms for fogNear. Forcing fogRange into $fp: 434 -> 365
  * before the split, but 274 -> 307 after it, so the fp/s6 choice is not the main remaining cost. */
-void SortHMDs(HMDCamera *camera, EGSListNode *anims, s32 sortBuffer)
+void SortHMDs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer)
 {
-    HMDSortAnim *sorted[SORT_MAX];
+    EGSAnim *sorted[SORT_MAX];
     s16 depths[SORT_MAX];
     s32 slot = 0;
-    HMDSortAnim *gabe = gPointSourceArray[0].anim;
+    EGSAnim *gabe = gPointSourceArray[0].anim;
     s32 count = 0;
     s32 index = camera->index;
     s32 fogNear = gTerrainFog & 0xFFFF;
@@ -393,12 +246,12 @@ void SortHMDs(HMDCamera *camera, EGSListNode *anims, s32 sortBuffer)
     u8 *savedPacket;
     u8 infrared;
     u8 sniffer;
-    HMDSortModel *snifferModel;
+    EGSMasterAnim *snifferModel;
     EGSImage *image;
-    HMDSortAnim *anim;
-    HMDSortModel *model;
-    HMDSortLight *light;
-    EGSHMD *hmd;
+    EGSAnim *anim;
+    EGSMasterAnim *model;
+    EGSAnimLight *light;
+    EGSHMDModel *hmd;
     u8 isSniffer;
     u8 isGabe;
     s16 bias;
@@ -424,7 +277,7 @@ void SortHMDs(HMDCamera *camera, EGSListNode *anims, s32 sortBuffer)
     fogOn = gFogFlag;
     image = NULL;
     gHMDSortCount = 0;
-    snifferModel = gSnifferAnim->model;
+    snifferModel = gSnifferAnim->master;
     if (camera->flags & 0x10) {
         if (gInfraredColor == gInfraredColorSniffer) {
             sniffer = 1;
@@ -449,23 +302,23 @@ void SortHMDs(HMDCamera *camera, EGSListNode *anims, s32 sortBuffer)
     }
 
     for (; anims != NULL; anims = anims->next) {
-        HMDSortAnim *a;
+        EGSAnim *a;
 
         a = anims->data;
         isSniffer = 0;
         if (sniffer) {
-            isSniffer = a->model == snifferModel;
+            isSniffer = a->master == snifferModel;
         }
-        if ((a->model->flags & 0x400000) && a->frames != NULL && a->rotations != NULL &&
-            (!(a->flags8 & 8) || isSniffer) && (!(a->model->flags & 0x2000000) || isSniffer)) {
-            if (a->flagsA & 0x40) {
+        if ((a->master->flags & EGS_MASTER_HMD) && a->data.frames != NULL && a->rot != NULL &&
+            (!(a->flags & EGS_ANIM_HIDDEN) || isSniffer) && (!(a->master->flags & EGS_MASTER_HMD_NOSHADE) || isSniffer)) {
+            if (a->flags2 & EGS_ANIM2_NO_CULL) {
                 dist = 20000;
             } else {
                 dist = 4500;
             }
             EGSDisplaySetupGTE(a->frame);
             if (!index && !isSniffer) {
-                EGSDisplayAnimateHMD((EGSHMD *)a);
+                EGSDisplayAnimateHMD(a);
             }
             z = EGSDisplayOnScreen(dist, 0xF0);
             if (z > 1000 && !index) {
@@ -492,13 +345,13 @@ void SortHMDs(HMDCamera *camera, EGSListNode *anims, s32 sortBuffer)
             }
         }
     next:
-        a->flags8 &= ~0x40;
-        a->flags9 &= ~0x20;
+        a->flags &= ~EGS_ANIM_DRAWN;
+        a->lightAttr &= ~EGS_ANIM_LIGHT_TRANSLUCENT;
     }
 
     for (i = 0; i < count; i++) {
         anim = sorted[i];
-        model = anim->model;
+        model = anim->master;
         light = anim->light;
         if (index) {
             ot = i * 4 + gCurrentDrawBuffer + 2;
@@ -507,7 +360,7 @@ void SortHMDs(HMDCamera *camera, EGSListNode *anims, s32 sortBuffer)
         }
         bias = 0;
         isSniffer = 0;
-        hmd = model->hmd;
+        hmd = model->model.hmd;
         z = depths[i];
         if (sniffer) {
             isSniffer = model == snifferModel;
@@ -526,12 +379,12 @@ void SortHMDs(HMDCamera *camera, EGSListNode *anims, s32 sortBuffer)
         if (b >= 0x1000) {
             b = 0xFFF;
         }
-        if (anim->flagsB & 0x20) {
+        if (anim->flags3 & EGS_ANIM3_BEHIND_NEAR) {
             bias = -24;
         } else {
             d = 24;
-            if (isGabe && !(anim->flagsB & 1)) {
-                if (gabe->flagsB & 0x80) {
+            if (isGabe && !(anim->flags3 & 1)) {
+                if (gabe->flags3 & EGS_ANIM3_CLOSE) {
                     d = 18;
                 } else {
                     d = 12;
@@ -548,7 +401,7 @@ void SortHMDs(HMDCamera *camera, EGSListNode *anims, s32 sortBuffer)
         if (infrared) {
             gte_SetBackColor(0, 3000, 0);
         } else {
-            if (fogOn && fogFar < z && !index && !(anim->flagsA & 0x10)) {
+            if (fogOn && fogFar < z && !index && !(anim->flags2 & EGS_ANIM2_GUN_FLASH)) {
                 light->fog = 100;
                 continue;
             }
@@ -561,7 +414,7 @@ void SortHMDs(HMDCamera *camera, EGSListNode *anims, s32 sortBuffer)
                 light->fog = 100 - d;
                 gGouraudLightLevel = level;
                 gte_SetBackColor(r, g, b * t / fogRange);
-            } else if (z >= 0x200 && model->farHmd != NULL) {
+            } else if (z >= 0x200 && model->detail.hmd != NULL) {
                 level = 0x400 - z;
                 if (level < 0) {
                     level = 0;
@@ -579,8 +432,8 @@ void SortHMDs(HMDCamera *camera, EGSListNode *anims, s32 sortBuffer)
             }
         }
         GsClearOt(0, 0, &hmdOtbl[ot]);
-        if (model->farHmd != NULL && !index && z >= 0x400) {
-            hmd = model->farHmd;
+        if (model->detail.hmd != NULL && !index && z >= 0x400) {
+            hmd = model->detail.hmd;
         }
         if (flags & 0x10) {
             if (infrared || isSniffer) {
@@ -603,17 +456,17 @@ void SortHMDs(HMDCamera *camera, EGSListNode *anims, s32 sortBuffer)
                 flags = (flags & ~0x10) | 0x8000;
             }
         }
-        if (z < 70 && isGabe && !(anim->flagsB & 0x20)) {
+        if (z < 70 && isGabe && !(anim->flags3 & EGS_ANIM3_BEHIND_NEAR)) {
             flags |= 0x8000;
-            anim->flags9 |= 0x20;
+            anim->lightAttr |= EGS_ANIM_LIGHT_TRANSLUCENT;
         }
         GsSetFlatLight(1, isGabe ? &gPCGouraudLight : &gNPCGouraudLight);
         if (isSniffer) {
             gte_SetBackColor(0, 0, 0xC00);
-            DoSortHMD(hmd, 0x100000, (s32)gOtbl[sortBuffer].org, (EGSDisplayObj *)anim);
+            DoSortHMD(hmd, 0x100000, (s32)gOtbl[sortBuffer].org, anim);
         } else if (index || !(gCameraArray[3].flags & 1)) {
-            if (hmd->flags0 & 1) {
-                DoSortHMD(hmd, (flags << 16) + z, (s32)hmdOtbl[ot].org + 0x200, (EGSDisplayObj *)anim);
+            if (hmd->flags & 1) {
+                DoSortHMD(hmd, (flags << 16) + z, (s32)hmdOtbl[ot].org + 0x200, anim);
             } else {
                 SCRATCH_CALL4(DoSortHMD, hmd, (flags << 16) + z, (s32)hmdOtbl[ot].org + 0x200, anim);
             }
@@ -663,31 +516,31 @@ void EGSDisplayRegisterSnifferAnim(void *anim)
     gSnifferAnim = anim;
 }
 
-void EGSDisplayAnimateHMD(EGSHMD *hmd)
+void EGSDisplayAnimateHMD(EGSAnim *anim)
 {
-    EGSHMD *h = hmd;
-    HMDAnimNode *node = hmd->animList;
-    HMDAnimObj *obj;
+    EGSAnim *a = anim;
+    EGSListNode *node = anim->haList;
+    HAnimation *ha;
 
-    if (hmd->frames == NULL || hmd->rotations == NULL) {
+    if (anim->data.frames == NULL || anim->rot == NULL) {
         return;
     }
     while (node != NULL) {
-        obj = node->obj;
+        ha = node->data;
         node = node->next;
-        if (obj->type == 0 || obj->type == 0x4000) {
-            EGSDisplayHAnimate(hmd, obj, 1);
+        if (ha->type == 0 || ha->type == 0x4000) {
+            EGSDisplayHAnimate(anim, ha, 1);
         }
     }
-    for (node = h->animList; node != NULL;) {
-        obj = node->obj;
+    for (node = a->haList; node != NULL;) {
+        ha = node->data;
         node = node->next;
-        if (obj->type == 0x8000) {
-            EGSDisplayHAnimate(hmd, obj, 1);
+        if (ha->type == 0x8000) {
+            EGSDisplayHAnimate(anim, ha, 1);
         }
     }
     if (gHADoneCallback != NULL) {
-        gHADoneCallback(hmd);
+        gHADoneCallback(anim);
     }
 }
 
@@ -714,11 +567,11 @@ s32 Fooble(s32 a, s32 b)
 /* s32 temps (and an s32 b3) keep the halfword sums out of HImode narrowing; otherwise the
  * add/or ties its result to the zero-extended byte operand and the vz stores of the four
  * delta-decode branches are not cross-jumped into one tail. */
-void EGSDisplayHAnimate(EGSHMD *hmd, HMDAnimObj *obj, u8 apply)
+void EGSDisplayHAnimate(EGSAnim *anim, HAnimation *ha, u8 apply)
 {
     MATRIX mat;
-    EGSHMD *h;
-    HMDSkeleton *skel;
+    EGSAnim *a;
+    EGSHMDModel *hmd;
     u8 blend;
     s32 code;
     u16 mask;
@@ -735,59 +588,59 @@ void EGSDisplayHAnimate(EGSHMD *hmd, HMDAnimObj *obj, u8 apply)
     s32 i;
 
     weight = 0x7FFF;
-    data = obj->cur;
-    blend = (obj->flags.all >> 29) & 1;
-    h = hmd;
-    frames = h->frames;
-    skel = h->damage->skeleton;
+    data = ha->cur;
+    blend = (ha->flags.all >> 29) & 1;
+    a = anim;
+    frames = a->data.frames;
+    hmd = a->master->model.hmd;
     if ((data[0] & 0xF0) != 0xF0) {
         return;
     }
     code = data[1];
-    obj->code = code;
+    ha->frame = code;
     if (!blend) {
-        if (code == 0xFC && (obj->flags.all & 0x10000000)) {
-            data = obj->cur = obj->start;
+        if (code == 0xFC && (ha->flags.all & 0x10000000)) {
+            data = ha->cur = ha->data;
             code = data[1];
-            obj->code = code;
+            ha->frame = code;
         }
-        if ((obj->callbackFlags & 0x04000000) && (obj->callbackFlags & 0xFF) == code && obj->callback != NULL) {
-            start = obj->start;
-            obj->callback(hmd, code | 0x04000000, obj->callbackArg);
-            if (obj->start != start) {
+        if ((ha->callbackFlags & 0x04000000) && (ha->callbackFlags & 0xFF) == code && ha->callback != NULL) {
+            start = ha->data;
+            ha->callback(anim, code | 0x04000000, ha->callbackArg);
+            if (ha->data != start) {
                 return;
             }
         }
     } else {
-        n = obj->flags.steps;
+        n = ha->flags.steps;
         if (code == 0xFC) {
-            data = obj->cur = obj->start;
+            data = ha->cur = ha->data;
             code = data[1];
         }
-        if (obj->type == 0x8000) {
+        if (ha->type == 0x8000) {
             weight = 0x2B2D;
-        } else if (obj->type == 0x4000) {
+        } else if (ha->type == 0x4000) {
             weight = 0x54D2;
         }
         if (--n == 0) {
-            obj->flags.all &= 0xDFFFFF00;
+            ha->flags.all &= 0xDFFFFF00;
         } else {
-            obj->flags.all = (obj->flags.all & ~0xFF) | n;
+            ha->flags.all = (ha->flags.all & ~0xFF) | n;
         }
     }
     data += 2;
     mask = (data[0] << 8) | data[1];
     data += 2;
-    for (i = 0; i < skel->boneCount; i++, mask >>= 1) {
+    for (i = 0; i < hmd->numBlocks; i++, mask >>= 1) {
         b = data[0];
-        rot = &h->rotations[i];
+        rot = &a->rot[i];
         frame = frames[i];
         if (blend) {
             node = frame->node;
             if (weight & 1) {
-                rot->vx = Fooble(rot->vx, obj->targets[i].vx);
-                rot->vy = Fooble(rot->vy, obj->targets[i].vy);
-                rot->vz = Fooble(rot->vz, obj->targets[i].vz);
+                rot->vx = Fooble(rot->vx, ha->saved[i].vx);
+                rot->vy = Fooble(rot->vy, ha->saved[i].vy);
+                rot->vz = Fooble(rot->vz, ha->saved[i].vz);
                 EGSRotMatYXZ(rot, &mat);
                 mat.t[0] = node->local.t[0];
                 mat.t[1] = node->local.t[1];
@@ -866,14 +719,14 @@ void EGSDisplayHAnimate(EGSHMD *hmd, HMDAnimObj *obj, u8 apply)
             }
         }
     }
-    obj->cur = data;
+    ha->cur = data;
     if (!blend && data[1] == 0xFC) {
-        if ((obj->flags.all & 0x10000000) && --obj->loops != 0) {
-            if ((obj->callbackFlags & 0x10000000) && obj->callback != NULL) {
-                obj->callback(hmd, 0x10000000, obj->callbackArg);
+        if ((ha->flags.all & 0x10000000) && --ha->loops != 0) {
+            if ((ha->callbackFlags & 0x10000000) && ha->callback != NULL) {
+                ha->callback(anim, 0x10000000, ha->callbackArg);
             }
         } else {
-            EGSDisplayHAStop(hmd, obj->id);
+            EGSDisplayHAStop(anim, ha->id);
         }
     }
 }

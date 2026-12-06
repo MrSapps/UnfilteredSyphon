@@ -1,63 +1,22 @@
 #include "common.h"
 #include "onevector.h"
 #include "gameobj.h"
+#include "gobj.h"
+#include "egsanim.h"
+#include "egsgeom.h"
 #include "scratch.h"
 #include "animate.h"
 #include "weapon.h"
 
-typedef struct AnimMaster {
-    /* 0x00 */ u8 unk00[0x28];
-    /* 0x28 */ u32 flags;
-} AnimMaster;
-
-/* Hierarchy frame: local matrix plus a pointer to the world matrix */
-typedef struct AnimFrame {
-    /* 0x00 */ MATRIX local;
-    /* 0x20 */ MATRIX *world;
-} AnimFrame;
-
-typedef struct AnimNode {
-    /* 0x00 */ u8 unk00[8];
-    /* 0x08 */ u8 flags;
-    /* 0x09 */ u8 unk09[3];
-    /* 0x0C */ MATRIX *frame;
-    /* 0x10 */ AnimMaster *master;
-    /* 0x14 */ s32 unk14;
-    /* 0x18 */ AnimFrame **bones;
-    /* 0x1C */ u8 unk1C[8];
-    /* 0x24 */ s16 (*restRot)[4]; /* per-bone rest rotation */
-} AnimNode;
-
-/* Character state as seen by the animation code */
-typedef struct AnimCharState {
-    /* 0x00 */ u32 flags;
-    /* 0x04 */ u8 unk04[4];
-    /* 0x08 */ u8 action;
-    /* 0x09 */ u8 weaponPose;
-} AnimCharState;
-
-/* Game object as seen by the animation code */
-typedef struct AnimGobj {
-    /* 0x00 */ u8 unk00[2];
-    /* 0x02 */ s16 objId; /* gameObjectsInfo index */
-    /* 0x04 */ u8 unk04[4];
-    /* 0x08 */ AnimNode *anim;
-    /* 0x0C */ struct AnimRuntime *runtime;
-    /* 0x10 */ AnimCharState *state;
-    /* 0x14 */ s16 *id; /* gameObjectsInfo index */
-    /* 0x18 */ u8 unk18[0xA];
-    /* 0x22 */ u8 kind;
-} AnimGobj;
-
 /* Per-object animation request slot */
 typedef struct AnimSlot {
-    /* 0x00 */ u8 unk00;
+    /* 0x00 */ u8 paused; /* AnimateProcess argument when the pose was last applied */
     /* 0x01 */ u8 active;
-    /* 0x04 */ AnimGobj *gobj;
+    /* 0x04 */ GameObjectRuntime *gobj;
     /* 0x08 */ u8 mode;
     /* 0x0C */ s32 aimRequest;
     /* 0x10 */ u8 aimArg;
-    /* 0x14 */ s32 unk14;
+    /* 0x14 */ s32 aimTarget; /* AIM_TARGET_* */
     /* 0x18 */ VECTOR aimPoint;
     /* 0x28 */ s32 aimType;
     /* 0x2C */ u8 aimTwoHanded;
@@ -68,6 +27,10 @@ typedef struct AnimSlot {
     /* 0x4C */ s32 hitTime;
     /* 0x50 */ VECTOR hitDir;
 } AnimSlot; /* size 0x60 */
+
+/* AnimSlot.aimTarget */
+#define AIM_TARGET_GOBJ 1  /* aimPoint.vx holds the GameObjectRuntime to track */
+#define AIM_TARGET_POINT 2 /* aimPoint is a fixed point */
 
 #define ANIM_SLOT_MAX 7
 
@@ -82,35 +45,24 @@ static AnimSlot mAnimSlots[ANIM_SLOT_MAX];
 
 static const VECTOR sAnimZeroVector = { 0, 0, 0, 0 };
 
-void RotMatrixYXZ(SVECTOR *r, MATRIX *m);
-s32 ratan2(s32 y, s32 x);
-void EGSGeometryINT_VectorGetAngleFromXZPlane(VECTOR *v, VECTOR *angle);
-void EGSFrameSetRotationMatrix(AnimFrame *frame, s32 arg1, MATRIX *m);
+/* egsframe.c (not in egsframe.h yet) */
+int EGSFrameSetRotationMatrix(EGSFrame *frame, EGSFrame *ref, MATRIX *m);
+int EGSFrameSetRotationParentYXZ(EGSFrame *frame, VECTOR *rot);
+int EGSFrameSetMatrix(EGSFrame *frame, EGSFrame *ref, MATRIX *m);
+void EGSFrameUpdateHierarchy(EGSFrame *frame);
 
-void LOSGetGobjLOSTestPoint(void *runtime, VECTOR *out);
-s32 EGSMathFIXMul(s32 a, s32 b);
-void GTEMath_VectorNormal(VECTOR *in, VECTOR *out);
-void EGSFrameSetRotationMatrixParent(AnimFrame *frame, MATRIX *m);
-void EGSFrameSetPositionParent(AnimFrame *frame, VECTOR *pos);
-void EGSFrameSetRotationParentYXZ(AnimFrame *frame, VECTOR *rot);
-void EGSFrameSetMatrix(AnimFrame *frame, s32 arg1, MATRIX *m);
-void EGSFrameUpdateHierarchy(MATRIX *frame);
-int rand(void);
+void LOSGetGobjLOSTestPoint(GameObjectRuntime *rt, VECTOR *out);
 void iAnimateAimTrack(struct AnimSlot *slot);
 void iAnimateAimPose(struct AnimSlot *slot);
 u8 iAnimateSlotSetAimType(struct AnimSlot *slot);
 
-/* Per-character aim tracking state (gobj->runtime->aim) */
+/* Aim tracking part of movement.c's CharacterMovement (gobj->move->charMove) */
 typedef struct AnimAimState {
     /* 0x00 */ u8 unk00[0xB4];
     /* 0xB4 */ s32 tick[3];   /* gSystemTick of the last spine / head / arm update */
     /* 0xC0 */ VECTOR ang[4]; /* smoothed spine, head, upper-arm and forearm angles */
 } AnimAimState;
 
-typedef struct AnimRuntime {
-    /* 0x000 */ u8 unk000[0x1A8];
-    /* 0x1A8 */ AnimAimState *aim;
-} AnimRuntime;
 
 enum {
     AIM_SPINE,
@@ -121,13 +73,6 @@ enum {
 
 extern s32 gSystemTick;
 
-void EGSFrameUpdateNode(AnimFrame *frame);
-void MulMatrix0(MATRIX *a, MATRIX *b, MATRIX *out);
-void EGSGeometry_VectorReverseRotateYXZ(VECTOR *v, VECTOR *angle, VECTOR *out);
-void EGSGeometryINT_GetXZDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *out);
-void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *out);
-void EGSGeometry_VectorToRotationMatrix(VECTOR *v, s32 arg1, MATRIX *m);
-void EGSFrameSetRotationParentYXZ(AnimFrame *frame, VECTOR *rot);
 
 #define WRAP_ANGLE(a)          \
     if ((a) > 0x800) {         \
@@ -308,7 +253,7 @@ static inline void AnimMatrixFacing(MATRIX *m, VECTOR *ang) {
     z.vy = m->m[1][2];
     z.vz = m->m[2][2];
     ang->vy = ratan2(z.vx, z.vz);
-    EGSGeometryINT_VectorGetAngleFromXZPlane(&z, ang);
+    EGSGeometryINT_VectorGetAngleFromXZPlane(&z, &ang->vx);
     ang->vz = 0;
 }
 
@@ -326,7 +271,7 @@ static inline void AnimMatrixAngles(MATRIX *m, VECTOR *ang) {
     z.vy = m->m[1][2];
     z.vz = m->m[2][2];
     ang->vy = ratan2(z.vx, z.vz);
-    EGSGeometryINT_VectorGetAngleFromXZPlane(&z, ang);
+    EGSGeometryINT_VectorGetAngleFromXZPlane(&z, &ang->vx);
     ang->vz = 0;
     EGSGeometry_VectorReverseRotateYXZ(&x, ang, &x);
     ang->vz = ratan2(x.vy, x.vx);
@@ -343,7 +288,7 @@ static inline void AnimUse(VECTOR *v) {
 /* vector from a bone to the aim point */
 #define AIM_DELTA(bone, pos, delta, target)   \
     {                                         \
-        GET_POS_YUP(&(bone)->local, pos);     \
+        GET_POS_YUP(&(bone)->matrix, pos);     \
         (delta).vx = (target)->vx - (pos).vx; \
         (delta).vy = (target)->vy - (pos).vy; \
         (delta).vz = (target)->vz - (pos).vz; \
@@ -353,7 +298,7 @@ static inline void AnimUse(VECTOR *v) {
 #define VECTOR_ANGLES(v, ang)                                   \
     {                                                           \
         (ang).vy = ratan2((v).vx, (v).vz);                      \
-        EGSGeometryINT_VectorGetAngleFromXZPlane(&(v), &(ang)); \
+        EGSGeometryINT_VectorGetAngleFromXZPlane(&(v), &(ang).vx); \
         (ang).vz = 0;                                           \
     }
 
@@ -365,7 +310,7 @@ static inline void AnimUse(VECTOR *v) {
 /*
  * Aim tracking for the simple (non-scratchpad) animation mode: turns the
  * spine, head and arms of a character towards slot->aimPoint, smoothing the
- * angles kept in gobj->runtime->aim, and reacts to recoil and hits.
+ * angles kept in gobj->move->charMove, and reacts to recoil and hits.
  *
  * The code shape is pinned by gcc 2.7.2 temp-slot behaviour (function.c): block locals and
  * inline-function frames are temp slots freed at block end; the allocator takes the first
@@ -402,19 +347,19 @@ void iAnimateAimTrack(AnimSlot *slot) {
     u8 aiming;
     u8 recoil;
     u8 hit;
-    AnimFrame *headBone;
-    AnimFrame *foreArm;
-    AnimFrame *hand;
+    EGSFrame *headBone;
+    EGSFrame *foreArm;
+    EGSFrame *hand;
     u8 turnBody;
     u8 crouched;
-    AnimGobj *gobj;
+    GameObjectRuntime *gobj;
     VECTOR *target;
     AnimAimState *aim;
     MATRIX *root;
-    AnimFrame *base;
-    AnimFrame *spine;
-    AnimFrame *upperArm;
-    AnimCharState *state;
+    EGSFrame *base;
+    EGSFrame *spine;
+    EGSFrame *upperArm;
+    CASState *state;
 
     crouched = 0;
     __asm__ volatile("");
@@ -422,27 +367,27 @@ void iAnimateAimTrack(AnimSlot *slot) {
     gobj = slot->gobj;
     aimType = slot->aimType;
     twoHanded = slot->aimTwoHanded;
-    state = gobj->state;
+    state = gobj->cas;
     target = &slot->aimPoint;
     recoil = slot->recoil;
     hit = slot->hit;
-    if (state->action == 1) {
+    if (state->active == 1) {
         crouched = (state->flags >> 3) & 1;
     }
     spineAim = sAnimZeroVector;
-    if (gobj == NULL || gobj->runtime == NULL || gobj->runtime->aim == NULL) {
+    if (gobj == NULL || gobj->move == NULL || gobj->move->charMove == NULL) {
         return;
     }
-    aim = gobj->runtime->aim;
+    aim = (AnimAimState *)gobj->move->charMove;
 
     EGSFrameUpdateHierarchy(gobj->anim->frame);
     root = gobj->anim->frame;
-    base = gobj->anim->bones[14];
-    spine = gobj->anim->bones[13];
-    headBone = gobj->anim->bones[0];
-    upperArm = gobj->anim->bones[11];
-    foreArm = gobj->anim->bones[9];
-    hand = gobj->anim->bones[8];
+    base = gobj->anim->frames[14];
+    spine = gobj->anim->frames[13];
+    headBone = gobj->anim->frames[0];
+    upperArm = gobj->anim->frames[11];
+    foreArm = gobj->anim->frames[9];
+    hand = gobj->anim->frames[8];
     __asm__("" : : "r"(spine));
     __asm__("" : : "r"(spine));
     __asm__("" : : "r"(root));
@@ -452,9 +397,9 @@ void iAnimateAimTrack(AnimSlot *slot) {
     __asm__("" : : "r"(root));
     GET_MATRIX_YUP(root, &rootM);
     AnimMatrixFacing(&rootM, &rootAng);
-    rest.vx = -gobj->anim->restRot[13][0];
-    rest.vy = gobj->anim->restRot[13][1];
-    rest.vz = -gobj->anim->restRot[13][2];
+    rest.vx = -gobj->anim->rot[13].vx;
+    rest.vy = gobj->anim->rot[13].vy;
+    rest.vz = -gobj->anim->rot[13].vz;
     AnimRotMatrix(&rest, &restM);
 
     /* restart the smoothing of anything not updated last frame */
@@ -475,7 +420,7 @@ void iAnimateAimTrack(AnimSlot *slot) {
         turnBody = aimType == 2;
     }
 
-    GET_MATRIX_YUP(&base->local, &baseM);
+    GET_MATRIX_YUP(&base->matrix, &baseM);
     MulMatrix0(&baseM, &restM, &boneM);
     AnimMatrixFlipXZ(&baseM);
     AnimMatrixFlipXZ(&boneM);
@@ -617,16 +562,16 @@ void iAnimateAimTrack(AnimSlot *slot) {
             AnimRotMatrix(&local, &m);
         }
         {
-            rest.vx = -gobj->anim->restRot[14][0];
-            rest.vy = gobj->anim->restRot[14][1];
-            rest.vz = -gobj->anim->restRot[14][2];
+            rest.vx = -gobj->anim->rot[14].vx;
+            rest.vy = gobj->anim->rot[14].vy;
+            rest.vz = -gobj->anim->rot[14].vz;
             AnimRotMatrix(&rest, &headRest);
             MulMatrix0(&m, &headRest, &m);
         }
         MulMatrix0(&m, &restM, &m);
         AnimMatrixFlipXZ(&m);
         AnimMatrixFlipXZ(&m);
-        EGSFrameSetRotationMatrix(spine, 0, &m);
+        EGSFrameSetRotationMatrix(spine, NULL, &m);
         AnimMatrixFlipXZ(&m);
         }
     } else {
@@ -635,7 +580,7 @@ void iAnimateAimTrack(AnimSlot *slot) {
     }
 
     EGSFrameUpdateNode(spine);
-    GET_MATRIX_YUP(&spine->local, &boneM);
+    GET_MATRIX_YUP(&spine->matrix, &boneM);
     AnimMatrixFlipXZ(&boneM);
     AnimMatrixFacing(&boneM, &spineAng);
 
@@ -708,7 +653,7 @@ void iAnimateAimTrack(AnimSlot *slot) {
             NEGATE_VEC(z);
             SET_COLUMNS(&m, x, y, z);
         }
-        EGSFrameSetRotationMatrix(headBone, 0, &m);
+        EGSFrameSetRotationMatrix(headBone, NULL, &m);
         {
             VECTOR x, y, z;
 
@@ -814,14 +759,14 @@ void iAnimateAimTrack(AnimSlot *slot) {
             aim->ang[AIM_UPPER_ARM].vz = -0x155;
             AnimRotMatrix(&aim->ang[AIM_UPPER_ARM], &m);
             AnimMatrixToArm(&m);
-            EGSFrameSetRotationMatrix(upperArm, 0, &m);
+            EGSFrameSetRotationMatrix(upperArm, NULL, &m);
             AnimMatrixFromArm(&m);
             }
             }
             }
 
             EGSFrameUpdateNode(upperArm);
-            GET_MATRIX_YUP(&upperArm->local, &armM);
+            GET_MATRIX_YUP(&upperArm->matrix, &armM);
             AnimMatrixFromArm(&armM);
             AnimMatrixFacing(&armM, &armAng);
             EGSFrameUpdateNode(foreArm);
@@ -837,7 +782,7 @@ void iAnimateAimTrack(AnimSlot *slot) {
                 {
                 VECTOR pos;
 
-                GET_POS_YUP(&upperArm->local, pos);
+                GET_POS_YUP(&upperArm->matrix, pos);
                 EGSGeometry_GetFuzzyDistancePoint2Point(target, &pos, &dist);
                 }
                 if (dist < 0x61) {
@@ -870,7 +815,7 @@ void iAnimateAimTrack(AnimSlot *slot) {
                     NEGATE_VEC(z);
                     SET_COLUMNS(&m, y, z, x);
                 }
-                EGSFrameSetRotationMatrix(foreArm, 0, &m);
+                EGSFrameSetRotationMatrix(foreArm, NULL, &m);
                 {
                     VECTOR x, y, z;
                     GET_COLUMNS(&m, x, y, z);
@@ -894,7 +839,7 @@ void iAnimateAimTrack(AnimSlot *slot) {
                         NEGATE_VEC(z);
                         SET_COLUMNS(&m, y, z, x);
                     }
-                    EGSFrameSetRotationMatrix(hand, 0, &m);
+                    EGSFrameSetRotationMatrix(hand, NULL, &m);
                     {
                         VECTOR x, y, z;
                         GET_COLUMNS(&m, x, y, z);
@@ -907,7 +852,7 @@ void iAnimateAimTrack(AnimSlot *slot) {
         } else if (aimType == 2) {
             VECTOR cur;
             VECTOR want;
-            AnimFrame *wrist;
+            EGSFrame *wrist;
             s32 dist;
 
             /* two-handed weapon: the hand bone leads, the wrist follows */
@@ -947,7 +892,7 @@ void iAnimateAimTrack(AnimSlot *slot) {
                 NEGATE_VEC(z);
                 SET_COLUMNS(&m, y, z, x);
             }
-            EGSFrameSetRotationMatrix(hand, 0, &m);
+            EGSFrameSetRotationMatrix(hand, NULL, &m);
             {
                 VECTOR x, y, z;
                 GET_COLUMNS(&m, x, y, z);
@@ -962,10 +907,10 @@ void iAnimateAimTrack(AnimSlot *slot) {
                 VECTOR dir;
                 VECTOR axis;
 
-                wrist = gobj->anim->bones[3];
+                wrist = gobj->anim->frames[3];
                 EGSFrameUpdateNode(wrist);
-                GET_POS_YUP(&wrist->local, wristPos);
-                GET_POS_YUP(&hand->local, handPos);
+                GET_POS_YUP(&wrist->matrix, wristPos);
+                GET_POS_YUP(&hand->matrix, handPos);
                 axis.vx = m.m[0][2];
                 axis.vy = m.m[1][2];
                 axis.vz = m.m[2][2];
@@ -986,21 +931,21 @@ void iAnimateAimTrack(AnimSlot *slot) {
                 dir.vz = handPos.vz - wristPos.vz;
                 EGSGeometry_VectorToRotationMatrix(&dir, 0, &m);
                 AnimMatrixToHand(&m);
-                EGSFrameSetRotationMatrix(wrist, 0, &m);
+                EGSFrameSetRotationMatrix(wrist, NULL, &m);
                 AnimMatrixFromHand(&m);
             }
         } else {
-            rest.vx = -gobj->anim->restRot[11][0];
-            rest.vy = gobj->anim->restRot[11][1];
-            rest.vz = -gobj->anim->restRot[11][2];
+            rest.vx = -gobj->anim->rot[11].vx;
+            rest.vy = gobj->anim->rot[11].vy;
+            rest.vz = -gobj->anim->rot[11].vz;
             EGSFrameSetRotationParentYXZ(upperArm, &rest);
-            rest.vx = -gobj->anim->restRot[9][0];
-            rest.vy = gobj->anim->restRot[9][1];
-            rest.vz = -gobj->anim->restRot[9][2];
+            rest.vx = -gobj->anim->rot[9].vx;
+            rest.vy = gobj->anim->rot[9].vy;
+            rest.vz = -gobj->anim->rot[9].vz;
             EGSFrameSetRotationParentYXZ(foreArm, &rest);
-            rest.vx = -gobj->anim->restRot[8][0];
-            rest.vy = gobj->anim->restRot[8][1];
-            rest.vz = -gobj->anim->restRot[8][2];
+            rest.vx = -gobj->anim->rot[8].vx;
+            rest.vy = gobj->anim->rot[8].vy;
+            rest.vz = -gobj->anim->rot[8].vz;
             EGSFrameSetRotationParentYXZ(hand, &rest);
         }
     }
@@ -1011,20 +956,20 @@ void iAnimateAimTrack(AnimSlot *slot) {
 
 /* Sets the slot's aim type / two-handedness from the character state and held weapon; 0 if it can't aim. */
 u8 iAnimateSlotSetAimType(AnimSlot *slot) {
-    AnimCharState *state;
-    AnimCharState *pose;
+    CASState *state;
+    CASState *pose;
 
-    state = slot->gobj->state;
-    if (state->action == 7) {
+    state = slot->gobj->cas;
+    if (state->active == 7) {
         return 0;
     }
     if (state->flags & 0x2000) {
         return 0;
     }
-    if (state->action == 9 || (state->flags & 0x400)) {
+    if (state->active == 9 || (state->flags & 0x400)) {
         return 0;
     }
-    if (state->action == 8) {
+    if (state->active == 8) {
         if (state->flags & 0x200000) {
             slot->aimType = 1;
             slot->aimTwoHanded = 0;
@@ -1033,12 +978,12 @@ u8 iAnimateSlotSetAimType(AnimSlot *slot) {
             slot->aimTwoHanded = 0;
         }
     } else {
-        if (OBJ_WEAPON(slot->gobj->objId) == 0 || OBJ_WEAPON(slot->gobj->objId) == WEAPON_GRENADE) {
+        if (OBJ_WEAPON(slot->gobj->id) == 0 || OBJ_WEAPON(slot->gobj->id) == WEAPON_GRENADE) {
             goto two_handed;
         }
-        if (OBJ_WEAPON(slot->gobj->objId) == WEAPON_GAS_GRENADE) {
+        if (OBJ_WEAPON(slot->gobj->id) == WEAPON_GAS_GRENADE) {
         two_handed:
-            if (slot->gobj->state->action == 2 && !(slot->gobj->state->flags & 2)) {
+            if (slot->gobj->cas->active == 2 && !(slot->gobj->cas->flags & 2)) {
                 slot->aimType = 0;
                 slot->aimTwoHanded = 0;
             } else {
@@ -1047,17 +992,17 @@ u8 iAnimateSlotSetAimType(AnimSlot *slot) {
             }
             goto done;
         }
-        pose = slot->gobj->state;
-        if (pose->weaponPose == 2 || (pose->weaponPose == 6 && (pose->flags & 2))) {
+        pose = slot->gobj->cas;
+        if (pose->mode == 2 || (pose->mode == 6 && (pose->flags & 2))) {
             slot->aimType = 1;
             slot->aimTwoHanded = 1;
-        } else if (pose->weaponPose == 6) {
+        } else if (pose->mode == 6) {
             slot->aimType = 1;
             slot->aimTwoHanded = 0;
-        } else if (pose->weaponPose == 3 || (pose->weaponPose == 7 && (pose->flags & 2))) {
+        } else if (pose->mode == 3 || (pose->mode == 7 && (pose->flags & 2))) {
             slot->aimType = 2;
             slot->aimTwoHanded = 1;
-        } else if (pose->weaponPose == 7) {
+        } else if (pose->mode == 7) {
             slot->aimType = 2;
             slot->aimTwoHanded = 0;
         } else {
@@ -1066,7 +1011,7 @@ u8 iAnimateSlotSetAimType(AnimSlot *slot) {
         }
     }
 done:
-    if ((slot->gobj->state->flags & 0x1000000) && slot->aimType == 1) {
+    if ((slot->gobj->cas->flags & 0x1000000) && slot->aimType == 1) {
         slot->aimType = 0;
     }
     return 1;
@@ -1082,7 +1027,7 @@ done:
                      : SCRATCH_CLOBBERS)
 
 /*
- * `s32 p = paused;` gives the prologue andi (the unk00 stores use the raw param).
+ * `s32 p = paused;` gives the prologue andi (the paused stores use the raw param).
  * `s32 one = 1;` (a user variable set after a conditional jump) keeps loop.c from
  * hoisting the constant shared by the two `== 1` compares.  The `if (!p)
  * iAnimateAimTrack()` call is written out in both places (jump2 cross-jumps them into
@@ -1090,7 +1035,7 @@ done:
  */
 void AnimateProcess(u8 paused) {
     s32 i;
-    AnimGobj *gobj;
+    GameObjectRuntime *gobj;
     u8 action;
     s32 p = paused;
 
@@ -1100,15 +1045,15 @@ void AnimateProcess(u8 paused) {
             continue;
         }
         if (mAnimSlots[i].aimRequest) {
-            if ((gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) && (gobj->anim->master->flags & 0x400000) &&
-                !(gobj->anim->flags & 0x10) && gobj->runtime) {
+            if ((gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) && (gobj->anim->model->flags & EGS_MASTER_HMD) &&
+                !(gobj->anim->unk00[8] & EGS_ANIM_UNPOSED) && gobj->move) {
                 s32 one = 1;
-                if (mAnimSlots[i].unk14 == one) {
-                    LOSGetGobjLOSTestPoint((void *)mAnimSlots[i].aimPoint.vx, &mAnimSlots[i].aimPoint);
+                if (mAnimSlots[i].aimTarget == one) { /* AIM_TARGET_GOBJ */
+                    LOSGetGobjLOSTestPoint((GameObjectRuntime *)mAnimSlots[i].aimPoint.vx, &mAnimSlots[i].aimPoint);
                 }
                 if (iAnimateSlotSetAimType(&mAnimSlots[i]) == one) {
                     if (mAnimSlots[i].mode != 0) {
-                        mAnimSlots[i].unk00 = paused;
+                        mAnimSlots[i].paused = paused;
                         SCRATCH_CALL1(iAnimateAimPose, &mAnimSlots[i]);
                     } else if (!p) {
                         iAnimateAimTrack(&mAnimSlots[i]);
@@ -1116,14 +1061,14 @@ void AnimateProcess(u8 paused) {
                 }
             }
         } else {
-            action = gobj->state->action;
+            action = gobj->cas->active;
             if (action == 5 || action == 6 || action == 9) {
             } else if (mAnimSlots[i].mode == 0) {
                 if (!p) {
                     iAnimateAimTrack(&mAnimSlots[i]);
                 }
             } else {
-                mAnimSlots[i].unk00 = paused;
+                mAnimSlots[i].paused = paused;
                 SCRATCH_CALL1_B(iAnimateAimPose, &mAnimSlots[i]);
             }
         }
@@ -1156,7 +1101,7 @@ void AnimateInit(void) {
     }
 }
 
-static s32 iAnimateGetSlot(AnimGobj *gobj, u8 *mode) {
+static s32 iAnimateGetSlot(GameObjectRuntime *gobj, u8 *mode) {
     s32 i;
     u8 m;
 
@@ -1198,7 +1143,7 @@ static s32 iAnimateGetSlot(AnimGobj *gobj, u8 *mode) {
     return i;
 }
 
-void AnimateGobjRequestAim(AnimGobj *gobj, VECTOR *target, u8 arg, u8 mode) {
+void AnimateGobjRequestAim(GameObjectRuntime *gobj, VECTOR *target, u8 arg, u8 mode) {
     VECTOR aim;
     VECTOR pos;
     VECTOR dir;
@@ -1212,19 +1157,19 @@ void AnimateGobjRequestAim(AnimGobj *gobj, VECTOR *target, u8 arg, u8 mode) {
     }
     mAnimSlots[i].aimRequest = 1;
     mAnimSlots[i].aimArg = arg;
-    mAnimSlots[i].unk14 = 2;
+    mAnimSlots[i].aimTarget = AIM_TARGET_POINT;
     if (target != NULL) {
         aim = *target;
-    } else if (gobj->id != NULL && *gobj->id >= 0) {
-        LOSGetGobjLOSTestPoint(gameObjectsInfo[*gobj->id].runtime, &aim);
+    } else if (gobj->target != NULL && gobj->target->targetId >= 0) {
+        LOSGetGobjLOSTestPoint(gameObjectsInfo[gobj->target->targetId].runtime, &aim);
     } else {
-        pos.vx = gobj->anim->frame->t[0];
-        pos.vy = gobj->anim->frame->t[1];
-        pos.vz = gobj->anim->frame->t[2];
+        pos.vx = gobj->anim->frame->matrix.t[0];
+        pos.vy = gobj->anim->frame->matrix.t[1];
+        pos.vz = gobj->anim->frame->matrix.t[2];
         pos.vy = -pos.vy;
-        dir.vx = gobj->anim->frame->m[0][2];
-        dir.vy = gobj->anim->frame->m[1][2];
-        dir.vz = gobj->anim->frame->m[2][2];
+        dir.vx = gobj->anim->frame->matrix.m[0][2];
+        dir.vy = gobj->anim->frame->matrix.m[1][2];
+        dir.vz = gobj->anim->frame->matrix.m[2][2];
         dir.vy = -dir.vy;
         dir.vx = EGSMathFIXMul(dir.vx, 0x640);
         dir.vy = EGSMathFIXMul(dir.vy, 0x640);
@@ -1236,7 +1181,7 @@ void AnimateGobjRequestAim(AnimGobj *gobj, VECTOR *target, u8 arg, u8 mode) {
     mAnimSlots[i].aimPoint = aim;
 }
 
-void AnimateGobjRequestShotRecoil(AnimGobj *gobj, u8 mode) {
+void AnimateGobjRequestShotRecoil(GameObjectRuntime *gobj, u8 mode) {
     u8 m;
     s32 i;
 
@@ -1253,7 +1198,7 @@ void AnimateGobjRequestShotRecoil(AnimGobj *gobj, u8 mode) {
     mAnimSlots[i].recoil = 1;
 }
 
-void AnimateGobjRequestHit(AnimGobj *gobj, VECTOR *dir, u8 mode) {
+void AnimateGobjRequestHit(GameObjectRuntime *gobj, VECTOR *dir, u8 mode) {
     u8 m;
     s32 i;
 
@@ -1272,7 +1217,7 @@ void AnimateGobjRequestHit(AnimGobj *gobj, VECTOR *dir, u8 mode) {
     GTEMath_VectorNormal(&mAnimSlots[i].hitDir, &mAnimSlots[i].hitDir);
 }
 
-void AnimateGobj(AnimGobj *gobj, u8 active, u8 mode) {
+void AnimateGobj(GameObjectRuntime *gobj, u8 active, u8 mode) {
     u8 m;
     s32 i;
 
@@ -1283,10 +1228,10 @@ void AnimateGobj(AnimGobj *gobj, u8 active, u8 mode) {
     }
 }
 
-/* World matrix converted to the y-up coordinate system */
-#define GET_WORLD_MATRIX_YUP(frame, out)     \
+/* Parent-relative matrix converted to the y-up coordinate system */
+#define GET_LOCAL_MATRIX_YUP(frame, out)     \
     {                                        \
-        *(out) = *(frame)->world;            \
+        *(out) = (frame)->node->local;            \
         (out)->m[0][0] = (out)->m[0][0];     \
         (out)->m[0][1] = -(out)->m[0][1];    \
         (out)->m[0][2] = (out)->m[0][2];     \
@@ -1301,17 +1246,17 @@ void AnimateGobj(AnimGobj *gobj, u8 active, u8 mode) {
         (out)->t[2] = (out)->t[2];           \
     }
 
-static void iAnimateGetWorldMatrixYUp(AnimFrame *frame, MATRIX *out) {
-    GET_WORLD_MATRIX_YUP(frame, out);
+static void iAnimateGetWorldMatrixYUp(EGSFrame *frame, MATRIX *out) {
+    GET_LOCAL_MATRIX_YUP(frame, out);
 }
 
-static void iAnimateRestoreWorldRotation(AnimFrame *node, MATRIX *ref, MATRIX *out) {
+static void iAnimateRestoreWorldRotation(EGSFrame *node, MATRIX *ref, MATRIX *out) {
     MATRIX m;
     VECTOR pos;
     VECTOR refPos;
     VECTOR outPos;
 
-    GET_WORLD_MATRIX_YUP(node, &m);
+    GET_LOCAL_MATRIX_YUP(node, &m);
     if (*(s32 *)&m.m[0][0] == *(s32 *)&ref->m[0][0] && *(s32 *)&m.m[0][2] == *(s32 *)&ref->m[0][2] &&
         *(s32 *)&m.m[1][1] == *(s32 *)&ref->m[1][1] && *(s32 *)&m.m[2][0] == *(s32 *)&ref->m[2][0] &&
         m.m[2][2] == ref->m[2][2]) {
@@ -1353,70 +1298,70 @@ static void iAnimateRestoreWorldRotation(AnimFrame *node, MATRIX *ref, MATRIX *o
     out->t[2] = pos.vz;
 }
 
-/* world matrices of the head and hands saved around the electrocution jitter */
+/* parent-relative matrices of the head and hands saved around the electrocution jitter */
 
-void AnimateGobjElectrocute(AnimGobj *gobj) {
+void AnimateGobjElectrocute(GameObjectRuntime *gobj) {
     VECTOR rot;
     VECTOR jitter;
     MATRIX m1;
     MATRIX m2;
     s32 i;
-    AnimFrame *bone;
+    EGSFrame *bone;
 
-    if ((gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) && (gobj->anim->master->flags & 0x400000) &&
-        !(gobj->anim->flags & 0x10) && gobj->runtime) {
+    if ((gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) && (gobj->anim->model->flags & EGS_MASTER_HMD) &&
+        !(gobj->anim->unk00[8] & EGS_ANIM_UNPOSED) && gobj->move) {
         i = 0;
-        iAnimateRestoreWorldRotation(gobj->anim->bones[14], &mElectrocuteHeadPrev, &mElectrocuteHeadWorld);
-        iAnimateRestoreWorldRotation(gobj->anim->bones[6], &mElectrocuteHand1Prev, &mElectrocuteHand1World);
-        iAnimateRestoreWorldRotation(gobj->anim->bones[12], &mElectrocuteHand2Prev, &mElectrocuteHand2World);
+        iAnimateRestoreWorldRotation(gobj->anim->frames[14], &mElectrocuteHeadPrev, &mElectrocuteHeadWorld);
+        iAnimateRestoreWorldRotation(gobj->anim->frames[6], &mElectrocuteHand1Prev, &mElectrocuteHand1World);
+        iAnimateRestoreWorldRotation(gobj->anim->frames[12], &mElectrocuteHand2Prev, &mElectrocuteHand2World);
         EGSFrameUpdateHierarchy(gobj->anim->frame);
-        m1.m[0][0] = gobj->anim->bones[6]->local.m[0][0];
-        m1.m[0][1] = -gobj->anim->bones[6]->local.m[0][1];
-        m1.m[0][2] = gobj->anim->bones[6]->local.m[0][2];
-        m1.m[1][0] = -gobj->anim->bones[6]->local.m[1][0];
-        m1.m[1][1] = gobj->anim->bones[6]->local.m[1][1];
-        m1.m[1][2] = -gobj->anim->bones[6]->local.m[1][2];
-        m1.m[2][0] = gobj->anim->bones[6]->local.m[2][0];
-        m1.m[2][1] = -gobj->anim->bones[6]->local.m[2][1];
-        m1.m[2][2] = gobj->anim->bones[6]->local.m[2][2];
-        m1.t[0] = gobj->anim->bones[6]->local.t[0];
-        m1.t[1] = -gobj->anim->bones[6]->local.t[1];
-        m1.t[2] = gobj->anim->bones[6]->local.t[2];
-        m2.m[0][0] = gobj->anim->bones[12]->local.m[0][0];
-        m2.m[0][1] = -gobj->anim->bones[12]->local.m[0][1];
-        m2.m[0][2] = gobj->anim->bones[12]->local.m[0][2];
-        m2.m[1][0] = -gobj->anim->bones[12]->local.m[1][0];
-        m2.m[1][1] = gobj->anim->bones[12]->local.m[1][1];
-        m2.m[1][2] = -gobj->anim->bones[12]->local.m[1][2];
-        m2.m[2][0] = gobj->anim->bones[12]->local.m[2][0];
-        m2.m[2][1] = -gobj->anim->bones[12]->local.m[2][1];
-        m2.m[2][2] = gobj->anim->bones[12]->local.m[2][2];
-        m2.t[0] = gobj->anim->bones[12]->local.t[0];
-        m2.t[1] = -gobj->anim->bones[12]->local.t[1];
-        m2.t[2] = gobj->anim->bones[12]->local.t[2];
+        m1.m[0][0] = gobj->anim->frames[6]->matrix.m[0][0];
+        m1.m[0][1] = -gobj->anim->frames[6]->matrix.m[0][1];
+        m1.m[0][2] = gobj->anim->frames[6]->matrix.m[0][2];
+        m1.m[1][0] = -gobj->anim->frames[6]->matrix.m[1][0];
+        m1.m[1][1] = gobj->anim->frames[6]->matrix.m[1][1];
+        m1.m[1][2] = -gobj->anim->frames[6]->matrix.m[1][2];
+        m1.m[2][0] = gobj->anim->frames[6]->matrix.m[2][0];
+        m1.m[2][1] = -gobj->anim->frames[6]->matrix.m[2][1];
+        m1.m[2][2] = gobj->anim->frames[6]->matrix.m[2][2];
+        m1.t[0] = gobj->anim->frames[6]->matrix.t[0];
+        m1.t[1] = -gobj->anim->frames[6]->matrix.t[1];
+        m1.t[2] = gobj->anim->frames[6]->matrix.t[2];
+        m2.m[0][0] = gobj->anim->frames[12]->matrix.m[0][0];
+        m2.m[0][1] = -gobj->anim->frames[12]->matrix.m[0][1];
+        m2.m[0][2] = gobj->anim->frames[12]->matrix.m[0][2];
+        m2.m[1][0] = -gobj->anim->frames[12]->matrix.m[1][0];
+        m2.m[1][1] = gobj->anim->frames[12]->matrix.m[1][1];
+        m2.m[1][2] = -gobj->anim->frames[12]->matrix.m[1][2];
+        m2.m[2][0] = gobj->anim->frames[12]->matrix.m[2][0];
+        m2.m[2][1] = -gobj->anim->frames[12]->matrix.m[2][1];
+        m2.m[2][2] = gobj->anim->frames[12]->matrix.m[2][2];
+        m2.t[0] = gobj->anim->frames[12]->matrix.t[0];
+        m2.t[1] = -gobj->anim->frames[12]->matrix.t[1];
+        m2.t[2] = gobj->anim->frames[12]->matrix.t[2];
         for (; i < 15; i++) {
-            bone = gobj->anim->bones[i];
+            bone = gobj->anim->frames[i];
             jitter.vx = (rand() & 0xFF) - 0x80;
             jitter.vy = (rand() & 0xFF) - 0x80;
             jitter.vz = (rand() & 0xFF) - 0x80;
             if (i == 1 || i == 7 || i == 4 || i == 10 || i == 6 || i == 12) {
                 continue;
             }
-            rot.vx = -gobj->anim->restRot[i][0];
-            rot.vy = gobj->anim->restRot[i][1];
-            rot.vz = -gobj->anim->restRot[i][2];
+            rot.vx = -gobj->anim->rot[i].vx;
+            rot.vy = gobj->anim->rot[i].vy;
+            rot.vz = -gobj->anim->rot[i].vz;
             rot.vx += jitter.vx;
             rot.vy += jitter.vy;
             rot.vz += jitter.vz;
             EGSFrameSetRotationParentYXZ(bone, &rot);
         }
         EGSFrameUpdateHierarchy(gobj->anim->frame);
-        EGSFrameSetMatrix(gobj->anim->bones[6], 0, &m1);
-        EGSFrameSetMatrix(gobj->anim->bones[12], 0, &m2);
+        EGSFrameSetMatrix(gobj->anim->frames[6], NULL, &m1);
+        EGSFrameSetMatrix(gobj->anim->frames[12], NULL, &m2);
         EGSFrameUpdateHierarchy(gobj->anim->frame);
-        iAnimateGetWorldMatrixYUp(gobj->anim->bones[14], &mElectrocuteHeadPrev);
-        iAnimateGetWorldMatrixYUp(gobj->anim->bones[6], &mElectrocuteHand1Prev);
-        iAnimateGetWorldMatrixYUp(gobj->anim->bones[12], &mElectrocuteHand2Prev);
+        iAnimateGetWorldMatrixYUp(gobj->anim->frames[14], &mElectrocuteHeadPrev);
+        iAnimateGetWorldMatrixYUp(gobj->anim->frames[6], &mElectrocuteHand1Prev);
+        iAnimateGetWorldMatrixYUp(gobj->anim->frames[12], &mElectrocuteHand2Prev);
     }
 }
 
@@ -1428,15 +1373,15 @@ void iAnimateAimPose(AnimSlot *slot) {
     VECTOR fwd;
     s32 dot[2];
     u8 aiming;
-    AnimGobj *gobj;
+    GameObjectRuntime *gobj;
     s32 aimType;
     s32 k;
-    u8 moving;
+    u8 paused;
 
     gobj = slot->gobj;
-    moving = slot->unk00;
-    if (!((gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) && (gobj->anim->master->flags & 0x400000) &&
-          !(gobj->anim->flags & 0x10) && gobj->runtime)) {
+    paused = slot->paused;
+    if (!((gobj->kind == GOBJ_KIND_PLAYER || gobj->kind == GOBJ_KIND_NPC) && (gobj->anim->model->flags & EGS_MASTER_HMD) &&
+          !(gobj->anim->unk00[8] & EGS_ANIM_UNPOSED) && gobj->move)) {
         return;
     }
     spine = sAnimZeroVector;
@@ -1446,11 +1391,11 @@ void iAnimateAimPose(AnimSlot *slot) {
     if (slot->aimRequest) {
         aiming = aimType == 1 || aimType == 2;
     }
-    fwd.vx = gobj->anim->frame->m[0][2];
-    fwd.vy = gobj->anim->frame->m[1][2];
-    fwd.vz = gobj->anim->frame->m[2][2];
+    fwd.vx = gobj->anim->frame->matrix.m[0][2];
+    fwd.vy = gobj->anim->frame->matrix.m[1][2];
+    fwd.vz = gobj->anim->frame->matrix.m[2][2];
     fwd.vy = -fwd.vy;
-    if (moving) {
+    if (paused) {
         if (slot->recoilTime) {
             k = -0x4F;
             if (aimType == 1) {
@@ -1475,30 +1420,30 @@ void iAnimateAimPose(AnimSlot *slot) {
             spine.vx += k;
         }
         if (aiming) {
-            if (slot->unk14 == 2) {
+            if (slot->aimTarget == AIM_TARGET_POINT) {
                 VECTOR bonePos;
                 VECTOR delta;
                 VECTOR ang;
                 VECTOR cur;
                 VECTOR diff;
-                AnimFrame *bone;
+                EGSFrame *bone;
 
                 bone = NULL;
                 cur = sAnimZeroVector;
                 if (aimType == 1) {
-                    bone = gobj->anim->bones[11];
+                    bone = gobj->anim->frames[11];
                 } else if (aimType == 2) {
-                    bone = gobj->anim->bones[8];
+                    bone = gobj->anim->frames[8];
                 }
-                bonePos.vx = bone->local.t[0];
-                bonePos.vy = bone->local.t[1];
-                bonePos.vz = bone->local.t[2];
+                bonePos.vx = bone->matrix.t[0];
+                bonePos.vy = bone->matrix.t[1];
+                bonePos.vz = bone->matrix.t[2];
                 bonePos.vy = -bonePos.vy;
                 delta.vx = slot->aimPoint.vx - bonePos.vx;
                 delta.vy = slot->aimPoint.vy - bonePos.vy;
                 delta.vz = slot->aimPoint.vz - bonePos.vz;
                 ang.vy = ratan2(delta.vx, delta.vz);
-                EGSGeometryINT_VectorGetAngleFromXZPlane(&delta, &ang);
+                EGSGeometryINT_VectorGetAngleFromXZPlane(&delta, &ang.vx);
                 ang.vz = 0;
                 cur.vy = ratan2(fwd.vx, fwd.vz);
                 diff.vx = ang.vx - cur.vx;
@@ -1543,13 +1488,13 @@ void iAnimateAimPose(AnimSlot *slot) {
             {
             VECTOR rot;
 
-            rot.vx = -gobj->anim->restRot[13][0];
-            rot.vy = gobj->anim->restRot[13][1];
-            rot.vz = -gobj->anim->restRot[13][2];
+            rot.vx = -gobj->anim->rot[13].vx;
+            rot.vy = gobj->anim->rot[13].vy;
+            rot.vz = -gobj->anim->rot[13].vz;
             rot.vx += spine.vx;
             rot.vy += spine.vy;
             rot.vz += spine.vz;
-            EGSFrameSetRotationParentYXZ(gobj->anim->bones[13], &rot);
+            EGSFrameSetRotationParentYXZ(gobj->anim->frames[13], &rot);
             }
         }
         if (head.vx != 0 || head.vy != 0 || head.vz != 0 || (aiming && aimType == 1)) {
@@ -1561,21 +1506,21 @@ void iAnimateAimPose(AnimSlot *slot) {
             rot.vx += head.vx;
             rot.vy += head.vy;
             rot.vz += head.vz;
-            EGSFrameSetRotationParentYXZ(gobj->anim->bones[9], &rot);
+            EGSFrameSetRotationParentYXZ(gobj->anim->frames[9], &rot);
         }
     } else {
         if (aiming) {
             VECTOR unused; /* keeps m/ang at the original stack offsets */
             MATRIX m;
             VECTOR ang;
-            AnimFrame *bone;
+            EGSFrame *bone;
 
             bone = NULL;
             ang = slot->aimAngle;
             if (aimType == 1) {
-                bone = gobj->anim->bones[11];
+                bone = gobj->anim->frames[11];
             } else if (aimType == 2) {
-                bone = gobj->anim->bones[8];
+                bone = gobj->anim->frames[8];
             }
             AnimRotMatrix(&ang, &m);
             if (aimType == 1) {
@@ -1590,18 +1535,18 @@ void iAnimateAimPose(AnimSlot *slot) {
                 NEGATE_VEC(z);
                 SET_COLUMNS(&m, y, z, x);
             }
-            if (bone->world == NULL) {
-                bone->local.m[0][0] = m.m[0][0];
-                bone->local.m[0][1] = -m.m[0][1];
-                bone->local.m[0][2] = m.m[0][2];
-                bone->local.m[1][0] = -m.m[1][0];
-                bone->local.m[1][1] = m.m[1][1];
-                bone->local.m[1][2] = -m.m[1][2];
-                bone->local.m[2][0] = m.m[2][0];
-                bone->local.m[2][1] = -m.m[2][1];
-                bone->local.m[2][2] = m.m[2][2];
+            if (bone->node == NULL) {
+                bone->matrix.m[0][0] = m.m[0][0];
+                bone->matrix.m[0][1] = -m.m[0][1];
+                bone->matrix.m[0][2] = m.m[0][2];
+                bone->matrix.m[1][0] = -m.m[1][0];
+                bone->matrix.m[1][1] = m.m[1][1];
+                bone->matrix.m[1][2] = -m.m[1][2];
+                bone->matrix.m[2][0] = m.m[2][0];
+                bone->matrix.m[2][1] = -m.m[2][1];
+                bone->matrix.m[2][2] = m.m[2][2];
             } else {
-                EGSFrameSetRotationMatrix(bone, 0, &m);
+                EGSFrameSetRotationMatrix(bone, NULL, &m);
             }
         }
         EGSFrameUpdateHierarchy(gobj->anim->frame);

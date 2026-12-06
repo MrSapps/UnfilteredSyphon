@@ -29,6 +29,38 @@ typedef struct EGSFrameNode {
 #define EGS_ERR_NULL 0x18
 #define EGS_ERR_NONODE 0x2B
 
+/* Defined in egsframe.c */
+int EGSFrameCreateNode(EGSFrame *frame, EGSFrame *parent);
+int EGSFrameAddNode(EGSFrame *frame, EGSFrame *parent);
+int EGSFrameRemoveNode(EGSFrame *frame);
+int EGSFrameUpdateNode(EGSFrame *frame);
+int EGSFrameGetRotationMatrix(EGSFrame *frame, EGSFrame *ref, MATRIX *out);
+int EGSFrameRotateYXZ(EGSFrame *frame, EGSFrame *ref, VECTOR *rot);
+int EGSFrameRevolveYXZ(EGSFrame *frame, EGSFrame *ref, VECTOR *rot);
+int EGSFrameRotateParentYXZ(EGSFrame *frame, VECTOR *rot);
+int EGSFrameRevolveParentYXZ(EGSFrame *frame, VECTOR *rot);
+int EGSFrameSetRotationLocalYXZ(EGSFrame *frame, VECTOR *rot);
+int EGSFrameSetRotationMatrixParent(EGSFrame *frame, MATRIX *m);
 int EGSFrameSetMatrixParent(EGSFrame *frame, MATRIX *m);
+int EGSFrameRotationMatrixOrthonormalizeYXZ(EGSFrame *frame);
+int EGSFrameRotationMatrixOrthonormalize(EGSFrame *frame);
+int EGSFrameSetIdentityRotationMatrix(EGSFrame *frame, EGSFrame *ref);
+int EGSFrameSetIdentityMatrix(EGSFrame *frame, EGSFrame *ref);
+int EGSFrameSetPositionLocal(EGSFrame *frame, VECTOR *pos);
+int EGSFrameSetPositionParent(EGSFrame *frame, VECTOR *pos);
+int EGSFrameMove(EGSFrame *frame, EGSFrame *ref, VECTOR *delta);
+int EGSFrameMoveLocal(EGSFrame *frame, VECTOR *delta);
+int EGSFrameMoveParent(EGSFrame *frame, VECTOR *delta);
+int EGSFrameGetLocalX(EGSFrame *frame, EGSFrame *ref, VECTOR *out);
+int EGSFrameSetLocalX(EGSFrame *frame, EGSFrame *ref, VECTOR *axis);
+int EGSFrameSetLocalY(EGSFrame *frame, EGSFrame *ref, VECTOR *axis);
+int EGSFrameSetLocalZ(EGSFrame *frame, EGSFrame *ref, VECTOR *axis);
+int EGSFrameLookAt_WithReferenceUpDirection(EGSFrame *frame, EGSFrame *target, VECTOR *up, s32 arg3);
+int EGSFrameSetOrientation_WithReferenceUpDirection(EGSFrame *frame, EGSFrame *ref, VECTOR *dir, VECTOR *up, s32 roll);
+int EGSFrameLookAtPoint_WithReferenceUpDirection(EGSFrame *frame, EGSFrame *ref, VECTOR *point, VECTOR *up, s32 arg4);
+int EGSFrameScale(MATRIX *mat, VECTOR *scale);
+
+/* Defined in egsmath.c */
+int EGSFrameNodeUpdate(EGSFrame *frame);
 
 #endif /* EGSFRAME_H */

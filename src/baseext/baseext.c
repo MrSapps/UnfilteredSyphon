@@ -40,8 +40,6 @@ static const char mEmptyString[] = "";
 
 /* Object message ids (SysMsg.id), shared by every dispatcher */
 
-/* BaseextAnim.lightAttr */
-#define ANIM_LIGHT_FIXED 0x10 /* low 4 bits: brightness */
 /* BaseextAnim.flags */
 #define ANIM_HIDDEN 0x08
 

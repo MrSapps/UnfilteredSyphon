@@ -1,55 +1,17 @@
 #include "common.h"
 
-#include "egsmath.h"
+#include "egsgeom.h"
+
+int EGSMath_VectorModulus(VECTOR *v, s32 *out); /* egsmath.c */
 
 #define ABS(x) ((x) >= 0 ? (x) : -(x))
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) < (b) ? (b) : (a))
 
-/* Axis-aligned ("unrotated") box. */
-typedef struct EGSBox {
-    /* 0x00 */ VECTOR min;
-    /* 0x10 */ VECTOR max;
-} EGSBox; /* size 0x20 */
-
-/* Segment / line / ray: a point and a second point or direction. */
-typedef struct EGSSegment {
-    /* 0x00 */ VECTOR p0;
-    /* 0x10 */ VECTOR p1;
-} EGSSegment; /* size 0x20 */
-
-/* Plane through a point with a (unit) normal. */
-typedef struct EGSPlane {
-    /* 0x00 */ VECTOR point;
-    /* 0x10 */ VECTOR normal;
-} EGSPlane; /* size 0x20 */
-
-/* Triangle (type 3) or quad (type 4) face with a cached normal. */
-typedef struct EGSFace {
-    /* 0x00 */ s32 type;
-    /* 0x04 */ VECTOR v[4];
-    /* 0x44 */ VECTOR normal;
-    /* 0x54 */ u8 normalIsUnit;
-} EGSFace;
-
-extern MATRIX gEGSIdentityMatrix;
-
 /* libgte */
 SVECTOR *ApplyMatrixSV(MATRIX *m, SVECTOR *v0, SVECTOR *v1);
 MATRIX *ScaleMatrix(MATRIX *m, VECTOR *v);
 
-/* egsmath.c */
-int EGSMath_VectorModulus(VECTOR *v, s32 *out);
-
-int EGSGeometryINT_VectorGetAngleFromXZPlane(VECTOR *v, s32 *out);
-int EGSGeometry_UnitVectorToRotationMatrix(VECTOR *v, s32 arg1, MATRIX *m);
-int EGSGeometry_FaceGetNonUnitNormal(EGSFace *face);
-int EGSGeometry_ReverseTransformSegment(EGSSegment *in, MATRIX *m, EGSSegment *out);
-int EGSGeometry_IsIntersectPoint2UnrotBox(VECTOR *p, EGSBox *b, s32 margin, u8 *hit);
-int EGSGeometry_IsIntersectUnrotBox2UnrotBox(EGSBox *a, EGSBox *b, s32 margin, u8 *hit);
-int EGSGeometry_IsIntersectXZUnrotBox2UnrotBox(EGSBox *a, EGSBox *b, s32 margin, u8 *hit);
-int EGSGeometry_IsIntersectXZPoint2UnrotBox(VECTOR *p, EGSBox *b, s32 margin, u8 *hit);
-int EGSGeometry_GetBoundingBox(VECTOR *pts, s32 n, EGSBox *out);
 
 static inline void EGSMathFIX_ValueMultiply(s32 a, s32 b, s32 *out)
 {
@@ -1012,20 +974,20 @@ int EGSGeometry_IsIntersectXZBoundingBox2BoundingBox(VECTOR *pts0, s32 n0, VECTO
     return 0;
 }
 
-int EGSGeometry_IsIntersectPoint2BoundingBox(VECTOR *p, void *a1, void *a2, s32 margin, u8 *hit)
+int EGSGeometry_IsIntersectPoint2BoundingBox(VECTOR *p, VECTOR *pts, s32 n, s32 margin, u8 *hit)
 {
     EGSBox box;
 
-    EGSGeometry_GetBoundingBox(a1, a2, &box);
+    EGSGeometry_GetBoundingBox(pts, n, &box);
     EGSGeometry_IsIntersectPoint2UnrotBox(p, &box, margin, hit);
     return 0;
 }
 
-int EGSGeometry_IsIntersectXZPoint2BoundingBox(VECTOR *p, void *a1, void *a2, s32 margin, u8 *hit)
+int EGSGeometry_IsIntersectXZPoint2BoundingBox(VECTOR *p, VECTOR *pts, s32 n, s32 margin, u8 *hit)
 {
     EGSBox box;
 
-    EGSGeometry_GetBoundingBox(a1, a2, &box);
+    EGSGeometry_GetBoundingBox(pts, n, &box);
     EGSGeometry_IsIntersectXZPoint2UnrotBox(p, &box, margin, hit);
     return 0;
 }

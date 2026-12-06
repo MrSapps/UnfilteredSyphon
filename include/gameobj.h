@@ -35,27 +35,44 @@ typedef struct GameObjectModelInfo {
     /* 0x08 */ u8 unk08[0xC];
 } GameObjectModelInfo; /* size 0x14 */
 
+/*
+ * GameObjectAnim/GameObjectModel are egsanim.h's EGSAnim/EGSMasterAnim as the game code
+ * still spells them (same layout; the unk arrays are EGSAnim's node/flags/lightAttr/
+ * flags2/flags3, owner/side and light). Code that can include egsanim.h uses those.
+ */
 typedef struct GameObjectDisplay {
     /* 0x00 */ u8 unk00[0x10];
-    /* 0x10 */ s32 unk10;
+    /* 0x10 */ s32 unk10; /* HMDs: EGSHMDModel.cache */
 } GameObjectDisplay;
 
 typedef struct GameObjectModel {
-    /* 0x00 */ u8 unk00[0x20];
-    /* 0x20 */ GameObjectDisplay *display;
-    /* 0x24 */ u8 unk24[4];
-    /* 0x28 */ u32 flags;
+    /* 0x00 */ VECTOR min; /* model space bounding box (EGSMasterAnim.box) */
+    /* 0x10 */ VECTOR max;
+    /* 0x20 */ GameObjectDisplay *display; /* EGSMasterAnim.model */
+    /* 0x24 */ u8 unk24[4]; /* EGSMasterAnim.detail */
+    /* 0x28 */ u32 flags; /* EGS_MASTER_* */
 } GameObjectModel;
 
 typedef struct GameObjectAnim {
-    /* 0x00 */ u8 unk00[0xC];
+    /* 0x00 */ u8 unk00[0xC]; /* EGSAnim.node[2], flags (EGS_ANIM_*), lightAttr (ANIM_LIGHT_*),
+                                 * flags2, flags3 */
     /* 0x0C */ struct EGSFrame *frame;
     /* 0x10 */ GameObjectModel *model;
-    /* 0x14 */ u8 unk14[4];
-    /* 0x18 */ struct EGSFrame **frames; /* per-bone frames (5 handles) */
-    /* 0x1C */ u8 unk1C[0xC];
-    /* 0x28 */ void *faceList; /* collision faces gathered this frame */
-} GameObjectAnim;
+    /* 0x14 */ u8 unk14[4]; /* EGSAnim.owner, side */
+    /* 0x18 */ struct EGSFrame **frames; /* HMDs: one frame per bone; ANIM_LIGHT_TERRAIN models:
+                                         * the cached terrain colour (EGSAnim.data) */
+    /* 0x1C */ u8 unk1C[4]; /* EGSAnim.light */
+    /* 0x20 */ struct EGSListNode *haList; /* running hierarchical animations (HAnimation) */
+    /* 0x24 */ SVECTOR *rot; /* per-bone rotations */
+    /* 0x28 */ struct EGSFaceNode *faceList; /* collision faces gathered this frame */
+} GameObjectAnim; /* size 0x2C */
+
+/* GameObjectAnim.lightAttr (EGSAnim.lightAttr, egsanim.h's EGS_ANIM_LIGHT_*) */
+#define ANIM_LIGHT_LEVEL 0xF    /* ANIM_LIGHT_FIXED: light level 0..15, 12 is normal */
+#define ANIM_LIGHT_FIXED 0x10   /* fixed light level */
+#define ANIM_LIGHT_TRANSLUCENT 0x20 /* semi-transparent this frame */
+#define ANIM_LIGHT_TERRAIN 0x40 /* lit with the terrain colour under it (cached in frames) */
+#define ANIM_LIGHT_FAR 0x80     /* still drawn half as far again into the fog */
 
 /* Live game object ("gobj"): GameObjectInfo.runtime, pooled by GameGetGobj (0x24 bytes). */
 typedef struct GameObjectRuntime {
@@ -137,7 +154,7 @@ typedef struct GameObjectRuntime {
          ? ((GOBJ_INFO_WORD(info) & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GAS_GRENADES ? 0x14 : 0) \
          : 0x13)
 
-#define GOBJ_MODEL_FLAG_400000 0x400000
+#define GOBJ_MODEL_FLAG_400000 0x400000 /* EGS_MASTER_HMD */
 
 /* Who/what an object is targeting (GameObjectRuntime.target, target.c), 0xD8 bytes. */
 typedef struct TargetInfo {

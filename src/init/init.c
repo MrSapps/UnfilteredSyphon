@@ -60,9 +60,6 @@ typedef struct InitAnim {
 #define ANIM_OWNER_GOBJ 0x2000 /* InitAnim.owner: the anim belongs to a placed object */
 #define ANIM_HAS_XRAY 8        /* InitAnim.flags0A: model->xrayModel is set */
 
-/* InitAnim.lightAttr (egsdisp.c's model drawing) */
-#define ANIM_LIGHT_FIXED 0x10   /* fixed light level ANIM_LIGHT_FIXED | level (0..15, 12 is normal) */
-#define ANIM_LIGHT_TERRAIN 0x40 /* lit with the terrain colour under it (lightCache) */
 
 /* GameObjectRuntime as seen by the object init functions. */
 typedef struct InitRuntime {

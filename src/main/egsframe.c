@@ -3,16 +3,32 @@
 #include "system.h"
 #include "egsframe.h"
 #include "egsmath.h"
+#include "egsgeom.h"
 
-/* a segment/line/ray: a point and a direction */
-typedef struct {
-    VECTOR p;
-    VECTOR d;
-} EGSLine;
-
-extern MATRIX gEGSIdentityMatrix;
-
-int EGSFrameNodeUpdate(EGSFrame *frame); /* egsmath.c */
+/* Not in egsframe.h while other TUs declare them returning void */
+int EGSFrameCreate(EGSFrame **out);
+int EGSFrameCreateWithNode(EGSFrame **out, EGSFrame *parent);
+int EGSFrameGetMatrix(EGSFrame *frame, EGSFrame *ref, MATRIX *out);
+int EGSFrameRotateLocalYXZ(EGSFrame *frame, VECTOR *rot);
+int EGSFrameSetRotationParentYXZ(EGSFrame *frame, VECTOR *rot);
+int EGSFrameSetRotationYXZ(EGSFrame *frame, EGSFrame *ref, VECTOR *rot);
+int EGSFrameSetRotationMatrix(EGSFrame *frame, EGSFrame *ref, MATRIX *m);
+int EGSFrameSetMatrix(EGSFrame *frame, EGSFrame *ref, MATRIX *m);
+int EGSFrameGetOrientation(EGSFrame *frame, EGSFrame *ref, VECTOR *out);
+int EGSFrameGetPosition(EGSFrame *frame, EGSFrame *ref, VECTOR *out);
+int EGSFrameSetPosition(EGSFrame *frame, EGSFrame *ref, VECTOR *pos);
+int EGSFrameGetLocalY(EGSFrame *frame, EGSFrame *ref, VECTOR *out);
+int EGSFrameGetLocalZ(EGSFrame *frame, EGSFrame *ref, VECTOR *out);
+int EGSFrameGetLocalAxes(EGSFrame *frame, EGSFrame *ref, VECTOR *x, VECTOR *y, VECTOR *z);
+int EGSFrameSetLocalAxes(EGSFrame *frame, EGSFrame *ref, VECTOR *x, VECTOR *y, VECTOR *z);
+int EGSFrameLookAt(EGSFrame *frame, EGSFrame *target, s32 arg2);
+int EGSFrameSetOrientation(EGSFrame *frame, EGSFrame *ref, VECTOR *dir, s32 roll);
+int EGSFrameLookAtPoint(EGSFrame *frame, EGSFrame *ref, VECTOR *point, s32 arg3);
+int EGSFrameTransformPoint(VECTOR *in, EGSFrame *frame, EGSFrame *ref, VECTOR *out);
+int EGSFrameTransformVector(VECTOR *in, EGSFrame *frame, EGSFrame *ref, VECTOR *out);
+int EGSFrameTransformSegment(EGSSegment *in, EGSFrame *frame, EGSFrame *ref, EGSSegment *out);
+int EGSFrameTransformLine(EGSSegment *in, EGSFrame *frame, EGSFrame *ref, EGSSegment *out);
+int EGSFrameTransformRay(EGSSegment *in, EGSFrame *frame, EGSFrame *ref, EGSSegment *out);
 
 static inline void CopyRotation(MATRIX *dst, MATRIX *src)
 {
@@ -61,25 +77,6 @@ static inline int FlipY(MATRIX *mat)
 }
 
 MATRIX *MatrixNormal_0(MATRIX *m0, MATRIX *m1);
-
-int EGSFrameCreate(EGSFrame **out);
-int EGSFrameCreateNode(EGSFrame *frame, EGSFrame *parent);
-int EGSFrameAddNode(EGSFrame *frame, EGSFrame *parent);
-int EGSFrameRemoveNode(EGSFrame *frame);
-int EGSFrameGetRotationMatrix(EGSFrame *frame, EGSFrame *ref, MATRIX *out);
-int EGSFrameGetMatrix(EGSFrame *frame, EGSFrame *ref, MATRIX *out);
-int EGSFrameRotateYXZ(EGSFrame *frame, EGSFrame *ref, VECTOR *rot);
-int EGSFrameRevolveYXZ(EGSFrame *frame, EGSFrame *ref, VECTOR *rot);
-int EGSFrameSetRotationYXZ(EGSFrame *frame, EGSFrame *ref, VECTOR *rot);
-int EGSFrameSetRotationMatrix(EGSFrame *frame, EGSFrame *ref, MATRIX *m);
-int EGSFrameSetMatrix(EGSFrame *frame, EGSFrame *ref, MATRIX *m);
-int EGSFrameGetPosition(EGSFrame *frame, EGSFrame *ref, VECTOR *out);
-int EGSFrameSetPosition(EGSFrame *frame, EGSFrame *ref, VECTOR *pos);
-int EGSFrameRotationMatrixOrthonormalize(EGSFrame *frame);
-int EGSFrameTransformPoint(VECTOR *in, EGSFrame *frame, EGSFrame *ref, VECTOR *out);
-int EGSFrameTransformVector(VECTOR *in, EGSFrame *frame, EGSFrame *ref, VECTOR *out);
-int EGSFrameSetOrientation(EGSFrame *frame, EGSFrame *ref, VECTOR *dir, s32 arg3);
-int EGSFrameSetOrientation_WithReferenceUpDirection(EGSFrame *frame, EGSFrame *ref, VECTOR *dir, VECTOR *up, s32 arg4);
 
 int EGSFrameCreate(EGSFrame **out)
 {
@@ -981,44 +978,44 @@ int EGSFrameTransformVector(VECTOR *in, EGSFrame *frame, EGSFrame *ref, VECTOR *
     return ret;
 }
 
-int EGSFrameTransformSegment(EGSLine *in, EGSFrame *frame, EGSFrame *ref, EGSLine *out)
+int EGSFrameTransformSegment(EGSSegment *in, EGSFrame *frame, EGSFrame *ref, EGSSegment *out)
 {
     MATRIX m;
     int ret;
 
     ret = EGSFrameGetMatrix(frame, ref, &m);
-    ApplyMatrixLV(&m, &in->p, &out->p);
-    out->p.vx += m.t[0];
-    out->p.vy += m.t[1];
-    out->p.vz += m.t[2];
-    ApplyMatrixLV(&m, &in->d, &out->d);
+    ApplyMatrixLV(&m, &in->p0, &out->p0);
+    out->p0.vx += m.t[0];
+    out->p0.vy += m.t[1];
+    out->p0.vz += m.t[2];
+    ApplyMatrixLV(&m, &in->p1, &out->p1);
     return ret;
 }
 
-int EGSFrameTransformLine(EGSLine *in, EGSFrame *frame, EGSFrame *ref, EGSLine *out)
+int EGSFrameTransformLine(EGSSegment *in, EGSFrame *frame, EGSFrame *ref, EGSSegment *out)
 {
     MATRIX m;
     int ret;
 
     ret = EGSFrameGetMatrix(frame, ref, &m);
-    ApplyMatrixLV(&m, &in->p, &out->p);
-    out->p.vx += m.t[0];
-    out->p.vy += m.t[1];
-    out->p.vz += m.t[2];
-    ApplyMatrixLV(&m, &in->d, &out->d);
+    ApplyMatrixLV(&m, &in->p0, &out->p0);
+    out->p0.vx += m.t[0];
+    out->p0.vy += m.t[1];
+    out->p0.vz += m.t[2];
+    ApplyMatrixLV(&m, &in->p1, &out->p1);
     return ret;
 }
 
-int EGSFrameTransformRay(EGSLine *in, EGSFrame *frame, EGSFrame *ref, EGSLine *out)
+int EGSFrameTransformRay(EGSSegment *in, EGSFrame *frame, EGSFrame *ref, EGSSegment *out)
 {
     MATRIX m;
     int ret;
 
     ret = EGSFrameGetMatrix(frame, ref, &m);
-    ApplyMatrixLV(&m, &in->p, &out->p);
-    out->p.vx += m.t[0];
-    out->p.vy += m.t[1];
-    out->p.vz += m.t[2];
-    ApplyMatrixLV(&m, &in->d, &out->d);
+    ApplyMatrixLV(&m, &in->p0, &out->p0);
+    out->p0.vx += m.t[0];
+    out->p0.vy += m.t[1];
+    out->p0.vz += m.t[2];
+    ApplyMatrixLV(&m, &in->p1, &out->p1);
     return ret;
 }

@@ -4,12 +4,7 @@
 #include "game.h"
 #include "egstex.h"
 #include "sprite.h"
-
-/* A sprite plus the display list node it is linked by. */
-typedef struct {
-    /* 0x00 */ EGSSprite gs;
-    /* 0x28 */ EGSListNode *node;
-} SpriteEntry;
+#include "egsdisp.h"
 
 typedef struct {
     u8 r, g, b, pad;
@@ -33,7 +28,7 @@ typedef struct {
  * cc1 emits each table's names in reverse, the long ones into .rdata (which starts
  * with them), the short ones into .sdata.  */
 /* .bss */
-static SpriteEntry mInterfaceSprites[64]; /* interface sprites */
+static EGSSprite mInterfaceSprites[64]; /* interface sprites */
 static EGSTexture mBreathTextures[16];
 static EGSTexture mVapourTextures[8];
 static EGSTexture mExplosionTextures[12];
@@ -93,8 +88,7 @@ static s32 mSpriteUnused = 0; /* unreferenced */
 
 s32 EGSHogGetBlockByName(void *hog, char *name, EGSTexture *tex);
 void InterfaceHealthMeterTexture(EGSTexture *tex);
-void EGSListRemove(EGSListNode **list, EGSListNode *node);
-void EGSDisplayDeleteSprite(void *display, SpriteEntry *sprite);
+s32 EGSDisplayDeleteSprite(EGSCamera *camera, EGSSprite *sprite);
 
 u8 SpriteInitTextureRam(void *hog, char *name, EGSTexture *tex)
 {
@@ -106,12 +100,12 @@ u8 SpriteInitTextureRam(void *hog, char *name, EGSTexture *tex)
     return ok;
 }
 
-void SpriteCreateMulti(SpriteMulti *multi, s32 n, SpriteEntry *sprites)
+void SpriteCreateMulti(SpriteMulti *multi, s32 n, EGSSprite *sprites)
 {
     ScreenPos pos;
-    SpriteEntry *t = sprites;
+    EGSSprite *t = sprites;
     s32 k = n;
-    SpriteEntry *s = sprites;
+    EGSSprite *s = sprites;
     s32 i = n;
 
     multi->x = multi->y = 0;
@@ -120,7 +114,7 @@ void SpriteCreateMulti(SpriteMulti *multi, s32 n, SpriteEntry *sprites)
         EGSListAdd(&multi->sprites, s++);
     }
     while (--k != -1) {
-        EGSTextureGetSpriteXY(&t++->gs, &pos.x);
+        EGSTextureGetSpriteXY(t++, &pos.x);
         multi->x += pos.x - POSITION.offx;
         multi->y += pos.y - POSITION.offy;
     }
@@ -140,36 +134,36 @@ void SpriteSetMultiXY(SpriteMulti *multi, s32 x, s32 y)
     EGSListNode *node = multi->sprites;
     s32 dx = x - multi->x;
     s32 dy = y - multi->y;
-    SpriteEntry *sprite;
+    EGSSprite *sprite;
 
     while (node != NULL) {
         sprite = node->data;
-        sprite->gs.x += dx;
-        sprite->gs.y += dy;
+        sprite->x += dx;
+        sprite->y += dy;
         node = node->next;
     }
     multi->x = x;
     multi->y = y;
 }
 
-void SpriteShowMulti(u8 *display, SpriteMulti *multi)
+void SpriteShowMulti(EGSCamera *camera, SpriteMulti *multi)
 {
     EGSListNode *node = multi->sprites;
-    SpriteEntry *sprite;
+    EGSSprite *sprite;
 
     while (node != NULL) {
         sprite = node->data;
-        sprite->node = EGSListAdd((EGSListNode **)(display + 0x90), sprite);
+        sprite->node = EGSListAdd(&camera->sprites, sprite);
         node = node->next;
     }
 }
 
-void SpriteHideMulti(void *display, SpriteMulti *multi)
+void SpriteHideMulti(EGSCamera *camera, SpriteMulti *multi)
 {
     EGSListNode *node = multi->sprites;
 
     while (node != NULL) {
-        EGSDisplayDeleteSprite(display, node->data);
+        EGSDisplayDeleteSprite(camera, node->data);
         node = node->next;
     }
 }
@@ -194,46 +188,46 @@ void SpriteRecenterMulti(SpriteMulti *multi)
 }
 
 /* Lays out a row of 1-5 sprites centred on (x, y). */
-void SpriteSuperSetXY(SpriteEntry *s, s32 count, s32 x, s32 y)
+void SpriteSuperSetXY(EGSSprite *s, s32 count, s32 x, s32 y)
 {
     s32 half;
 
     if (count == 2) {
-        s[0].gs.x = x - s[0].gs.w / 2;
-        s[0].gs.y = y;
-        s[1].gs.x = x + s[1].gs.w / 2;
-        s[1].gs.y = y;
+        s[0].x = x - s[0].w / 2;
+        s[0].y = y;
+        s[1].x = x + s[1].w / 2;
+        s[1].y = y;
     } else if (count == 3) {
-        half = s[1].gs.w / 2;
-        s[0].gs.x = x - s[0].gs.w / 2 - half;
-        s[0].gs.y = y;
-        s[1].gs.x = x;
-        s[1].gs.y = y;
-        s[2].gs.x = x + s[2].gs.w / 2 + half;
-        s[2].gs.y = y;
+        half = s[1].w / 2;
+        s[0].x = x - s[0].w / 2 - half;
+        s[0].y = y;
+        s[1].x = x;
+        s[1].y = y;
+        s[2].x = x + s[2].w / 2 + half;
+        s[2].y = y;
     } else if (count == 1) {
-        s[0].gs.x = x;
-        s[0].gs.y = y;
+        s[0].x = x;
+        s[0].y = y;
     } else if (count == 4) {
-        s[0].gs.x = x - s[0].gs.w / 2 - s[1].gs.w;
-        s[0].gs.y = y;
-        s[1].gs.x = x - s[1].gs.w / 2;
-        s[1].gs.y = y;
-        s[2].gs.x = x + s[2].gs.w / 2;
-        s[2].gs.y = y;
-        s[3].gs.x = s[2].gs.w + (x + s[3].gs.w / 2);
-        s[3].gs.y = y;
+        s[0].x = x - s[0].w / 2 - s[1].w;
+        s[0].y = y;
+        s[1].x = x - s[1].w / 2;
+        s[1].y = y;
+        s[2].x = x + s[2].w / 2;
+        s[2].y = y;
+        s[3].x = s[2].w + (x + s[3].w / 2);
+        s[3].y = y;
     } else if (count == 5) {
-        s[0].gs.x = x - s[0].gs.w / 2 - s[1].gs.w - s[2].gs.w / 2;
-        s[0].gs.y = y;
-        s[1].gs.x = x - s[1].gs.w / 2 - s[2].gs.w / 2;
-        s[1].gs.y = y;
-        s[2].gs.x = x;
-        s[2].gs.y = y;
-        s[3].gs.x = x + s[3].gs.w / 2 + s[2].gs.w / 2;
-        s[3].gs.y = y;
-        s[4].gs.x = s[3].gs.w + (x + s[2].gs.w / 2) + s[4].gs.w / 2;
-        s[4].gs.y = y;
+        s[0].x = x - s[0].w / 2 - s[1].w - s[2].w / 2;
+        s[0].y = y;
+        s[1].x = x - s[1].w / 2 - s[2].w / 2;
+        s[1].y = y;
+        s[2].x = x;
+        s[2].y = y;
+        s[3].x = x + s[3].w / 2 + s[2].w / 2;
+        s[3].y = y;
+        s[4].x = s[3].w + (x + s[2].w / 2) + s[4].w / 2;
+        s[4].y = y;
     }
 }
 
@@ -241,7 +235,7 @@ u8 SpriteSetupInterface(void *hog)
 {
     EGSTexture tex;
     SpriteColor color;
-    SpriteEntry *sprite;
+    EGSSprite *sprite;
     u8 ok;
     s32 i;
 
@@ -252,20 +246,20 @@ u8 SpriteSetupInterface(void *hog)
                 ok = 0;
             }
             sprite = &mInterfaceSprites[i];
-            if (EGSTextureCreateSprite(&tex, &sprite->gs, 0x80, 0x80, 0, 0) != 0) {
+            if (EGSTextureCreateSprite(&tex, sprite, 0x80, 0x80, 0, 0) != 0) {
                 ok = 0;
             }
             color = mSpriteWhite;
-            sprite->gs.r = color.r;
-            sprite->gs.g = color.g;
-            sprite->gs.b = color.b;
+            sprite->r = color.r;
+            sprite->g = color.g;
+            sprite->b = color.b;
             if (i == 0) {
                 InterfaceHealthMeterTexture(&tex);
             }
             if (i >= 44) {
-                EGSTextureSetSpriteTransparency(&sprite->gs, 0);
+                EGSTextureSetSpriteTransparency(sprite, 0);
             } else {
-                EGSTextureSetSpriteTransparency(&sprite->gs, 4);
+                EGSTextureSetSpriteTransparency(sprite, 4);
             }
         }
     }
@@ -293,7 +287,7 @@ u8 SetupMultiTextures(void *hog, s16 count, SpriteGroup *groups)
     return ok;
 }
 
-SpriteEntry *SpriteGet(s32 i)
+EGSSprite *SpriteGet(s32 i)
 {
     return &mInterfaceSprites[i];
 }
