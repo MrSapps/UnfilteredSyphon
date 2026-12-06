@@ -36,3 +36,6 @@ See [docs/psyq_build.md](docs/psyq_build.md).
 - `tools/psyq_check_tu.py <tu>` - compile one TU with ccpsx and compare its sections
 - `tools/nonmatch.py` / `tools/unnonmatch.py` / `tools/put_c.py` - NON_MATCHING wrappers
 - `tools/m2c.sh <tu> <function>` - m2c decompilation with the project's headers as context
+- `tools/sym_widths.py <tu>` - load/store widths an asm TU uses per symbol (to pick C types)
+- `tools/data_owner.py <tu>` - the data addresses a TU's code touches
+- `tools/gen_ovl_yaml.py` - regenerate `config/ovl/*.yaml` from `orig/siphon.map`
