@@ -15,13 +15,8 @@
 #include "terrain.h"
 #include "egsdisp.h"
 
-/* Script camera position slot (mGameCam.slots), 0x14 bytes. */
-typedef struct GameCamSlot {
-    /* 0x00 */ s32 mode; /* -1 when free */
-    /* 0x04 */ VECTOR pos;
-} GameCamSlot;
-
-/* Camera shake (GameCameraShakeStart), 0x44 bytes, five slots. */
+/* Camera shake (GameCameraShakeStart), 0x44 bytes, five slots.
+ * cave.c still has its own copy, so it is not in gamecam.h yet. */
 typedef struct GameCamShake {
     /* 0x00 */ u8 active;
     /* 0x04 */ s32 magnitude; /* <0: until stopped */
@@ -33,7 +28,6 @@ typedef struct GameCamShake {
 } GameCamShake;
 
 #define GAMECAM_SHAKE_MAX 5
-#define GAMECAM_SLOT_MAX 4
 
 /* Per-mode settings (mGameCamModeInfo), 0x3C bytes. */
 typedef struct GameCamModeInfo {
@@ -116,15 +110,6 @@ typedef struct GameCamXATable {
     /* 0x04 */ s16 tracks[32]; /* -1 terminated */
 } GameCamXATable;
 
-/* Level data header (gLevData), as far as this file goes. */
-typedef struct GameCamLevData {
-    /* 0x00 */ u8 unk00[0x54];
-    /* 0x54 */ s16 scrimSrcX; /* VRAM of the scrim texture, 0: no scrolling */
-    /* 0x56 */ s16 scrimSrcY;
-    /* 0x58 */ s16 scrimDstX; /* VRAM scratch column for the scroll */
-    /* 0x5A */ s16 scrimDstY;
-} GameCamLevData;
-
 /* A collision polygon (friendly.c's CollisionFace, collision.c's CollPoly). */
 typedef struct GameCamPoly {
     /* 0x00 */ s32 count; /* vertices */
@@ -186,11 +171,6 @@ typedef struct GameCamPathState {
     u8 reachedEnd;
 } GameCamPathState;
 
-/* Object types the script camera handles */
-#define GOBJ_TYPE_CAMERA 8        /* script camera: eye moves along its path */
-#define GOBJ_TYPE_CAMERA_TARGET 9 /* what a script camera watches (its refId) */
-#define GOBJ_TYPE_SCRIPT_XA 0x5D  /* pathStart holds the XA track to play */
-
 /* GameSysJoystickSetMode mode when no camera mode asks for one */
 #define GAMECAM_JOYSTICK_MODE_DEFAULT 5
 
@@ -209,7 +189,7 @@ void SysExeTickQueueTimer(void (*fn)(), s32 ticks, void *arg);
 void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR *pos);
 void EGSDisplayDeletePoly(void *display, void *poly);
 void EGSDisplayAddPoly(void *display, void *poly);
-extern GameCamLevData *gLevData;
+extern LevelData *gLevData;
 extern GameCamPMI mPMI[GAMECAM_PMI_COUNT];
 extern GameCamRect mPMIRect[GAMECAM_PMI_COUNT];
 void SetDrawMove(void *p, GameCamRect *rect, int x, int y);

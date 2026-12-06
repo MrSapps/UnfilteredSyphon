@@ -96,19 +96,6 @@ typedef struct InitRuntime {
 #define ENTER_LEVEL 2     /* load the level */
 #define ENTER_RESTART 3   /* restart the loaded level */
 
-/* CAS action (cas.c's CASAction): flags applied when an animation sequence runs it. */
-typedef struct CASAction {
-    /* 0x00 */ u8 hasEvents;
-    /* 0x04 */ u32 setFlags;
-    /* 0x08 */ u32 clearFlags;
-    /* 0x0C */ u32 setFlags2;
-    /* 0x10 */ u32 clearFlags2;
-    /* 0x14 */ u8 doneCall; /* run the anim set's onDone */
-    /* 0x15 */ u8 donePost; /* post the anim set's doneMsg */
-    /* 0x18 */ u32 doneEvent; /* animation event that finishes the action */
-    /* 0x1C */ void (*events)(); /* event list (playcas.c iCallback* tables) */
-} CASAction; /* size 0x20 */
-
 void InterfaceAnimate(void);
 void EGSDisplaySort(s32 arg0, s32 arg1);
 void TextSetStringIntensity(u16 str, s32 r, s32 g, s32 b);
@@ -260,17 +247,6 @@ typedef struct InitModelInfo {
     /* 0x10 */ s32 xmodel;
 } InitModelInfo; /* size 0x14 */
 
-/* NPC generator (npc.c's NPCGenerator) */
-typedef struct NPCGenerator {
-    /* 0x00 */ u16 flags;
-    /* 0x02 */ u16 objFlags;
-    /* 0x04 */ u8 numPaths;
-    /* 0x05 */ u8 numVariants;
-    /* 0x06 */ u8 pad06[2];
-    /* 0x08 */ s32 *paths;
-    /* 0x0C */ u8 *models; /* model index per variant */
-} NPCGenerator; /* size 0x10 */
-
 typedef struct InitActivationList {
     /* 0x00 */ s32 count;
     /* 0x04 */ s32 *ids;
@@ -281,7 +257,6 @@ extern WorldBin *gWorldBin;
 extern s32 gNumSectors;
 extern s32 gLevelUniqueGameObjCount;
 extern s32 gNPCGeneratorCount;
-extern NPCGenerator *generatorInfo;
 extern InitActivationList *objActivationList;
 extern InitActivationList *generatorActivationList;
 
@@ -1673,7 +1648,7 @@ void InitAnimStruct(CASAction *slots, s32 count) {
         slots[i].clearFlags2 = 0;
         slots[i].setFlags = 0;
         slots[i].clearFlags = 0;
-        slots[i].doneEvent = 0;
+        slots[i].done.event = 0;
         slots[i].events = 0;
     }
 }
@@ -1688,7 +1663,7 @@ extern CASAction gCASAnimInfo[];
  *   first constant-address store of that block is cas[0], sym+0, and the later .hasEvents run stays s0-relative).
  * - c1/c2/p4 are born before the barrier so sched2 places consts, la and sb83 in the original order; the
  *   empty asm uses of c1/c2 raise their local-alloc priority above const 2 (a1/a3 vs a2).
- * - cas[75].doneCall follows its own barrier (it is the barrier insn, so it schedules first).
+ * - cas[75].done.call follows its own barrier (it is the barrier insn, so it schedules first).
  * - [138].setFlags2 = 8 before unk1C: li 8 gets the higher sched1 LUID, so sched2 emits it before la WK. */
 /* Sets up the per-animation callbacks and timing of the CAS animation table. */
 void CASAnimInit(void) {
@@ -1767,8 +1742,8 @@ void CASAnimInit(void) {
     cas[16] = gCASAnimInfo[125];
     gCASAnimInfo[53].hasEvents = 1;
     gCASAnimInfo[122].hasEvents = 1;
-    cas[122].doneCall = 1;
-    cas[122].doneEvent = 0x80000000;
+    cas[122].done.call = 1;
+    cas[122].done.event = 0x80000000;
     cas[122].setFlags = 0x80000;
     cas[122].clearFlags = 0x80000;
     cas[122].setFlags2 = 6;
@@ -1777,9 +1752,9 @@ void CASAnimInit(void) {
     gCASAnimInfo[75].hasEvents = 1;
     do {
     } while (0);
-    cas[75].doneCall = 1;
+    cas[75].done.call = 1;
     cas[75].setFlags = 0x80000;
-    cas[75].doneEvent = 0x80000000;
+    cas[75].done.event = 0x80000000;
     cas[75].clearFlags = 0x180000;
     cas[75].setFlags2 = 6;
     cas[75].clearFlags2 = 6;
@@ -1793,16 +1768,16 @@ void CASAnimInit(void) {
     gCASAnimInfo[128].hasEvents = 1;
     cas[128].setFlags = 0x8000008;
     cas[128].clearFlags = 0x8000000;
-    cas[128].doneCall = 1;
-    cas[128].doneEvent = 0x80000000;
+    cas[128].done.call = 1;
+    cas[128].done.event = 0x80000000;
     cas[129] = gCASAnimInfo[128];
     gCASAnimInfo[108].hasEvents = 1;
     cas[108].setFlags = 0x4000008;
     cas[108].clearFlags = 0x4000008;
     cas[108].setFlags2 = 2;
     cas[108].clearFlags2 = 2;
-    cas[108].doneCall = 1;
-    cas[108].doneEvent = 0x80000000;
+    cas[108].done.call = 1;
+    cas[108].done.event = 0x80000000;
     cas[109] = gCASAnimInfo[108];
     gCASAnimInfo[132].hasEvents = 1;
     cas[132].setFlags = 0x80;
@@ -1818,15 +1793,15 @@ void CASAnimInit(void) {
     cas[84].events = iCallbackPul8;
     cas[83].setFlags = c1;
     cas[83].clearFlags = c2;
-    cas[83].doneEvent = 0x80000000;
-    cas[83].doneCall = 1;
+    cas[83].done.event = 0x80000000;
+    cas[83].done.call = 1;
     cas[84].hasEvents = 1;
     cas[84].setFlags = c1;
     cas[84].clearFlags = c2;
     __asm__("" : : "r"(c1), "r"(c2));
     }
-    cas[84].doneEvent = 0x80000000;
-    cas[84].doneCall = 1;
+    cas[84].done.event = 0x80000000;
+    cas[84].done.call = 1;
     cas[0].hasEvents = 1;
     cas[0].events = iCallbackClimbA;
     cas[0].setFlags2 = 2;
@@ -1884,8 +1859,8 @@ void CASAnimInit(void) {
     cas[127].clearFlags2 = 0x22;
     cas[127].setFlags = 0x1000000;
     cas[127].clearFlags = 0x1000000;
-    cas[127].doneCall = 1;
-    cas[127].doneEvent = 0x80000000;
+    cas[127].done.call = 1;
+    cas[127].done.event = 0x80000000;
     cas[127].events = iCallbackReloadSnd_STRLD1B;
     cas[141] = gCASAnimInfo[127];
     cas[141].events = iCallbackReloadSnd_WK1RLD_WK2RLD;
@@ -1929,14 +1904,14 @@ void CASAnimInit(void) {
     cas[110].setFlags = 0x20000;
     cas[110].events = iCallbackShimL;
     cas[110].clearFlags = 0x20000;
-    cas[110].doneEvent = 0x80000000;
-    cas[110].doneCall = 1;
+    cas[110].done.event = 0x80000000;
+    cas[110].done.call = 1;
     gCASAnimInfo[111].hasEvents = 1;
     cas[111].setFlags = 0x20000;
     cas[111].clearFlags = 0x20000;
     cas[111].events = iCallbackShimR;
-    cas[111].doneEvent = 0x80000000;
-    cas[111].doneCall = 1;
+    cas[111].done.event = 0x80000000;
+    cas[111].done.call = 1;
     gCASAnimInfo[138].hasEvents = 1;
     cas[138].setFlags2 = 8;
     cas[138].events = iCallbackWK;
@@ -1950,9 +1925,9 @@ void CASAnimInit(void) {
     cas[1].setFlags2 = 8;
     cas[1].clearFlags2 = 8;
     gCASAnimInfo[26].hasEvents = 1;
-    cas[26].doneEvent = 0x80000000;
-    cas[26].doneCall = 1;
-    cas[26].donePost = 1;
+    cas[26].done.event = 0x80000000;
+    cas[26].done.call = 1;
+    cas[26].done.post = 1;
     cas[26].events = iCallbackDeathCamGunshot;
     cas[27] = gCASAnimInfo[26];
     cas[28] = gCASAnimInfo[26];
@@ -1976,16 +1951,16 @@ void CASAnimInit(void) {
     cas[39] = gCASAnimInfo[26];
     cas[34] = gCASAnimInfo[26];
     gCASAnimInfo[134].hasEvents = 1;
-    cas[134].doneCall = 1;
-    cas[134].doneEvent = 0x80000000;
+    cas[134].done.call = 1;
+    cas[134].done.event = 0x80000000;
     cas[135] = gCASAnimInfo[134];
     gCASAnimInfo[52].hasEvents = 1;
-    cas[52].doneCall = 1;
-    cas[52].doneEvent = 0x80000000;
+    cas[52].done.call = 1;
+    cas[52].done.event = 0x80000000;
     cas[52].events = iCallbackKIKDR;
     gCASAnimInfo[87].hasEvents = 1;
-    cas[87].donePost = 1;
-    cas[87].doneEvent = 0x80000000;
+    cas[87].done.post = 1;
+    cas[87].done.event = 0x80000000;
     cas[88] = gCASAnimInfo[87];
     gCASAnimInfo[133].hasEvents = 1;
     cas[133].events = iCallbackSurrender;

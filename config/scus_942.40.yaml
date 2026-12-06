@@ -291,12 +291,12 @@ segments:
       - { type: .bss, vram: 0x80111EB8, name: game }
       - { type: .bss, vram: 0x80112D40, name: camera }
       - { type: .bss, vram: 0x80112DD0, name: gamecam }
-      - { type: bss, vram: 0x80113D88, name: bss_80113D88 }
+      - { type: .bss, vram: 0x80113D88, name: player }
       - { type: .bss, vram: 0x80115638, name: cas }
       - { type: .bss, vram: 0x801156D8, name: sniper }
       - { type: .bss, vram: 0x80115760, name: sprite }
       - { type: .bss, vram: 0x80117490, name: interface }
-      - { type: bss, vram: 0x80118A58, name: bss_80118A58 }
+      - { type: .bss, vram: 0x80118A58, name: weapon }
       - { type: .bss, vram: 0x80118FC0, name: particle }
       - { type: .bss, vram: 0x8011D1D0, name: npc }
       - { type: .bss, vram: 0x8011E8D8, name: damage }

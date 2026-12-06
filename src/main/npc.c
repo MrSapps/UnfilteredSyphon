@@ -33,28 +33,15 @@ typedef struct NPCXALines {
     /* 0x5 */ u8 pad[3];
 } NPCXALines;
 
-/* MoveInfo fields not in gobj.h yet */
-typedef struct NPCMove {
-    /* 0x00 */ u8 unk00[0x40];
-    /* 0x40 */ VECTOR unk40; /* position */
-    /* 0x50 */ VECTOR unk50; /* 20.12 fixed point offset */
-    /* 0x60 */ u8 unk60[0x60];
-    /* 0xC0 */ VECTOR rot; /* facing angles (vy is the yaw) */
-    /* 0xD0 */ u8 unkD0[0xD8];
-    /* 0x1A8 */ struct NPCPathCtrl *pathCtrl; /* mNPCPathCtrls[slot] */
-} NPCMove;
-
-/* Scripted path movement (mNPCPathCtrls[], 0x128 bytes each) */
-typedef struct NPCPathCtrl {
+/* MoveInfo.charMove (movement.c CharacterMovement, 0x128 bytes): the fields used here */
+struct CharacterMovement {
     /* 0x00 */ u8 unk00[0x44];
-    /* 0x44 */ u8 active;
-    /* 0x48 */ VECTOR from;
-    /* 0x58 */ VECTOR to;
+    /* 0x44 */ u8 pathActive; /* walk from pathFrom to pathTo */
+    /* 0x48 */ VECTOR pathFrom;
+    /* 0x58 */ VECTOR pathTo;
     /* 0x68 */ u8 unk68[0xC0];
-} NPCPathCtrl; /* size 0x128 */
+}; /* size 0x128 */
 
-#define NPC_MOVE(obj) ((NPCMove *)(obj)->move)
-#define MOVE_ROT(m) (((NPCMove *)(m))->rot)
 #define FIX_TO_INT(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
 
 /* Path point actions (mPointActions[], indexed by the point's action kind). */
@@ -62,32 +49,26 @@ typedef struct PointAction {
     /* 0x0 */ s16 casAction; /* CAS action to request, 0 for none */
     /* 0x2 */ s16 pad;
     /* 0x4 */ void (*func)(Gobj *obj);
-    /* 0x8 */ s32 unk8;
+    /* 0x8 */ s32 unused; /* always 0 */
 } PointAction;
 
-/* Line of sight hit, see gtegeo.c */
+/* Line of sight hit (cobj.c LOSHit) */
 typedef struct LOSHitOwner {
     /* 0x00 */ u8 unk00[0x14];
     /* 0x14 */ u16 id; /* gameObjectsInfo index in the low 10 bits */
 } LOSHitOwner;
 
 typedef struct LOSHit {
-    /* 0x00 */ u8 unk00[8];
-    /* 0x08 */ s32 type; /* 1: game object, 2: window */
-    /* 0x0C */ u8 unk0C[0x3C];
+    /* 0x00 */ s32 unk00;
+    /* 0x04 */ u32 z;
+    /* 0x08 */ s32 type; /* 0: terrain, 1: game object, 2: window */
+    /* 0x0C */ void *box;
+    /* 0x10 */ VECTOR normal;
+    /* 0x20 */ VECTOR point;
+    /* 0x30 */ u8 unk30[0x18];
     /* 0x48 */ LOSHitOwner *owner;
+    /* 0x4C */ s32 *face; /* bits 16-21: surface damage fx */
 } LOSHit;
-
-/* Generator table entry (generatorInfo[], 0x10 bytes). */
-typedef struct NPCGenerator {
-    /* 0x0 */ u16 flags; /* 0x7FF: count, 0x3800: ?, 0x4000: enabled */
-    /* 0x2 */ u16 objFlags; /* GameObjectInfo flags for the NPCs, low 5 bits: kind */
-    /* 0x4 */ u8 numPaths;
-    /* 0x5 */ u8 numVariants; /* number of variants */
-    /* 0x6 */ u8 pad06[2];
-    /* 0x8 */ s32 *paths;
-    /* 0xC */ u8 *models; /* model index per variant */
-} NPCGenerator;
 
 #define NPC_SLOTS 6
 
@@ -143,7 +124,7 @@ static VECTOR mSpawnPoint; /* generator spawn point */
 static VECTOR mSpawnPointScreen; /* ... on screen */
 static TargetInfo mNPCTargets[NPC_SLOTS];
 static MoveInfo mNPCMoves[NPC_SLOTS];
-static NPCPathCtrl mNPCPathCtrls[NPC_SLOTS];
+static struct CharacterMovement mNPCCharMoves[NPC_SLOTS];
 static s32 mNPCShotTick[NPC_SLOTS];
 static VECTOR mPCPos; /* player position as seen by NPCs */
 static VECTOR mNPCPos; /* current NPC's position (y up) */
@@ -165,14 +146,6 @@ s16 npcGrenadeThrowerID;
 u16 grenadeWeaponRestore;
 u16 npcNumGenerators;
 
-/* Level data header, see level.c */
-typedef struct NPCLevelData {
-    /* 0x00 */ u8 unk00[0x52];
-    /* 0x52 */ s16 maxActiveNPCs;
-    /* 0x54 */ u8 unk54[0x2C];
-    /* 0x80 */ u8 sectorAdj[1][15]; /* neighbouring sectors per sector */
-} NPCLevelData;
-
 /* Generators to try per terrain sector (generatorActivationList[]) */
 typedef struct NPCGenActivation {
     /* 0x0 */ s32 count;
@@ -182,7 +155,7 @@ typedef struct NPCGenActivation {
 /* NPCGenerator.flags as bitfields */
 typedef struct NPCGenBits {
     u16 count : 11;
-    u16 unk11 : 3;
+    u16 unused : 3; /* cleared by NPCEnableGenerator */
     u16 enabled : 1;
     u16 perm : 1;
 } NPCGenBits;
@@ -194,14 +167,14 @@ extern NPCGenActivation *generatorActivationList;
 static inline void *TerrGetSector(s32 id) {
     return (id < gTerrSectorCount && id >= 0) ? (u8 *)gTerrSector + id * 0x3C : NULL;
 }
-extern NPCLevelData *gLevData;
+extern LevelData *gLevData;
 extern u8 gPlayerOnFireFlag;
 
 /* Point action script step, 0x14 bytes */
 typedef struct NPCScriptStep {
     /* 0x00 */ s16 kind; /* index into mPointActions */
     /* 0x02 */ s16 duration;
-    /* 0x04 */ s16 unk04;
+    /* 0x04 */ s16 randomTime; /* mask: rand() & randomTime extra ticks */
     /* 0x06 */ u16 moveMode;
     /* 0x08 */ s16 shoot;
 } NPCScriptStep; /* size 0xA */
@@ -217,10 +190,10 @@ extern s32 gPlayerFlashlight;
 
 /* Weapon an NPC carries, 0 for none (GameObjectInfo+0x24); f is a scratch s32 */
 #define NPC_WEAPON(id, f)                                                              \
-    (*(u8 *)&gameObjectsInfo[id].flags24 != 0                                          \
-         ? *(u8 *)&gameObjectsInfo[id].flags24                                         \
+    (GOBJ_INFO_WEAPON(&gameObjectsInfo[id]) != 0                                          \
+         ? GOBJ_INFO_WEAPON(&gameObjectsInfo[id])                                         \
          : ((f = GOBJ_INFO_WORD(&gameObjectsInfo[id]) & GOBJ_INFO_WEAPON_KIND) != GOBJ_INFO_GRENADES ? (f == GOBJ_INFO_GAS_GRENADES ? 20 : 0) : 19))
-extern s32 D_801457A4;
+extern VECTOR chopperPos; /* chopper.ovl common */
 
 /* What a generated NPC was made from (genData[id - first generator NPC]) */
 typedef struct NPCGenRecord {
@@ -235,7 +208,6 @@ extern LOSHit *losHitsSorted[];
 extern u32 losSortedCount;
 
 extern s32 npcList[NPC_SLOTS]; /* object id per slot, -1 when free */
-extern NPCGenerator *generatorInfo;
 extern VECTOR grenadePos;
 extern u8 iAnimationArray[];
 extern u8 bone[][4]; /* fire bones */
@@ -418,6 +390,7 @@ void NPCRestore(s32 id, u8 awareness, s32 flags, u8 point);
 extern void (*gObjectInteractionCallback)();
 void AnimateGobjRequestAim(Gobj *obj, VECTOR *pos, s32 arg2, s32 arg3);
 s32 NPCPickHostageTarget(s32 id, s32 release);
+void TargetInitGobj(Gobj *obj, TargetInfo *target, s32 kind, u8 level);
 void TargetAcquire(Gobj *obj, s32 arg1);
 s32 TargetViewConeCheck(s16 id, VECTOR *from, VECTOR *dir, s32 range, s32 cone, VECTOR *eye);
 void NPCListAdd(Gobj *obj);
@@ -428,7 +401,6 @@ void WeaponReplace(Gobj *obj);
 s32 NPCGenerate(s32 genIdx);
 void EGSAnimHMDLinkModel(GameObjectAnim *anim, s32 model);
 void NPCGobjInit(Gobj *obj);
-void TargetInitGobj(Gobj *obj, TargetInfo *target, s32 arg2, s32 arg3);
 void MovementGobjInit(Gobj *obj, s32 arg1, s32 arg2, s32 arg3, s32 arg4);
 void MovementGobjInitCAS(Gobj *obj, s32 arg1, s32 arg2, s32 arg3, s32 arg4, s32 arg5, s32 arg6);
 void PhysicsGobjBasicInit(Gobj *obj, s32 arg1, s32 arg2);
@@ -666,7 +638,7 @@ s32 NPCPickHostageTarget(s32 id, s32 release) {
     s32 ref;
     s32 flags;
 
-    if (*(u8 *)&gameObjectsInfo[obj->id].flags24 != 0
+    if (GOBJ_INFO_WEAPON(&gameObjectsInfo[obj->id]) != 0
         || ((flags = GOBJ_INFO_WORD(&gameObjectsInfo[obj->id])) & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GRENADES || (flags & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GAS_GRENADES) {
         hostage = obj;
         mActiveNPCId = id;
@@ -1018,10 +990,10 @@ void NPCGobjInit(Gobj *obj) {
     w = NPC_WEAPON(obj->id, f);
     t = gWeaponInfo[w].clipSize;
     npc->burstShots = 0;
-    npc->restoreTick = 0;
+    npc->lastShotTick = 0;
     npc->shots = t;
     if (obj->id == gPlayerOffset || (GOBJ_INFO_WORD(&gameObjectsInfo[obj->id]) & GOBJ_INFO_FLAK_JACKET)) {
-        if (GOBJ_TYPE(obj->id) != 2) {
+        if (GOBJ_TYPE(obj->id) != GOBJ_TYPE_NPC_BOSS) {
             obj->healthInfo->armor = 600;
         } else {
             obj->healthInfo->armor = 2400;
@@ -1049,13 +1021,13 @@ void NPCGobjInit(Gobj *obj) {
     npc->groundY = pos.vy;
     npc->pointStance = (u8)mPath->flags >> 4;
     obj->anim->unk00[0xB] &= ~0x20;
-    if ((GOBJ_INFO_WORD(&gameObjectsInfo[obj->id]) & GOBJ_INFO_DISABLED) && (GOBJ_TYPE(obj->id) != 0x5C || gSysInfo.level != LEVEL_WHOUSE)) {
+    if ((GOBJ_INFO_WORD(&gameObjectsInfo[obj->id]) & GOBJ_INFO_DISABLED) && (GOBJ_TYPE(obj->id) != GOBJ_TYPE_SUBJECT || gSysInfo.level != LEVEL_WHOUSE)) {
         obj->flags23 |= GOBJ_FLAG23_DISABLED;
     } else {
         obj->flags23 &= ~GOBJ_FLAG23_DISABLED;
     }
     npc->xaTimer = rand() | 0xC0;
-    if (GOBJ_TYPE(obj->id) != 0x3C) {
+    if (GOBJ_TYPE(obj->id) != GOBJ_TYPE_BOSS) {
         PlayerCASInit(obj, gWeaponInfo[NPC_WEAPON(obj->id, f)].holdType);
     }
     npc->casAction = 0;
@@ -1095,10 +1067,10 @@ void NPCGobjInit(Gobj *obj) {
             NPCSetAwarenessLevel(obj, level - 1, 1, 0);
         }
     }
-    if ((gSysInfo.level == LEVEL_CHURCH || gSysInfo.level == LEVEL_CHURCH2) && GOBJ_TYPE(obj->id) == 0x5C) {
+    if ((gSysInfo.level == LEVEL_CHURCH || gSysInfo.level == LEVEL_CHURCH2) && GOBJ_TYPE(obj->id) == GOBJ_TYPE_SUBJECT) {
         npc->voice = 9;
     }
-    if (GOBJ_TYPE(obj->id) == 0x65) {
+    if (GOBJ_TYPE(obj->id) == GOBJ_TYPE_SCIENTIST) {
         npc->voice = 10;
     }
 }
@@ -1209,7 +1181,7 @@ s32 npcRequestKneel(Gobj *obj) {
     NPC *npc = (obj)->npc;
     s32 ok = 0;
 
-    if (!(cas->flags & 0x80) && cas->active != 2 && npc->nameMsgId >= 11 && GOBJ_TYPE(obj->id) != 0x5C
+    if (!(cas->flags & 0x80) && cas->active != 2 && npc->nameMsgId >= 11 && GOBJ_TYPE(obj->id) != GOBJ_TYPE_SUBJECT
         && !npcGrenadeLandedCheck && !(npc->flags & NPC_FLAG_KNEEL_REQUESTED) && obj->target->targetId >= 0) {
         CASRequestAction(obj->id, 0xA);
         ok = 1;
@@ -1222,7 +1194,7 @@ s32 npcRequestKneelRelease(Gobj *obj) {
     NPC *npc = (obj)->npc;
     s32 ok = 0;
 
-    if (obj->cas->active == 2 && GOBJ_TYPE(obj->id) != 0x5C && !(npc->flags & NPC_FLAG_KNEEL_REQUESTED)) {
+    if (obj->cas->active == 2 && GOBJ_TYPE(obj->id) != GOBJ_TYPE_SUBJECT && !(npc->flags & NPC_FLAG_KNEEL_REQUESTED)) {
         CASRequestAction(obj->id, 0xB);
         ok = 1;
         npc->flags |= NPC_FLAG_KNEEL_REQUESTED;
@@ -1388,9 +1360,9 @@ PathPoint *path;
         }
     }
     if (next == cur) {
-        if (GOBJ_TYPE(obj->id) == 0x65 && obj->healthInfo->health < obj->healthInfo->armor && obj->id != gPlayerOffset
+        if (GOBJ_TYPE(obj->id) == GOBJ_TYPE_SCIENTIST && obj->healthInfo->health < obj->healthInfo->armor && obj->id != gPlayerOffset
             && !(GOBJ_INFO_WORD(&gameObjectsInfo[obj->id]) & GOBJ_INFO_FLAK_JACKET)
-            && *(u8 *)&gameObjectsInfo[obj->id].flags24 == 0
+            && GOBJ_INFO_WEAPON(&gameObjectsInfo[obj->id]) == 0
             && (GOBJ_INFO_WORD(&gameObjectsInfo[obj->id]) & GOBJ_INFO_WEAPON_KIND) != GOBJ_INFO_GRENADES
             && (GOBJ_INFO_WORD(&gameObjectsInfo[obj->id]) & GOBJ_INFO_WEAPON_KIND) != GOBJ_INFO_GAS_GRENADES && !(npc->flags & 0x8000000)) {
             CASRequestAction(obj->id, 0x55);
@@ -1455,7 +1427,7 @@ s32 NPCPickNextPoint(Gobj *obj, PathPoint *path, s32 cur) {
     s32 link;
     u32 kind;
 
-    if (npc->awareness == NPC_AWARE_NONE || GOBJ_TYPE(obj->id) == 2) {
+    if (npc->awareness == NPC_AWARE_NONE || GOBJ_TYPE(obj->id) == GOBJ_TYPE_NPC_BOSS) {
         link = path[cur].links[0];
         kind = (path[link].flags & 0xF00) >> 8;
         if (link >= 0 && kind != 1 && kind != 7) {
@@ -1651,7 +1623,7 @@ u8 NPCGetMoveMode(Gobj *obj) {
             EGSGeometry_GetFuzzyDistancePoint2Point(&mNPCPos, &gameObjectsInfo[obj->target->targetId].runtime->move->translation.cur.pos,
                                                     &dist);
         }
-        if (*(u8 *)&gameObjectsInfo[obj->id].flags24 == 0
+        if (GOBJ_INFO_WEAPON(&gameObjectsInfo[obj->id]) == 0
             && ((f = GOBJ_INFO_WORD(&gameObjectsInfo[obj->id])) & GOBJ_INFO_WEAPON_KIND) != GOBJ_INFO_GRENADES && (f & GOBJ_INFO_WEAPON_KIND) != GOBJ_INFO_GAS_GRENADES
             && (dist < 0x1E0 || gObjPlayer->target->threat >= 0xAB8)) {
             mode = 5;
@@ -1683,7 +1655,7 @@ u8 NPCGetMoveMode(Gobj *obj) {
                 }
             }
         }
-        if ((*(u8 *)&gameObjectsInfo[obj->id].flags24 == 0
+        if ((GOBJ_INFO_WEAPON(&gameObjectsInfo[obj->id]) == 0
              && ((f = GOBJ_INFO_WORD(&gameObjectsInfo[obj->id])) & GOBJ_INFO_WEAPON_KIND) != GOBJ_INFO_GRENADES && (f & GOBJ_INFO_WEAPON_KIND) != GOBJ_INFO_GAS_GRENADES)
             || mMoveModeStance < 0) {
             if (mMoveModeStance > 0) {
@@ -1761,7 +1733,7 @@ void NPCPutAllOnRadar(s32 on) {
 }
 
 void NPCSetLOSFirstSeen(Gobj *obj, s32 seen, s32 unused) {
-    if (((obj->target->flags >> 3) & 1) != seen && GOBJ_TYPE(obj->id) != 3) {
+    if (((obj->target->flags >> 3) & 1) != seen && GOBJ_TYPE(obj->id) != GOBJ_TYPE_CHOPPER) {
         if (!gNpcAllOnRadarFlag) {
             if (seen) {
                 if (obj->healthInfo->health > 0) {
@@ -1787,7 +1759,7 @@ void doShootingLogic(Gobj *obj, s32 dist) {
 
     if (obj->target->targetId >= 0 && npc->burstShots == 0) {
         if (obj->id != gPlayerOffset) {
-            if (*(u8 *)&gameObjectsInfo[obj->id].flags24 == 0
+            if (GOBJ_INFO_WEAPON(&gameObjectsInfo[obj->id]) == 0
                 && ((flags = GOBJ_INFO_WORD(&gameObjectsInfo[obj->id])) & GOBJ_INFO_WEAPON_KIND) != GOBJ_INFO_GRENADES && (flags & GOBJ_INFO_WEAPON_KIND) != GOBJ_INFO_GAS_GRENADES) {
                 return;
             }
@@ -1823,6 +1795,7 @@ void doShootingLogic(Gobj *obj, s32 dist) {
             }
             if (shoot) {
                 mult = 3;
+                /* indexed by the object id, not its weapon: probably a bug in the original */
                 if (!gWeaponInfo[obj->id].fireMode) {
                     mult = 1;
                 }
@@ -1924,9 +1897,9 @@ void NPCSwitch(Gobj *obj) {
     Gobj *sw = gameObjectsInfo[switchId].runtime;
 
     if (sw != NULL && !(sw->flags1 & 0x80)) {
-        EGSGeometryFIX_VectorGetAngleFromXZPlane(&(obj)->npc->dir, &MOVE_ROT(obj->move));
-        MOVE_ROT(obj->move).vy = ratan2((obj)->npc->dir.vx, (obj)->npc->dir.vz);
-        MOVE_ROT(obj->move).vz = 0;
+        EGSGeometryFIX_VectorGetAngleFromXZPlane(&(obj)->npc->dir, &obj->move->rotation.next.pos);
+        obj->move->rotation.next.pos.vy = ratan2((obj)->npc->dir.vx, (obj)->npc->dir.vz);
+        obj->move->rotation.next.pos.vz = 0;
         CASRequestAction(obj->id, 0x2F);
         SysPostMessage(MSG_TOGGLE, 3, obj->id, switchId, 0, 0, 0, 0);
         if (gSysInfo.level == LEVEL_CATACOMB && ((obj)->npc->flags & 1)) {
@@ -1940,9 +1913,9 @@ void NPCOpenDoor(Gobj *obj) {
     Gobj *door = gameObjectsInfo[gameObjectsInfo[obj->id].refId].runtime;
 
     if (door != NULL && !(door->flags0 & GOBJ_FLAG0_USED)) {
-        EGSGeometryFIX_VectorGetAngleFromXZPlane(&(obj)->npc->dir, &MOVE_ROT(obj->move));
-        MOVE_ROT(obj->move).vy = ratan2((obj)->npc->dir.vx, (obj)->npc->dir.vz);
-        MOVE_ROT(obj->move).vz = 0;
+        EGSGeometryFIX_VectorGetAngleFromXZPlane(&(obj)->npc->dir, &obj->move->rotation.next.pos);
+        obj->move->rotation.next.pos.vy = ratan2((obj)->npc->dir.vx, (obj)->npc->dir.vz);
+        obj->move->rotation.next.pos.vz = 0;
         CASRequestAction(obj->id, 0x30);
     }
 }
@@ -2010,16 +1983,16 @@ void NPCThrowGrenade(Gobj *obj) {
             mGrenadeGobj[1]->typeData = (GOBJ_INFO_WORD(&gameObjectsInfo[obj->id]) & GOBJ_INFO_WEAPON_KIND) != GOBJ_INFO_GAS_GRENADES ? 19 : 20;
             NPCPathDeltaToAction(mPath, obj, &grenadePos, &npc->dir);
             CASRequestAction(obj->id, 0x3A);
-            npc->restoreTick = gExeTick;
+            npc->lastShotTick = gExeTick;
             NPCSetLOSFirstSeen(obj, 1, 0);
             r = rand();
             npc->shotDelay = gWeaponInfo[obj->id != gPlayerOffset ? NPC_WEAPON(obj->id, f) : gCurrentWeapon].fireDelay + 20 + (r & 0x1F);
             npc->burstShots = 0;
         } else {
-            if ((*(u8 *)&gameObjectsInfo[obj->id].flags24 != 0 ? *(u8 *)&gameObjectsInfo[obj->id].flags24 == 19
+            if ((GOBJ_INFO_WEAPON(&gameObjectsInfo[obj->id]) != 0 ? GOBJ_INFO_WEAPON(&gameObjectsInfo[obj->id]) == 19
                                                                 : (GOBJ_INFO_WORD(&gameObjectsInfo[obj->id]) & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GRENADES)
                 || NPC_WEAPON(obj->id, f) == 20) {
-                *(u8 *)&gameObjectsInfo[obj->id].flags24 = grenadeWeaponRestore;
+                GOBJ_INFO_WEAPON(&gameObjectsInfo[obj->id]) = grenadeWeaponRestore;
             }
             npc->actionTimer = 0;
         }
@@ -2041,9 +2014,9 @@ void NPCRollTowardPath(Gobj *obj) {
         cur.vx = mPath[npc->curPoint].x;
         cur.vy = mPath[npc->curPoint].y;
         cur.vz = mPath[npc->curPoint].z;
-        NPC_MOVE(obj)->pathCtrl->active = 1;
-        NPC_MOVE(obj)->pathCtrl->from = cur;
-        NPC_MOVE(obj)->pathCtrl->to = target;
+        obj->move->charMove->pathActive = 1;
+        obj->move->charMove->pathFrom = cur;
+        obj->move->charMove->pathTo = target;
         npc->actionTimer = 0x7FFF;
         npc->actionPoint = link | 0x80;
         pointActionMoveMode = 5;
@@ -2074,9 +2047,9 @@ void NPCRollAwayFromPath(Gobj *obj) {
         from.vx = mPath[npc->actionPoint].x;
         from.vy = mPath[npc->actionPoint].y;
         from.vz = mPath[npc->actionPoint].z;
-        NPC_MOVE(obj)->pathCtrl->active = 1;
-        NPC_MOVE(obj)->pathCtrl->from = from;
-        NPC_MOVE(obj)->pathCtrl->to = target;
+        obj->move->charMove->pathActive = 1;
+        obj->move->charMove->pathFrom = from;
+        obj->move->charMove->pathTo = target;
         npc->actionTimer = 0x7FFF;
         pointActionMoveMode = 5;
         npc->burstShots = 0;
@@ -2106,12 +2079,12 @@ void NPCNavigateActionPath(Gobj *obj) {
     target.vx = mPath[npc->actionPoint].x;
     target.vy = mPath[npc->actionPoint].y;
     target.vz = mPath[npc->actionPoint].z;
-    off.vx = FIX_TO_INT(NPC_MOVE(obj)->unk50.vx);
-    off.vy = FIX_TO_INT(NPC_MOVE(obj)->unk50.vy);
-    off.vz = FIX_TO_INT(NPC_MOVE(obj)->unk50.vz);
-    pos.vx = NPC_MOVE(obj)->unk40.vx + off.vx;
-    pos.vy = NPC_MOVE(obj)->unk40.vy + off.vy;
-    pos.vz = NPC_MOVE(obj)->unk40.vz + off.vz;
+    off.vx = FIX_TO_INT(obj->move->translation.next.delta.vx);
+    off.vy = FIX_TO_INT(obj->move->translation.next.delta.vy);
+    off.vz = FIX_TO_INT(obj->move->translation.next.delta.vz);
+    pos.vx = obj->move->translation.next.pos.vx + off.vx;
+    pos.vy = obj->move->translation.next.pos.vy + off.vy;
+    pos.vz = obj->move->translation.next.pos.vz + off.vz;
     d.vx = target.vx - pos.vx;
     d.vy = 0;
     d.vz = target.vz - pos.vz;
@@ -2154,9 +2127,9 @@ void NPCStrafeTowardPath(Gobj *obj) {
         cur.vx = mPath[npc->curPoint].x;
         cur.vy = mPath[npc->curPoint].y;
         cur.vz = mPath[npc->curPoint].z;
-        NPC_MOVE(obj)->pathCtrl->active = 1;
-        NPC_MOVE(obj)->pathCtrl->from = cur;
-        NPC_MOVE(obj)->pathCtrl->to = target;
+        obj->move->charMove->pathActive = 1;
+        obj->move->charMove->pathFrom = cur;
+        obj->move->charMove->pathTo = target;
         npc->actionTimer = 0x7FFF;
         npc->actionPoint = link;
         pointActionMoveMode = 5;
@@ -2182,9 +2155,9 @@ void NPCStrafeAwayFromPath(Gobj *obj) {
         from.vx = mPath[npc->actionPoint].x;
         from.vy = mPath[npc->actionPoint].y;
         from.vz = mPath[npc->actionPoint].z;
-        NPC_MOVE(obj)->pathCtrl->active = 1;
-        NPC_MOVE(obj)->pathCtrl->from = from;
-        NPC_MOVE(obj)->pathCtrl->to = target;
+        obj->move->charMove->pathActive = 1;
+        obj->move->charMove->pathFrom = from;
+        obj->move->charMove->pathTo = target;
         npc->actionTimer = 0x7FFF;
         npc->actionPoint = npc->curPoint;
         npc->flags |= 0x10000;
@@ -2289,11 +2262,11 @@ void initPointAction(PathPoint *path, Gobj *obj, s32 kind) {
             }
             npcGrenadeThrowerID = obj->id;
             npc->burstShots = 0;
-            if (!(*(u8 *)&gameObjectsInfo[obj->id].flags24 != 0 ? *(u8 *)&gameObjectsInfo[obj->id].flags24 == 19
+            if (!(GOBJ_INFO_WEAPON(&gameObjectsInfo[obj->id]) != 0 ? GOBJ_INFO_WEAPON(&gameObjectsInfo[obj->id]) == 19
                                                                  : (GOBJ_INFO_WORD(&gameObjectsInfo[obj->id]) & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GRENADES)
                 && NPC_WEAPON(obj->id, f) != 20) {
-                grenadeWeaponRestore = *(u8 *)&gameObjectsInfo[obj->id].flags24;
-                *(u8 *)&gameObjectsInfo[obj->id].flags24
+                grenadeWeaponRestore = GOBJ_INFO_WEAPON(&gameObjectsInfo[obj->id]);
+                GOBJ_INFO_WEAPON(&gameObjectsInfo[obj->id])
                     = (((NPCInfoW *)&gameObjectsInfo[obj->id].flags24)->raw & 0x3000) != 0x2000 ? 19 : 20;
             }
             npc->script = grenade;
@@ -2302,7 +2275,7 @@ void initPointAction(PathPoint *path, Gobj *obj, s32 kind) {
             npc->flags &= ~NPC_FLAG_POINT_ACTION;
             break;
         case 4:
-            if (gSysInfo.level == LEVEL_CATACOMB && GOBJ_TYPE(obj->id) == 0x65) {
+            if (gSysInfo.level == LEVEL_CATACOMB && GOBJ_TYPE(obj->id) == GOBJ_TYPE_SCIENTIST) {
                 npc->flags &= ~NPC_FLAG_POINT_ACTION;
                 (obj)->npc->flags |= 0x1000000;
                 break;
@@ -2339,10 +2312,10 @@ void NPCRandomActions(Gobj *obj) {
     s32 flags;
     s32 r;
 
-    if (GOBJ_TYPE(obj->id) != 0x5C && EGSDisplayHMDInActiveSector(obj->anim) && (obj->target->flags & 8)) {
+    if (GOBJ_TYPE(obj->id) != GOBJ_TYPE_SUBJECT && EGSDisplayHMDInActiveSector(obj->anim) && (obj->target->flags & 8)) {
         count = npc->idleTicks + 1;
         npc->idleTicks = count;
-        if (*(u8 *)&gameObjectsInfo[obj->id].flags24 == 0
+        if (GOBJ_INFO_WEAPON(&gameObjectsInfo[obj->id]) == 0
             && ((flags = GOBJ_INFO_WORD(&gameObjectsInfo[obj->id])) & GOBJ_INFO_WEAPON_KIND) != GOBJ_INFO_GRENADES && (flags & GOBJ_INFO_WEAPON_KIND) != GOBJ_INFO_GAS_GRENADES
             && npc->nameMsgId < 2) {
             if (count > 20 && !((obj)->npc->flags & 0x1000000)) {
@@ -2363,9 +2336,10 @@ void NPCRandomActions(Gobj *obj) {
                 npc->idleTicks = 0;
                 return;
             }
-            if ((*(u8 *)&gameObjectsInfo[obj->id].flags24 != 0
+            if ((GOBJ_INFO_WEAPON(&gameObjectsInfo[obj->id]) != 0
                  || ((flags = GOBJ_INFO_WORD(&gameObjectsInfo[obj->id])) & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GRENADES || (flags & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GAS_GRENADES)
                 && (obj->target->flags & 8) && (npc->flags & 0x20001) == 0x20000) {
+                /* gWeaponInfo[obj->id]: by object id, not weapon (probably a bug in the original) */
                 npc->burstShots = !gWeaponInfo[obj->id].fireMode ? 1 : 3;
             }
             npc->idleTicks = 0;
@@ -2387,7 +2361,7 @@ void NPCIQ(Gobj *obj) {
     if (!(flags & 0x400)) {
         NPCGetMoveMode(obj);
     }
-    if (GOBJ_TYPE(obj->id) == 2) {
+    if (GOBJ_TYPE(obj->id) == GOBJ_TYPE_NPC_BOSS) {
         NPCSetAwarenessLevel(obj, NPC_AWARE_ALERT, 0, 0);
         mActiveNPCId = obj->id;
     }
@@ -2434,7 +2408,7 @@ void NPCIQ(Gobj *obj) {
                 }
                 if (obj->cas->flags & 0x100) {
                     if (obj->id != gPlayerOffset) {
-                        if (*(u8 *)&gameObjectsInfo[obj->id].flags24 == 0
+                        if (GOBJ_INFO_WEAPON(&gameObjectsInfo[obj->id]) == 0
                             && ((f = GOBJ_INFO_WORD(&gameObjectsInfo[obj->id])) & GOBJ_INFO_WEAPON_KIND) != GOBJ_INFO_GRENADES
                             && (f & GOBJ_INFO_WEAPON_KIND) != GOBJ_INFO_GAS_GRENADES) {
                             goto skip;
@@ -2456,7 +2430,7 @@ void NPCIQ(Gobj *obj) {
                 }
             }
             if (!(obj->cas->flags & 0x100)
-                && (*(u8 *)&gameObjectsInfo[obj->id].flags24 != 0
+                && (GOBJ_INFO_WEAPON(&gameObjectsInfo[obj->id]) != 0
                     || ((f = GOBJ_INFO_WORD(&gameObjectsInfo[obj->id])) & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GRENADES || (f & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GAS_GRENADES)
                 && obj->cas != NULL) {
                 CASRequestAction(obj->id, 0x2B);
@@ -2469,8 +2443,8 @@ void NPCIQ(Gobj *obj) {
     }
     flags2 = npc->flags;
     npc->flags = flags2 & ~0x800000;
-    if (npc->awareness != NPC_AWARE_NONE && npc->pointStance != 1 && !(flags2 & 0x400) && GOBJ_TYPE(obj->id) != 2
-        && (*(u8 *)&gameObjectsInfo[obj->id].flags24 != 0
+    if (npc->awareness != NPC_AWARE_NONE && npc->pointStance != 1 && !(flags2 & 0x400) && GOBJ_TYPE(obj->id) != GOBJ_TYPE_NPC_BOSS
+        && (GOBJ_INFO_WEAPON(&gameObjectsInfo[obj->id]) != 0
             || ((f = GOBJ_INFO_WORD(&gameObjectsInfo[obj->id])) & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GRENADES || (f & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GAS_GRENADES)) {
         if (npc->pcDist >= 0x60 && (npc->pcDist >= 0x140 || obj->target->targetId != gPlayerOffset || !(flags & 0x100))) {
             if (npc->awareness == NPC_AWARE_ALERT && !(flags & 0x800) && !npcGrenadeLandedCheck && (flags & 0x100)
@@ -2510,9 +2484,9 @@ s32 NPCFaceDirection(Gobj *obj, VECTOR *dir) {
     }
     if (ABS(diff) < 0x333) {
         npc->flags &= ~0x10000;
-        EGSGeometryFIX_VectorGetAngleFromXZPlane(dir, &MOVE_ROT(obj->move));
-        MOVE_ROT(obj->move).vy = ratan2(dir->vx, dir->vz);
-        MOVE_ROT(obj->move).vz = 0;
+        EGSGeometryFIX_VectorGetAngleFromXZPlane(dir, &obj->move->rotation.next.pos);
+        obj->move->rotation.next.pos.vy = ratan2(dir->vx, dir->vz);
+        obj->move->rotation.next.pos.vz = 0;
         MovementGobjRegisterCharacterMovement(obj, 0, 5);
     } else {
         if (diff > 0) {
@@ -2523,9 +2497,9 @@ s32 NPCFaceDirection(Gobj *obj, VECTOR *dir) {
         mFaceTurnStep.vx = rcos(angle);
         mFaceTurnStep.vy = 0;
         mFaceTurnStep.vz = rsin(angle);
-        EGSGeometryFIX_VectorGetAngleFromXZPlane(&mFaceTurnStep, &MOVE_ROT(obj->move));
-        MOVE_ROT(obj->move).vy = ratan2(mFaceTurnStep.vx, mFaceTurnStep.vz);
-        MOVE_ROT(obj->move).vz = 0;
+        EGSGeometryFIX_VectorGetAngleFromXZPlane(&mFaceTurnStep, &obj->move->rotation.next.pos);
+        obj->move->rotation.next.pos.vy = ratan2(mFaceTurnStep.vx, mFaceTurnStep.vz);
+        obj->move->rotation.next.pos.vz = 0;
         MovementGobjRegisterCharacterMovement(obj, 0, 5);
         if (!(npc->flags & 0x10000)) {
             npc->dir = *dir;
@@ -2582,8 +2556,8 @@ void NPCIQEveryFrame(Gobj *obj) {
                 }
             } else {
                 npc->actionTimer = npc->script[step].duration;
-                if (npc->script[step].unk04 != 0) {
-                    npc->actionTimer += npc->script[step].unk04 & rand();
+                if (npc->script[step].randomTime != 0) {
+                    npc->actionTimer += npc->script[step].randomTime & rand();
                 }
                 if (npc->script[step].shoot != 0) {
                     npc->flags |= NPC_FLAG_SCRIPT_SHOOT;
@@ -2652,12 +2626,12 @@ void NPCIQEveryFrame(Gobj *obj) {
                 pt.vx = mPath[npc->curPoint].x;
                 pt.vy = mPath[npc->curPoint].y;
                 pt.vz = mPath[npc->curPoint].z;
-                off.vx = FIX_TO_INT(NPC_MOVE(obj)->unk50.vx);
-                off.vy = FIX_TO_INT(NPC_MOVE(obj)->unk50.vy);
-                off.vz = FIX_TO_INT(NPC_MOVE(obj)->unk50.vz);
-                pos.vx = NPC_MOVE(obj)->unk40.vx + off.vx;
-                pos.vy = NPC_MOVE(obj)->unk40.vy + off.vy;
-                pos.vz = NPC_MOVE(obj)->unk40.vz + off.vz;
+                off.vx = FIX_TO_INT(obj->move->translation.next.delta.vx);
+                off.vy = FIX_TO_INT(obj->move->translation.next.delta.vy);
+                off.vz = FIX_TO_INT(obj->move->translation.next.delta.vz);
+                pos.vx = obj->move->translation.next.pos.vx + off.vx;
+                pos.vy = obj->move->translation.next.pos.vy + off.vy;
+                pos.vz = obj->move->translation.next.pos.vz + off.vz;
                 mMoveDir.vx = pt.vx - pos.vx;
                 mMoveDir.vy = 0;
                 mMoveDir.vz = pt.vz - pos.vz;
@@ -2697,9 +2671,9 @@ void NPCIQEveryFrame(Gobj *obj) {
                         pos.vx = mPath[npc->curPoint].x;
                         pos.vy = mPath[npc->curPoint].y;
                         pos.vz = mPath[npc->curPoint].z;
-                        NPC_MOVE(obj)->pathCtrl->active = 1;
-                        NPC_MOVE(obj)->pathCtrl->from = pt;
-                        NPC_MOVE(obj)->pathCtrl->to = pos;
+                        obj->move->charMove->pathActive = 1;
+                        obj->move->charMove->pathFrom = pt;
+                        obj->move->charMove->pathTo = pos;
                         npc->dir.vx = pos.vx - mNPCPos.vx;
                         npc->dir.vy = 0;
                         npc->dir.vz = pos.vz - mNPCPos.vz;
@@ -2717,10 +2691,10 @@ void NPCIQEveryFrame(Gobj *obj) {
                                     npcRequestKneel(obj);
                                     break;
                                 case 5:
-                                    EGSGeometryFIX_VectorGetAngleFromXZPlane(&npc->dir, &MOVE_ROT(obj->move));
+                                    EGSGeometryFIX_VectorGetAngleFromXZPlane(&npc->dir, &obj->move->rotation.next.pos);
                                     mode = 7;
-                                    MOVE_ROT(obj->move).vy = ratan2(npc->dir.vx, npc->dir.vz);
-                                    MOVE_ROT(obj->move).vz = 0;
+                                    obj->move->rotation.next.pos.vy = ratan2(npc->dir.vx, npc->dir.vz);
+                                    obj->move->rotation.next.pos.vz = 0;
                                     CASRequestAction(obj->id, 0x2E);
                                     break;
                                 }
@@ -2996,7 +2970,7 @@ s32 NPCGenerate(s32 genIdx) {
                 pt = (PathPoint *)gen->paths[path];
                 if (gSysInfo.level == LEVEL_CHOPPER) {
                     force = 1;
-                    pt->y = D_801457A4;
+                    pt->y = chopperPos.vy;
                 }
                 mSpawnPoint.vx = pt->x;
                 mSpawnPoint.vy = pt->y;
@@ -3058,7 +3032,7 @@ s32 NPCCheckGenerators(void) {
     }
     tried = 0;
     i = 0;
-    adj = gLevData->sectorAdj[gGabeSector];
+    adj = gLevData->sectors.links[gGabeSector];
     /* open-coded TerrGetSector: each failed test jumps straight out (no NULL join) */
     for (;;) {
         s32 id = adj[i];
@@ -3201,7 +3175,7 @@ void NPCTryToDeactivate(s32 force, s32 unused1, s32 unused2) {
             type = GOBJ_TYPE(id);
             obj = gameObjectsInfo[id].runtime;
             npc = (obj)->npc;
-            if (type != 0x65 && type != 0x5C && id != gLevelSpecificNpcID && id != gLevelSpecificNpcID2
+            if (type != 0x65 && type != GOBJ_TYPE_SUBJECT && id != gLevelSpecificNpcID && id != gLevelSpecificNpcID2
                 && (force || (npc->flags & NPC_FLAG_GENERATED)
                     || (obj->healthInfo->health == -1 && obj->kind != GOBJ_KIND_CHOPPER && !(obj->anim->unk00[8] & 0x40))
                     || !EGSDisplayHMDInActiveSector(obj->anim))
@@ -3335,7 +3309,7 @@ void NPCDoAction(Gobj *obj) {
         if (obj->healthInfo->health > 0) {
             NPCIQEveryFrame(obj);
             NPCAimAll(obj);
-            if (GOBJ_TYPE(obj->id) == 0x5C) {
+            if (GOBJ_TYPE(obj->id) == GOBJ_TYPE_SUBJECT) {
                 NPCInteractRangeCheck(obj);
             }
         } else {
@@ -3355,8 +3329,8 @@ void NPCDoAction(Gobj *obj) {
 
 /* NPC_WEAPON with the 0x1000 test the other way round (NPCKill) */
 #define NPC_WEAPON_ID(id, f)                                                           \
-    (*(u8 *)&gameObjectsInfo[id].flags24 != 0                                          \
-         ? *(u8 *)&gameObjectsInfo[id].flags24                                         \
+    (GOBJ_INFO_WEAPON(&gameObjectsInfo[id]) != 0                                          \
+         ? GOBJ_INFO_WEAPON(&gameObjectsInfo[id])                                         \
          : ((f = GOBJ_INFO_WORD(&gameObjectsInfo[id]) & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GRENADES ? 19 : (f == GOBJ_INFO_GAS_GRENADES ? 20 : 0)))
 
 /* ((s8 *)p->links)[i]: the cast makes the address i + p, as the original has it. */
@@ -3415,9 +3389,9 @@ s32 NPCKill(s32 id, VECTOR *dir) {
             dir->vx = b.vx - a.vx;
             dir->vy = 0;
             dir->vz = b.vz - a.vz;
-            NPC_MOVE(obj)->pathCtrl->active = 1;
-            NPC_MOVE(obj)->pathCtrl->from = a;
-            NPC_MOVE(obj)->pathCtrl->to = b;
+            obj->move->charMove->pathActive = 1;
+            obj->move->charMove->pathFrom = a;
+            obj->move->charMove->pathTo = b;
             npc->groundY = b.vy;
             obj->move->height = b.vy;
             refId = gameObjectsInfo[obj->id].refId;
@@ -3446,16 +3420,16 @@ s32 NPCKill(s32 id, VECTOR *dir) {
             a.vz = mPath[found].z;
             b = obj->move->translation.cur.pos;
             b.vy = a.vy;
-            NPC_MOVE(obj)->pathCtrl->active = 1;
-            NPC_MOVE(obj)->pathCtrl->from = b;
-            NPC_MOVE(obj)->pathCtrl->to = a;
+            obj->move->charMove->pathActive = 1;
+            obj->move->charMove->pathFrom = b;
+            obj->move->charMove->pathTo = a;
             a.vy = 0;
             a.vx = b.vx - a.vx;
             a.vz = b.vz - a.vz;
-            EGSGeometryFIX_VectorGetAngleFromXZPlane(&a, &MOVE_ROT(obj->move));
+            EGSGeometryFIX_VectorGetAngleFromXZPlane(&a, &obj->move->rotation.next.pos);
             ret = 17;
-            MOVE_ROT(obj->move).vy = ratan2(a.vx, a.vz);
-            MOVE_ROT(obj->move).vz = 0;
+            obj->move->rotation.next.pos.vy = ratan2(a.vx, a.vz);
+            obj->move->rotation.next.pos.vz = 0;
             refId = gameObjectsInfo[obj->id].refId;
             if (refId >= 0 && (ref = gameObjectsInfo[refId].runtime) != NULL && (type = GOBJ_TYPE(ref->id)) == 0x37
                 && !(npc->flags & 0x20000000)) {
@@ -3509,7 +3483,7 @@ void NPCDoDamage(Gobj *obj) {
     }
     NPCSoundGobj(4, id, NULL, amount / armor + 0x280);
     if (obj->healthInfo->health > 0 && npc->hitTimer == 0 && obj->healthInfo->damage != 0) {
-        if (GOBJ_TYPE(obj->id) == 0x5C) {
+        if (GOBJ_TYPE(obj->id) == GOBJ_TYPE_SUBJECT) {
             PickupRemoveUseMsg(obj->id);
         }
         mNPCPos.vx = obj->anim->frame->matrix.t[0];
@@ -3588,7 +3562,7 @@ void NPCObjDispatch(SysMsg *msg) {
         CASRequestAction(obj->id, 5);
         break;
     case MSG_TRIGGER:
-        if (obj->healthInfo->health > 0 && GOBJ_TYPE(obj->id) != 0x5C) {
+        if (obj->healthInfo->health > 0 && GOBJ_TYPE(obj->id) != GOBJ_TYPE_SUBJECT) {
             refId = gameObjectsInfo[obj->id].refId;
             if (refId >= 0 && (ref = gameObjectsInfo[refId].runtime) != NULL) {
                 type = GOBJ_TYPE(ref->id);
@@ -3668,11 +3642,11 @@ void NPCPickAimer(s32 id, s32 dist) {
         } else if (mActiveNPCId < 0 && (!(obj->cas->flags & 2) || NPCNumEnemyAlive == 1)
                    && obj->healthInfo->health > 0 && npc->awareness == NPC_AWARE_ALERT) {
             if ((obj->id != gPlayerOffset
-                     ? (*(u8 *)&gameObjectsInfo[obj->id].flags24 != 0
+                     ? (GOBJ_INFO_WEAPON(&gameObjectsInfo[obj->id]) != 0
                         || ((flags = GOBJ_INFO_WORD(&gameObjectsInfo[obj->id])) & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GRENADES
                         || (flags & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GAS_GRENADES)
                      : gCurrentWeapon != 0)
-                && GOBJ_TYPE(id) != 0x4C && !(npc->flags & 0x2000)) {
+                && GOBJ_TYPE(id) != GOBJ_TYPE_AGENT && !(npc->flags & 0x2000)) {
                 mActiveNPCId = id;
             }
         } else if (id == mActiveNPCId) {
@@ -3735,14 +3709,14 @@ void NPCAimAll(Gobj *obj) {
         }
     } else if ((obj)->npc->awareness == NPC_AWARE_ALERT && tid >= 0) {
         if (obj->id != gPlayerOffset) {
-            if (*(u8 *)&gameObjectsInfo[obj->id].flags24 == 0
+            if (GOBJ_INFO_WEAPON(&gameObjectsInfo[obj->id]) == 0
                 && ((flags = GOBJ_INFO_WORD(&gameObjectsInfo[obj->id])) & GOBJ_INFO_WEAPON_KIND) != GOBJ_INFO_GRENADES && (flags & GOBJ_INFO_WEAPON_KIND) != GOBJ_INFO_GAS_GRENADES) {
                 return;
             }
         } else if (gCurrentWeapon == 0) {
             return;
         }
-        if (GOBJ_TYPE(obj->id) != 0x4C && !((obj)->npc->flags & 0x2000)) {
+        if (GOBJ_TYPE(obj->id) != GOBJ_TYPE_AGENT && !((obj)->npc->flags & 0x2000)) {
             t = gameObjectsInfo[tid].runtime;
             if (t->anim != NULL && (t->npc == NULL || ((t)->npc->flags & NPC_FLAG_ACTIVE))) {
                 if (t->kind == GOBJ_KIND_PLAYER || t->kind == GOBJ_KIND_NPC) {
@@ -3792,7 +3766,7 @@ void NPCDropPickupStuff(s32 id) {
     Gobj *obj = gameObjectsInfo[id].runtime;
     s32 flags;
 
-    if (*(u8 *)&gameObjectsInfo[obj->id].flags24 != 0
+    if (GOBJ_INFO_WEAPON(&gameObjectsInfo[obj->id]) != 0
         || ((flags = GOBJ_INFO_WORD(&gameObjectsInfo[obj->id])) & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GRENADES || (flags & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GAS_GRENADES
         || obj->id == gPlayerOffset || (flags & 0x4000)) {
         WeaponDrop(obj, 1);
@@ -3916,9 +3890,9 @@ void NPCTakeShot(Gobj *obj, s32 dist) {
     s32 f;
 
     weapon = obj->id != gPlayerOffset ? NPC_WEAPON(obj->id, f) : gCurrentWeapon;
-    if (obj->target->hitChance > 0 && GameSysIsTime(npc->restoreTick, gWeaponInfo[weapon].fireDelay)) {
+    if (obj->target->hitChance > 0 && GameSysIsTime(npc->lastShotTick, gWeaponInfo[weapon].fireDelay)) {
         target = obj->target;
-        npc->restoreTick = gExeTick;
+        npc->lastShotTick = gExeTick;
         NPCSoundGobj(0, obj->id, NULL, 32000);
         if (!(target->flags & 8) && obj->healthInfo->health > 0) {
             NPCSetLOSFirstSeen(obj, 1, 0);
@@ -4033,40 +4007,25 @@ s32 NPCLosToPCProcess(s32 self, s32 pc) {
     return seen;
 }
 
-/* _LOSPoint2Point query, see gtegeo.c */
-typedef struct NPCLosP2P {
+/* Line of sight request (los.c; same as player.c's) */
+typedef struct LOSRequest {
     /* 0x00 */ VECTOR *from;
     /* 0x04 */ VECTOR *to;
-    /* 0x08 */ s32 unk08;
-    /* 0x0C */ Gobj *gobj;
-    /* 0x10 */ s32 unk10[3];
-    /* 0x1C */ u8 *hit;
-    /* 0x20 */ s32 unk20;
-    /* 0x24 */ s32 unk24;
-    /* 0x28 */ s32 unk28;
-    /* 0x2C */ s32 unk2C;
-    /* 0x30 */ s32 unk30;
-} NPCLosP2P;
-
-/* _LOSPointAlongDirection query, see gtegeo.c */
-typedef struct NPCLosRay {
-    /* 0x00 */ VECTOR *from;
-    /* 0x04 */ s32 unk04;
-    /* 0x08 */ s32 unk08;
-    /* 0x0C */ s32 unk0C;
+    /* 0x08 */ Gobj *fromObj;
+    /* 0x0C */ Gobj *toObj;
     /* 0x10 */ VECTOR *dir;
-    /* 0x14 */ s32 unk14;
-    /* 0x18 */ s32 length;
-    /* 0x1C */ u8 *hit;
-    /* 0x20 */ VECTOR *point;
-    /* 0x24 */ VECTOR *normal;
-    /* 0x28 */ s32 unk28;
-    /* 0x2C */ u8 *hitWindow;
-    /* 0x30 */ NPCLosP2P *window;
-} NPCLosRay;
+    /* 0x14 */ void *angles;
+    /* 0x18 */ s32 distance;
+    /* 0x1C */ u8 *noHit;
+    /* 0x20 */ VECTOR *hitPos;
+    /* 0x24 */ VECTOR *hitNormal;
+    /* 0x28 */ void *hitInfo;
+    /* 0x2C */ u8 *windowHit;
+    /* 0x30 */ void *windowInfo;
+} LOSRequest;
 
-void _LOSPoint2Point(NPCLosP2P *q);
-void _LOSPointAlongDirection(NPCLosRay *q);
+void _LOSPoint2Point(LOSRequest *req);
+void _LOSPointAlongDirection(LOSRequest *req);
 s16 LOSGetSortOrder(void);
 s32 HMDLOSLoop(GameObjectAnim *anim);
 void ChopperTargeting(void *threat, u8 *inSight); /* chopper.ovl */
@@ -4137,7 +4096,7 @@ void NPCLosCheck(void) {
         }
         obj = gameObjectsInfo[id].runtime;
         mLosCheckIndex = getNPCIndex;
-        if (GOBJ_TYPE(obj->id) == 3) {
+        if (GOBJ_TYPE(obj->id) == GOBJ_TYPE_CHOPPER) {
             u32 was = obj->target->flags >> 3;
 
             ChopperTargeting(&obj->target->threat, &inSight);
@@ -4175,7 +4134,7 @@ void NPCLosCheck(void) {
             }
         } else if (mLosCheckPhase < 0) {
             {
-            NPCLosP2P p2p;
+            LOSRequest p2p;
 
             obj = gameObjectsInfo[id].runtime;
             b = obj->move->lowest;
@@ -4187,17 +4146,17 @@ void NPCLosCheck(void) {
             p2p.from = &a;
             p2p.to = &b;
             a.vy = -a.vy;
-            p2p.unk08 = 0;
-            p2p.gobj = obj;
-            p2p.hit = &hitP2P;
-            p2p.unk20 = 0;
-            p2p.unk24 = 0;
-            p2p.unk28 = 0;
-            p2p.unk2C = 0;
-            p2p.unk30 = 0;
+            p2p.fromObj = NULL;
+            p2p.toObj = obj;
+            p2p.noHit = &hitP2P;
+            p2p.hitPos = NULL;
+            p2p.hitNormal = NULL;
+            p2p.hitInfo = NULL;
+            p2p.windowHit = NULL;
+            p2p.windowInfo = NULL;
             _LOSPoint2Point(&p2p);
             ((s16 *)obj->anim->unk14)[1] = obj->cas->active != 8 ? LOSGetSortOrder() : -1;
-            if (hitP2P == 0 && *(u32 *)&losHitsSorted[0]->unk00[4] < 0x80) {
+            if (hitP2P == 0 && losHitsSorted[0]->z < 0x80) {
                 obj->anim->unk00[0xB] &= ~0x40;
                 if (obj->healthInfo->health == -1) {
                     obj->anim->unk00[0xB] &= ~0x20;
@@ -4213,7 +4172,7 @@ void NPCLosCheck(void) {
             }
             }
         } else if (mLosCheckPhase == 0) {
-            NPCLosP2P p2p;
+            LOSRequest p2p;
 
             last = NULL;
             hitWindow = 0;
@@ -4225,7 +4184,7 @@ void NPCLosCheck(void) {
                 if (target->targetId != gPlayerOffset && id != gObjPlayer->target->targetId
                     && ((self)->npc->flags & 0x10000000)) {
                     type = GOBJ_TYPE(id);
-                    if (type != GOBJ_TYPE_COP && type != 0x4C && type != 0x5C) {
+                    if (type != GOBJ_TYPE_COP && type != GOBJ_TYPE_AGENT && type != GOBJ_TYPE_SUBJECT) {
                         forced = 1;
                     }
                 }
@@ -4237,7 +4196,7 @@ void NPCLosCheck(void) {
             }
             if (forced) {
                 {
-                NPCLosRay ray;
+                LOSRequest ray;
 
                 from.vx = (*self->anim->frames)->matrix.t[0];
                 from.vy = (*self->anim->frames)->matrix.t[1];
@@ -4252,15 +4211,15 @@ void NPCLosCheck(void) {
                 dir.vz -= from.vz;
                 ray.from = &from;
                 ray.dir = &dir;
-                ray.length = 0x1900;
-                ray.unk08 = 0;
-                ray.unk0C = 0;
-                ray.hit = &hit;
-                ray.point = NULL;
-                ray.normal = NULL;
-                ray.unk28 = 0;
-                ray.hitWindow = NULL;
-                ray.window = NULL;
+                ray.distance = 0x1900;
+                ray.fromObj = NULL;
+                ray.toObj = NULL;
+                ray.noHit = &hit;
+                ray.hitPos = NULL;
+                ray.hitNormal = NULL;
+                ray.hitInfo = NULL;
+                ray.windowHit = NULL;
+                ray.windowInfo = NULL;
                 _LOSPointAlongDirection(&ray);
                 if (!hit) {
                     hit = NPCLosToPCProcess(id, gPlayerOffset);
@@ -4349,19 +4308,19 @@ void NPCLosCheck(void) {
                     obj = NULL;
                 }
                 {
-                    NPCLosRay ray;
+                    LOSRequest ray;
 
                     ray.from = &from;
                     ray.dir = &dir;
-                    ray.length = 0x1900;
-                    ray.hit = &hit;
-                    ray.point = &target->targetPos;
-                    ray.normal = (VECTOR *)((u8 *)target + 0x84);
-                    ray.hitWindow = &hitWindow;
-                    ray.unk08 = 0;
-                    ray.unk0C = 0;
-                    ray.unk28 = 0;
-                    ray.window = &p2p;
+                    ray.distance = 0x1900;
+                    ray.noHit = &hit;
+                    ray.hitPos = &target->targetPos;
+                    ray.hitNormal = &target->targetNormal;
+                    ray.windowHit = &hitWindow;
+                    ray.fromObj = NULL;
+                    ray.toObj = NULL;
+                    ray.hitInfo = NULL;
+                    ray.windowInfo = &p2p;
                     _LOSPointAlongDirection(&ray);
                 }
                 for (n = 0; n < losSortedCount; n++) {
@@ -4378,8 +4337,8 @@ void NPCLosCheck(void) {
                             if (g->kind == GOBJ_KIND_PLAYER || g->kind == GOBJ_KIND_NPC) {
                                 HMDLOSLoop(g->anim);
                             }
-                            target->targetPos = *(VECTOR *)((u8 *)last + 0x20);
-                            *(VECTOR *)((u8 *)target + 0x84) = *(VECTOR *)((u8 *)last + 0x10);
+                            target->targetPos = last->point;
+                            target->targetNormal = last->normal;
                             hit = 1;
                             last = n + 1 < losSortedCount ? losHitsSorted[n + 1] : NULL;
                             break;
@@ -4394,9 +4353,9 @@ void NPCLosCheck(void) {
                     }
                 }
                 if (last != NULL) {
-                    *(VECTOR *)((u8 *)target + 0x74) = *(VECTOR *)((u8 *)last + 0x20);
-                    *(VECTOR *)((u8 *)target + 0x94) = *(VECTOR *)((u8 *)last + 0x10);
-                    target->dmgFX = *(s32 *)*(void **)((u8 *)last + 0x4C) >> 16 & 0x3F;
+                    target->losPos = last->point;
+                    target->losNormal = last->normal;
+                    target->dmgFX = *last->face >> 16 & 0x3F;
                     if (last->type == 1) {
                         target->losVictim = last->owner->id & 0x3FF;
                     } else {
@@ -4404,17 +4363,17 @@ void NPCLosCheck(void) {
                     }
                 } else {
                     GTEMath_VectorNormal(&dir, &dir);
-                    ((VECTOR *)((u8 *)target + 0x94))->vx = dir.vx;
-                    ((VECTOR *)((u8 *)target + 0x94))->vy = dir.vy;
-                    ((VECTOR *)((u8 *)target + 0x94))->vz = dir.vz;
-                    ((VECTOR *)((u8 *)target + 0x74))->vx = from.vx + dir.vx;
-                    ((VECTOR *)((u8 *)target + 0x74))->vy = from.vy + dir.vy;
-                    ((VECTOR *)((u8 *)target + 0x74))->vz = from.vz + dir.vz;
+                    target->losNormal.vx = dir.vx;
+                    target->losNormal.vy = dir.vy;
+                    target->losNormal.vz = dir.vz;
+                    target->losPos.vx = from.vx + dir.vx;
+                    target->losPos.vy = from.vy + dir.vy;
+                    target->losPos.vz = from.vz + dir.vz;
                     target->losVictim = -1;
                     target->dmgFX = 0x19;
                 }
                 if (obj->id == gPlayerOffset && mLosOverridePos.pad && !hit) {
-                    EGSGeometry_GetFuzzyDistancePoint2Point(&from, (VECTOR *)((u8 *)target + 0x74), &d2);
+                    EGSGeometry_GetFuzzyDistancePoint2Point(&from, &target->losPos, &d2);
                     if ((self)->npc->pcDist < d2) {
                         hit = 1;
                     }
@@ -4479,11 +4438,11 @@ void NPCInitSlot(Gobj *obj, s32 slot) {
     (obj)->npc->slot = slot;
     TargetInitGobj(obj, &mNPCTargets[slot], 2, 2);
     obj->target->kind = 1;
-    obj->target->unkB4 = 0;
-    obj->target->unkB8 = 0;
+    obj->target->unusedB4 = 0;
+    obj->target->unusedB8 = 0;
     obj->move = &mNPCMoves[slot];
     MovementGobjInit(obj, 0, 0, 0, 0);
-    NPC_MOVE(obj)->pathCtrl = &mNPCPathCtrls[slot];
+    obj->move->charMove = &mNPCCharMoves[slot];
     MovementGobjInitCAS(obj, 0x75C0, 0x18500, 0x1000, 0x333, 0x333, 0);
     PhysicsGobjBasicInit(obj, -1, 1);
     CollisionGobjBasicInit(obj, 0x80000001, 0, 0, -1, -1);
@@ -4495,9 +4454,9 @@ void NPCInitSlot(Gobj *obj, s32 slot) {
     to.vx = mPath[(obj)->npc->curPoint].x;
     to.vy = mPath[(obj)->npc->curPoint].y;
     to.vz = mPath[(obj)->npc->curPoint].z;
-    NPC_MOVE(obj)->pathCtrl->active = 1;
-    NPC_MOVE(obj)->pathCtrl->from = from;
-    NPC_MOVE(obj)->pathCtrl->to = to;
+    obj->move->charMove->pathActive = 1;
+    obj->move->charMove->pathFrom = from;
+    obj->move->charMove->pathTo = to;
     (obj)->npc->flags &= ~NPC_FLAG_POINT_ACTION;
     (obj)->npc->pathTicks = 0;
     mInteractInRange[slot] = 0;
@@ -4706,7 +4665,7 @@ void NPCRestore(s32 id, u8 awareness, s32 flags, u8 point) {
         npc->lastSeenPos.vy = -npc->lastSeenPos.vy;
         npc->awareness = NPC_AWARE_ALERT;
     }
-    npc->restoreTick = gExeTick;
+    npc->lastShotTick = gExeTick;
 }
 
 s32 NPCAddGobjToRadar(s32 id) {
@@ -4785,7 +4744,7 @@ void NPCHazmatKill(s32 id, s32 by) {
 void NPCCopDamagedCallback(s16 id, s16 by) {
     s32 type = GOBJ_TYPE(id);
 
-    if (!mCopDamagedXAPlayed && (type == GOBJ_TYPE_COP || type == 0x4C)) {
+    if (!mCopDamagedXAPlayed && (type == GOBJ_TYPE_COP || type == GOBJ_TYPE_AGENT)) {
         mCopDamagedXAPlayed = 1;
         SysPlayXA(0x7F, (s32)gameObjectsInfo[id].runtime, 0);
     }
@@ -4828,7 +4787,7 @@ void NPCDamagedByPC(s32 id) {
     if (gSysInfo.level != LEVEL_WHOUSE) {
         if ((obj)->npc->flags & 1) {
             type = GOBJ_TYPE(id);
-            if (type != GOBJ_TYPE_COP && type != 0x4C && type != 0x5C) {
+            if (type != GOBJ_TYPE_COP && type != GOBJ_TYPE_AGENT && type != GOBJ_TYPE_SUBJECT) {
                 mNonCopDamagedByPC = 1;
             } else if (gSysInfo.level == LEVEL_SUBWAY && !copKilledByPCFlag && obj->healthInfo->health <= 0) {
                 copKilledByPCFlag = 1;

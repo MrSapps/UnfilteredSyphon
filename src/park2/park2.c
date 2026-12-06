@@ -67,50 +67,6 @@ typedef struct XARandTable {
     /* 0x04 */ s16 tracks[32]; /* -1 terminated */
 } XARandTable;
 
-/* CAS tables (cas.c's layouts) */
-typedef struct CASSequence {
-    /* 0x00 */ s16 action; /* <= 0 terminates */
-    /* 0x02 */ s16 sub;    /* 0: any */
-    /* 0x04 */ u8 needFlags2;
-    /* 0x05 */ u8 blockFlags2;
-    /* 0x06 */ u8 actions[3]; /* applied when the sequence starts, 0xFF: none */
-    /* 0x09 */ s8 unk09[3];
-    /* 0x0C */ u8 prio; /* lower wins */
-    /* 0x0D */ u8 unk0D; /* new CASState.active when nonzero */
-    /* 0x0E */ u8 unk0E; /* new CASState.mode */
-    /* 0x0F */ u8 nextAction; /* requested when the sequence ends */
-    /* 0x10 */ void (*onStart)(s16 id, s32 arg);
-    /* 0x14 */ u8 startMsg;
-    /* 0x15 */ u8 unk15[3];
-} CASSequence; /* size 0x18 */
-
-typedef struct CASAnimSet {
-    /* 0x00 */ u32 unk00;
-    /* 0x04 */ u8 unk04; /* the set's action id */
-    /* 0x05 */ u8 unk05[3];
-    /* 0x08 */ u32 unk08;
-    /* 0x0C */ u32 unk0C;
-    /* 0x10 */ u32 setFlags; /* applied when no sequence action is */
-    /* 0x14 */ u32 clearFlags;
-    /* 0x18 */ CASSequence *sequences;
-    /* 0x1C */ void (*onDone)(); /* called if the action asks for it */
-    /* 0x20 */ s32 doneMsg;      /* message posted if the action asks for it */
-    /* 0x24 */ u32 *modelData;   /* copied over the gobj's model header */
-    /* 0x28 */ u8 unk28[2];
-    /* 0x2A */ s16 numSequences; /* counted by CASInit */
-} CASAnimSet; /* size 0x2C */
-
-typedef struct CASAction {
-    /* 0x00 */ u8 hasEvents;
-    /* 0x01 */ u8 unk01[3];
-    /* 0x04 */ u32 setFlags;
-    /* 0x08 */ u32 clearFlags;
-    /* 0x0C */ u32 setFlags2;
-    /* 0x10 */ u32 clearFlags2;
-    /* 0x14 */ u32 done[2];
-    /* 0x1C */ void *events;
-} CASAction; /* size 0x20 */
-
 #define MOVE(gobj) ((MoveInfo *)(gobj)->move)
 
 
@@ -269,87 +225,87 @@ CASSequence seq_hans_land[5] = {
     {-1, 0, 0x0, 0x0, {0xFF, 0xFF, 0xFF}, {0, 0, 0}, 0xFF, 0, 0, 0x0, NULL, 0},
 };
 CASAnimSet mHansActionInfo[CAS_NUM_ANIM_SETS] = {
-    {0, 0, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {2, 1, {0}, 0, 0, 0x100, 0, NULL, NULL, 0, gBoxStand},
-    {0, 2, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 3, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
+    {0, 0, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {2, 1, {0}, 0, 0, 0x100, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 2, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 3, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
     {0x316, 4, {0}, 0, 0xC0280, 0, 0, NULL, MovementGobjMoveCAS, 0, NULL},
     {6, 5, {0}, 0, 0x83400, 2, 0xC, seq_hans_stand, NULL, 0, NULL},
     {6, 6, {0}, 0, 0x83400, 4, 0xA, seq_hans_walk, NULL, 0, NULL},
     {6, 7, {0}, 0, 0x1400, 8, 6, seq_hans_walk, NULL, 0, NULL},
-    {0, 8, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 9, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0xA, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0xB, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0xC, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0xD, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
+    {0, 8, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 9, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0xA, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0xB, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0xC, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0xD, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
     {0, 0xE, {0}, 0, 0x40000, 0, 0, seq_hans_hit, DamageGobjCAS, 0xD, NULL},
     {0, 0xF, {0}, 0, 0, 0x40000, 0, seq_hans_death, DamageDeathCAS, 0x20, NULL},
     {0, 0x10, {0}, 0, 0, 0x40000, 0, seq_hans_death, DamageDeathCAS, 0x20, NULL},
     {0, 0x11, {0}, 0, 0, 0x40000, 0, seq_hans_death, DamageDeathCAS, 0x20, NULL},
     {0, 0x12, {0}, 0, 0, 0x40000, 0, seq_hans_death, DamageDeathCAS, 0x20, NULL},
-    {0, 0x13, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x14, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
+    {0, 0x13, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x14, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
     {6, 0x15, {0}, 0, 0x1002400, 0, 0x80000, NULL, NULL, 7, NULL},
     {6, 0x16, {0}, 0, 0x1002400, 0, 0x80000, NULL, NULL, 8, NULL},
-    {0, 0x17, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x19, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x1B, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x1C, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x1D, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x1E, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x1F, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x20, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
+    {0, 0x17, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x19, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x1B, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x1C, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x1D, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x1E, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x1F, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x20, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
     {0, 0x21, {0}, 0, 0x40000, 0, 0x18000, seq_hans_land, NULL, 0, NULL},
-    {0, 0x22, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x23, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x24, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x25, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x26, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x27, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x28, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x29, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x2A, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x2B, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x2C, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x2D, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x2E, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x2F, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x30, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x31, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
+    {0, 0x22, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x23, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x24, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x25, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x26, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x27, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x28, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x29, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x2A, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x2B, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x2C, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x2D, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x2E, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x2F, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x30, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x31, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
     {0x2012, 0x33, {0}, 0, 0x1008000, 0x8000, 0x800000, seq_hans_fall, NULL, 0, NULL},
-    {0, 0x34, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x35, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x36, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x37, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x38, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x39, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x3A, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x3B, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x3C, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x3D, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
+    {0, 0x34, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x35, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x36, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x37, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x38, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x39, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x3A, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x3B, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x3C, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x3D, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
     {0, 0x3E, {0}, 0, 0x40000, 0, 0x18000, seq_hans_land, NULL, 0, NULL},
-    {0, 0x3F, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x40, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x41, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x42, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x43, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x44, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x45, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x46, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x47, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x48, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x49, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x4A, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x4B, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x4C, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x4D, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x4E, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x4F, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x50, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x51, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x52, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
-    {0, 0x53, {0}, 0, 0, 0, 0, NULL, NULL, 0, gBoxStand},
+    {0, 0x3F, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x40, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x41, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x42, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x43, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x44, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x45, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x46, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x47, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x48, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x49, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x4A, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x4B, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x4C, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x4D, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x4E, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x4F, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x50, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x51, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x52, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
+    {0, 0x53, {0}, 0, 0, 0, 0, NULL, NULL, 0, &gBoxStand},
 };
 
 static s32 mWeaponAttached = 0; /* the flamethrower object was attached to Hans' hand */

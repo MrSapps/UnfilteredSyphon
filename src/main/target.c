@@ -21,14 +21,6 @@
 
 /* target.c's data, defined in original order (docs/data_migration.md). */
 
-/* Object types (GOBJ_TYPE) used here */
-#define GOBJ_TYPE_PLAYER 2
-#define GOBJ_TYPE_3 3 /* always in view range */
-#define GOBJ_TYPE_2C 0x2C
-#define GOBJ_TYPE_37 0x37
-#define GOBJ_TYPE_4C 0x4C
-#define GOBJ_TYPE_5C 0x5C
-
 /* CAS actions requested here */
 #define CAS_ACTION_AIM_SNIPER_OFF 13
 #define CAS_ACTION_TARGET_ON 0x2B
@@ -69,14 +61,12 @@ static TargetProfile mTargetProfiles[3] = {
 extern u8 gTargetModeFlag;
 typedef struct TargetTimer {
     s16 id;
-    u8 unk02[2];
+    u8 pad02[2];
     s32 tick;
 } TargetTimer;
 extern TargetTimer mTargetTimerList[8];
-extern u8 *gLevData;
+extern LevelData *gLevData;
 
-/* level header (gLevData) +0x4C: engage score step */
-#define LEVEL_ENGAGE_STEP (*(s16 *)(gLevData + 0x4C))
 
 extern s32 gCurrentWeapon;
 extern s16 gTaserGobjID;
@@ -223,8 +213,8 @@ void TargetScoreEngage(GameObjectRuntime *rt) {
             if (time > 100) {
                 time = 100;
             }
-            if (GOBJ_TYPE(rt->id) != GOBJ_TYPE_PLAYER) {
-                target->scores[TARGET_SCORE_ENGAGE] = LEVEL_ENGAGE_STEP * time;
+            if (GOBJ_TYPE(rt->id) != GOBJ_TYPE_NPC_BOSS) {
+                target->scores[TARGET_SCORE_ENGAGE] = gLevData->engageStep * time;
             } else {
                 target->scores[TARGET_SCORE_ENGAGE] = time * 10;
             }
@@ -440,13 +430,13 @@ void TargetSetThreatLevel(s32 id) {
                       && (kind = GOBJ_INFO_WORD(&gameObjectsInfo[rt->id]) & GOBJ_INFO_WEAPON_KIND) != GOBJ_INFO_GRENADES
                       && kind != GOBJ_INFO_GAS_GRENADES
                 : gCurrentWeapon == 0)) {
-        target->unkB8 = 0;
+        target->unusedB8 = 0;
         target->threat = 0;
         target->flags &= ~TARGET_FLAG_ENGAGED;
-        target->unkB0 = target->unkAC;
+        target->level = target->baseLevel;
     } else if (rt->kind != GOBJ_KIND_NPC || rt->npc->awareness == 2) {
         if (target->threat < 0xAB8) {
-            target->unkB8 = 0;
+            target->unusedB8 = 0;
         }
         target->threat = (target->hitChance << 12) / 100;
         if (target->threat <= 0) {
@@ -498,7 +488,7 @@ u8 TargetCanSee(GameObjectRuntime *rt, s32 targetId, u8 wide) {
         goto invisible;
     }
     dist = GameSysFuzzyMathXZDistance(&me, &tpos);
-    if (GOBJ_TYPE(t->id) == GOBJ_TYPE_3 || dist <= TARGET_VIEW_RANGE) {
+    if (GOBJ_TYPE(t->id) == GOBJ_TYPE_CHOPPER || /* always in view range */ dist <= TARGET_VIEW_RANGE) {
         goto visible;
     }
 invisible:
@@ -619,7 +609,7 @@ int TargetFindNearest(rt)
             if (other != NULL && other->healthInfo != NULL) {
                 type = GOBJ_TYPE(id);
                 if (rt->id == gPlayerOffset) {
-                    ok = type != GOBJ_TYPE_COP && type != 0x4C && type != 0x5C;
+                    ok = type != GOBJ_TYPE_COP && type != GOBJ_TYPE_AGENT && type != GOBJ_TYPE_SUBJECT;
                 } else {
                     ok = 1;
                 }
@@ -661,10 +651,10 @@ void TargetInit(void) {
     for (i = 0; i < 8; i++) {
         mTargetTimerList[i].id = -1;
     }
-    mTargetProfiles[1].engageStep = *(u16 *)(gLevData + 0x4C);
+    mTargetProfiles[1].engageStep = (u16)gLevData->engageStep;
 }
 
-void TargetInitGobj(GameObjectRuntime *rt, TargetInfo *target, s32 kind, u8 arg3) {
+void TargetInitGobj(GameObjectRuntime *rt, TargetInfo *target, s32 kind, u8 level) {
     int i;
 
     if (target == NULL) {
@@ -701,12 +691,12 @@ void TargetInitGobj(GameObjectRuntime *rt, TargetInfo *target, s32 kind, u8 arg3
     } else if (kind == 0) {
         target->actions[0] = NULL;
     }
-    target->unkAC = arg3;
-    target->unkB0 = arg3;
-    target->unkA8 = -1;
-    target->unk52 = 0;
-    target->unk54 = 0;
-    target->unk56 = 0;
+    target->baseLevel = level;
+    target->level = level;
+    target->unusedA8 = -1;
+    target->unused52[0] = 0;
+    target->unused52[1] = 0;
+    target->unused52[2] = 0;
     target->engageTick = 0;
     target->dmgFX = 0;
     target->kind = 0;
@@ -755,7 +745,7 @@ int TargetFindNext(GameObjectRuntime *rt) {
             }
             type = GOBJ_TYPE(other->id);
             if (rt->id == gPlayerOffset) {
-                ok = type != GOBJ_TYPE_COP && type != 0x4C;
+                ok = type != GOBJ_TYPE_COP && type != GOBJ_TYPE_AGENT;
             } else {
                 ok = 1;
             }
@@ -999,10 +989,10 @@ void TargetClear(GameObjectRuntime *rt) {
     target->shotTargetId = -1;
     target->shotGobj = -1;
     target->threat = 0;
-    target->unkB8 = 0;
+    target->unusedB8 = 0;
     target->shotTick = 0;
     target->flags &= ~TARGET_FLAG_ENGAGED;
-    target->unkB0 = target->unkAC;
+    target->level = target->baseLevel;
 }
 
 /* Fire rt's weapon at its target. Returns the hit chance on a hit, 0 on a miss. */
@@ -1063,7 +1053,7 @@ s32 TargetShoot(GameObjectRuntime *rt, u8 canHit) {
     if (ref >= 0 && rt->kind == GOBJ_KIND_NPC && ref != target->shotGobj && (rt->npc->flags & NPC_FLAG_GUARDS_REF)) {
         r = gameObjectsInfo[ref].runtime;
         type = GOBJ_TYPE(r->id);
-        if ((type == GOBJ_TYPE_37 || type == GOBJ_TYPE_2C) && r->healthInfo->health > 0) {
+        if ((type == GOBJ_TYPE_GLASS_37 || type == GOBJ_TYPE_CAR) && r->healthInfo->health > 0) {
             DamageGOBJ(rt->id, rt->id, ref, gWeaponInfo[weapon].damageNear, DAMAGE_ACTION_ARMOR);
         }
     }

@@ -25,7 +25,7 @@ static s32 mCASDelayStart; /* delay start tick */
 
 /* .data */
 static CASQueue mCASFrameRequests = { 0 }; /* this frame's de-duplicated action list */
-u8 gNullSequence[0x18] = { 0xFF, 0xFF, 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0xFF };
+CASSequence gNullSequence = { -1, 0, 0, 0, { 0xFF, 0xFF, 0xFF }, { 0, 0, 0 }, 0xFF }; /* matches nothing */
 
 extern s32 gSystemTick;
 
@@ -42,49 +42,7 @@ struct CASHipMotion *EGSDisplayHAGetHipMotionArray(void *ha);
 int rcos(int a);
 static void iCASFinishSlots();
 
-typedef struct CASSequence {
-    /* 0x00 */ s16 action; /* <= 0 terminates */
-    /* 0x02 */ s16 sub;    /* 0: any */
-    /* 0x04 */ u8 needFlags2;
-    /* 0x05 */ u8 blockFlags2;
-    /* 0x06 */ u8 actions[3]; /* applied when the sequence starts, 0xFF: none */
-    /* 0x09 */ s8 unk09[3]; /* -1: ... (by HAnim.unk28 0x8000/0x4000/other) */
-    /* 0x0C */ u8 prio; /* lower wins */
-    /* 0x0D */ u8 unk0D; /* new CASState.active when nonzero */
-    /* 0x0E */ u8 unk0E; /* new CASState.mode */
-    /* 0x0F */ u8 nextAction; /* requested when the sequence ends */
-    /* 0x10 */ void (*onStart)(s16 id, s32 arg);
-    /* 0x14 */ u8 startMsg;
-    /* 0x15 */ u8 unk15[3];
-} CASSequence; /* size 0x18 */
-
-typedef struct CASModelData {
-    s32 w[8];
-} CASModelData;
-
-typedef struct CASAnimSet {
-    /* 0x00 */ u8 unk00[4];
-    /* 0x04 */ u8 unk04;
-    /* 0x05 */ u8 unk05[0xB];
-    /* 0x10 */ u32 setFlags;   /* applied when no sequence action is */
-    /* 0x14 */ u32 clearFlags;
-    /* 0x18 */ CASSequence *sequences;
-    /* 0x1C */ void (*onDone)(s16 id, s32 set); /* called if the action asks for it */
-    /* 0x20 */ s32 doneMsg;                     /* message posted if the action asks for it */
-    /* 0x24 */ CASModelData *modelData; /* copied over the gobj's model header */
-    /* 0x28 */ u8 unk28[2];
-    /* 0x2A */ s16 numSequences;
-} CASAnimSet; /* size 0x2C */
-
-#define CAS_NUM_ANIM_SETS 99
-
-typedef struct CASRule {
-    /* 0x00 */ u32 stateMask; /* 0: any; else bit per request state */
-    /* 0x04 */ u8 unk04[4];
-    /* 0x08 */ u32 require;   /* CAS flags that must be set */
-    /* 0x0C */ s32 forbid;    /* CAS flags that must be clear; -1: flags must equal require */
-} CASRule;
-
+/* Hierarchical animation (egsdisp.c HAnimation, fields used here) */
 typedef struct HAnim {
     /* 0x00 */ u8 unk00[4];
     /* 0x04 */ s16 anim;
@@ -96,35 +54,9 @@ typedef struct HAnim {
     /* 0x1C */ void (*handler)(); /* animation event handler */
     /* 0x20 */ u32 eventMask;    /* pending animation events */
     /* 0x24 */ void *handlerArg;
-    /* 0x28 */ s32 unk28;
-    /* 0x2C */ s32 unk2C;
+    /* 0x28 */ s32 type; /* layer: 0x8000 lower body, 0x4000 upper body, 0 full */
+    /* 0x2C */ s32 loop; /* EGSDisplayHAStart3 arg; -1 once stopped */
 } HAnim;
-
-/* Animation event callback entry; a list ends with valid == 0. */
-typedef struct CASEvent {
-    /* 0x00 */ u8 valid;
-    /* 0x01 */ u8 pad01[3];
-    /* 0x04 */ s32 code;
-    /* 0x08 */ void (*fn)(s16 id, s32 set, s32 index);
-} CASEvent; /* size 0xC */
-
-typedef struct CASDone {
-    /* 0x00 */ u8 call; /* run the anim set's onDone */
-    /* 0x01 */ u8 post; /* post the anim set's doneMsg */
-    /* 0x02 */ u8 pad02[2];
-    /* 0x04 */ u32 event; /* animation event (high half) that finishes the action */
-} CASDone;
-
-typedef struct CASAction {
-    /* 0x00 */ u8 hasEvents;
-    /* 0x01 */ u8 unk01[3];
-    /* 0x04 */ u32 setFlags;
-    /* 0x08 */ u32 clearFlags;
-    /* 0x0C */ u32 setFlags2;
-    /* 0x10 */ u32 clearFlags2;
-    /* 0x14 */ CASDone done;
-    /* 0x1C */ CASEvent *events;
-} CASAction; /* size 0x20 */
 
 static void iCASRunRequests();
 static void iCASChangeAction();
@@ -188,8 +120,8 @@ static void iCASAnimEventHandler(s32 unused, u32 event, CASAnimEvent *info) {
                             hit = i + 1;
                         } else {
                             CASSequence *seq = CASGetAnimSequence(info->set, info->mode, info->sub);
-                            if ((ha->unk28 == 0x8000 && seq->unk09[0] == -1)
-                                || (ha->unk28 == 0x4000 && seq->unk09[1] == -1) || seq->unk09[2] == -1) {
+                            if ((ha->type == 0x8000 && seq->startFrame[0] == -1)
+                                || (ha->type == 0x4000 && seq->startFrame[1] == -1) || seq->startFrame[2] == -1) {
                                 hit = 0;
                             }
                         }
@@ -202,7 +134,7 @@ static void iCASAnimEventHandler(s32 unused, u32 event, CASAnimEvent *info) {
                         found = 1;
                     }
                     if (found) {
-                        events[i].fn(rt->id, info->set->unk04, i);
+                        events[i].fn(rt->id, info->set->id, i);
                         break;
                     }
                     i++;
@@ -218,7 +150,7 @@ static void iCASAnimEventHandler(s32 unused, u32 event, CASAnimEvent *info) {
     }
     if (slot != -1 && t->state[slot] == 1 && (event & 0xFFFF0000) == done->event) {
         t->state[slot] = 2;
-        t->set[slot] = info->set->unk04;
+        t->set[slot] = info->set->id;
         t->req[slot][0] = info->req0;
         t->req[slot][1] = info->mode;
         t->sub[slot] = info->sub;
@@ -250,7 +182,7 @@ CASSequence *CASGetAnimSequence(CASAnimSet *set, s32 action, s32 sub) {
 
     seqs = set->sequences;
     if (seqs == NULL) {
-        return (CASSequence *)gNullSequence;
+        return &gNullSequence;
     }
     for (i = 0;; i++) {
         seq = &seqs[i];
@@ -283,7 +215,7 @@ static u8 iCASSequenceAllowed(GameObjectRuntime *rt, CASAnimSet *set, u8 *req, s
 }
 
 /* May a request in state *req run under this rule? */
-static u8 iCASRuleAllows(GameObjectRuntime *rt, CASRule *rule, u8 *req) {
+static u8 iCASRuleAllows(GameObjectRuntime *rt, CASAnimSet *set, u8 *req) {
     s32 no;
     struct CASSlots *slots;
     u32 flags;
@@ -293,22 +225,22 @@ static u8 iCASRuleAllows(GameObjectRuntime *rt, CASRule *rule, u8 *req) {
     if (slots->current != -1 && slots->state[slots->current] == 2) {
         return 1;
     }
-    if (rule->stateMask != 0 && !(rule->stateMask & (1 << *req))) {
+    if (set->stateMask != 0 && !(set->stateMask & (1 << *req))) {
         return 0;
     }
-    if (rule->forbid == -1 && rt->cas->flags != 0) {
+    if (set->forbid == -1 && rt->cas->flags != 0) {
         return 0;
     }
     no = 0;
     flags = rt->cas->flags;
-    have = flags & rule->require;
-    if (have != rule->require) {
+    have = flags & set->require;
+    if (have != set->require) {
         return no;
     }
-    if (rule->forbid == -1 && flags != have) {
+    if (set->forbid == -1 && flags != have) {
         return no;
     }
-    if (rt->cas->flags & rule->forbid) {
+    if (rt->cas->flags & set->forbid) {
         return no;
     }
     return 1;
@@ -395,8 +327,8 @@ static s32 iCASPickSequence(GameObjectRuntime *rt, CASAnimSet *set, u8 *req) {
         seq = &set->sequences[i];
         if ((rt->cas->flags & (1 << seq->sub)) && seq->prio <= best
             && (seq->action < 0 || seq->action == 0 || seq->action == req[1])
-            && !(seq->actions[0] == 0xFF && seq->actions[1] == 0xFF && seq->actions[2] == 0xFF && seq->unk0D == 0
-                 && seq->unk0E == 0 && seq->nextAction == 0 && seq->onStart == NULL && seq->startMsg == 0)) {
+            && !(seq->actions[0] == 0xFF && seq->actions[1] == 0xFF && seq->actions[2] == 0xFF && seq->newActive == 0
+                 && seq->newMode == 0 && seq->nextAction == 0 && seq->onStart == NULL && seq->startMsg == 0)) {
             best = seq->prio;
             found = seq->sub;
         }
@@ -551,7 +483,7 @@ CASHipMotion *CASGetHipMotion(s32 id) {
         frame = ha->frame;
         hips = EGSDisplayHAGetHipMotionArray(ha);
         if (hips != NULL) {
-            if (GOBJ_TYPE(id) != 0x3C) {
+            if (GOBJ_TYPE(id) != GOBJ_TYPE_BOSS) {
                 model = (CASModel *)rt->anim->model;
                 if (model->flags & 0x2000000) {
                     data = model->data;
@@ -574,7 +506,7 @@ CASHipMotion *CASGetHipMotion(s32 id) {
                     return &mCASGeneratedHip[frame - 1];
                 }
             }
-            if (frame == 1 && ha->unk2C == 0) {
+            if (frame == 1 && ha->loop == 0) {
                 return &hips[1];
             }
             return &hips[frame - 1];
@@ -655,9 +587,9 @@ static void iCASStartAnimSet(GameObjectRuntime *rt, CASAnimSet *set, u8 *req, s3
     started = 0;
     seq = CASGetAnimSequence(set, req[1], sub);
     t = &queue->slots;
-    if (seq->unk0D != 0) {
-        rt->cas->active = seq->unk0D;
-        rt->cas->mode = seq->unk0E;
+    if (seq->newActive != 0) {
+        rt->cas->active = seq->newActive;
+        rt->cas->mode = seq->newMode;
     }
     if (seq->actions[0] == 0xFF && seq->actions[1] == 0xFF && seq->actions[2] == 0xFF) {
         if (seq->nextAction != 0) {
@@ -680,14 +612,14 @@ static void iCASStartAnimSet(GameObjectRuntime *rt, CASAnimSet *set, u8 *req, s3
             if (layer == 0) {
                 idx = 0;
                 action = seq->actions[2];
-                frame = seq->unk09[2];
+                frame = seq->startFrame[2];
             } else if (layer == 0x4000) {
                 if (upper != 0xFF && upper != -666) {
                     action = upper;
                     keep = 1;
                 } else {
                     action = seq->actions[1];
-                    frame = seq->unk09[1];
+                    frame = seq->startFrame[1];
                 }
                 idx = 1;
             } else if (layer == 0x8000) {
@@ -696,7 +628,7 @@ static void iCASStartAnimSet(GameObjectRuntime *rt, CASAnimSet *set, u8 *req, s3
                     keep = 1;
                 } else {
                     action = seq->actions[0];
-                    frame = seq->unk09[0];
+                    frame = seq->startFrame[0];
                 }
                 idx = 0;
             }
@@ -713,7 +645,7 @@ static void iCASStartAnimSet(GameObjectRuntime *rt, CASAnimSet *set, u8 *req, s3
                     }
                     if (ha != NULL) {
                         if (keep) {
-                            frame = ha->unk2C;
+                            frame = ha->loop;
                         }
                         EGSDisplayHAStop(rt->anim, ha->anim);
                     }
@@ -902,7 +834,7 @@ static void iCASRunRequests(GameObjectRuntime *rt, CASQueue *list) {
                         e = &t->deferred[j];
                         seq = CASGetAnimSequence(e->set, e->mode, e->sub);
                         if (seq->onStart != NULL) {
-                            seq->onStart(e->id, e->set->unk04);
+                            seq->onStart(e->id, e->set->id);
                         }
                         if (seq->startMsg != 0) {
                             SysPostMessage(seq->startMsg, 5, rt->id, rt->id, 0, 0, 0, 0);

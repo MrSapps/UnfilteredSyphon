@@ -4,7 +4,7 @@
 #include "common.h"
 
 typedef struct GameObjectHealth {
-    /* 0x00 */ u8 unk00[2];
+    /* 0x00 */ u8 unused00[2];
     /* 0x02 */ s16 material; /* bullet texture kind (BulletTextureGet) */
     /* 0x04 */ s16 lastAttacker; /* gobj id of the last attacker */
     /* 0x06 */ s16 armor; /* flak jacket, 600 when undamaged */
@@ -18,13 +18,13 @@ typedef struct GameObjectInfo {
     /* 0x00 */ s32 modelIndex; /* index into gameObjectsModelInfo */
     /* 0x04 */ MATRIX matrix; /* placement; t[] is the start position */
     /* 0x24 */ u16 flags24; /* GOBJ_INFO_*; low byte: carried weapon (NPCs) */
-    /* 0x26 */ u8 unk26[2];
+    /* 0x26 */ u8 unk26[2]; /* cleared with flags24 at level init (init.c) */
     /* 0x28 */ s32 pathStart;
     /* 0x2C */ s32 path;
     /* 0x30 */ s32 refId; /* linked object id, -1 if none */
     /* 0x34 */ struct GameObjectRuntime *runtime;
     /* 0x38 */ GameObjectHealth health; /* GameObjectRuntime.healthInfo points here */
-    /* 0x48 */ u8 unk48[4];
+    /* 0x48 */ u8 unused48[4];
 } GameObjectInfo; /* size 0x4C */
 
 /* Per-level model/type table (gameObjectsModelInfo[], 0x14 bytes each). */
@@ -147,31 +147,29 @@ typedef struct TargetInfo {
     /* 0x08 */ void (*actions[10])(struct GameObjectRuntime *rt); /* scoring steps, NULL-terminated */
     /* 0x30 */ struct TargetProfile *profile;
     /* 0x34 */ s16 scores[15]; /* TARGET_SCORE_* (target.h) */
-    /* 0x52 */ s16 unk52;
-    /* 0x54 */ s16 unk54;
-    /* 0x56 */ s16 unk56;
+    /* 0x52 */ s16 unused52[3]; /* cleared by TargetInitGobj, never read */
     /* 0x58 */ s16 hitChance; /* percent */
     /* 0x5A */ s16 hitId; /* gobj the aim ray hit, -1 for none (then aim at losPos) */
     /* 0x5C */ s16 losVictim; /* gobj the line of fire hits, -1 for none */
     /* 0x5E */ s16 shotGobj; /* window/gobj in the line of fire every shot also damages, -1 for none */
     /* 0x60 */ s16 dmgFX; /* surface damage fx of the last shot, 0: level default */
-    /* 0x62 */ u8 unk62[2];
+    /* 0x62 */ u8 pad62[2];
     /* 0x64 */ VECTOR targetPos;    /* aim point on the target */
     /* 0x74 */ VECTOR losPos;       /* where the line of fire ends */
     /* 0x84 */ VECTOR targetNormal;
     /* 0x94 */ VECTOR losNormal;
     /* 0xA4 */ s32 engageTick; /* when the NPC started attacking, 0 when not */
-    /* 0xA8 */ s32 unkA8;
-    /* 0xAC */ s32 unkAC; /* TargetInitGobj arg3; unkB0 is reset to it */
-    /* 0xB0 */ s32 unkB0;
-    /* 0xB4 */ s32 unkB4;
-    /* 0xB8 */ s32 unkB8;
+    /* 0xA8 */ s32 unusedA8; /* -1 from TargetInitGobj, never read */
+    /* 0xAC */ s32 baseLevel; /* TargetInitGobj level: player 1, NPCs/chopper 2, others 0 */
+    /* 0xB0 */ s32 level; /* back to baseLevel whenever the target is dropped; never read */
+    /* 0xB4 */ s32 unusedB4; /* player 4, NPCs 0; never read */
+    /* 0xB8 */ s32 unusedB8; /* cleared with the threat; never read */
     /* 0xBC */ s16 shotTargetId; /* target of the last shots, -1 for none */
-    /* 0xBE */ u8 unkBE[2];
+    /* 0xBE */ u8 padBE[2];
     /* 0xC0 */ u32 shotTick;
     /* 0xC4 */ u32 prevShotTick;
     /* 0xC8 */ s8 shotCount; /* consecutive shots at shotTargetId, max 100 */
-    /* 0xC9 */ u8 unkC9[3];
+    /* 0xC9 */ u8 padC9[3];
     /* 0xCC */ s32 startTick; /* when the current aim started */
     /* 0xD0 */ s32 lastTick;  /* last shot */
     /* 0xD4 */ s32 threat; /* 0..0x1000 */
@@ -182,9 +180,35 @@ typedef struct TargetInfo {
 #define GOBJ_TYPE(id) \
     ((id) != GOBJ_ID_666 ? gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type : GOBJ_ID_666)
 
-/* Object types seen so far */
-#define GOBJ_TYPE_BOMB 0x2E
-#define GOBJ_TYPE_COP 0x35
+/*
+ * GameObjectModelInfo.type: index into gDispatchFunctions (system.c), the same in every
+ * level. Listed are the ones the main executable tests (the dispatcher in brackets);
+ * overlays name their level-specific ones (*_TYPE_*).
+ */
+enum GobjType {
+    GOBJ_TYPE_PLAYER = 0x00,     /* [PLAYER] */
+    GOBJ_TYPE_NPC = 0x01,        /* [NPC] */
+    GOBJ_TYPE_NPC_BOSS = 0x02,   /* [NPC] level boss: no taser, spared by blast damage */
+    GOBJ_TYPE_CHOPPER = 0x03,    /* [CHOPPER] */
+    GOBJ_TYPE_CAMERA = 0x08,     /* [CAMERA] script camera: the eye moves along its path */
+    GOBJ_TYPE_CAMERA_TARGET = 0x09, /* [CAMERA] what a script camera watches (its refId) */
+    GOBJ_TYPE_CAR = 0x2C,        /* [TGT] */
+    GOBJ_TYPE_BOMB = 0x2E,       /* [BOMB] */
+    GOBJ_TYPE_LAMP_GLASS = 0x31, /* [LIGHT] glass pane that is not pushed out along its normal */
+    GOBJ_TYPE_LAMP = 0x34,       /* [LIGHT] glass sparks when shot */
+    GOBJ_TYPE_COP = 0x35,        /* [NPC] */
+    GOBJ_TYPE_GLASS_37 = 0x37,   /* [GLASS] also hit by the shots of the NPC guarding it */
+    GOBJ_TYPE_BOSS = 0x3C,       /* [BOSS] */
+    GOBJ_TYPE_AGENT = 0x4C,      /* [NPC] friendly like the cops: no "cop damaged" penalty either way */
+    GOBJ_TYPE_GLASS_SHATTER = 0x4D, /* [GLASS] subway: shatters its neighbours */
+    GOBJ_TYPE_GLASS_FALLING = 0x55, /* [GLASS] breaks into shards that fall to the floor */
+    GOBJ_TYPE_GLASS_CEILING = 0x56, /* [GLASS] textured ceiling pane */
+    GOBJ_TYPE_SUBJECT = 0x5C,    /* [NPC] test subject (church), not a target */
+    GOBJ_TYPE_SCRIPT_XA = 0x5D,  /* [SPECIAL] pathStart holds the XA track to play */
+    GOBJ_TYPE_SCIENTIST = 0x65,  /* [NPC] */
+    GOBJ_TYPE_MISSILE = 0x6C,    /* [INTERACT] cave: the R-9 missile */
+    GOBJ_TYPE_WINDOW = 0x6D      /* [LIGHT] window shots go through */
+};
 
 extern GameObjectInfo *gameObjectsInfo;
 extern GameObjectModelInfo *gameObjectsModelInfo;

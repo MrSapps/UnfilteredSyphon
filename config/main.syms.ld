@@ -7,3 +7,4 @@ D_800FE5E8 = 0x800FE5E8; /* gPhysicsGravityAcceleration.vy (physics.c); movement
 D_800FE5EC = 0x800FE5EC; /* gPhysicsGravityAcceleration.vz */
 D_801104A0 = 0x801104A0; /* start of .bss (system.c mExeTickTimers), the __bss word */
 D_80107740 = 0x80107740; /* friendly.c mFaceCollect.foundCount (also lib_gte rcos %hi) */
+chopperPos = 0x801457A0; /* chopper.ovl common (VECTOR), npc.c reads .vy */
