@@ -90,7 +90,7 @@ extern u16 gLoadP;
 char gErrorString[8]; /* common, $gp */
 extern s32 gCollideXZ;
 extern s32 gFineCollideXZ;
-extern EGSFaceNode *gFaceCache;
+extern CollisionFaceNode *gFaceCache;
 extern s32 gDamagePolyPtr;
 extern s16 gFadeRate;
 extern s16 gFadeRGB;
@@ -107,7 +107,7 @@ void EGSDisplaySetupGTE();
 void EGSDisplayOnScreen();
 u16 *EGSDisplayGetSectorLightArray(s32 info);
 
-extern EGSFaceNode gFaceList[EGS_FACE_POOL_SIZE]; /* face cache */
+extern CollisionFaceNode gFaceList[EGS_FACE_POOL_SIZE]; /* face cache */
 
 /* .sdata */
 s32 gLRTick = -1; /* unreferenced */
@@ -148,7 +148,7 @@ s32 gFineCollideXZ = 0xA5;
 s32 gPointSourceCount = 0;
 EGSPointSource *gCameraPointSource = &gPointSourceArray[1];
 EGSListNode *gDisplayInterruptList = NULL;
-EGSFaceNode *gFaceCache = NULL;
+CollisionFaceNode *gFaceCache = NULL;
 s32 gDamagePolyPtr = 0;
 s16 gFadeRate = 0;
 s16 gFadeRGB = 0;
@@ -2106,7 +2106,7 @@ void FinalizePointSources(void) {
     EGSFastInitFaceList();
 }
 
-void EGSFaceListInit(EGSFaceNode *faces, s16 count) {
+void EGSFaceListInit(CollisionFaceNode *faces, s16 count) {
     s32 i;
 
     for (i = 0; i < count; i++) {

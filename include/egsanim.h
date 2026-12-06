@@ -81,6 +81,32 @@ typedef union EGSAnimData {
     s32 color; /* EGS_ANIM_LIGHT_TERRAIN: cached terrain light 0x00RRGGBB, 0: recompute */
 } EGSAnimData;
 
+/* A collision face (0x24 bytes): a terrain polygon, a side of a game object collision box
+ * (gtegeo.c) or a temporary face (friendly.c). */
+typedef struct CollisionFace {
+    /* 0x00 */ s32 count;          /* vertices: 3 or 4 */
+    /* 0x04 */ u8 *edgeFlags;      /* box/temporary faces: their edge flag byte (2 bits per edge) */
+    /* 0x08 */ SVECTOR *normal;    /* box/temporary faces: &normalBuf */
+    /* 0x0C */ SVECTOR normalBuf;  /* vy is the slope: 0x1000 flat floor, 0 wall, < 0 ceiling;
+                                    * pad holds the COLL_FACE_* info bits */
+    /* 0x14 */ SVECTOR *verts[4];
+} CollisionFace; /* size 0x24 */
+
+/* CollisionFace.normalBuf.pad */
+#define COLL_FACE_IGNORE 0x1    /* skipped by the collision probes */
+#define COLL_FACE_NEAR 0x2      /* CollisionDetectorCollideFaces: inside the swept box */
+#define COLL_FACE_HIGH 0x4      /* ... reaches the upper probe (walls and ceilings) */
+#define COLL_FACE_LOW 0x8       /* ... reaches the lower probe (floors) */
+#define COLL_FACE_OWNER_SHIFT 4 /* bits 4-13: gameObjectsInfo index + 1 of a box face's owner, 0: none */
+#define COLL_FACE_OWNER_MASK 0x3FF
+
+/* Entry of an EGSAnim.faceList (0x2C bytes; pool gFaceList, or a game object box face). */
+typedef struct CollisionFaceNode {
+    /* 0x00 */ struct CollisionFaceNode *prev;
+    /* 0x04 */ struct CollisionFaceNode *next;
+    /* 0x08 */ CollisionFace face;
+} CollisionFaceNode; /* size 0x2C */
+
 /* An anim (0x2C bytes; 0x1C for EGSAnimSimpleCreate's). */
 typedef struct EGSAnim {
     /* 0x00 */ EGSListNode *node[2]; /* in the anims list of the camera with that id (only 0 is
@@ -99,7 +125,7 @@ typedef struct EGSAnim {
     /* 0x1C */ EGSAnimLight *light; /* HMDs */
     /* 0x20 */ EGSListNode *haList; /* running hierarchical animations (HAnimation) */
     /* 0x24 */ SVECTOR *rot; /* per-bone rotations */
-    /* 0x28 */ struct EGSFaceNode *faceList; /* collision faces gathered this frame */
+    /* 0x28 */ struct CollisionFaceNode *faceList; /* collision faces gathered this frame */
 } EGSAnim; /* size 0x2C */
 
 /* The head of an EGSAnim: all an EGSAnimSimpleCreate anim has (0x1C bytes). */

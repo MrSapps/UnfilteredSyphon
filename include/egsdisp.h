@@ -307,23 +307,6 @@ typedef struct HAnimation {
 #define HA_CB_LOOP 0x10000000  /* call on each loop */
 #define HA_CB_STOP 0x80000000  /* call on stop (also the event passed) */
 
-/* Collision polygon of a face list node (0x24 bytes). */
-typedef struct EGSCollPoly {
-    /* 0x00 */ s32 count; /* vertices, 3 or 4 */
-    /* 0x04 */ u8 *flags;
-    /* 0x08 */ SVECTOR *normal;
-    /* 0x0C */ s16 normalStore[3];
-    /* 0x12 */ u16 info; /* bits 4-13: gameObjectsInfo index + 1, 0 for none */
-    /* 0x14 */ SVECTOR *verts[4];
-} EGSCollPoly; /* size 0x24 */
-
-/* Collision face gathered into an anim's face list (EGSAnim.faceList; pool gFaceList). */
-typedef struct EGSFaceNode {
-    /* 0x00 */ struct EGSFaceNode *prev;
-    /* 0x04 */ struct EGSFaceNode *next;
-    /* 0x08 */ EGSCollPoly poly;
-} EGSFaceNode; /* size 0x2C */
-
 #define EGS_FACE_POOL_SIZE 150
 
 /* Damage decal (gDamagePolys, 0x38 bytes). */
@@ -499,7 +482,7 @@ void EGSDisplaySectorLight(s32 sector, s32 id, u8 on);
 s32 EGSDisplayClear();
 void iEGSDisplayFromLetterbox(void (*done)());
 void iEGSDisplayToLetterbox(void (*done)());
-void EGSFaceListInit(EGSFaceNode *faces, s16 count);
+void EGSFaceListInit(CollisionFaceNode *faces, s16 count);
 void EGSHAnimationInit(void);
 void EndFlash(EGSAnim *anim);
 void EGSDisplayCheckInterruptQueue(u8 vsync);

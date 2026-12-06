@@ -1135,9 +1135,9 @@ missed:
  * point on it; returns 1 with the point and the polygon normal (y up), else 0. */
 static u8 TargetRandomPointOnGobj(GameObjectRuntime *rt, VECTOR *eye, VECTOR *point, VECTOR *normal) {
     VECTOR step;
-    EGSFaceNode *node;
-    EGSFaceNode *pick;
-    EGSCollPoly *poly;
+    CollisionFaceNode *node;
+    CollisionFaceNode *pick;
+    CollisionFace *poly;
     s32 count;
     s32 r;
     s32 t;
@@ -1162,16 +1162,16 @@ static u8 TargetRandomPointOnGobj(GameObjectRuntime *rt, VECTOR *eye, VECTOR *po
         found = 0;
         do {
             VECTOR d;
-            EGSCollPoly *p;
+            CollisionFace *p;
             SVECTOR *v;
             SVECTOR *n;
 
-            p = &node->poly;
+            p = &node->face;
             /* the size word of the memory block holding the edge flags (0: not a real face) */
-            if ((u32)p->flags & 3) {
+            if ((u32)p->edgeFlags & 3) {
                 size = 0;
             } else {
-                size = ((u32 *)p->flags)[-1] & 0x7FFFFFFF;
+                size = ((u32 *)p->edgeFlags)[-1] & 0x7FFFFFFF;
             }
             if (size != 0) {
                 v = p->verts[0];
@@ -1193,7 +1193,7 @@ static u8 TargetRandomPointOnGobj(GameObjectRuntime *rt, VECTOR *eye, VECTOR *po
         found = 1;
     }
     if (found == 1) {
-        poly = &pick->poly;
+        poly = &pick->face;
         point->vx = poly->verts[0]->vx;
         point->vy = poly->verts[0]->vy;
         point->vz = poly->verts[0]->vz;
