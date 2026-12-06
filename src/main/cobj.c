@@ -364,16 +364,16 @@ s32 CobjAddWindowGobj(Gobj *gobj, u8 arg1, s32 arg2, u8 arg3) {
 
 s32 CobjAddCollisionBoxGobj(Gobj *gobj, s32 arg1, s32 arg2, u8 solid, u8 bullets) {
     if (solid) {
-        gobj->anim->flags3 |= 2;
+        gobj->anim->flags3 |= EGS_ANIM3_SOLID;
     }
     if (bullets) {
-        gobj->anim->flags3 |= 4;
+        gobj->anim->flags3 |= EGS_ANIM3_BULLETS;
     }
     return 1;
 }
 
 s32 CobjRemoveCollisionBoxGobj(Gobj *gobj) {
-    gobj->anim->flags3 &= ~6;
+    gobj->anim->flags3 &= ~EGS_ANIM3_COLLISION_BOX;
     return 1;
 }
 

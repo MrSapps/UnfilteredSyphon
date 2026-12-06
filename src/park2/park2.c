@@ -550,7 +550,7 @@ void BOSSObjDispatch(SysMsg *msg) {
                 if (gameObjectsInfo[rt->id].refId == id) {
                     rt->anim->frame = mHans->anim->data.frames[HANS_BONE_HAND];
                     rt->anim->data.frames = NULL;
-                    rt->anim->lightAttr = 0x11;
+                    rt->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 1;
                     rt->anim->data.frames = (struct EGSFrame **)mHans->anim; /* for an attached object: the holder's anim */
                     break;
                 }

@@ -1013,7 +1013,7 @@ void NPCGobjInit(Gobj *obj) {
     EGSFrameUpdateHierarchy(obj->anim->frame);
     npc->groundY = pos.vy;
     npc->pointStance = (u8)mPath->flags >> 4;
-    obj->anim->flags3 &= ~0x20;
+    obj->anim->flags3 &= ~EGS_ANIM3_BEHIND_NEAR;
     if ((GOBJ_INFO_WORD(&gameObjectsInfo[obj->id]) & GOBJ_INFO_DISABLED) && (GOBJ_TYPE(obj->id) != GOBJ_TYPE_SUBJECT || gSysInfo.level != LEVEL_WHOUSE)) {
         obj->flags23 |= GOBJ_FLAG23_DISABLED;
     } else {
@@ -3170,7 +3170,7 @@ void NPCTryToDeactivate(s32 force, s32 unused1, s32 unused2) {
             npc = (obj)->npc;
             if (type != 0x65 && type != GOBJ_TYPE_SUBJECT && id != gLevelSpecificNpcID && id != gLevelSpecificNpcID2
                 && (force || (npc->flags & NPC_FLAG_GENERATED)
-                    || (obj->healthInfo->health == -1 && obj->kind != GOBJ_KIND_CHOPPER && !(obj->anim->flags & 0x40))
+                    || (obj->healthInfo->health == -1 && obj->kind != GOBJ_KIND_CHOPPER && !(obj->anim->flags & EGS_ANIM_DRAWN))
                     || !EGSDisplayHMDInActiveSector(obj->anim))
                 && id != target) {
                 score = npc->pcDist;
@@ -3180,7 +3180,7 @@ void NPCTryToDeactivate(s32 force, s32 unused1, s32 unused2) {
                 if (!EGSDisplayHMDInActiveSector(obj->anim)) {
                     score += 1000000;
                 } else {
-                    if (obj->kind != GOBJ_KIND_CHOPPER && !(obj->anim->flags & 0x40)) {
+                    if (obj->kind != GOBJ_KIND_CHOPPER && !(obj->anim->flags & EGS_ANIM_DRAWN)) {
                         score += 100000;
                     }
                     if (obj->healthInfo->health == -1) {
@@ -3222,7 +3222,7 @@ void NPCRemoveDead(void) {
     id = NPCGetFirstID();
     while (id >= 0) {
         obj = gameObjectsInfo[id].runtime;
-        if (obj->healthInfo->health == -1 && obj->kind != GOBJ_KIND_CHOPPER && !(obj->anim->flags & 0x40)
+        if (obj->healthInfo->health == -1 && obj->kind != GOBJ_KIND_CHOPPER && !(obj->anim->flags & EGS_ANIM_DRAWN)
             && id != gObjPlayer->target->targetId) {
             score = (obj)->npc->pcDist;
             if ((obj)->npc->flags & NPC_FLAG_GENERATED) {
@@ -3817,7 +3817,7 @@ void NPCLosUpdateOtherStuff(s32 id) {
         if (npcPCInvisibleFlag) {
             npc->flags &= ~NPC_FLAG_SEES_PC;
         }
-        if (obj->anim->flags & 0x40) {
+        if (obj->anim->flags & EGS_ANIM_DRAWN) {
             npc->flags |= 0x4000;
         } else {
             npc->flags &= ~0x4000;
@@ -4150,17 +4150,17 @@ void NPCLosCheck(void) {
             _LOSPoint2Point(&p2p);
             obj->anim->side = obj->cas->active != 8 ? LOSGetSortOrder() : -1;
             if (hitP2P == 0 && losHitsSorted[0]->z < 0x80) {
-                obj->anim->flags3 &= ~0x40;
+                obj->anim->flags3 &= ~EGS_ANIM3_IN_SIGHT;
                 if (obj->healthInfo->health == -1) {
-                    obj->anim->flags3 &= ~0x20;
+                    obj->anim->flags3 &= ~EGS_ANIM3_BEHIND_NEAR;
                 }
             } else {
-                obj->anim->flags3 |= 0x40;
-                if (hitP2P && id != gPlayerOffset && (obj->anim->flags & 0x40) && obj->healthInfo->health > 0) {
+                obj->anim->flags3 |= EGS_ANIM3_IN_SIGHT;
+                if (hitP2P && id != gPlayerOffset && (obj->anim->flags & EGS_ANIM_DRAWN) && obj->healthInfo->health > 0) {
                     NPCSetLOSFirstSeen(obj, 1, 1);
                 }
                 if (obj->healthInfo->health <= 0) {
-                    obj->anim->flags3 |= 0x20;
+                    obj->anim->flags3 |= EGS_ANIM3_BEHIND_NEAR;
                 }
             }
             }
@@ -4379,7 +4379,7 @@ void NPCLosCheck(void) {
                     target->shotGobj = -1;
                 }
                 if (obj->id == gPlayerOffset) {
-                    if (hit && (self->anim->flags & 0x40)) {
+                    if (hit && (self->anim->flags & EGS_ANIM_DRAWN)) {
                         NPCSetLOSFirstSeen(self, 1, 1);
                     }
                     if (!hit) {
@@ -4503,7 +4503,7 @@ void NPCActivate(s32 id) {
             NPCSetAwarenessLevel(obj, NPC_AWARE_SUSPICIOUS, 0, 0);
         }
         npc->flags |= NPC_FLAG_ACTIVE;
-        obj->anim->flags3 &= ~0x40;
+        obj->anim->flags3 &= ~EGS_ANIM3_IN_SIGHT;
         NPCSetLOSFirstSeen(obj, 0, 0);
         if (npc->flags & 2) {
             npc->awareness = NPC_AWARE_ALERT;

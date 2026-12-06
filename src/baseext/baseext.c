@@ -1215,7 +1215,7 @@ void SPOTLIGHTObjDispatch(SysMsg *msg) {
         rt->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 0xC;
         rt->flags0 |= GOBJ_FLAG0_ON;
         rt->flags0 &= ~(GOBJ_FLAG0_ACTIVE | GOBJ_FLAG0_DEAD);
-        if (rt->anim->flags2 & 8) {
+        if (rt->anim->flags2 & EGS_ANIM2_HAS_DETAIL) {
             rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         }
         PathSetupEX(rt, 1);

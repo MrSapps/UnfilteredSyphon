@@ -462,8 +462,8 @@ void CASSetAnimFrame(s32 id, s32 anim, s32 frame) {
     if (rt->anim->flags & EGS_ANIM_UNPOSED) {
         EGSDisplayAnimateHMD(rt->anim);
         EGSFrameUpdateHierarchy(rt->anim->frame);
-        rt->anim->flags |= 4;
-        rt->anim->flags &= ~0x10;
+        rt->anim->flags |= EGS_ANIM_SKIP_FRAME;
+        rt->anim->flags &= ~EGS_ANIM_UNPOSED;
     }
 }
 
@@ -723,8 +723,8 @@ static void iCASStartAnimSet(GameObjectRuntime *rt, CASAnimSet *set, u8 *req, s3
         if (started && (rt->anim->flags & EGS_ANIM_UNPOSED)) {
             EGSDisplayAnimateHMD(rt->anim);
             EGSFrameUpdateHierarchy(rt->anim->frame);
-            rt->anim->flags |= 4;
-            rt->anim->flags &= ~0x10;
+            rt->anim->flags |= EGS_ANIM_SKIP_FRAME;
+            rt->anim->flags &= ~EGS_ANIM_UNPOSED;
         }
     }
 }

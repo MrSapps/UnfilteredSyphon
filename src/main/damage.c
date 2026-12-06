@@ -904,7 +904,7 @@ void DamageDeathCAS(s16 id, s32 action) {
     } else if (gobj->kind == GOBJ_KIND_NPC) {
         NPCDropPickupStuff(id);
     }
-    if (gobj->anim->flags2 & 8) {
+    if (gobj->anim->flags2 & EGS_ANIM2_HAS_DETAIL) {
         EGSAnimShowDetailDef(gobj->anim);
     }
 }

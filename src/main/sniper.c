@@ -295,7 +295,7 @@ static void SniperAimModeOff(void) {
         GameCameraSetModeSniper(0, 0, 0);
     add_anim:
         EGSDisplayAddAnim(gCamera->display, gObjPlayer->anim);
-        gObjPlayer->anim->flags &= ~0x10;
+        gObjPlayer->anim->flags &= ~EGS_ANIM_UNPOSED;
         break;
     case AIM_NONE:
     default:

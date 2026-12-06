@@ -454,9 +454,9 @@ static void iFriendlyGobjUpdateGround(Gobj *gobj) {
     iFriendlyGobjFindGroundFace(gobj, &found, &face, &floorY, &dist);
     gobj->move->coll->ground = face;
     if (face != NULL && face->count == 3) { /* standing on a triangle */
-        gobj->anim->flags3 |= 0x80;
+        gobj->anim->flags3 |= EGS_ANIM3_ON_TRIANGLE;
     } else {
-        gobj->anim->flags3 &= 0x7F;
+        gobj->anim->flags3 &= ~EGS_ANIM3_ON_TRIANGLE;
     }
     if (face != NULL) {
         VECTOR point;

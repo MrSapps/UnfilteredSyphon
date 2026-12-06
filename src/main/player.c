@@ -424,9 +424,9 @@ void PLAYERObjDispatch(SysMsg *msg) {
         }
         AnimateGobj(gobj, 1, 0);
         if ((gobj->cas->flags & 0x100002) == 0x100002) {
-            gobj->anim->flags3 |= 1;
+            gobj->anim->flags3 |= EGS_ANIM3_NEAR_BIAS;
         } else {
-            gobj->anim->flags3 &= ~1;
+            gobj->anim->flags3 &= ~EGS_ANIM3_NEAR_BIAS;
         }
         if (mInHazard == 0 && (gobj->move->edgeFlags & 0x40000)) {
             gobj->move->edgeFlags &= ~0x40000;
@@ -634,7 +634,7 @@ void PlayerCreate(Gobj *gobj, struct EGSFrame **frameOut, MoveInfo *move) {
         LevelGetModel("GRENADE.GMD", &model);
         EGSAnimSimpleCreate(model, mGrenadeFrame[i], 0x04010000, &mGrenadeGobj[i]->anim);
         mGrenadeGobj[i]->anim->data.frames = NULL;
-        mGrenadeGobj[i]->anim->lightAttr = 0x11;
+        mGrenadeGobj[i]->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 1;
         mGrenadeGobj[i]->anim->data.frames = NULL;
         mGrenadeGobj[i]->move = NULL;
         MovementGobjInit(mGrenadeGobj[i], &m, 0, 0, 0);
