@@ -13,8 +13,12 @@ module can't be inferred.
 For func_XXXXXXXX / D_XXXXXXXX / jtbl_XXXXXXXX names (or names already in a
 symbol file) the new name is also written to config/symbols/<module>.txt so the
 asm splat generates uses it. Rerun `python3 configure.py` afterwards.
+
+With RENAME_LOG=file set, every rename is appended to it; `--replay LOG FILES...`
+re-applies such a log to files merged in from another branch.
 """
 import argparse
+import os
 import re
 import sys
 from pathlib import Path
@@ -113,14 +117,40 @@ def rename(old, new, module):
             f = ROOT / f"config/symbols/{module}.txt"
             f.write_text(f.read_text().rstrip("\n") + f"\n{new} = 0x{addr:08X};{kind}\n")
     print(f"{module}: {old} -> {new} ({changed} refs)")
+    log = os.environ.get("RENAME_LOG")
+    if log:
+        with open(log, "a") as f:
+            f.write(f"{old} {new} {module}\n")
+
+
+def replay(logfile, paths):
+    """Re-apply logged renames (OLD NEW MODULE lines) as plain word replacements to
+    files merged in from another branch; main-module renames apply anywhere, overlay
+    ones only to files under src/<module>/."""
+    entries = [l.split() for l in Path(logfile).read_text().splitlines() if l.strip()]
+    for path in paths:
+        p = Path(path).resolve()
+        t = p.read_text(errors="replace")
+        t0 = t
+        for old, new, mod in entries:
+            if mod != "main" and f"/src/{mod}/" not in str(p):
+                continue
+            t = word(old).sub(new, t)
+        if t != t0:
+            p.write_text(t)
+            print(f"replayed into {path}")
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("-m", "--module")
     ap.add_argument("-f", "--file")
+    ap.add_argument("--replay", metavar="LOG", help="re-apply a RENAME_LOG to the given files")
     ap.add_argument("names", nargs="*")
     a = ap.parse_args()
+    if a.replay:
+        replay(a.replay, a.names)
+        return
     pairs = []
     if a.file:
         for line in Path(a.file).read_text().splitlines():
