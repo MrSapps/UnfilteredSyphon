@@ -110,15 +110,6 @@ typedef struct GameCamXATable {
     /* 0x04 */ s16 tracks[32]; /* -1 terminated */
 } GameCamXATable;
 
-/* Level data header (gLevData), as far as this file goes. */
-typedef struct GameCamLevData {
-    /* 0x00 */ u8 unk00[0x54];
-    /* 0x54 */ s16 scrimSrcX; /* VRAM of the scrim texture, 0: no scrolling */
-    /* 0x56 */ s16 scrimSrcY;
-    /* 0x58 */ s16 scrimDstX; /* VRAM scratch column for the scroll */
-    /* 0x5A */ s16 scrimDstY;
-} GameCamLevData;
-
 /* A collision polygon (friendly.c's CollisionFace, collision.c's CollPoly). */
 typedef struct GameCamPoly {
     /* 0x00 */ s32 count; /* vertices */
@@ -198,7 +189,7 @@ void SysExeTickQueueTimer(void (*fn)(), s32 ticks, void *arg);
 void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR *pos);
 void EGSDisplayDeletePoly(void *display, void *poly);
 void EGSDisplayAddPoly(void *display, void *poly);
-extern GameCamLevData *gLevData;
+extern LevelData *gLevData;
 extern GameCamPMI mPMI[GAMECAM_PMI_COUNT];
 extern GameCamRect mPMIRect[GAMECAM_PMI_COUNT];
 void SetDrawMove(void *p, GameCamRect *rect, int x, int y);

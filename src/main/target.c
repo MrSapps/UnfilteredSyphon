@@ -65,10 +65,8 @@ typedef struct TargetTimer {
     s32 tick;
 } TargetTimer;
 extern TargetTimer mTargetTimerList[8];
-extern u8 *gLevData;
+extern LevelData *gLevData;
 
-/* level header (gLevData) +0x4C: engage score step */
-#define LEVEL_ENGAGE_STEP (*(s16 *)(gLevData + 0x4C))
 
 extern s32 gCurrentWeapon;
 extern s16 gTaserGobjID;
@@ -216,7 +214,7 @@ void TargetScoreEngage(GameObjectRuntime *rt) {
                 time = 100;
             }
             if (GOBJ_TYPE(rt->id) != GOBJ_TYPE_NPC_BOSS) {
-                target->scores[TARGET_SCORE_ENGAGE] = LEVEL_ENGAGE_STEP * time;
+                target->scores[TARGET_SCORE_ENGAGE] = gLevData->engageStep * time;
             } else {
                 target->scores[TARGET_SCORE_ENGAGE] = time * 10;
             }
@@ -653,7 +651,7 @@ void TargetInit(void) {
     for (i = 0; i < 8; i++) {
         mTargetTimerList[i].id = -1;
     }
-    mTargetProfiles[1].engageStep = *(u16 *)(gLevData + 0x4C);
+    mTargetProfiles[1].engageStep = (u16)gLevData->engageStep;
 }
 
 void TargetInitGobj(GameObjectRuntime *rt, TargetInfo *target, s32 kind, u8 level) {

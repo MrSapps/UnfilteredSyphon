@@ -476,7 +476,7 @@ static void ChopperObjInit(s32 id) {
     mLightTurretRot.vx = 0;
     mLightTurretRot.vz = 0;
     mChopper->npc = &mNpc;
-    mNpc.restoreTick = gSystemTick;
+    mNpc.lastShotTick = gSystemTick;
     mNpc.shots = gWeaponInfo[WEAPON_CHAIN_GUN].clipSize * (gWeaponInfo[WEAPON_CHAIN_GUN].spareClips + 1);
     box[0].vx = -0xE0;
     box[0].vy = -0x1A0;
@@ -1202,7 +1202,7 @@ void ChopperTargeting(s32 *mode, u8 *active) {
         tgt = mChopper->target;
         fire = 1;
         tgt->hitChance = 100;
-        mNpc.restoreTick = gSystemTick;
+        mNpc.lastShotTick = gSystemTick;
         if (!mDiving) {
             mAttitude.vx += 0x38;
             EGSGeometry_AngleToVectorYX(&mAttitude, &mGunDir);

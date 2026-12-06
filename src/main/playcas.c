@@ -4,6 +4,7 @@
 #include "level.h"
 #include "gobj.h"
 #include "cas.h"
+#include "playcas.h"
 
 /*
  * playcas.c's .data (docs/data_migration.md): the player's CAS collision boxes,

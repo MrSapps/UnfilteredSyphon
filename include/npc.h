@@ -14,7 +14,7 @@ typedef struct NPC {
     /* 0x2A */ s16 pcDistFromPoint; /* player distance from the current path point */
     /* 0x2C */ s16 actionTimer;
     /* 0x2E */ s16 groundY;
-    /* 0x30 */ s16 restoreTick; /* tick of the last restore */
+    /* 0x30 */ s16 lastShotTick; /* gExeTick of the last shot (fire delay) */
     /* 0x32 */ s16 alertTimer;
     /* 0x34 */ s16 soundRadius; /* sound radius */
     /* 0x36 */ s16 shots;
@@ -59,6 +59,20 @@ typedef struct NPC {
 #define NPC_AWARE_SUSPICIOUS 1
 #define NPC_AWARE_ALERT 2
 
+
+/* Generator table entry (generatorInfo[], 0x10 bytes). */
+typedef struct NPCGenerator {
+    /* 0x0 */ u16 flags; /* 0x7FF: count, 0x3800: cleared on enable (never read), 0x4000: enabled, 0x8000: perm */
+    /* 0x2 */ u16 objFlags; /* GameObjectInfo flags for the NPCs, low 5 bits: kind */
+    /* 0x4 */ u8 numPaths;
+    /* 0x5 */ u8 numVariants; /* number of variants */
+    /* 0x6 */ u8 pad06[2];
+    /* 0x8 */ s32 *paths;
+    /* 0xC */ u8 *models; /* model index per variant */
+} NPCGenerator; /* size 0x10 */
+
+/* NPC generator table, set up by init.c from the world file */
+extern NPCGenerator *generatorInfo;
 
 /* Defined in npc.c */
 extern u8 NPCEndActivationFlag;
