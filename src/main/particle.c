@@ -22,8 +22,6 @@
 #include "sound.h"
 #include "path.h"
 
-#line 46
-
 /* One particle of the pool (0x68 bytes, PARTICLE_MAX of them). */
 typedef struct Particle {
     /* 0x00 */ VECTOR pos; /* << 12 */
@@ -125,7 +123,6 @@ u8 *groupUpdateList;
 s32 particleBreathFlag;
 s32 particleTaserState;
 u8 particleFireWaveFlag;
-#line 147
 
 static const VECTOR mOriginVector; /* {0, 0, 0}: defined below */
 static const VECTOR mUpVector; /* {0, 0x1000, 0} */
@@ -166,7 +163,6 @@ void (*drawFunc[])(ParticleGroup *) = {
     ParticleDisplayPolyFlat, ParticleDisplayPolyWorld, NULL, NULL, ParticleDisplayPolyFlat4,
 };
 static VECTOR mDirZero = { 0, 0, 0, 0 };
-#line 164
 
 /* A point light of the effects (taser/gun tip, fire) with the frame it follows. */
 typedef struct ParticleLight {
@@ -187,8 +183,6 @@ static VECTOR mWireStart; /* taser tip (wire start) */
 static VECTOR mWireEnd; /* wire end */
 static VECTOR mWireDir; /* wire direction */
 static VECTOR mWind; /* wind (x, z used) */
-#line 171
-
 
 void debug(void) {
 }
