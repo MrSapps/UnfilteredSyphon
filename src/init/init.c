@@ -224,11 +224,11 @@ char *strcat(char *, const char *);
 s32 EGSHogGetBlockByName(s32 hog, char *name, s32 *block);
 void EGSAnimHMDCreate(s32 model, s32 hmd, s32 arg2, s32 arg3, InitAnim **anim, s32 arg5);
 void FixupEMDGameObject(s32 model, InitAnim *anim);
-void EGSAnimSimpleCreate(s32 model, GOBJ_MATRIX *mat, s32 flags, InitAnim **anim);
-void LevelGetGameObjectStartPosition(s16 id, VECTOR32 *pos);
-void LevelGetGameObjectMatrix(s16 id, GOBJ_MATRIX *mat);
-void EGSFrameSetPosition(void *frame, s32 arg1, VECTOR32 *pos);
-void EGSFrameSetRotationMatrix(void *frame, s32 arg1, GOBJ_MATRIX *mat);
+void EGSAnimSimpleCreate(s32 model, MATRIX *mat, s32 flags, InitAnim **anim);
+void LevelGetGameObjectStartPosition(s16 id, VECTOR *pos);
+void LevelGetGameObjectMatrix(s16 id, MATRIX *mat);
+void EGSFrameSetPosition(void *frame, s32 arg1, VECTOR *pos);
+void EGSFrameSetRotationMatrix(void *frame, s32 arg1, MATRIX *mat);
 void EGSFrameUpdateHierarchy(void *frame);
 
 void UseObjectTeleportCameraSetup(InitRuntime *rt);
@@ -239,7 +239,7 @@ static void ObjectCreateKeycardModel(s16 id);
 
 
 /* overlay name per level */
-static char *mLevelOverlayNames[SYS_LEVEL_COUNT] = {
+static char *mLevelOverlayNames[LEVEL_COUNT] = {
     "SUBWAY", "SUBWAY2", "SUBWAY",  "PARK",    "PARK2",   "MUSEUM",  "MUSEUM",
     "BASEEXT", "BASEEXT", "CHOPPER", "BASEEXT", "LEVSPEC", "LEVSPEC", "LEVSPEC",
     "WHOUSE", "WHOUSE", "CAVE",    "CAVE",    "CAVE",    "SUBWAY",
@@ -252,7 +252,7 @@ extern Briefing chopperPreSwitchBriefings, churchBriefings, church2Briefings, ca
 extern Briefing whouseBriefings, inwhouseBriefings, caveBriefings, cave2Briefings, siloBriefings;
 
 /* briefing per level */
-static Briefing *mLevelBriefings[SYS_LEVEL_COUNT] = {
+static Briefing *mLevelBriefings[LEVEL_COUNT] = {
     &subwayBriefings,   &subway2Briefings,   &subway3Briefings,  &parkBriefings,
     &park2Briefings,    &museumBriefings,    &museum2Briefings,  &baseextBriefings,
     &bunkerBriefings,   &chopperPreSwitchBriefings, &baseext2Briefings, &churchBriefings,
@@ -271,7 +271,7 @@ void iCatacombsInit(s32 mode), iWhouseInit(s32 mode), iInwhouseInit(s32 mode), i
 void iCave2Init(s32 mode), iSiloInit(s32 mode);
 
 /* level init hook per level */
-static void (*const mLevelInitFuncs[SYS_LEVEL_COUNT])(s32 mode) = {
+static void (*const mLevelInitFuncs[LEVEL_COUNT])(s32 mode) = {
     iSubwayInit,  iSubway2Init, iSubway3Init,      iParkInit,     iPark2Init,
     iMuseumInit,  iMuseum2Init, iBaseextInit,      iBunkerInit,   iChopperLevelInit,
     iBaseext2Init, iChurchInit, iChurchInit,       iCatacombsInit, iWhouseInit,
@@ -443,8 +443,8 @@ typedef struct InitModelInfo {
 
 /* Creates the model ("gobj" anim) of a placed object; hmd is the HMD block for animated models, or 0. */
 void LevelCreateGOBJ(s16 id, s32 hmd) {
-    GOBJ_MATRIX mat;
-    VECTOR32 pos;
+    MATRIX mat;
+    VECTOR pos;
     s32 han;
     InitAnim *anim;
     InitRuntime *rt;
@@ -1111,8 +1111,8 @@ void UseObjectTeleportCameraSetup(InitRuntime *rt) {
 
 /* Creates the keycard model (and its X-ray variant) for a pickup object. */
 static void ObjectCreateKeycardModel(s16 id) {
-    GOBJ_MATRIX mat;
-    VECTOR32 pos;
+    MATRIX mat;
+    VECTOR pos;
     s32 model;
     s32 xmodel;
     InitAnim *anim;

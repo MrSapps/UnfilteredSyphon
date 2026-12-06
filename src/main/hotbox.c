@@ -39,7 +39,7 @@ typedef struct Hotbox {
 
 extern u8 gElectricFenceFlag;
 extern u8 gPlayerOnFireFlag;
-void ParticleSparkFence(VECTOR32 *pos, s32 color);
+void ParticleSparkFence(VECTOR *pos, s32 color);
 void DamageGOBJ(s32 a, s32 b, s32 id, u8 damage, s32 type);
 void GameCameraSetModeFixed(s32 on, s32 arg1, s32 camera, s32 arg3, s32 arg4);
 void NPCEnableGenerator(s32 id);
@@ -75,7 +75,7 @@ s32 HotboxCallback(Hotbox **event) {
     u32 type;
     s32 spark;
     s32 spark2;
-    VECTOR32 pos;
+    VECTOR pos;
 
     if (!gLevelReady) {
         return 0;
@@ -100,16 +100,16 @@ s32 HotboxCallback(Hotbox **event) {
             return 1;
         }
         spark = rand() % 15;
-        pos.vx = player->anim->frames[spark]->pos.vx;
-        pos.vy = player->anim->frames[spark]->pos.vy;
-        pos.vz = player->anim->frames[spark]->pos.vz;
+        pos.vx = player->anim->frames[spark]->matrix.t[0];
+        pos.vy = player->anim->frames[spark]->matrix.t[1];
+        pos.vz = player->anim->frames[spark]->matrix.t[2];
         pos.vy = -pos.vy;
         ParticleSparkFence(&pos, SPARK_FENCE_COLOR);
         spark2 = rand() % 15;
         if (spark != spark2) {
-            pos.vx = player->anim->frames[spark2]->pos.vx;
-            pos.vy = player->anim->frames[spark2]->pos.vy;
-            pos.vz = player->anim->frames[spark2]->pos.vz;
+            pos.vx = player->anim->frames[spark2]->matrix.t[0];
+            pos.vy = player->anim->frames[spark2]->matrix.t[1];
+            pos.vz = player->anim->frames[spark2]->matrix.t[2];
             pos.vy = -pos.vy;
             ParticleSparkFence(&pos, SPARK_FENCE_COLOR);
         }

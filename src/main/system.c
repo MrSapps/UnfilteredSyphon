@@ -14,6 +14,8 @@
 #include "text.h"
 #include "main.h"
 #include "egsdev.h"
+#include "egsdisp.h"
+#include "camera.h"
 
 
 void PLAYERObjDispatch(SysMsg *msg), NPCObjDispatch(SysMsg *msg), COMPUTERObjDispatch(SysMsg *msg);
@@ -113,8 +115,6 @@ u16 TextReplaceString(u16 str, char *text);
 void TextRemoveWindow(u8 window);
 void EGSDisplayGetLoad(s16 *a, s16 *b, s32 *c, char **text);
 void FriendlyPreparePlayerAndCameraFaceListsBeforeUse(s32);
-void CameraUpdateAfterDisplay(void);
-void CameraUpdateBeforeDisplay(void);
 void MovementUpdateAfterDisplay(void);
 void MovementUpdateBeforeDisplay(void);
 void SysExeTickUpdate(void);
@@ -126,7 +126,7 @@ static void SysEnterState(u32 state, int push);
 
 void SysChangeLevel(u32 level) {
 #line 329
-    ASSERT(level < SYS_LEVEL_COUNT);
+    ASSERT(level < LEVEL_COUNT);
     gContinueLevel[0] = 0;
     SysHalt(SYS_HALT_CHANGE_LEVEL);
     gSysInfo.level = level;
@@ -192,7 +192,7 @@ void SysInit(u8 mode) {
 
     GameSysTableHook();
     gLevelReady = 0;
-    SysPostMessage(SYS_MSG_INIT, SYS_MSG_IMMEDIATE, SYS_MSG_GLOBAL, SYS_MSG_GLOBAL, mode, 0, 0, 0);
+    SysPostMessage(MSG_START, SYS_MSG_IMMEDIATE, SYS_MSG_GLOBAL, SYS_MSG_GLOBAL, mode, 0, 0, 0);
     if (mode != SYS_HALT_BOOT) {
         TerrainUpdateActivation(1);
     } else {
@@ -236,7 +236,7 @@ void SysExecute(void) {
     SPAD_LEAVE();
     CameraUpdateAfterDisplay();
     SPAD_ENTER();
-    SysPostMessage(SYS_MSG_FRAME, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
+    SysPostMessage(MSG_FRAME, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
     SPAD_LEAVE();
     MovementUpdateAfterDisplay();
     SPAD_ENTER();
@@ -404,7 +404,7 @@ void SysSortMsgQueue(SysMsgQueue *src, SysMsgQueue *dst) {
         for (i = 0; i < n; i++) {
             if (src->msgs[i].priority == priority) {
                 id = src->msgs[i].id;
-                if (id != 0 && (gInEOLState == 0 || (id != SYS_MSG_OBJ_UPDATE && id != SYS_MSG_TERRAIN_ACTIVATE))) {
+                if (id != 0 && (gInEOLState == 0 || (id != MSG_UPDATE && id != MSG_TERRAIN_ACTIVATE))) {
                     EGSMiscMemcpy(&dst->msgs[count++], &src->msgs[i], sizeof(SysMsg) / 4);
                     src->msgs[i].id = 0;
                 }
@@ -663,7 +663,7 @@ u8 SysGetMovieStatus(void) {
     return gMovieInfo.playing;
 }
 
-/* SYS_MSG_INIT: run the init overlay (it reads the halt mode from msg->data[0]). */
+/* MSG_START: run the init overlay (it reads the halt mode from msg->data[0]). */
 static void SysMsgEnterOverlay(SysMsg *msg) {
     ENTEROverlay(msg);
 }
@@ -682,7 +682,7 @@ void SysStopMovie(void) {
 
     volume = SysSoundGetMasterVolume(2);
     SysSoundSetMasterVolume(2, 0);
-    camera = *gCamera;
+    camera = gCamera->display;
     gLevelReady = 1;
     EGSDisplayDeleteMovie(camera);
     EGSDeviceGraphicsSetResolution(384, 240);
@@ -694,7 +694,7 @@ void SysStopMovie(void) {
 
     if (gMovieInfo.playing) {
         EGSDisplayFlush();
-        if (gSystemState != SYS_STATE_TITLE && gMovieInfo.doneMsgId != SYS_MSG_END_OF_LEVEL) {
+        if (gSystemState != SYS_STATE_TITLE && gMovieInfo.doneMsgId != MSG_END_OF_LEVEL) {
             /* the decoder used these pages; stream their textures back in */
             for (i = 0; i < SYS_MOVIE_VRAM_PAGES; i++) {
                 page = mMovieVramPages[i];
@@ -711,7 +711,7 @@ void SysStopMovie(void) {
     }
 
     gMovieInfo.playing = 0;
-    if (gMovieInfo.doneMsgId == SYS_MSG_END_OF_LEVEL) {
+    if (gMovieInfo.doneMsgId == MSG_END_OF_LEVEL) {
         EGSDisplayQueueInterrupt(GameSysEOL, 2, 0);
     } else if (gMovieInfo.doneMsgId != 0) {
         SysPostMessage(gMovieInfo.doneMsgId, 3, gMovieInfo.doneMsgFrom, gMovieInfo.doneMsgTo, 0, 0, 0, 0);
@@ -735,7 +735,7 @@ void SysPlayMovieCB(void) {
     gMovieInfo.playing = 1;
     EGSDisplayFlush();
     EGSDeviceGraphicsSetResolution(gMovieInfo.width, gMovieInfo.height);
-    EGSDisplayAddMovie(*gCamera, 1);
+    EGSDisplayAddMovie(gCamera->display, 1);
     PrepareMovieSound();
 }
 

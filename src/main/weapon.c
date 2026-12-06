@@ -12,6 +12,8 @@
 #include "particle.h"
 #include "pickup.h"
 #include "sniper.h"
+#include "egsdisp.h"
+#include "camera.h"
 
 /* weapon.c's data, defined in original order (docs/data_migration.md). */
 
@@ -224,7 +226,7 @@ extern WeaponTerrSector *gTerrSector;
 
 void EGSDisplayAddAnim(void *display, void *anim);
 void EGSDisplayDeleteAnim(void *display, void *anim);
-void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR32 *a, void *b, s32 *dist);
+void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, void *b, s32 *dist);
 
 extern MATRIX mWeaponHandMatrix; /* hand matrix with Y flipped, for WeaponGetTip */
 void PickupObjectSet(); /* (s16 objId, u8 armor, u8 weapon, s16 amount, u8 showMsg), called unprototyped */
@@ -294,7 +296,7 @@ void WeaponInit(void) {
 void WeaponUpdate(void) {
     s32 i;
     WeaponAnim *anim;
-    VECTOR32 pos;
+    VECTOR pos;
     s32 dist;
     s16 armor;
     s16 weapon;
@@ -306,7 +308,7 @@ void WeaponUpdate(void) {
             if (*(s32 *)gTerrSector[mWeaponAnimOwner[i]].model != 0) {
                 if (anim->frame == NULL) {
                     anim->frame = &mWeaponFrames[i];
-                    EGSDisplayAddAnim(*gCamera, anim);
+                    EGSDisplayAddAnim(gCamera->display, anim);
                 }
                 pos = gObjPlayer->move->pos;
                 pos.vy = -pos.vy;
@@ -322,13 +324,13 @@ void WeaponUpdate(void) {
                         PickupObjectSet(-1, armor, weapon, amount, 0);
                         if (PickupObjectTake(0)) {
                             mWeaponAnimOwner[i] = -1;
-                            EGSDisplayDeleteAnim(*gCamera, anim);
+                            EGSDisplayDeleteAnim(gCamera->display, anim);
                         }
                     }
                 }
             } else if (anim->frame != NULL) {
                 anim->frame = NULL;
-                EGSDisplayDeleteAnim(*gCamera, anim);
+                EGSDisplayDeleteAnim(gCamera->display, anim);
             }
         }
     }
@@ -453,7 +455,7 @@ s32 WeaponAddAmmo(s32 weapon, s32 rounds) {
 }
 
 /* World position of the muzzle of the weapon in gobj's hand; 0 if it holds no valid weapon. */
-s32 WeaponGetTip(Gobj *gobj, VECTOR32 *tip) {
+s32 WeaponGetTip(Gobj *gobj, VECTOR *tip) {
     WeaponInfo *info;
 
     if (GOBJINFO_NPC_WEAPON(&gameObjectsInfo[gobj->id]) >= 0x1A) {
@@ -463,18 +465,18 @@ s32 WeaponGetTip(Gobj *gobj, VECTOR32 *tip) {
     tip->vx = 0;
     tip->vy = info->tipY;
     tip->vz = info->tipZ;
-    mWeaponHandMatrix.m[0][0] = gobj->anim->frames[8]->m[0][0];
-    mWeaponHandMatrix.m[0][1] = -gobj->anim->frames[8]->m[0][1];
-    mWeaponHandMatrix.m[0][2] = gobj->anim->frames[8]->m[0][2];
-    mWeaponHandMatrix.m[1][0] = -gobj->anim->frames[8]->m[1][0];
-    mWeaponHandMatrix.m[1][1] = gobj->anim->frames[8]->m[1][1];
-    mWeaponHandMatrix.m[1][2] = -gobj->anim->frames[8]->m[1][2];
-    mWeaponHandMatrix.m[2][0] = gobj->anim->frames[8]->m[2][0];
-    mWeaponHandMatrix.m[2][1] = -gobj->anim->frames[8]->m[2][1];
-    mWeaponHandMatrix.m[2][2] = gobj->anim->frames[8]->m[2][2];
-    mWeaponHandMatrix.t[0] = gobj->anim->frames[8]->pos.vx;
-    mWeaponHandMatrix.t[1] = -gobj->anim->frames[8]->pos.vy;
-    mWeaponHandMatrix.t[2] = gobj->anim->frames[8]->pos.vz;
+    mWeaponHandMatrix.m[0][0] = gobj->anim->frames[8]->matrix.m[0][0];
+    mWeaponHandMatrix.m[0][1] = -gobj->anim->frames[8]->matrix.m[0][1];
+    mWeaponHandMatrix.m[0][2] = gobj->anim->frames[8]->matrix.m[0][2];
+    mWeaponHandMatrix.m[1][0] = -gobj->anim->frames[8]->matrix.m[1][0];
+    mWeaponHandMatrix.m[1][1] = gobj->anim->frames[8]->matrix.m[1][1];
+    mWeaponHandMatrix.m[1][2] = -gobj->anim->frames[8]->matrix.m[1][2];
+    mWeaponHandMatrix.m[2][0] = gobj->anim->frames[8]->matrix.m[2][0];
+    mWeaponHandMatrix.m[2][1] = -gobj->anim->frames[8]->matrix.m[2][1];
+    mWeaponHandMatrix.m[2][2] = gobj->anim->frames[8]->matrix.m[2][2];
+    mWeaponHandMatrix.t[0] = gobj->anim->frames[8]->matrix.t[0];
+    mWeaponHandMatrix.t[1] = -gobj->anim->frames[8]->matrix.t[1];
+    mWeaponHandMatrix.t[2] = gobj->anim->frames[8]->matrix.t[2];
     ApplyMatrixLV(&mWeaponHandMatrix, (VECTOR *)tip, (VECTOR *)tip);
     tip->vx += mWeaponHandMatrix.t[0];
     tip->vy += mWeaponHandMatrix.t[1];
@@ -579,12 +581,12 @@ void WeaponReplace(Gobj *gobj) {
         anim->frame = (WeaponFrame *)*(gobj->npcState != 8 ? &frame[8] : &frame[4]);
         anim->masterAnim = info->masterAnim;
         anim->pickupData = GOBJINFO_NPC_WEAPON(&gameObjectsInfo[gobj->id]);
-        EGSDisplayAddAnim(*gCamera, anim);
+        EGSDisplayAddAnim(gCamera->display, anim);
     } else {
         void *cam;
         anim->frame = NULL;
         mWeaponAnimOwner[mLastWeaponAnimSlot] = -1;
-        cam = *gCamera;
+        cam = gCamera->display;
         mLastWeaponAnimSlot--;
         EGSDisplayDeleteAnim(cam, anim);
     }
@@ -637,7 +639,7 @@ void WeaponDrop(Gobj *gobj, u8 keep) {
             if (!keep) {
                 mWeaponAnimOwner[i] = -1;
                 anim->frame = NULL;
-                EGSDisplayDeleteAnim(*gCamera, anim);
+                EGSDisplayDeleteAnim(gCamera->display, anim);
             } else {
                 sector = EGSDisplayGetPointSector(&anim->frame->x);
                 if (sector != NULL) {
@@ -667,12 +669,12 @@ void WeaponDrop(Gobj *gobj, u8 keep) {
                             GOBJINFO_WORD24(&gameObjectsInfo[gobj->id]) &= ~0x4000;
                         }
                         vest->masterAnim = mVestMasterAnim;
-                        EGSDisplayAddAnim(*gCamera, vest);
+                        EGSDisplayAddAnim(gCamera->display, vest);
                     }
                 } else {
                     mWeaponAnimOwner[i] = -1;
                     anim->frame = NULL;
-                    EGSDisplayDeleteAnim(*gCamera, anim);
+                    EGSDisplayDeleteAnim(gCamera->display, anim);
                 }
                 GOBJINFO_WEAPON(&gameObjectsInfo[gobj->id]) = 0;
             }
@@ -838,19 +840,19 @@ typedef struct WeaponTargetInfo {
     /* 0x5C */ u8 unk5C[2];
     /* 0x5E */ s16 windowId; /* window in the line of fire, -1 for none */
     /* 0x60 */ u8 unk60[4];
-    /* 0x64 */ VECTOR32 bonePoint;
-    /* 0x74 */ VECTOR32 bodyPoint;
+    /* 0x64 */ VECTOR bonePoint;
+    /* 0x74 */ VECTOR bodyPoint;
 } WeaponTargetInfo;
 
-VECTOR32 *SniperGetTarget(s32 *outId);
+VECTOR *SniperGetTarget(s32 *outId);
 void ParticleTaserSetTarget(Gobj *target, s32 bone);
 void DamageShowFlakJacketMsg(s32 id);
 void DamageGOBJ(s16 from, s16 by, s16 to, s16 amount, s16 type);
 struct GameCamSlot;
-void GameCameraSetModeInteraction(s32 on, Gobj *primary, VECTOR32 *pos, struct GameCamSlot *slot, s32 arg4);
+void GameCameraSetModeInteraction(s32 on, Gobj *primary, VECTOR *pos, struct GameCamSlot *slot, s32 arg4);
 void SysStopSong(s32 arg0, s32 song);
 void AnimateGobjElectrocute(Gobj *gobj);
-void EGSGeometry_VectorRotateYXZ(VECTOR32 *in, VECTOR32 *angle, VECTOR32 *out);
+void EGSGeometry_VectorRotateYXZ(VECTOR *in, VECTOR *angle, VECTOR *out);
 void NPCPutFireOnNPCShow(s32 id);
 extern Gobj *sWindowArray[];
 extern struct GameCamSlot mTaserCameraSlot; /* camera slot for the taser close-up */
@@ -861,7 +863,7 @@ extern struct GameCamSlot mTaserCameraSlot; /* camera slot for the taser close-u
 void WeaponTaser(Gobj *gobj, u8 fire) {
     Gobj *target;
     Gobj *hit;
-    VECTOR32 *aim;
+    VECTOR *aim;
     s32 hitId;
     s32 bone;
     u32 bits;
@@ -959,12 +961,12 @@ void WeaponTaser(Gobj *gobj, u8 fire) {
                     }
                 } else {
                     if (gSniperMode == 0) {
-                        VECTOR32 from;
-                        VECTOR32 to;
-                        VECTOR32 dir;
-                        VECTOR32 out;
-                        VECTOR32 cam;
-                        VECTOR32 rot = { 0, 0x200, 0, 0 };
+                        VECTOR from;
+                        VECTOR to;
+                        VECTOR dir;
+                        VECTOR out;
+                        VECTOR cam;
+                        VECTOR rot = { 0, 0x200, 0, 0 };
                         s32 dist;
 
                         from = gobj->move->pos;

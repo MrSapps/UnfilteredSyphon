@@ -12,6 +12,8 @@ static const char mEmptyString[] = "";
 #include "particle.h"
 #include "sound.h"
 #include "strings.h"
+#include "camera.h"
+#include "gamecam.h"
 
 /* Object types */
 #define TYPE_TERRORIST 0x01   /* enemy NPC; one holds a CBDC agent hostage */
@@ -242,12 +244,6 @@ static u8 mHostageLost;
 
 extern void *gHitNPCCallback;
 
-/* The camera's display and the anims in it (egsdisp.c). */
-typedef struct DisplayCamera {
-    /* 0x00 */ u8 unk00[0x8C];
-    /* 0x8C */ EGSListNode *objects;
-} DisplayCamera;
-
 typedef struct DisplayAnim {
     /* 0x00 */ u8 unk00[0x14];
     /* 0x14 */ u16 id; /* low 10 bits object id, 0x2000: a game object */
@@ -304,7 +300,7 @@ static void ParkCountdownEndCallback(void) {
     GameObjectRuntime *rt;
 
     if (gObjectives == NULL || !(gObjectives->unk20 & OBJ_BIT(PARAM_BOMBS_UNDAMAGED))) {
-        for (node = ((DisplayCamera *)*gCamera)->objects; node != NULL; node = node->next) {
+        for (node = gCamera->display->anims; node != NULL; node = node->next) {
             id = ((DisplayAnim *)node->data)->id;
             if ((id & 0x2000) && (id &= 0x3FF) != GOBJ_ID_666) {
                 if (gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == GOBJ_TYPE_BOMB) {

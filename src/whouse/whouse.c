@@ -406,10 +406,10 @@ void iWhouseInit(void) {
  * movement.c's MovementInfo.
  */
 typedef struct MovementState {
-    /* 0x00 */ VECTOR32 pos;
-    /* 0x10 */ VECTOR32 delta;
-    /* 0x20 */ VECTOR32 vel;
-    /* 0x30 */ VECTOR32 accel;
+    /* 0x00 */ VECTOR pos;
+    /* 0x10 */ VECTOR delta;
+    /* 0x20 */ VECTOR vel;
+    /* 0x30 */ VECTOR accel;
 } MovementState;
 
 typedef struct MovementBasicInfo {
@@ -433,7 +433,7 @@ typedef struct MovementInfo {
 #define MOVE(gobj) ((MovementInfo *)(gobj)->move)
 
 s32 PathGetVelocity(GameObjectRuntime *gobj);
-void PathGetPoint(GameObjectRuntime *gobj, s32 index, VECTOR32 *out);
+void PathGetPoint(GameObjectRuntime *gobj, s32 index, VECTOR *out);
 s32 PathSetupEX(GameObjectRuntime *gobj, u8 force);
 void MatrixNormal_0(EGSFrame *in, EGSFrame *out);
 s32 MovementRemoveGobj(GameObjectRuntime *gobj);
@@ -472,9 +472,9 @@ static inline u8 PlatformIsStopped(MovementInfo *move) {
 void PLATFORMObjDispatch(SysMsg *msg) {
     GameObjectRuntime *m;
     MovementInfo *move;
-    VECTOR32 v;
-    VECTOR32 w;
-    VECTOR32 d;
+    VECTOR v;
+    VECTOR w;
+    VECTOR d;
     s32 limit;
     s32 z;
     u8 done;
@@ -530,10 +530,10 @@ void PLATFORMObjDispatch(SysMsg *msg) {
             if (PlatformIsStopped(MOVE(m))) {
                 frame = m->anim->frame;
                 done = 1;
-                frame->m[0][1] = 0;
-                frame->m[2][1] = 0;
-                frame->m[1][0] = 0;
-                frame->m[1][2] = 0;
+                frame->matrix.m[0][1] = 0;
+                frame->matrix.m[2][1] = 0;
+                frame->matrix.m[1][0] = 0;
+                frame->matrix.m[1][2] = 0;
                 MatrixNormal_0(frame, frame);
                 PLATFORM_SET_STATE(m, PLATFORM_DONE);
                 MovementRemoveGobj(m);

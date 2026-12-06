@@ -12,14 +12,6 @@
 
 /* This TU's .data/.sdata are defined below in original order (docs/data_migration.md). */
 
-typedef struct GsOT {
-    u32 length;
-    void *org;
-    u32 offset;
-    u32 point;
-    void *tag;
-} GsOT;
-
 /* Per-damage-id lists of values copied to the scratchpad (0x3C bytes). */
 typedef struct DamageEntry {
     /* 0x00 */ void *obj;

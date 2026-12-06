@@ -8,6 +8,9 @@ static const char mEmptyString[] = "";
 #include "egsframe.h"
 #include "playcas.h"
 #include "scratch.h"
+#include "egsdisp.h"
+#include "camera.h"
+#include "gamecam.h"
 
 /* Object types */
 #define TYPE_HANS 0x3C /* the boss: killing him ends the level */
@@ -132,14 +135,6 @@ typedef struct CASAction {
     /* 0x1C */ void *events;
 } CASAction; /* size 0x20 */
 
-/* GameObjectRuntime.cas (gobj.h's CASState) */
-struct CASState {
-    /* 0x00 */ u32 flags;
-    /* 0x04 */ u32 flags2;
-    /* 0x08 */ u8 active;
-    /* 0x09 */ u8 mode;
-};
-
 /* GameObjectRuntime.move: the fields used here of movement.c's MovementInfo */
 typedef struct MovementInfo {
     /* 0x000 */ VECTOR pos;
@@ -231,7 +226,6 @@ void CASInit(s16 id, CASAnimSet *sets, CASAction *actions, s32 maxRequests);
 void CASReset(s16 id);
 void InitAnimStruct(CASAction *actions, s32 count); /* init.ovl */
 void LevelCreateGOBJ(s16 id, s32 *hmdBlocks);      /* init.ovl */
-void CameraGetDisplay(void **camera, s32 *display);
 void EGSDisplaySetupTransformWorldToScreen(s32 display);
 void EGSDisplayTransformWorldToScreen(VECTOR *in, VECTOR *out);
 void EGSGeometry_VectorReflectAboutUnitNormal(VECTOR *v, VECTOR *normal, VECTOR *out);

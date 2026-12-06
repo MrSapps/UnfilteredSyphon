@@ -3,16 +3,6 @@
 #include "scratch.h"
 #include "animate.h"
 
-typedef struct AnimVec {
-    s32 vx, vy, vz, pad;
-} AnimVec;
-
-typedef struct AnimMatrix {
-    /* 0x00 */ s16 m[3][3];
-    /* 0x12 */ s16 pad;
-    /* 0x14 */ s32 t[3];
-} AnimMatrix; /* size 0x20 */
-
 typedef struct AnimMaster {
     /* 0x00 */ u8 unk00[0x28];
     /* 0x28 */ u32 flags;
@@ -20,15 +10,15 @@ typedef struct AnimMaster {
 
 /* Hierarchy frame: local matrix plus a pointer to the world matrix */
 typedef struct AnimFrame {
-    /* 0x00 */ AnimMatrix local;
-    /* 0x20 */ AnimMatrix *world;
+    /* 0x00 */ MATRIX local;
+    /* 0x20 */ MATRIX *world;
 } AnimFrame;
 
 typedef struct AnimNode {
     /* 0x00 */ u8 unk00[8];
     /* 0x08 */ u8 flags;
     /* 0x09 */ u8 unk09[3];
-    /* 0x0C */ AnimMatrix *frame;
+    /* 0x0C */ MATRIX *frame;
     /* 0x10 */ AnimMaster *master;
     /* 0x14 */ s32 unk14;
     /* 0x18 */ AnimFrame **bones;
@@ -66,15 +56,15 @@ typedef struct AnimSlot {
     /* 0x0C */ s32 aimRequest;
     /* 0x10 */ u8 aimArg;
     /* 0x14 */ s32 unk14;
-    /* 0x18 */ AnimVec aimPoint;
+    /* 0x18 */ VECTOR aimPoint;
     /* 0x28 */ s32 aimType;
     /* 0x2C */ u8 aimTwoHanded;
-    /* 0x30 */ AnimVec aimAngle;
+    /* 0x30 */ VECTOR aimAngle;
     /* 0x40 */ u8 recoil;
     /* 0x44 */ s32 recoilTime;
     /* 0x48 */ u8 hit;
     /* 0x4C */ s32 hitTime;
-    /* 0x50 */ AnimVec hitDir;
+    /* 0x50 */ VECTOR hitDir;
 } AnimSlot; /* size 0x60 */
 
 #define ANIM_SLOT_MAX 7
@@ -88,34 +78,30 @@ typedef struct AnimGameObjectInfo {
 } AnimGameObjectInfo; /* size 0x4C */
 
 /* .bss */
-static AnimMatrix mElectrocuteHeadPrev; /* taser: bone rotations before the shock */
-static AnimMatrix mElectrocuteHand1Prev;
-static AnimMatrix mElectrocuteHand2Prev;
-static AnimMatrix mElectrocuteHeadWorld;
-static AnimMatrix mElectrocuteHand1World;
-static AnimMatrix mElectrocuteHand2World;
+static MATRIX mElectrocuteHeadPrev; /* taser: bone rotations before the shock */
+static MATRIX mElectrocuteHand1Prev;
+static MATRIX mElectrocuteHand2Prev;
+static MATRIX mElectrocuteHeadWorld;
+static MATRIX mElectrocuteHand1World;
+static MATRIX mElectrocuteHand2World;
 static AnimSlot mAnimSlots[ANIM_SLOT_MAX];
 extern AnimGameObjectInfo *gameObjectsInfo;
 
-static const AnimVec sAnimZeroVector = { 0, 0, 0, 0 };
+static const VECTOR sAnimZeroVector = { 0, 0, 0, 0 };
 
-typedef struct AnimSVec {
-    s16 vx, vy, vz, pad;
-} AnimSVec;
-
-void RotMatrixYXZ(AnimSVec *r, AnimMatrix *m);
+void RotMatrixYXZ(SVECTOR *r, MATRIX *m);
 s32 ratan2(s32 y, s32 x);
-void EGSGeometryINT_VectorGetAngleFromXZPlane(AnimVec *v, AnimVec *angle);
-void EGSFrameSetRotationMatrix(AnimFrame *frame, s32 arg1, AnimMatrix *m);
+void EGSGeometryINT_VectorGetAngleFromXZPlane(VECTOR *v, VECTOR *angle);
+void EGSFrameSetRotationMatrix(AnimFrame *frame, s32 arg1, MATRIX *m);
 
-void LOSGetGobjLOSTestPoint(void *runtime, AnimVec *out);
+void LOSGetGobjLOSTestPoint(void *runtime, VECTOR *out);
 s32 EGSMathFIXMul(s32 a, s32 b);
-void GTEMath_VectorNormal(AnimVec *in, AnimVec *out);
-void EGSFrameSetRotationMatrixParent(AnimFrame *frame, AnimMatrix *m);
-void EGSFrameSetPositionParent(AnimFrame *frame, AnimVec *pos);
-void EGSFrameSetRotationParentYXZ(AnimFrame *frame, AnimVec *rot);
-void EGSFrameSetMatrix(AnimFrame *frame, s32 arg1, AnimMatrix *m);
-void EGSFrameUpdateHierarchy(AnimMatrix *frame);
+void GTEMath_VectorNormal(VECTOR *in, VECTOR *out);
+void EGSFrameSetRotationMatrixParent(AnimFrame *frame, MATRIX *m);
+void EGSFrameSetPositionParent(AnimFrame *frame, VECTOR *pos);
+void EGSFrameSetRotationParentYXZ(AnimFrame *frame, VECTOR *rot);
+void EGSFrameSetMatrix(AnimFrame *frame, s32 arg1, MATRIX *m);
+void EGSFrameUpdateHierarchy(MATRIX *frame);
 int rand(void);
 void iAnimateAimTrack(struct AnimSlot *slot);
 void iAnimateAimPose(struct AnimSlot *slot);
@@ -125,7 +111,7 @@ u8 iAnimateSlotSetAimType(struct AnimSlot *slot);
 typedef struct AnimAimState {
     /* 0x00 */ u8 unk00[0xB4];
     /* 0xB4 */ s32 tick[3];   /* gSystemTick of the last spine / head / arm update */
-    /* 0xC0 */ AnimVec ang[4]; /* smoothed spine, head, upper-arm and forearm angles */
+    /* 0xC0 */ VECTOR ang[4]; /* smoothed spine, head, upper-arm and forearm angles */
 } AnimAimState;
 
 typedef struct AnimRuntime {
@@ -143,12 +129,12 @@ enum {
 extern s32 gSystemTick;
 
 void EGSFrameUpdateNode(AnimFrame *frame);
-void MulMatrix0(AnimMatrix *a, AnimMatrix *b, AnimMatrix *out);
-void EGSGeometry_VectorReverseRotateYXZ(AnimVec *v, AnimVec *angle, AnimVec *out);
-void EGSGeometryINT_GetXZDistancePoint2Point(AnimVec *a, AnimVec *b, s32 *out);
-void EGSGeometry_GetFuzzyDistancePoint2Point(AnimVec *a, AnimVec *b, s32 *out);
-void EGSGeometry_VectorToRotationMatrix(AnimVec *v, s32 arg1, AnimMatrix *m);
-void EGSFrameSetRotationParentYXZ(AnimFrame *frame, AnimVec *rot);
+void MulMatrix0(MATRIX *a, MATRIX *b, MATRIX *out);
+void EGSGeometry_VectorReverseRotateYXZ(VECTOR *v, VECTOR *angle, VECTOR *out);
+void EGSGeometryINT_GetXZDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *out);
+void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *out);
+void EGSGeometry_VectorToRotationMatrix(VECTOR *v, s32 arg1, MATRIX *m);
+void EGSFrameSetRotationParentYXZ(AnimFrame *frame, VECTOR *rot);
 
 #define WRAP_ANGLE(a)          \
     if ((a) > 0x800) {         \
@@ -254,13 +240,13 @@ void EGSFrameSetRotationParentYXZ(AnimFrame *frame, AnimVec *rot);
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
 /* *out = dot product of v with (x, y, z) */
-static inline void AnimDotVec(AnimVec *v, s32 x, s32 y, s32 z, s32 *out) {
+static inline void AnimDotVec(VECTOR *v, s32 x, s32 y, s32 z, s32 *out) {
     *out = x * v->vx + y * v->vy + z * v->vz;
 }
 
 /* Euler (y-up) angles to a rotation matrix */
-static inline void AnimRotMatrix(AnimVec *ang, AnimMatrix *m) {
-    AnimSVec r;
+static inline void AnimRotMatrix(VECTOR *ang, MATRIX *m) {
+    SVECTOR r;
 
     r.vx = -ang->vx;
     r.vy = ang->vy;
@@ -273,8 +259,8 @@ static inline void AnimRotMatrix(AnimVec *ang, AnimMatrix *m) {
 }
 
 /* rotate 180 degrees about y: negate the x and z axes */
-static inline void AnimMatrixFlipXZ(AnimMatrix *m) {
-    AnimVec x, y, z;
+static inline void AnimMatrixFlipXZ(MATRIX *m) {
+    VECTOR x, y, z;
 
     GET_COLUMNS(m, x, y, z);
     NEGATE_VEC(x);
@@ -283,8 +269,8 @@ static inline void AnimMatrixFlipXZ(AnimMatrix *m) {
 }
 
 /* permute the axes into an arm bone's frame */
-static inline void AnimMatrixToArm(AnimMatrix *m) {
-    AnimVec x, y, z;
+static inline void AnimMatrixToArm(MATRIX *m) {
+    VECTOR x, y, z;
 
     GET_COLUMNS(m, x, y, z);
     NEGATE_VEC(y);
@@ -292,8 +278,8 @@ static inline void AnimMatrixToArm(AnimMatrix *m) {
     SET_COLUMNS(m, y, z, x);
 }
 
-static inline void AnimMatrixFromArm(AnimMatrix *m) {
-    AnimVec x, y, z;
+static inline void AnimMatrixFromArm(MATRIX *m) {
+    VECTOR x, y, z;
 
     GET_COLUMNS(m, x, y, z);
     NEGATE_VEC(x);
@@ -302,8 +288,8 @@ static inline void AnimMatrixFromArm(AnimMatrix *m) {
 }
 
 /* permute the axes into the hand bone's frame */
-static inline void AnimMatrixToHand(AnimMatrix *m) {
-    AnimVec x, y, z;
+static inline void AnimMatrixToHand(MATRIX *m) {
+    VECTOR x, y, z;
 
     GET_COLUMNS(m, x, y, z);
     NEGATE_VEC(x);
@@ -311,8 +297,8 @@ static inline void AnimMatrixToHand(AnimMatrix *m) {
     SET_COLUMNS(m, y, z, x);
 }
 
-static inline void AnimMatrixFromHand(AnimMatrix *m) {
-    AnimVec x, y, z;
+static inline void AnimMatrixFromHand(MATRIX *m) {
+    VECTOR x, y, z;
 
     GET_COLUMNS(m, x, y, z);
     NEGATE_VEC(y);
@@ -321,9 +307,9 @@ static inline void AnimMatrixFromHand(AnimMatrix *m) {
 }
 
 /* heading/pitch of the matrix z axis */
-static inline void AnimMatrixFacing(AnimMatrix *m, AnimVec *ang) {
-    AnimVec z;
-    AnimVec unusedA, unusedB;
+static inline void AnimMatrixFacing(MATRIX *m, VECTOR *ang) {
+    VECTOR z;
+    VECTOR unusedA, unusedB;
 
     z.vx = m->m[0][2];
     z.vy = m->m[1][2];
@@ -334,8 +320,8 @@ static inline void AnimMatrixFacing(AnimMatrix *m, AnimVec *ang) {
 }
 
 /* full YXZ euler angles of a matrix */
-static inline void AnimMatrixAngles(AnimMatrix *m, AnimVec *ang) {
-    AnimVec x, z, y;
+static inline void AnimMatrixAngles(MATRIX *m, VECTOR *ang) {
+    VECTOR x, z, y;
 
     x.vx = m->m[0][0];
     x.vy = m->m[1][0];
@@ -357,7 +343,7 @@ static inline void AnimSetS32(s32 *p, s32 v) {
     *p = v;
 }
 
-static inline void AnimUse(AnimVec *v) {
+static inline void AnimUse(VECTOR *v) {
     (void)v;
 }
 
@@ -400,24 +386,24 @@ static inline void AnimUse(AnimVec *v) {
  * has two dummy locals so its inline frame is 48 bytes like the original's.
  */
 void iAnimateAimTrack(AnimSlot *slot) {
-    AnimVec targetAng;
-    AnimVec step;
-    AnimVec rest;
-    AnimMatrix rootM;
-    AnimMatrix baseM;
-    AnimMatrix boneM;
-    AnimMatrix armM;
-    AnimVec bonePos;
-    AnimVec toTarget;
-    AnimVec rootAng;
-    AnimVec spineAng;
-    AnimVec armAng;
-    AnimVec spineOfs;
-    AnimVec local;
-    AnimMatrix rotM;
-    AnimMatrix m;
-    AnimMatrix restM;
-    AnimVec spineAim;
+    VECTOR targetAng;
+    VECTOR step;
+    VECTOR rest;
+    MATRIX rootM;
+    MATRIX baseM;
+    MATRIX boneM;
+    MATRIX armM;
+    VECTOR bonePos;
+    VECTOR toTarget;
+    VECTOR rootAng;
+    VECTOR spineAng;
+    VECTOR armAng;
+    VECTOR spineOfs;
+    VECTOR local;
+    MATRIX rotM;
+    MATRIX m;
+    MATRIX restM;
+    VECTOR spineAim;
     s32 aimType;
     u8 twoHanded;
     u8 aiming;
@@ -429,9 +415,9 @@ void iAnimateAimTrack(AnimSlot *slot) {
     u8 turnBody;
     u8 crouched;
     AnimGobj *gobj;
-    AnimVec *target;
+    VECTOR *target;
     AnimAimState *aim;
-    AnimMatrix *root;
+    MATRIX *root;
     AnimFrame *base;
     AnimFrame *spine;
     AnimFrame *upperArm;
@@ -503,9 +489,9 @@ void iAnimateAimTrack(AnimSlot *slot) {
 
     /* spine */
     if (twoHanded || !aiming) {
-        AnimVec cur;
-        AnimVec want;
-        AnimVec ang;
+        VECTOR cur;
+        VECTOR want;
+        VECTOR ang;
 
         AnimUse(&cur);
         AnimUse(&want);
@@ -560,12 +546,12 @@ void iAnimateAimTrack(AnimSlot *slot) {
             want = spineOfs;
         }
         if (hit) {
-            AnimVec fwd;
-            AnimVec side;
-            AnimVec dir;
+            VECTOR fwd;
+            VECTOR side;
+            VECTOR dir;
             {
-                AnimMatrix hitM;
-                AnimSVec r;
+                MATRIX hitM;
+                SVECTOR r;
                 s32 dot[2];
             ang.vx = aim->ang[AIM_SPINE].vx + spineOfs.vx;
             ang.vy = aim->ang[AIM_SPINE].vy + spineOfs.vy;
@@ -625,7 +611,7 @@ void iAnimateAimTrack(AnimSlot *slot) {
         ANGLE_ADD(aim->ang[AIM_SPINE], aim->ang[AIM_SPINE], rootAng);
         aim->ang[AIM_SPINE].vz = 0;
         {
-        AnimMatrix headRest;
+        MATRIX headRest;
 
         local.vz = 0;
         local.vx = cur.vx - spineOfs.vx;
@@ -662,9 +648,9 @@ void iAnimateAimTrack(AnimSlot *slot) {
 
     /* head */
     if (aiming) {
-        AnimVec cur;
-        AnimVec want;
-        AnimVec ofs;
+        VECTOR cur;
+        VECTOR want;
+        VECTOR ofs;
 
         AnimUse(&cur);
         AnimUse(&want);
@@ -679,7 +665,7 @@ void iAnimateAimTrack(AnimSlot *slot) {
         want.vy -= ofs.vy;
         want.vz -= ofs.vz;
         if (turnBody && spineAng.vx > 0) {
-            AnimVec pos;
+            VECTOR pos;
             s32 distTarget;
             s32 distHead;
 
@@ -722,7 +708,7 @@ void iAnimateAimTrack(AnimSlot *slot) {
         aim->ang[AIM_HEAD].vz = 0;
         AnimRotMatrix(&aim->ang[AIM_HEAD], &m);
         {
-            AnimVec x, y, z;
+            VECTOR x, y, z;
 
             GET_COLUMNS(&m, x, y, z);
             NEGATE_VEC(x);
@@ -731,7 +717,7 @@ void iAnimateAimTrack(AnimSlot *slot) {
         }
         EGSFrameSetRotationMatrix(headBone, 0, &m);
         {
-            AnimVec x, y, z;
+            VECTOR x, y, z;
 
             GET_COLUMNS(&m, x, y, z);
             NEGATE_VEC(x);
@@ -743,11 +729,11 @@ void iAnimateAimTrack(AnimSlot *slot) {
     /* arms */
     if (aiming) {
         if (aimType == 1) {
-            AnimVec unused;
-            AnimVec cur;
-            AnimVec want;
-            AnimVec ofs;
-            AnimVec elbow;
+            VECTOR unused;
+            VECTOR cur;
+            VECTOR want;
+            VECTOR ofs;
+            VECTOR elbow;
             s32 bend;
             s32 dist;
 
@@ -776,15 +762,15 @@ void iAnimateAimTrack(AnimSlot *slot) {
             {
             {
             {
-            AnimVec elbowDir;
+            VECTOR elbowDir;
 
             AIM_DELTA(upperArm, bonePos, elbowDir, target);
             elbowDir.vy -= 0x40;
             {
                 {
-                    AnimVec elbowAng;
-                    AnimVec padE0;
-                    AnimVec padE1;
+                    VECTOR elbowAng;
+                    VECTOR padE0;
+                    VECTOR padE1;
 
             VECTOR_ANGLES(elbowDir, elbowAng);
             ANGLE_SUB(elbow, elbowAng, aim->ang[AIM_SPINE]);
@@ -848,15 +834,15 @@ void iAnimateAimTrack(AnimSlot *slot) {
             EGSFrameUpdateNode(foreArm);
             AIM_ANGLES(foreArm, bonePos, toTarget, targetAng, target);
             {
-                AnimVec cur;
-                AnimVec want;
+                VECTOR cur;
+                VECTOR want;
 
                 AnimUse(&cur);
                 AnimUse(&want);
                 ANGLE_SUB(cur, aim->ang[AIM_FOREARM], armAng);
                 ANGLE_SUB(want, targetAng, armAng);
                 {
-                AnimVec pos;
+                VECTOR pos;
 
                 GET_POS_YUP(&upperArm->local, pos);
                 EGSGeometry_GetFuzzyDistancePoint2Point(target, &pos, &dist);
@@ -885,7 +871,7 @@ void iAnimateAimTrack(AnimSlot *slot) {
                 aim->ang[AIM_FOREARM].vz = -0x2AA;
                 AnimRotMatrix(&aim->ang[AIM_FOREARM], &m);
                 {
-                    AnimVec x, y, z;
+                    VECTOR x, y, z;
                     GET_COLUMNS(&m, x, y, z);
                     NEGATE_VEC(y);
                     NEGATE_VEC(z);
@@ -893,7 +879,7 @@ void iAnimateAimTrack(AnimSlot *slot) {
                 }
                 EGSFrameSetRotationMatrix(foreArm, 0, &m);
                 {
-                    AnimVec x, y, z;
+                    VECTOR x, y, z;
                     GET_COLUMNS(&m, x, y, z);
                     NEGATE_VEC(x);
                     NEGATE_VEC(y);
@@ -903,13 +889,13 @@ void iAnimateAimTrack(AnimSlot *slot) {
             {
                 EGSFrameUpdateNode(hand);
                 {
-                    AnimVec handAng;
+                    VECTOR handAng;
 
                     handAng = aim->ang[AIM_FOREARM];
                     handAng.vz = -0x400;
                     AnimRotMatrix(&handAng, &m);
                     {
-                        AnimVec x, y, z;
+                        VECTOR x, y, z;
                         GET_COLUMNS(&m, x, y, z);
                         NEGATE_VEC(y);
                         NEGATE_VEC(z);
@@ -917,7 +903,7 @@ void iAnimateAimTrack(AnimSlot *slot) {
                     }
                     EGSFrameSetRotationMatrix(hand, 0, &m);
                     {
-                        AnimVec x, y, z;
+                        VECTOR x, y, z;
                         GET_COLUMNS(&m, x, y, z);
                         NEGATE_VEC(x);
                         NEGATE_VEC(y);
@@ -926,8 +912,8 @@ void iAnimateAimTrack(AnimSlot *slot) {
                 }
             }
         } else if (aimType == 2) {
-            AnimVec cur;
-            AnimVec want;
+            VECTOR cur;
+            VECTOR want;
             AnimFrame *wrist;
             s32 dist;
 
@@ -962,7 +948,7 @@ void iAnimateAimTrack(AnimSlot *slot) {
             aim->ang[AIM_UPPER_ARM].vz = -0x400;
             AnimRotMatrix(&aim->ang[AIM_UPPER_ARM], &m);
             {
-                AnimVec x, y, z;
+                VECTOR x, y, z;
                 GET_COLUMNS(&m, x, y, z);
                 NEGATE_VEC(y);
                 NEGATE_VEC(z);
@@ -970,7 +956,7 @@ void iAnimateAimTrack(AnimSlot *slot) {
             }
             EGSFrameSetRotationMatrix(hand, 0, &m);
             {
-                AnimVec x, y, z;
+                VECTOR x, y, z;
                 GET_COLUMNS(&m, x, y, z);
                 NEGATE_VEC(x);
                 NEGATE_VEC(y);
@@ -978,10 +964,10 @@ void iAnimateAimTrack(AnimSlot *slot) {
             }
 
             {
-                AnimVec handPos;
-                AnimVec wristPos;
-                AnimVec dir;
-                AnimVec axis;
+                VECTOR handPos;
+                VECTOR wristPos;
+                VECTOR dir;
+                VECTOR axis;
 
                 wrist = gobj->anim->bones[3];
                 EGSFrameUpdateNode(wrist);
@@ -1224,10 +1210,10 @@ static s32 iAnimateGetSlot(AnimGobj *gobj, u8 *mode) {
 }
 
 
-void AnimateGobjRequestAim(AnimGobj *gobj, AnimVec *target, u8 arg, u8 mode) {
-    AnimVec aim;
-    AnimVec pos;
-    AnimVec dir;
+void AnimateGobjRequestAim(AnimGobj *gobj, VECTOR *target, u8 arg, u8 mode) {
+    VECTOR aim;
+    VECTOR pos;
+    VECTOR dir;
     u8 m;
     s32 i;
 
@@ -1279,7 +1265,7 @@ void AnimateGobjRequestShotRecoil(AnimGobj *gobj, u8 mode) {
     mAnimSlots[i].recoil = 1;
 }
 
-void AnimateGobjRequestHit(AnimGobj *gobj, AnimVec *dir, u8 mode) {
+void AnimateGobjRequestHit(AnimGobj *gobj, VECTOR *dir, u8 mode) {
     u8 m;
     s32 i;
 
@@ -1327,15 +1313,15 @@ void AnimateGobj(AnimGobj *gobj, u8 active, u8 mode) {
         (out)->t[2] = (out)->t[2];           \
     }
 
-static void iAnimateGetWorldMatrixYUp(AnimFrame *frame, AnimMatrix *out) {
+static void iAnimateGetWorldMatrixYUp(AnimFrame *frame, MATRIX *out) {
     GET_WORLD_MATRIX_YUP(frame, out);
 }
 
-static void iAnimateRestoreWorldRotation(AnimFrame *node, AnimMatrix *ref, AnimMatrix *out) {
-    AnimMatrix m;
-    AnimVec pos;
-    AnimVec refPos;
-    AnimVec outPos;
+static void iAnimateRestoreWorldRotation(AnimFrame *node, MATRIX *ref, MATRIX *out) {
+    MATRIX m;
+    VECTOR pos;
+    VECTOR refPos;
+    VECTOR outPos;
 
     GET_WORLD_MATRIX_YUP(node, &m);
     if (*(s32 *)&m.m[0][0] == *(s32 *)&ref->m[0][0] && *(s32 *)&m.m[0][2] == *(s32 *)&ref->m[0][2] &&
@@ -1382,10 +1368,10 @@ static void iAnimateRestoreWorldRotation(AnimFrame *node, AnimMatrix *ref, AnimM
 /* world matrices of the head and hands saved around the electrocution jitter */
 
 void AnimateGobjElectrocute(AnimGobj *gobj) {
-    AnimVec rot;
-    AnimVec jitter;
-    AnimMatrix m1;
-    AnimMatrix m2;
+    VECTOR rot;
+    VECTOR jitter;
+    MATRIX m1;
+    MATRIX m2;
     s32 i;
     AnimFrame *bone;
 
@@ -1449,9 +1435,9 @@ void AnimateGobjElectrocute(AnimGobj *gobj) {
 /* Aim/recoil/hit poses for the upper body. The nested do-while(0) around the aimAngle store is a
  * global-alloc weight trick (slot outranks bone); `unused` pads the else-branch stack layout. */
 void iAnimateAimPose(AnimSlot *slot) {
-    AnimVec spine;
-    AnimVec head;
-    AnimVec fwd;
+    VECTOR spine;
+    VECTOR head;
+    VECTOR fwd;
     s32 dot[2];
     u8 aiming;
     AnimGobj *gobj;
@@ -1502,11 +1488,11 @@ void iAnimateAimPose(AnimSlot *slot) {
         }
         if (aiming) {
             if (slot->unk14 == 2) {
-                AnimVec bonePos;
-                AnimVec delta;
-                AnimVec ang;
-                AnimVec cur;
-                AnimVec diff;
+                VECTOR bonePos;
+                VECTOR delta;
+                VECTOR ang;
+                VECTOR cur;
+                VECTOR diff;
                 AnimFrame *bone;
 
                 bone = NULL;
@@ -1567,7 +1553,7 @@ void iAnimateAimPose(AnimSlot *slot) {
         }
         if (spine.vx != 0 || spine.vy != 0 || spine.vz != 0) {
             {
-            AnimVec rot;
+            VECTOR rot;
 
             rot.vx = -gobj->anim->restRot[13][0];
             rot.vy = gobj->anim->restRot[13][1];
@@ -1579,7 +1565,7 @@ void iAnimateAimPose(AnimSlot *slot) {
             }
         }
         if (head.vx != 0 || head.vy != 0 || head.vz != 0 || (aiming && aimType == 1)) {
-            AnimVec rot;
+            VECTOR rot;
 
             rot.vx = 0x71;
             rot.vy = 0;
@@ -1591,9 +1577,9 @@ void iAnimateAimPose(AnimSlot *slot) {
         }
     } else {
         if (aiming) {
-            AnimVec unused; /* keeps m/ang at the original stack offsets */
-            AnimMatrix m;
-            AnimVec ang;
+            VECTOR unused; /* keeps m/ang at the original stack offsets */
+            MATRIX m;
+            VECTOR ang;
             AnimFrame *bone;
 
             bone = NULL;
@@ -1608,7 +1594,7 @@ void iAnimateAimPose(AnimSlot *slot) {
                 goto transpose;
             }
             if (aimType == 2) {
-                AnimVec x, y, z;
+                VECTOR x, y, z;
 
             transpose:
                 GET_COLUMNS(&m, x, y, z);

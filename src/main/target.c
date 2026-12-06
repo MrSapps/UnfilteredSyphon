@@ -12,6 +12,8 @@
 #include "strings.h"
 #include "text.h"
 #include "target.h"
+#include "egsdisp.h"
+#include "camera.h"
 
 /* the original was built with gcc's builtin abs() */
 #define abs(x) __builtin_abs(x)
@@ -122,31 +124,24 @@ extern s16 gTaserGobjID;
 
 void EGSGeometry_GetFuzzyDistancePoint2Point(void *a, void *b, s32 *dist);
 void EGSGeometryINT_VectorGetAngleFromXZPlane(void *v, s32 *angle);
-void EGSGeometry_VectorGetXZAngleFromZAxis(VECTOR32 *v, s32 *angle);
-s32 GameSysFuzzyMathXZDistance(VECTOR32 *a, VECTOR32 *b);
-void EGSFrameGetOrientation(struct EGSFrame *frame, s32 arg1, VECTOR32 *out);
-extern void **gCamera;
+void EGSGeometry_VectorGetXZAngleFromZAxis(VECTOR *v, s32 *angle);
+s32 GameSysFuzzyMathXZDistance(VECTOR *a, VECTOR *b);
+void EGSFrameGetOrientation(struct EGSFrame *frame, s32 arg1, VECTOR *out);
 
 extern s32 gCASJoystickGobjID;
-void AnimateGobjRequestAim(GameObjectRuntime *rt, VECTOR32 *target, u8 arg2, u8 mode);
+void AnimateGobjRequestAim(GameObjectRuntime *rt, VECTOR *target, u8 arg2, u8 mode);
 GameObjectRuntime *GameCameraGetPrimaryGobj();
 
 extern s16 gDefaultLevelDmgFX;
 void AnimateGobjRequestShotRecoil(GameObjectRuntime *rt, s32 player);
 void DamageGOBJ(s16 from, s16 by, s16 target, s16 damage, s16 action);
-void DamageTerrain(s32 id, VECTOR32 *pos, VECTOR32 *normal, VECTOR32 *dir, s16 fx);
+void DamageTerrain(s32 id, VECTOR *pos, VECTOR *normal, VECTOR *dir, s16 fx);
 s32 BulletTextureGet(s16 fx);
-void EGSDisplayRegisterDamage(VECTOR32 *pos, VECTOR32 *normal, VECTOR32 *dir, s32 tex, s32 arg4);
+void EGSDisplayRegisterDamage(VECTOR *pos, VECTOR *normal, VECTOR *dir, s32 tex, s32 arg4);
 s16 WeaponGetDeathAction(s16 weapon);
 s32 NPCDoNoDamage();
 
-/* The game camera's EGS camera (*gCamera) */
-typedef struct TargetEGSCamera {
-    /* 0x00 */ EGSFrame *frame;
-    /* 0x04 */ u8 unk04[0x10];
-    /* 0x14 */ s32 id; /* slot in each gobj's per-camera display table */
-} TargetEGSCamera;
-#define CAMERA_DISPLAY ((TargetEGSCamera *)*gCamera)
+#define CAMERA_DISPLAY gCamera->display
 int ratan2(int y, int x);
 
 extern u16 gActivationDistance;
@@ -165,7 +160,7 @@ typedef struct TargetNPC {
 #define NPC_FLAG_GUARDS_REF 0x20000000 /* shoots at what its gameObjectsInfo refId attacks */
 
 /* MoveInfo +0x20: head position */
-#define MOVE_HEAD(m) (*(VECTOR32 *)&(m)->unk010[0x10])
+#define MOVE_HEAD(m) (*(VECTOR *)&(m)->unk010[0x10])
 
 typedef struct TargetPoly {
     /* 0x00 */ s32 numVerts;
@@ -202,10 +197,10 @@ void TargetScoreAim(GameObjectRuntime *rt);
 void TargetAcquire(GameObjectRuntime *rt, s32 mode);
 int TargetFindNearest();
 u8 TargetCanSee(GameObjectRuntime *rt, s32 targetId, u8 wide);
-s32 TargetViewConeCheck(s32 id, VECTOR32 *from, VECTOR32 *dir, s32 range, s32 fov, VECTOR32 *to);
+s32 TargetViewConeCheck(s32 id, VECTOR *from, VECTOR *dir, s32 range, s32 fov, VECTOR *to);
 int TargetFindNext(GameObjectRuntime *rt);
 void TargetResetScores(TargetData *target);
-static u8 TargetRandomPointOnGobj(GameObjectRuntime *rt, VECTOR32 *eye, VECTOR32 *point, VECTOR32 *normal);
+static u8 TargetRandomPointOnGobj(GameObjectRuntime *rt, VECTOR *eye, VECTOR *point, VECTOR *normal);
 
 /*
  * Target scoring actions (TargetData.actions[], set by TargetInitGobj) and the reset.
@@ -317,10 +312,10 @@ void TargetScoreHoldStance(GameObjectRuntime *rt) {
 void TargetScoreAngle(GameObjectRuntime *rt) {
     TargetData *target = TARGET_DATA(rt);
     GameObjectRuntime *other = gameObjectsInfo[target->targetId].runtime;
-    VECTOR32 otherPos;
-    VECTOR32 myPos;
-    VECTOR32 diff;
-    VECTOR32 fwd;
+    VECTOR otherPos;
+    VECTOR myPos;
+    VECTOR diff;
+    VECTOR fwd;
     EGSFrame *frame;
     s32 heading;
     s32 bearing;
@@ -330,9 +325,9 @@ void TargetScoreAngle(GameObjectRuntime *rt) {
     frame = rt->anim->frame;
     myPos = rt->move->pos;
     otherPos = other->move->pos;
-    fwd.vx = frame->m[0][2];
-    fwd.vy = frame->m[1][2];
-    fwd.vz = frame->m[2][2];
+    fwd.vx = frame->matrix.m[0][2];
+    fwd.vy = frame->matrix.m[1][2];
+    fwd.vz = frame->matrix.m[2][2];
     fwd.vy = -fwd.vy;
     heading = ratan2(fwd.vz, fwd.vx);
     diff.vz = otherPos.vz - myPos.vz;
@@ -362,9 +357,9 @@ void TargetScoreAngle(GameObjectRuntime *rt) {
     } else if (gPlayerRadioFlag && other->id == gPlayerOffset) {
         target->scores[TARGET_SCORE_FACING] = -5000;
     } else if (other->cas->flags & 8) {
-        VECTOR32 b;
-        VECTOR32 a;
-        VECTOR32 d;
+        VECTOR b;
+        VECTOR a;
+        VECTOR d;
 
         a = MOVE_HEAD(other->move);
         b = MOVE_HEAD(rt->move);
@@ -516,10 +511,10 @@ void TargetCameraUpdate(void) {
 /* Can rt see gobj `targetId`? 0: no; else TargetViewConeCheck's result, 3 when only in
  * target mode. `wide` selects the narrow aiming cone instead of all around. */
 u8 TargetCanSee(GameObjectRuntime *rt, s32 targetId, u8 wide) {
-    VECTOR32 tpos;
-    VECTOR32 me;
-    VECTOR32 dir;
-    VECTOR32 side;
+    VECTOR tpos;
+    VECTOR me;
+    VECTOR dir;
+    VECTOR side;
     MATRIX m;
     s32 angle;
     GameObjectRuntime *t;
@@ -548,15 +543,15 @@ invisible:
     return 0;
 visible:
     if (rt->id == gPlayerOffset) {
-        m.m[0][0] = CAMERA_DISPLAY->frame->m[0][0];
-        m.m[0][1] = -CAMERA_DISPLAY->frame->m[0][1];
-        m.m[0][2] = CAMERA_DISPLAY->frame->m[0][2];
-        m.m[1][0] = -CAMERA_DISPLAY->frame->m[1][0];
-        m.m[1][1] = CAMERA_DISPLAY->frame->m[1][1];
-        m.m[1][2] = -CAMERA_DISPLAY->frame->m[1][2];
-        m.m[2][0] = CAMERA_DISPLAY->frame->m[2][0];
-        m.m[2][1] = -CAMERA_DISPLAY->frame->m[2][1];
-        m.m[2][2] = CAMERA_DISPLAY->frame->m[2][2];
+        m.m[0][0] = CAMERA_DISPLAY->frame->matrix.m[0][0];
+        m.m[0][1] = -CAMERA_DISPLAY->frame->matrix.m[0][1];
+        m.m[0][2] = CAMERA_DISPLAY->frame->matrix.m[0][2];
+        m.m[1][0] = -CAMERA_DISPLAY->frame->matrix.m[1][0];
+        m.m[1][1] = CAMERA_DISPLAY->frame->matrix.m[1][1];
+        m.m[1][2] = -CAMERA_DISPLAY->frame->matrix.m[1][2];
+        m.m[2][0] = CAMERA_DISPLAY->frame->matrix.m[2][0];
+        m.m[2][1] = -CAMERA_DISPLAY->frame->matrix.m[2][1];
+        m.m[2][2] = CAMERA_DISPLAY->frame->matrix.m[2][2];
         side.vx = m.m[0][0];
         side.vy = m.m[1][0];
         side.vz = m.m[2][0];
@@ -564,9 +559,9 @@ visible:
         dir.vy = 0;
         dir.vz = side.vx;
     } else if (rt->cas->flags & 0x100000) {
-        dir.vx = rt->anim->frame->m[0][2];
-        dir.vy = rt->anim->frame->m[1][2];
-        dir.vz = rt->anim->frame->m[2][2];
+        dir.vx = rt->anim->frame->matrix.m[0][2];
+        dir.vy = rt->anim->frame->matrix.m[1][2];
+        dir.vz = rt->anim->frame->matrix.m[2][2];
         dir.vy = -dir.vy;
     } else {
         EGSFrameGetOrientation(rt->anim->frames[14], 0, &dir);
@@ -769,9 +764,9 @@ void TargetInitGobj(GameObjectRuntime *rt, TargetData *target, s32 kind, u8 arg3
 
 /* Next target: the targetable NPC with the smallest clockwise angle from the current one. */
 int TargetFindNext(GameObjectRuntime *rt) {
-    VECTOR32 tpos;
-    VECTOR32 me;
-    VECTOR32 d;
+    VECTOR tpos;
+    VECTOR me;
+    VECTOR d;
     s32 base;
     GameObjectRuntime *cur;
     GameObjectRuntime *other;
@@ -805,7 +800,7 @@ int TargetFindNext(GameObjectRuntime *rt) {
             }
             if ((other->target->flags & TARGET_FLAG_IN_SIGHT) && other->npcState == 2 && ok && id != rt->id && id != cur->id
                 && TargetCanSee(rt, other->id, 0)) {
-                VECTOR32 opos;
+                VECTOR opos;
                 s32 angle;
 
                 opos = other->move->pos;
@@ -891,9 +886,9 @@ void TargetAcquireNoneCAS(s16 id, s32 action) {
 
 /* CAS callback: aim at the current target, or straight ahead (camera or body facing). */
 void TargetAimCAS(s16 id) {
-    VECTOR32 dir;
-    VECTOR32 aim;
-    VECTOR32 side;
+    VECTOR dir;
+    VECTOR aim;
+    VECTOR side;
     MATRIX m;
     GameObjectRuntime *rt;
     GameObjectRuntime *t;
@@ -913,15 +908,15 @@ void TargetAimCAS(s16 id) {
         if (rt->id == gCASJoystickGobjID && rt == GameCameraGetPrimaryGobj()
             && (GameCameraCheckMode(0) || GameCameraCheckMode(1) || GameCameraCheckMode(2) || GameCameraCheckMode(3)
                 || GameCameraCheckMode(8) || GameCameraCheckMode(9))) {
-            m.m[0][0] = CAMERA_DISPLAY->frame->m[0][0];
-            m.m[0][1] = -CAMERA_DISPLAY->frame->m[0][1];
-            m.m[0][2] = CAMERA_DISPLAY->frame->m[0][2];
-            m.m[1][0] = -CAMERA_DISPLAY->frame->m[1][0];
-            m.m[1][1] = CAMERA_DISPLAY->frame->m[1][1];
-            m.m[1][2] = -CAMERA_DISPLAY->frame->m[1][2];
-            m.m[2][0] = CAMERA_DISPLAY->frame->m[2][0];
-            m.m[2][1] = -CAMERA_DISPLAY->frame->m[2][1];
-            m.m[2][2] = CAMERA_DISPLAY->frame->m[2][2];
+            m.m[0][0] = CAMERA_DISPLAY->frame->matrix.m[0][0];
+            m.m[0][1] = -CAMERA_DISPLAY->frame->matrix.m[0][1];
+            m.m[0][2] = CAMERA_DISPLAY->frame->matrix.m[0][2];
+            m.m[1][0] = -CAMERA_DISPLAY->frame->matrix.m[1][0];
+            m.m[1][1] = CAMERA_DISPLAY->frame->matrix.m[1][1];
+            m.m[1][2] = -CAMERA_DISPLAY->frame->matrix.m[1][2];
+            m.m[2][0] = CAMERA_DISPLAY->frame->matrix.m[2][0];
+            m.m[2][1] = -CAMERA_DISPLAY->frame->matrix.m[2][1];
+            m.m[2][2] = CAMERA_DISPLAY->frame->matrix.m[2][2];
             side.vx = m.m[0][0];
             side.vy = m.m[1][0];
             side.vz = m.m[2][0];
@@ -929,11 +924,11 @@ void TargetAimCAS(s16 id) {
             dir.vy = 0;
             dir.vz = side.vx;
         } else {
-            VECTOR32 *v = &dir;
+            VECTOR *v = &dir;
 
-            v->vx = rt->anim->frame->m[0][2];
-            v->vy = rt->anim->frame->m[1][2];
-            v->vz = rt->anim->frame->m[2][2];
+            v->vx = rt->anim->frame->matrix.m[0][2];
+            v->vy = rt->anim->frame->matrix.m[1][2];
+            v->vz = rt->anim->frame->matrix.m[2][2];
             v->vy = -v->vy;
             if (v->vy != 0) {
                 v->vy = 0;
@@ -1051,11 +1046,11 @@ void TargetClear(GameObjectRuntime *rt) {
 
 /* Fire rt's weapon at its target. Returns the hit chance on a hit, 0 on a miss. */
 s32 TargetShoot(GameObjectRuntime *rt, u8 canHit) {
-    VECTOR32 muzzle;
-    VECTOR32 me;
-    VECTOR32 tpos;
-    VECTOR32 dir;
-    VECTOR32 tdir;
+    VECTOR muzzle;
+    VECTOR me;
+    VECTOR tpos;
+    VECTOR dir;
+    VECTOR tdir;
     s32 dist;
     TargetData *target;
     GameObjectRuntime *t;
@@ -1081,16 +1076,16 @@ s32 TargetShoot(GameObjectRuntime *rt, u8 canHit) {
         fx = gDefaultLevelDmgFX;
     }
     weapon = GOBJ_WEAPON(rt->id);
-    dir.vx = rt->anim->frame->m[0][2];
-    dir.vy = rt->anim->frame->m[1][2];
-    dir.vz = rt->anim->frame->m[2][2];
+    dir.vx = rt->anim->frame->matrix.m[0][2];
+    dir.vy = rt->anim->frame->matrix.m[1][2];
+    dir.vz = rt->anim->frame->matrix.m[2][2];
     dir.vy = -dir.vy;
     me = rt->move->pos;
     if (rt->target->targetId >= 0) {
         t = gameObjectsInfo[rt->target->targetId].runtime;
-        tdir.vx = t->anim->frame->m[0][2];
-        tdir.vy = t->anim->frame->m[1][2];
-        tdir.vz = t->anim->frame->m[2][2];
+        tdir.vx = t->anim->frame->matrix.m[0][2];
+        tdir.vy = t->anim->frame->matrix.m[1][2];
+        tdir.vz = t->anim->frame->matrix.m[2][2];
         tdir.vy = -tdir.vy;
         tpos = t->move->pos;
         if (WEAPON_KIND(weapon) == WEAPON_KIND_LONG) {
@@ -1112,9 +1107,9 @@ s32 TargetShoot(GameObjectRuntime *rt, u8 canHit) {
         }
     }
     if (rt->target->targetId < 0 || !visible) {
-        muzzle.vx = rt->anim->frame->pos.vx;
-        muzzle.vy = rt->anim->frame->pos.vy;
-        muzzle.vz = rt->anim->frame->pos.vz;
+        muzzle.vx = rt->anim->frame->matrix.t[0];
+        muzzle.vy = rt->anim->frame->matrix.t[1];
+        muzzle.vz = rt->anim->frame->matrix.t[2];
         muzzle.vy = -muzzle.vy;
         EGSGeometry_GetFuzzyDistancePoint2Point(&muzzle, &target->losPos, &dist);
         if (dist <= NEAR_DISTANCE) {
@@ -1135,8 +1130,8 @@ s32 TargetShoot(GameObjectRuntime *rt, u8 canHit) {
             s16 fx16;
             s32 id;
             s32 tex;
-            VECTOR32 *hit;
-            VECTOR32 *normal;
+            VECTOR *hit;
+            VECTOR *normal;
 
             fx16 = fx;
             id = rt->id;
@@ -1175,7 +1170,7 @@ s32 TargetShoot(GameObjectRuntime *rt, u8 canHit) {
         return 100;
     }
     if (!canHit || value <= 0 || value < rand() % 100) {
-        VECTOR32 v;
+        VECTOR v;
 
         if (rt->npcState == 2) {
             GameObjectRuntime *vic;
@@ -1216,9 +1211,9 @@ s32 TargetShoot(GameObjectRuntime *rt, u8 canHit) {
             DamageTerrain(rt->id, &target->losPos, &target->losNormal, &v, (s16)fx);
         } else if (target->losVictim >= 0) {
             if (target->losVictim != gPlayerOffset) {
-                muzzle.vx = rt->anim->frame->pos.vx;
-                muzzle.vy = rt->anim->frame->pos.vy;
-                muzzle.vz = rt->anim->frame->pos.vz;
+                muzzle.vx = rt->anim->frame->matrix.t[0];
+                muzzle.vy = rt->anim->frame->matrix.t[1];
+                muzzle.vz = rt->anim->frame->matrix.t[2];
                 muzzle.vy = -muzzle.vy;
                 EGSGeometry_GetFuzzyDistancePoint2Point(&muzzle, &target->losPos, &dist);
                 DamageGOBJ(rt->id, rt->id, target->losVictim,
@@ -1240,8 +1235,8 @@ missed:
 
 /* Pick a random polygon of rt's hit model facing `eye` (any if eye is NULL) and a random
  * point on it; returns 1 with the point and the polygon normal (y up), else 0. */
-static u8 TargetRandomPointOnGobj(GameObjectRuntime *rt, VECTOR32 *eye, VECTOR32 *point, VECTOR32 *normal) {
-    VECTOR32 step;
+static u8 TargetRandomPointOnGobj(GameObjectRuntime *rt, VECTOR *eye, VECTOR *point, VECTOR *normal) {
+    VECTOR step;
     TargetPolyNode *node;
     TargetPolyNode *pick;
     TargetPoly *poly;
@@ -1268,7 +1263,7 @@ static u8 TargetRandomPointOnGobj(GameObjectRuntime *rt, VECTOR32 *eye, VECTOR32
     if (eye != NULL) {
         found = 0;
         do {
-            VECTOR32 d;
+            VECTOR d;
             TargetPoly *p;
             SVECTOR *v;
             SVECTOR *n;
@@ -1325,7 +1320,7 @@ static u8 TargetRandomPointOnGobj(GameObjectRuntime *rt, VECTOR32 *eye, VECTOR32
 
 /* Is `to` within `range` and the `fov` cone around `dir` seen from `from`?
  * 0: no, 1: inside the cone, 2: player only, close to the cone. */
-s32 TargetViewConeCheck(s32 id, VECTOR32 *from, VECTOR32 *dir, s32 range, s32 fov, VECTOR32 *to) {
+s32 TargetViewConeCheck(s32 id, VECTOR *from, VECTOR *dir, s32 range, s32 fov, VECTOR *to) {
     s32 dist;
     s32 result;
     u8 visible;
@@ -1335,7 +1330,7 @@ s32 TargetViewConeCheck(s32 id, VECTOR32 *from, VECTOR32 *dir, s32 range, s32 fo
     EGSGeometry_GetFuzzyDistancePoint2Point(from, to, &dist);
     visible = 1;
     if (dist < range) {
-        VECTOR32 diff;
+        VECTOR diff;
         struct {
             s32 dirYaw;
             s32 toYaw;

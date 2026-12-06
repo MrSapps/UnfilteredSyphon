@@ -10,13 +10,13 @@
 #include "movement.h"
 #include "system.h"
 
-static const VECTOR32 mMovementZeroVector = { 0, 0, 0, 0 };
+static const VECTOR mMovementZeroVector = { 0, 0, 0, 0 };
 
 typedef struct MovementState {
-    /* 0x00 */ VECTOR32 pos;
-    /* 0x10 */ VECTOR32 delta; /* pos change, << 12 */
-    /* 0x20 */ VECTOR32 vel;
-    /* 0x30 */ VECTOR32 accel; /* gravity is added here */
+    /* 0x00 */ VECTOR pos;
+    /* 0x10 */ VECTOR delta; /* pos change, << 12 */
+    /* 0x20 */ VECTOR vel;
+    /* 0x30 */ VECTOR accel; /* gravity is added here */
 } MovementState;
 
 /* Position or orientation bookkeeping (MovementInfo.translation/rotation, 0x80 bytes). */
@@ -29,27 +29,27 @@ typedef struct MovementBasicInfo {
 typedef struct CharacterMovement {
     /* 0x00 */ s32 turnSpeedStill;
     /* 0x04 */ s32 turnSpeedMoving;
-    /* 0x08 */ VECTOR32 input; /* joystick direction, character relative */
-    /* 0x18 */ VECTOR32 vel;
+    /* 0x08 */ VECTOR input; /* joystick direction, character relative */
+    /* 0x18 */ VECTOR vel;
     /* 0x28 */ s32 unk28;
-    /* 0x2C */ VECTOR32 faceDir;
+    /* 0x2C */ VECTOR faceDir;
     /* 0x3C */ s32 type; /* 5, 8, 9: standing still; 6, 7: moving */
     /* 0x40 */ s32 prevType;
     /* 0x44 */ u8 unk44;
     /* 0x45 */ u8 unk45[3];
-    /* 0x48 */ VECTOR32 unk48;
-    /* 0x58 */ VECTOR32 unk58;
-    /* 0x68 */ VECTOR32 unk68;
+    /* 0x48 */ VECTOR unk48;
+    /* 0x58 */ VECTOR unk58;
+    /* 0x68 */ VECTOR unk68;
     /* 0x78 */ s32 unk78;
-    /* 0x7C */ VECTOR32 unk7C;
-    /* 0x8C */ VECTOR32 unk8C;
-    /* 0x9C */ VECTOR32 unk9C;
-    /* 0xAC */ VECTOR32 unkAC;
-    /* 0xBC */ VECTOR32 unkBC;
+    /* 0x7C */ VECTOR unk7C;
+    /* 0x8C */ VECTOR unk8C;
+    /* 0x9C */ VECTOR unk9C;
+    /* 0xAC */ VECTOR unkAC;
+    /* 0xBC */ VECTOR unkBC;
     /* 0xCC */ s32 unkCC;
-    /* 0xD0 */ VECTOR32 unkD0;
-    /* 0xE0 */ VECTOR32 unkE0;
-    /* 0xF0 */ VECTOR32 unkF0;
+    /* 0xD0 */ VECTOR unkD0;
+    /* 0xE0 */ VECTOR unkE0;
+    /* 0xF0 */ VECTOR unkF0;
     /* 0x100 */ s32 unk100;
     /* 0x104 */ u8 drawShadow;
     /* 0x105 */ u8 unk105[0x23];
@@ -58,8 +58,8 @@ typedef struct CharacterMovement {
 /* MovementGobjReset request. */
 typedef struct MovementResetInfo {
     /* 0x0 */ u32 type; /* 0: matrix, 1: position + rotation matrix, 2: position + YXZ angles, 3: teleport */
-    /* 0x4 */ VECTOR32 *pos;
-    /* 0x8 */ VECTOR32 *dir;
+    /* 0x4 */ VECTOR *pos;
+    /* 0x8 */ VECTOR *dir;
     /* 0xC */ s32 unkC;
 } MovementResetInfo;
 
@@ -76,8 +76,8 @@ typedef struct MovementInfo {
     /* 0x108 */ u8 moved;
     /* 0x109 */ u8 collides; /* collision update instead of free movement */
     /* 0x10A */ u8 unk10A[2];
-    /* 0x10C */ VECTOR32 lowest;     /* lowest point of the bounding box */
-    /* 0x11C */ VECTOR32 highest;
+    /* 0x10C */ VECTOR lowest;     /* lowest point of the bounding box */
+    /* 0x11C */ VECTOR highest;
     /* 0x12C */ s32 unk12C;
     /* 0x130 */ u8 unk130[0x10];
     /* 0x140 */ s32 unk140;
@@ -130,12 +130,12 @@ static Gobj *mMovementList = NULL; /* objects with movement */
 static s32 mMovementUnused = 0; /* unreferenced; that it is movement.c's is a guess */
 extern s32 gCASJoystickGobjID;
 
-s32 MovementBasicInfoReset(MovementBasicInfo *info, VECTOR32 *pos);
-s32 MovementBasicInfoUpdate(MovementBasicInfo *info, VECTOR32 *pos);
+s32 MovementBasicInfoReset(MovementBasicInfo *info, VECTOR *pos);
+s32 MovementBasicInfoUpdate(MovementBasicInfo *info, VECTOR *pos);
 s32 MovementBasicInfoUpdateCurrent(MovementBasicInfo *info);
 s32 MovementGobjLookAtFrame(Gobj *gobj, EGSFrame *target, s32 roll);
-void EGSFrameSetOrientation(EGSFrame *frame, s32 arg1, VECTOR32 *dir, s32 roll);
-void EGSGeometryFIX_VectorGetAngleFromXZPlane(VECTOR32 *v, VECTOR32 *out);
+void EGSFrameSetOrientation(EGSFrame *frame, s32 arg1, VECTOR *dir, s32 roll);
+void EGSGeometryFIX_VectorGetAngleFromXZPlane(VECTOR *v, VECTOR *out);
 s32 ratan2(s32 y, s32 x);
 void MovementGobjReset(Gobj *gobj, MovementResetInfo *info);
 s32 MovementGobjInitCAS(Gobj *gobj, s32 a1, s32 a2, s32 a3, s32 a4, s32 a5, s32 a6);
@@ -143,20 +143,16 @@ void CollisionGobjBasicInit(Gobj *gobj, s32 a, s32 b, s32 c, s32 d, s32 e);
 s32 MovementCharacterUpdateBounds(Gobj *gobj);
 s32 MovementCharacterRelative(s16 id, s32 arg1);
 s32 MovementWorldRelative(s16 id, s32 arg1);
-void MovementCharacterTurn(Gobj *gobj, VECTOR32 *out);
+void MovementCharacterTurn(Gobj *gobj, VECTOR *out);
 
-typedef struct MovementSVector {
-    s16 vx, vy, vz, pad;
-} MovementSVector;
-
-void EGSAnimGetBox(GameObjectAnim *anim, s32 arg1, VECTOR32 *box);
+void EGSAnimGetBox(GameObjectAnim *anim, s32 arg1, VECTOR *box);
 void EGSFrameSetMatrix(EGSFrame *frame, s32 arg1, void *m);
-void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR32 *pos);
+void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR *pos);
 void EGSFrameSetRotationMatrix(EGSFrame *frame, s32 arg1, void *m);
-void EGSFrameSetRotationYXZ(EGSFrame *frame, s32 arg1, VECTOR32 *angles);
-void EGSGeometry_RotationMatrixToAngleYXZ(GOBJ_MATRIX *m, VECTOR32 *angles);
+void EGSFrameSetRotationYXZ(EGSFrame *frame, s32 arg1, VECTOR *angles);
+void EGSGeometry_RotationMatrixToAngleYXZ(MATRIX *m, VECTOR *angles);
 void MovementGobjUpdateBounds(Gobj *gobj);
-void EGSGeometry_GetBoxPoints(VECTOR32 *box, MovementSVector *points, GOBJ_MATRIX *m);
+void EGSGeometry_GetBoxPoints(VECTOR *box, SVECTOR *points, MATRIX *m);
 
 #define MOVE_TYPE_STILL(t) ((t) == 5 || (t) == 8 || (t) == 9)
 #define MOVE_TYPE_MOVING(t) ((t) == 6 || (t) == 7)
@@ -173,7 +169,7 @@ void PhysicsGobjUpdate(Gobj *gobj);
 void CollisionGobjUpdate(Gobj *gobj);
 s32 MovementRemoveGobj(Gobj *gobj);
 s32 MovementAddGobj(Gobj *gobj);
-/* TODO: physics.c's VECTOR32 gPhysicsGravityAcceleration read as three scalars (D_800FE5E8/EC
+/* TODO: physics.c's VECTOR gPhysicsGravityAcceleration read as three scalars (D_800FE5E8/EC
  * are its .vy/.vz): struct member access shares one lui/addiu base and is 4 bytes longer. */
 extern s32 gPhysicsGravityAcceleration;
 extern s32 D_800FE5E8;
@@ -189,12 +185,12 @@ static inline u8 MovementIsStopped(MovementInfo *move) {
     }
     return 0;
 }
-void EGSFrameLookAtPoint(EGSFrame *frame, s32 arg1, VECTOR32 *point, s32 roll);
+void EGSFrameLookAtPoint(EGSFrame *frame, s32 arg1, VECTOR *point, s32 roll);
 void EGSFrameLookAt(EGSFrame *frame, EGSFrame *target, s32 roll);
 u8 FriendlyGobjGetFoundEdge(Gobj *gobj, s32 kind);
 s32 MovementGobjUpdatePosition(Gobj *gobj, u8 translation, u8 rotation);
 
-s32 MovementGobjSetOrientation(Gobj *gobj, VECTOR32 *dir, s32 roll) {
+s32 MovementGobjSetOrientation(Gobj *gobj, VECTOR *dir, s32 roll) {
     if (gobj == NULL) {
         return 0;
     }
@@ -225,9 +221,9 @@ s32 MovementGobjLookAtAnim(Gobj *gobj, GameObjectAnim *anim, s32 roll) {
 }
 
 s32 MovementGobjLookAtFrame(Gobj *gobj, EGSFrame *target, s32 roll) {
-    VECTOR32 pos;
-    VECTOR32 tgt;
-    VECTOR32 dir;
+    VECTOR pos;
+    VECTOR tgt;
+    VECTOR dir;
 
     if (gobj == NULL || target == NULL) {
         return 0;
@@ -236,9 +232,9 @@ s32 MovementGobjLookAtFrame(Gobj *gobj, EGSFrame *target, s32 roll) {
         EGSFrameLookAt(gobj->anim->frame, target, roll);
     } else {
         pos = MOVE(gobj)->translation.cur.pos;
-        tgt.vx = target->pos.vx;
-        tgt.vy = target->pos.vy;
-        tgt.vz = target->pos.vz;
+        tgt.vx = target->matrix.t[0];
+        tgt.vy = target->matrix.t[1];
+        tgt.vz = target->matrix.t[2];
         tgt.vy = -tgt.vy;
         dir.vx = tgt.vx - pos.vx;
         dir.vy = tgt.vy - pos.vy;
@@ -250,9 +246,9 @@ s32 MovementGobjLookAtFrame(Gobj *gobj, EGSFrame *target, s32 roll) {
     return 1;
 }
 
-s32 MovementGobjLookAtPoint(Gobj *gobj, VECTOR32 *point, s32 roll) {
-    VECTOR32 pos;
-    VECTOR32 dir;
+s32 MovementGobjLookAtPoint(Gobj *gobj, VECTOR *point, s32 roll) {
+    VECTOR pos;
+    VECTOR dir;
 
     if (gobj == NULL) {
         return 0;
@@ -271,7 +267,7 @@ s32 MovementGobjLookAtPoint(Gobj *gobj, VECTOR32 *point, s32 roll) {
     return 1;
 }
 
-s32 MovementGobjGetPosition(Gobj *gobj, VECTOR32 *out) {
+s32 MovementGobjGetPosition(Gobj *gobj, VECTOR *out) {
     MovementInfo *move;
 
     if (gobj == NULL) {
@@ -279,9 +275,9 @@ s32 MovementGobjGetPosition(Gobj *gobj, VECTOR32 *out) {
     }
     move = MOVE(gobj);
     if (move == NULL) {
-        out->vx = gobj->anim->frame->pos.vx;
-        out->vy = gobj->anim->frame->pos.vy;
-        out->vz = gobj->anim->frame->pos.vz;
+        out->vx = gobj->anim->frame->matrix.t[0];
+        out->vy = gobj->anim->frame->matrix.t[1];
+        out->vz = gobj->anim->frame->matrix.t[2];
         out->vy = -out->vy;
     } else {
         *out = move->translation.cur.pos;
@@ -289,7 +285,7 @@ s32 MovementGobjGetPosition(Gobj *gobj, VECTOR32 *out) {
     return 1;
 }
 
-s32 MovementBasicInfoReset(MovementBasicInfo *info, VECTOR32 *pos) {
+s32 MovementBasicInfoReset(MovementBasicInfo *info, VECTOR *pos) {
     if (pos != NULL) {
         info->cur.pos = *pos;
         info->next.pos = *pos;
@@ -315,7 +311,7 @@ s32 MovementBasicInfoReset(MovementBasicInfo *info, VECTOR32 *pos) {
     return 1;
 }
 
-s32 MovementBasicInfoUpdate(MovementBasicInfo *info, VECTOR32 *pos) {
+s32 MovementBasicInfoUpdate(MovementBasicInfo *info, VECTOR *pos) {
     info->next.pos = *pos;
     info->next.delta.vx = info->next.pos.vx - info->cur.pos.vx;
     info->next.delta.vy = info->next.pos.vy - info->cur.pos.vy;
@@ -338,7 +334,7 @@ s32 MovementBasicInfoUpdateCurrent(MovementBasicInfo *info) {
     return 1;
 }
 
-s32 MovementGobjTranslationInfoReset(Gobj *gobj, VECTOR32 *pos) {
+s32 MovementGobjTranslationInfoReset(Gobj *gobj, VECTOR *pos) {
     if (gobj == NULL || gobj->move == NULL) {
         return 0;
     }
@@ -346,7 +342,7 @@ s32 MovementGobjTranslationInfoReset(Gobj *gobj, VECTOR32 *pos) {
     return 1;
 }
 
-s32 MovementGobjRotationInfoReset(Gobj *gobj, VECTOR32 *pos) {
+s32 MovementGobjRotationInfoReset(Gobj *gobj, VECTOR *pos) {
     if (gobj == NULL || gobj->move == NULL) {
         return 0;
     }
@@ -370,7 +366,7 @@ s32 MovementGobjRotationInfoUpdateCurrent(Gobj *gobj) {
     return 1;
 }
 
-s32 MovementGobjTranslationInfoUpdate(Gobj *gobj, VECTOR32 *pos) {
+s32 MovementGobjTranslationInfoUpdate(Gobj *gobj, VECTOR *pos) {
     if (gobj == NULL || gobj->move == NULL) {
         return 0;
     }
@@ -378,7 +374,7 @@ s32 MovementGobjTranslationInfoUpdate(Gobj *gobj, VECTOR32 *pos) {
     return 1;
 }
 
-s32 MovementGobjRotationInfoUpdate(Gobj *gobj, VECTOR32 *pos) {
+s32 MovementGobjRotationInfoUpdate(Gobj *gobj, VECTOR *pos) {
     if (gobj == NULL || gobj->move == NULL) {
         return 0;
     }
@@ -389,10 +385,10 @@ s32 MovementGobjRotationInfoUpdate(Gobj *gobj, VECTOR32 *pos) {
 void MovementGobjReset(Gobj *gobj, MovementResetInfo *info) {
     MovementInfo *move;
     EGSFrame *frame;
-    VECTOR32 pos;
-    VECTOR32 angles;
-    GOBJ_MATRIX m;
-    GOBJ_MATRIX *fm;
+    VECTOR pos;
+    VECTOR angles;
+    MATRIX m;
+    MATRIX *fm;
 
     if (gobj == NULL || gobj->move == NULL) {
         return;
@@ -433,12 +429,12 @@ void MovementGobjReset(Gobj *gobj, MovementResetInfo *info) {
     if (*(s32 *)((u8 *)frame + 0x20) != 0) {
         EGSFrameUpdateHierarchy(frame);
     }
-    pos.vx = frame->pos.vx;
-    pos.vy = frame->pos.vy;
-    pos.vz = frame->pos.vz;
+    pos.vx = frame->matrix.t[0];
+    pos.vy = frame->matrix.t[1];
+    pos.vz = frame->matrix.t[2];
     pos.vy = -pos.vy;
     MovementBasicInfoReset(&move->translation, &pos);
-    fm = (GOBJ_MATRIX *)frame;
+    fm = (MATRIX *)frame;
     m.m[0][0] = fm->m[0][0];
     m.m[0][1] = -fm->m[0][1];
     m.m[0][2] = fm->m[0][2];
@@ -463,7 +459,7 @@ void MovementGobjReset(Gobj *gobj, MovementResetInfo *info) {
     move->unk12C = 0x80000001;
 }
 
-s32 MovementGobjInit(Gobj *gobj, VECTOR32 *from, VECTOR32 *pos, VECTOR32 *dir, u8 addToList) {
+s32 MovementGobjInit(Gobj *gobj, VECTOR *from, VECTOR *pos, VECTOR *dir, u8 addToList) {
     MovementInfo **pmove;
     MovementInfo *move;
     MovementResetInfo info;
@@ -566,7 +562,7 @@ s32 MovementRemoveGobj(Gobj *gobj) {
 
 /* Bounding heights of a character from its bone frames (lowest / unk11C). */
 s32 MovementCharacterUpdateBounds(Gobj *gobj) {
-    VECTOR32 p;
+    VECTOR p;
     EGSFrame *f;
     s32 min;
     s32 max;
@@ -576,16 +572,16 @@ s32 MovementCharacterUpdateBounds(Gobj *gobj) {
         (gobj->anim->model->flags & GOBJ_MODEL_FLAG_400000) && !(gobj->anim->unk00[8] & 0x10) &&
         gobj->move != NULL) {
         f = gobj->anim->frames[0];
-        p.vx = f->pos.vx;
-        p.vy = f->pos.vy;
-        p.vz = f->pos.vz;
+        p.vx = f->matrix.t[0];
+        p.vy = f->matrix.t[1];
+        p.vz = f->matrix.t[2];
         p.vy = -p.vy;
         min = max = p.vy;
         for (i = 1; i < 15; i++) {
             f = gobj->anim->frames[i];
-            p.vx = f->pos.vx;
-            p.vy = f->pos.vy;
-            p.vz = f->pos.vz;
+            p.vx = f->matrix.t[0];
+            p.vy = f->matrix.t[1];
+            p.vz = f->matrix.t[2];
             p.vy = -p.vy;
             if (p.vy < min) {
                 min = p.vy;
@@ -613,15 +609,15 @@ s32 MovementCharacterUpdateBounds(Gobj *gobj) {
  */
 inline void MovementGobjUpdateBounds(Gobj *gobj) {
     MovementInfo *move = MOVE(gobj);
-    VECTOR32 lowest;
+    VECTOR lowest;
     struct {
-        VECTOR32 box[2];
-        MovementSVector points[8];
+        VECTOR box[2];
+        SVECTOR points[8];
     } bp;
-    GOBJ_MATRIX m;
-    GOBJ_MATRIX *src;
-    VECTOR32 *low;
-    VECTOR32 *b;
+    MATRIX m;
+    MATRIX *src;
+    VECTOR *low;
+    VECTOR *b;
     s32 t;
     s32 i;
 
@@ -633,7 +629,7 @@ inline void MovementGobjUpdateBounds(Gobj *gobj) {
         return;
     }
     low = &lowest;
-    src = (GOBJ_MATRIX *)gobj->anim->frame;
+    src = (MATRIX *)gobj->anim->frame;
     m.m[0][0] = src->m[0][0];
     m.m[0][1] = -src->m[0][1];
     m.m[0][2] = src->m[0][2];
@@ -676,9 +672,9 @@ inline void MovementGobjUpdateBounds(Gobj *gobj) {
 
 s32 MovementGobjUpdatePosition(Gobj *gobj, u8 translation, u8 rotation) {
     MovementInfo *move = MOVE(gobj);
-    VECTOR32 delta;
-    VECTOR32 pos;
-    VECTOR32 zero = mMovementZeroVector;
+    VECTOR delta;
+    VECTOR pos;
+    VECTOR zero = mMovementZeroVector;
 
     if (translation) {
         pos = move->translation.next.pos;
@@ -729,9 +725,9 @@ s32 MovementGobjUpdatePosition(Gobj *gobj, u8 translation, u8 rotation) {
 
 s32 MovementGobjUpdateVelocity(Gobj *gobj, u8 translation, u8 rotation) {
     MovementInfo *move = MOVE(gobj);
-    VECTOR32 vel;
-    VECTOR32 accel;
-    VECTOR32 zero = mMovementZeroVector;
+    VECTOR vel;
+    VECTOR accel;
+    VECTOR zero = mMovementZeroVector;
 
     if (translation) {
         vel = move->translation.next.vel;
@@ -827,15 +823,15 @@ void iMovementUpdate1_1(void) {
  */
 static inline void iMovementLowest(Gobj *gobj) {
     MovementInfo *move = MOVE(gobj);
-    VECTOR32 lowest;
+    VECTOR lowest;
     struct {
-        VECTOR32 box[2];
-        MovementSVector points[8];
+        VECTOR box[2];
+        SVECTOR points[8];
     } bp;
-    GOBJ_MATRIX m;
-    GOBJ_MATRIX *src;
-    VECTOR32 *low;
-    VECTOR32 *b;
+    MATRIX m;
+    MATRIX *src;
+    VECTOR *low;
+    VECTOR *b;
     s32 t;
     s32 i;
 
@@ -848,7 +844,7 @@ static inline void iMovementLowest(Gobj *gobj) {
         return;
     }
     low = &lowest;
-    src = (GOBJ_MATRIX *)gobj->anim->frame;
+    src = (MATRIX *)gobj->anim->frame;
     m.m[0][0] = src->m[0][0];
     m.m[0][1] = -src->m[0][1];
     m.m[0][2] = src->m[0][2];
@@ -1048,7 +1044,7 @@ s32 MovementGobjGetCASInfo(Gobj *gobj, CharacterMovement **out) {
     return 1;
 }
 
-s32 MovementGobjGetCharacterMovement(Gobj *gobj, VECTOR32 *vel, s32 *type) {
+s32 MovementGobjGetCharacterMovement(Gobj *gobj, VECTOR *vel, s32 *type) {
     CharacterMovement *cm;
 
     if (gobj == NULL || gobj->move == NULL || (cm = MOVE(gobj)->charMove) == NULL) {
@@ -1059,7 +1055,7 @@ s32 MovementGobjGetCharacterMovement(Gobj *gobj, VECTOR32 *vel, s32 *type) {
     return 1;
 }
 
-s32 MovementGobjRegisterCharacterMovement(Gobj *gobj, VECTOR32 *vel, s32 type) {
+s32 MovementGobjRegisterCharacterMovement(Gobj *gobj, VECTOR *vel, s32 type) {
     CharacterMovement *cm;
     s32 prev;
 
@@ -1167,8 +1163,8 @@ void ShadowRequestDraw(Gobj *gobj);
 void MovementGobjBank(Gobj *gobj);
 /* Character movement: edge/fall reactions, banking, joystick facing. */
 /* Turn the yaw towards a direction (snappier while in active state 8). */
-static inline void MovementTurnTowards(Gobj *gobj, VECTOR32 *v, u8 mode) {
-    VECTOR32 dir = *v;
+static inline void MovementTurnTowards(Gobj *gobj, VECTOR *v, u8 mode) {
+    VECTOR dir = *v;
     s32 speed;
     s32 target;
     s32 step;
@@ -1254,7 +1250,7 @@ s32 MovementCharacterEdgeActions(Gobj *gobj) {
     return 1;
 }
 
-void MovementGobjTeleport(Gobj *gobj, VECTOR32 *pos, VECTOR32 *dir, s32 arg3) {
+void MovementGobjTeleport(Gobj *gobj, VECTOR *pos, VECTOR *dir, s32 arg3) {
     MovementResetInfo info;
 
     if (gobj != NULL && gobj->move != NULL && MOVE(gobj)->charMove != NULL) {
@@ -1268,9 +1264,9 @@ void MovementGobjTeleport(Gobj *gobj, VECTOR32 *pos, VECTOR32 *dir, s32 arg3) {
     }
 }
 
-void MovementGobjTeleport_ByXZLookAtPoint(Gobj *gobj, VECTOR32 *pos, VECTOR32 *lookAt, s32 arg3) {
-    VECTOR32 cur;
-    VECTOR32 dir;
+void MovementGobjTeleport_ByXZLookAtPoint(Gobj *gobj, VECTOR *pos, VECTOR *lookAt, s32 arg3) {
+    VECTOR cur;
+    VECTOR dir;
 
     if (lookAt != NULL) {
         if (pos == NULL) {
@@ -1290,7 +1286,7 @@ void MovementGobjTeleport_ByXZLookAtPoint(Gobj *gobj, VECTOR32 *pos, VECTOR32 *l
 s32 MovementCharacterRelative(s16 id, s32 arg1) {
     Gobj *gobj = gameObjectsInfo[id].runtime;
     CharacterMovement *cm;
-    VECTOR32 input;
+    VECTOR input;
 
     if (gobj == NULL || gobj->move == NULL || MOVE(gobj)->charMove == NULL) {
         return 0;
@@ -1331,7 +1327,7 @@ s32 MovementCharacterRelative(s16 id, s32 arg1) {
     return 1;
 }
 
-s32 EGSMath_VectorModulus(VECTOR32 *v, s32 *out);
+s32 EGSMath_VectorModulus(VECTOR *v, s32 *out);
 
 static inline void MovementClampAbs(s32 *v, s32 max) {
     s32 x = *v;
@@ -1347,9 +1343,9 @@ static inline void MovementClampAbs(s32 *v, s32 max) {
 
 /* Bank (roll) a moving object into its turns, or level it out. */
 void MovementGobjBank(Gobj *gobj) {
-    VECTOR32 angle;
-    VECTOR32 add = mMovementZeroVector;
-    VECTOR32 d;
+    VECTOR angle;
+    VECTOR add = mMovementZeroVector;
+    VECTOR d;
     s32 speed;
 
     d.vx = FIX_TO_INT(MOVE(gobj)->rotation.next.delta.vx);
@@ -1367,7 +1363,7 @@ void MovementGobjBank(Gobj *gobj) {
         d.vy = 0;
         EGSMath_VectorModulus(&d, &speed);
         if (angle.vz > 0x4FA4F ? speed >= 0x3321 : speed > 0xB320) {
-            VECTOR32 rv;
+            VECTOR rv;
             s32 bank;
 
             rv = MOVE(gobj)->rotation.cur.vel;
@@ -1387,11 +1383,11 @@ void MovementGobjBank(Gobj *gobj) {
 }
 
 /* Turn a character towards its movement direction. */
-void MovementCharacterTurn(Gobj *gobj, VECTOR32 *out) {
+void MovementCharacterTurn(Gobj *gobj, VECTOR *out) {
     MovementInfo *move = MOVE(gobj);
     CharacterMovement *cm = move->charMove;
-    VECTOR32 angle;
-    VECTOR32 d;
+    VECTOR angle;
+    VECTOR d;
     s32 target;
     s32 step;
     s32 remain;
@@ -1440,7 +1436,7 @@ void MovementCharacterTurn(Gobj *gobj, VECTOR32 *out) {
 s32 MovementWorldRelative(s16 id, s32 arg1) {
     Gobj *gobj = gameObjectsInfo[id].runtime;
     CharacterMovement *cm;
-    VECTOR32 dir;
+    VECTOR dir;
 
     if (gobj == NULL) {
         return 0;

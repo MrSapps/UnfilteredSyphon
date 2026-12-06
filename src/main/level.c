@@ -9,6 +9,9 @@
 #include "strings.h"
 #include "text.h"
 #include "main.h"
+#include "egsdisp.h"
+#include "camera.h"
+#include "gamecam.h"
 
 /* LevelMissionFailed xa argument */
 #define LEVEL_XA_NONE -1    /* no voice-over */
@@ -89,7 +92,7 @@ void SavePlayerPreserve(void);
 void JoystickDeactivateMenu(s32);
 u16 ObjectDoQuip(s16 id);
 
-s32 LevelGetGameObjectMatrix(s32 id, GOBJ_MATRIX *out) {
+s32 LevelGetGameObjectMatrix(s32 id, MATRIX *out) {
     if (id >= gLevelGameObjCount || id < 0) {
         return 0;
     }
@@ -165,7 +168,7 @@ s32 LevelGameObjectHasModel(s32 id) {
 void LevelSetupLights(void) {
     void *camera;
 
-    camera = *gCamera;
+    camera = gCamera->display;
     if (gLevData->fogOn) {
         EGSDisplayFogOn(camera);
         EGSDisplaySetFogColor(camera, gLevData->fogColor);
@@ -225,7 +228,7 @@ void LevelDoEOLMovie(s32 unused) {
     info.height = 240;
     info.halfSize = 40;
     info.trueColor = 1;
-    info.doneMsgId = SYS_MSG_END_OF_LEVEL;
+    info.doneMsgId = MSG_END_OF_LEVEL;
     info.unk84 = 0;
     info.doneMsgFrom = SYS_MSG_LEVEL;
     info.doneMsgTo = SYS_MSG_LEVEL;

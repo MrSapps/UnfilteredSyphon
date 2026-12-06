@@ -22,12 +22,6 @@ typedef struct EGSHog {
     /* 0x04 */ s32 unk4;
 } EGSHog; /* size 0x8 */
 
-typedef struct CdlFILE {
-    /* 0x00 */ u8 pos[4];
-    /* 0x04 */ u32 size;
-    /* 0x08 */ char name[16];
-} CdlFILE;
-
 #define HOG_NAMES(hdr) ((char *)(hdr) + (hdr)->names)
 #define HOG_OFFSETS(hdr) ((s32 *)((u8 *)(hdr) + (hdr)->offsetTable))
 #define HOG_DATA(hdr) ((u8 *)(hdr) + (hdr)->dataStart)
@@ -42,7 +36,7 @@ s32 EGSFileRead(s32 file, void *buf, u32 size, s32 *nread);
 s32 EGSFileRewind(s32 file);
 s32 EGSFileClose(s32 *file);
 int strcmp(const char *, const char *);
-int CdPosToInt(void *pos);
+int CdPosToInt(CdlLOC *p);
 
 s32 EGSHogOpen_Common(s32 file, s32 unused, EGSHog **hog, HogHeader *buffer, u32 bufferSize) {
     u32 size;
@@ -288,7 +282,7 @@ s32 EGSFileReadHogDirectory(CdlFILE *file, HogHeader *hdr) {
     }
 #line 597
     ASSERT(hdr->dataStart == 0x800);
-    hdr->sector = CdPosToInt(file->pos);
+    hdr->sector = CdPosToInt(&file->pos);
     hdr->fileSize = file->size;
     return 1;
 }

@@ -285,23 +285,8 @@ enum {
 #define setSemiTrans(p, abe) ((abe) ? ((p)->code |= 2) : ((p)->code &= ~2))
 
 typedef struct {
-    s16 x, y, w, h;
-} RECT;
-
-typedef struct {
     s16 x, y;
 } ScreenPos;
-
-/* libgs GsIMAGE */
-typedef struct {
-    /* 0x00 */ u32 pmode;
-    /* 0x04 */ s16 px, py;
-    /* 0x08 */ u16 pw, ph;
-    /* 0x0C */ u32 *pixel;
-    /* 0x10 */ s16 cx, cy;
-    /* 0x14 */ u16 cw, ch;
-    /* 0x18 */ u32 *clut;
-} GsIMAGE;
 
 typedef struct {
     /* 0x00 */ u32 *tim;
@@ -385,17 +370,6 @@ typedef struct TextChar {
     /* 0x24 */ s32 pri;         /* OT depth */
     /* 0x28 */ EGSListNode *node; /* display list node, NULL while not displayed */
 } TextChar;
-
-/* The EGS display camera (egsdisp.c's EGSCamera, 0xF4 bytes): the members used here */
-typedef struct EGSCamera {
-    /* 0x00 */ EGSFrame *frame;
-    /* 0x04 */ u16 projection;
-    /* 0x06 */ u16 flags; /* CAMERA_DISPLAYED */
-    /* 0x08 */ u8 unk08[0x88];
-    /* 0x90 */ EGSListNode *sprites;
-} EGSCamera;
-
-#define CAMERA_DISPLAYED 1
 
 /* What MenuOpen allocates from the display packet area: MenuChars, the work buffer
  * (WORK_BUFFER_SIZE), MenuPrims */
@@ -500,26 +474,26 @@ void JoystickSetFlightControls(u8 enable);
 static inline void MenuShowGameView(void) {
     EGSCamera *camera = gCameraArray;
 
-    camera->flags |= CAMERA_DISPLAYED;
+    camera->flags |= EGS_CAMERA_DISPLAYED;
 }
 
 static inline void MenuHideGameView(void) {
     EGSCamera *camera = gCameraArray;
 
-    camera->flags &= ~CAMERA_DISPLAYED;
+    camera->flags &= ~EGS_CAMERA_DISPLAYED;
 }
 
 /* this file */
-s32 MapLocateSubway(s32 map, VECTOR32 *pos, u32 *xy);
-s32 MapLocatePark(s32 map, VECTOR32 *pos, u32 *xy);
-s32 MapLocateMuseum(s32 map, VECTOR32 *pos, u32 *xy);
-s32 MapLocateMuseum2(s32 map, VECTOR32 *pos, u32 *xy);
-s32 MapLocateBaseExt(s32 map, VECTOR32 *pos, u32 *xy);
-s32 MapLocateChurch(s32 map, VECTOR32 *pos, u32 *xy);
-s32 MapLocateChurch2(s32 map, VECTOR32 *pos, u32 *xy);
-s32 MapLocateWhouse(s32 map, VECTOR32 *pos, u32 *xy);
-s32 MapLocateInWhouse(s32 map, VECTOR32 *pos, u32 *xy);
-s32 MapLocateSilo(s32 map, VECTOR32 *pos, u32 *xy);
+s32 MapLocateSubway(s32 map, VECTOR *pos, u32 *xy);
+s32 MapLocatePark(s32 map, VECTOR *pos, u32 *xy);
+s32 MapLocateMuseum(s32 map, VECTOR *pos, u32 *xy);
+s32 MapLocateMuseum2(s32 map, VECTOR *pos, u32 *xy);
+s32 MapLocateBaseExt(s32 map, VECTOR *pos, u32 *xy);
+s32 MapLocateChurch(s32 map, VECTOR *pos, u32 *xy);
+s32 MapLocateChurch2(s32 map, VECTOR *pos, u32 *xy);
+s32 MapLocateWhouse(s32 map, VECTOR *pos, u32 *xy);
+s32 MapLocateInWhouse(s32 map, VECTOR *pos, u32 *xy);
+s32 MapLocateSilo(s32 map, VECTOR *pos, u32 *xy);
 void MenuMapPulseMarkers(void);
 void MenuSetHelp(s32 help);
 void MenuSetHighlight(s32 x, s32 y, s32 w, s32 h);
@@ -877,7 +851,7 @@ const MapLocation *mObjectiveMapLocations[19] = {
     mMuseumMapLocations, mMuseum2MapLocations, mBaseExtMapLocations, 0, 0,
     mBaseExtMapLocations, 0, 0, 0, mWhouseMapLocations, 0, 0, 0, mSiloMapLocations,
 };
-typedef s32 (*MapLocator)(s32 map, VECTOR32 *pos, u32 *xy);
+typedef s32 (*MapLocator)(s32 map, VECTOR *pos, u32 *xy);
 static MapLocator mMapLocators[LEVEL_COUNT] = {
     MapLocateSubway,   MapLocateSubway,   0,
     MapLocatePark,     MapLocatePark,     MapLocateMuseum,
@@ -985,7 +959,7 @@ void iMenuVolumeMusicStop(void) {
 
 /* Map position (MAP_XY, relative to the map image) of a world position on map image
  * `map` of the level, if it is on that map. */
-s32 MapLocateSubway(s32 map, VECTOR32 *pos, u32 *xy) {
+s32 MapLocateSubway(s32 map, VECTOR *pos, u32 *xy) {
     s32 ret = 0;
 
     if (pos->vy >= 0x79F) {
@@ -1010,22 +984,22 @@ s32 MapLocateSubway(s32 map, VECTOR32 *pos, u32 *xy) {
     return ret;
 }
 
-s32 MapLocatePark(s32 map, VECTOR32 *pos, u32 *xy) {
+s32 MapLocatePark(s32 map, VECTOR *pos, u32 *xy) {
     *xy = MAP_XY(pos->vx / 276 - 1, pos->vz / -280 + 3);
     return 1;
 }
 
-s32 MapLocateMuseum(s32 map, VECTOR32 *pos, u32 *xy) {
+s32 MapLocateMuseum(s32 map, VECTOR *pos, u32 *xy) {
     *xy = MAP_XY(pos->vx / 95 + 0x45, pos->vz / -95 - 0x12);
     return 1;
 }
 
-s32 MapLocateMuseum2(s32 map, VECTOR32 *pos, u32 *xy) {
+s32 MapLocateMuseum2(s32 map, VECTOR *pos, u32 *xy) {
     *xy = MAP_XY(pos->vx / 51 + 0x22, pos->vz / -61 - 0xD6);
     return 1;
 }
 
-s32 MapLocateBaseExt(s32 map, VECTOR32 *pos, u32 *xy) {
+s32 MapLocateBaseExt(s32 map, VECTOR *pos, u32 *xy) {
     if (pos->vy < -0x63) {
         return 0;
     }
@@ -1033,27 +1007,27 @@ s32 MapLocateBaseExt(s32 map, VECTOR32 *pos, u32 *xy) {
     return 1;
 }
 
-s32 MapLocateChurch(s32 map, VECTOR32 *pos, u32 *xy) {
+s32 MapLocateChurch(s32 map, VECTOR *pos, u32 *xy) {
     *xy = MAP_XY(pos->vz / 144 + 0x1B, pos->vx / 120 - 0xB);
     return 1;
 }
 
-s32 MapLocateChurch2(s32 map, VECTOR32 *pos, u32 *xy) {
+s32 MapLocateChurch2(s32 map, VECTOR *pos, u32 *xy) {
     *xy = MAP_XY(pos->vz / 133 + 0x36, pos->vx / 133 + 0x26);
     return 1;
 }
 
-s32 MapLocateWhouse(s32 map, VECTOR32 *pos, u32 *xy) {
+s32 MapLocateWhouse(s32 map, VECTOR *pos, u32 *xy) {
     *xy = MAP_XY(pos->vx / 123 - 2, pos->vz / -150 + 0xE);
     return 1;
 }
 
-s32 MapLocateInWhouse(s32 map, VECTOR32 *pos, u32 *xy) {
+s32 MapLocateInWhouse(s32 map, VECTOR *pos, u32 *xy) {
     *xy = MAP_XY(pos->vx / 77 - 0x1B, pos->vz / -94 + 0x2A);
     return 1;
 }
 
-s32 MapLocateSilo(s32 map, VECTOR32 *pos, u32 *xy) {
+s32 MapLocateSilo(s32 map, VECTOR *pos, u32 *xy) {
     *xy = MAP_XY(pos->vx / 27 - 0x108, pos->vy / -33 + 0x1D);
     return 1;
 }
@@ -2028,7 +2002,7 @@ void MenuSoundTestDone() {
 
 /* Plays SFX sound 0 at the player to try the SFX volume. */
 void MenuSfxTest(void) {
-    VECTOR32 pos;
+    VECTOR pos;
 
     SysPauseSound(0);
     if (mSfxSampleCanBePlayedAgain) {
@@ -2714,7 +2688,7 @@ void MenuMapBuild(void) {
     char name[24];
     EGSTexture tex;
     ScreenPos pt[2];
-    VECTOR32 pos;
+    VECTOR pos;
     s32 arrow[6];
     MenuItem *item = mListItems;
     char **row = mObjectiveRows[0];
@@ -2779,8 +2753,8 @@ void MenuMapBuild(void) {
                 if (mMapLocators[gSysInfo.level](i, &pos, (u32 *)&pt[0])) {
                     mPlayerMapLocation.map = i;
                     frame = gObjPlayer->anim->frame;
-                    pos.vx += frame->m[0][2];
-                    pos.vz += frame->m[2][2];
+                    pos.vx += frame->matrix.m[0][2];
+                    pos.vz += frame->matrix.m[2][2];
                     mMapLocators[gSysInfo.level](i, &pos, (u32 *)&pt[1]);
                     pos.vy = pt[1].y - pt[0].y;
                     pos.vx = pt[1].x - pt[0].x;

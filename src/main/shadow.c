@@ -1,16 +1,14 @@
 #include "common.h"
+#include "egsmisc.h"
 #include "onevector.h"
 #include "sniper.h"
 #include "shadow.h"
+#include "egsdisp.h"
+#include "camera.h"
+#include "gamecam.h"
 
 /* This TU's data is defined in C (docs/data_migration.md): .rdata mOneVector and
  * sShadowUpVector; mShadowRequestList (.sbss) and the pools (.bss) are commons. */
-
-typedef struct EGSListNode {
-    /* 0x00 */ void *data;
-    /* 0x04 */ struct EGSListNode *prev;
-    /* 0x08 */ struct EGSListNode *next;
-} EGSListNode;
 
 typedef struct ShadowRect {
     s16 x, y, w, h;
@@ -44,21 +42,15 @@ typedef struct ShadowBox {
     /* 0x08 */ s16 z;
 } ShadowBox;
 
-typedef struct ShadowFrame {
-    /* 0x00 */ s16 m[3][3];
-    /* 0x12 */ s16 pad;
-    /* 0x14 */ s32 t[3];
-} ShadowFrame;
-
 /* View of GameObjectAnim */
 typedef struct ShadowAnim {
     /* 0x00 */ u8 unk00[8];
     /* 0x08 */ u8 flags; /* 0x10: no shadow */
     /* 0x09 */ u8 unk09[3];
-    /* 0x0C */ ShadowFrame *frame;
+    /* 0x0C */ EGSFrame *frame;
     /* 0x10 */ ShadowModel *model;
     /* 0x14 */ u8 unk14[4];
-    /* 0x18 */ ShadowFrame **frames; /* per-bone frames */
+    /* 0x18 */ EGSFrame **frames; /* per-bone frames */
     /* 0x1C */ ShadowBox *box;
 } ShadowAnim;
 
@@ -70,20 +62,11 @@ typedef struct ShadowGobj {
 EGSListNode *mShadowRequestList; /* common */
 extern Shadow mShadowPool[SHADOW_POOL_SIZE];
 extern u16 mShadowTexture[32][16]; /* 16x32 15-bit shadow blob, built by ShadowInit */
-extern void **gCamera;
 
-void EGSListAdd(EGSListNode **list, void *data);
 void EGSListRemove(EGSListNode **list, EGSListNode *node);
 void EGSDisplayDeletePoly(void *camera, void *poly);
 void LoadImage(ShadowRect *rect, void *data);
 void EGSMath_VectorModulus(void *v, s32 *out);
-typedef struct ShadowVec {
-    /* 0x00 */ s32 vx;
-    /* 0x04 */ s32 vy;
-    /* 0x08 */ s32 vz;
-    /* 0x0C */ s32 pad;
-} ShadowVec;
-
 /* Shadow caster state hanging off the object at 0x1A8 */
 typedef struct ShadowCaster {
     /* 0x000 */ u8 unk000[0x108];
@@ -92,7 +75,7 @@ typedef struct ShadowCaster {
 } ShadowCaster;
 
 typedef struct ShadowObjState {
-    /* 0x000 */ ShadowVec pos;
+    /* 0x000 */ VECTOR pos;
     /* 0x010 */ u8 unk010[0x11C];
     /* 0x12C */ s32 groundY;
     /* 0x130 */ u8 unk130[0x78];
@@ -115,13 +98,12 @@ typedef struct ShadowObj {
 /* 20.12 fixed point to integer, rounding towards zero */
 #define SHADOW_FIX(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
 
-extern void *gSniperCam;
 
 void EGSDisplaySetupTransformLocalToScreen(void *camera, void *matrix);
-void EGSDisplayTransformWorldToScreen(ShadowVec *in, ShadowVec *out);
-u8 ShadowGetFootprint(ShadowObj *obj, ShadowVec *center, ShadowVec *points, s32 count);
+void EGSDisplayTransformWorldToScreen(VECTOR *in, VECTOR *out);
+u8 ShadowGetFootprint(ShadowObj *obj, VECTOR *center, VECTOR *points, s32 count);
 u8 ShadowGetColor(ShadowObj *obj, u8 *rgb);
-static void iShadowBuildPoly(Shadow *shadow, ShadowVec *center, ShadowVec *points, s32 count, u8 *rgb);
+static void iShadowBuildPoly(Shadow *shadow, VECTOR *center, VECTOR *points, s32 count, u8 *rgb);
 
 /* Texture description handed to EGSDisplayBuildPoly4FT */
 typedef struct ShadowTex {
@@ -137,33 +119,21 @@ void EGSDisplayBuildPoly4FT(Shadow *shadow, s32 xy0, s32 xy1, s32 xy2, s32 xy3, 
 void EGSDisplayAddPoly(void *camera, void *poly);
 static u8 iShadowDraw(ShadowObj *obj, Shadow *shadow, s32 count);
 
-typedef struct ShadowMatrix {
-    /* 0x00 */ s16 m[3][3];
-    /* 0x12 */ s16 pad;
-    /* 0x14 */ s32 t[3];
-} ShadowMatrix;
-
 /* Plane through point with the given normal */
 typedef struct ShadowPlane {
-    /* 0x00 */ ShadowVec point;
-    /* 0x10 */ ShadowVec normal;
+    /* 0x00 */ VECTOR point;
+    /* 0x10 */ VECTOR normal;
 } ShadowPlane;
 
 #define setVector(v, x, y, z) ((v)->vx = (x), (v)->vy = (y), (v)->vz = (z))
 
-void EGSGeometryINT_PointProjectOnPlaneAlongY(ShadowVec *p, ShadowPlane *plane, u8 *ok, s32 *y);
-int EGSMathFIX_VectorScaleToLength(ShadowVec *v, s32 length, ShadowVec *out);
-static const ShadowVec sShadowUpVector; /* {0, 0x1000, 0}: up, shared with ShadowGetFootprint */
+void EGSGeometryINT_PointProjectOnPlaneAlongY(VECTOR *p, ShadowPlane *plane, u8 *ok, s32 *y);
+int EGSMathFIX_VectorScaleToLength(VECTOR *v, s32 length, VECTOR *out);
+static const VECTOR sShadowUpVector; /* {0, 0x1000, 0}: up, shared with ShadowGetFootprint */
 
-typedef struct ShadowSVec {
-    s16 vx, vy, vz, pad;
-} ShadowSVec;
-
-void TransposeMatrix(ShadowMatrix *in, ShadowMatrix *out);
-void SetRotMatrix(ShadowMatrix *m);
-void SetTransMatrix(ShadowMatrix *m);
-void ApplyRotMatrix(ShadowSVec *in, ShadowVec *out);
-void GTEMath_VectorNormal(ShadowVec *in, ShadowVec *out);
+void SetRotMatrix(MATRIX *m);
+void SetTransMatrix(MATRIX *m);
+void ApplyRotMatrix(SVECTOR *in, VECTOR *out);
 
 #define SHADOW_HALF(x) ((x) >= 0 ? (x) >> 1 : -(-(x) >> 1))
 /* Mirror a footprint corner through the centre (y kept) */
@@ -173,7 +143,7 @@ void GTEMath_VectorNormal(ShadowVec *in, ShadowVec *out);
  * FIX test into both arms, and v is reloaded per copy); SHADOW_MIN(SHADOW_MAX(a, 0), 31) keeps
  * the clamp as a MAX_EXPR inside an unfolded COND_EXPR. */
 void ShadowInit(void) {
-    ShadowVec v;
+    VECTOR v;
     s32 len;
     s32 i;
     s32 j;
@@ -218,9 +188,9 @@ u8 ShadowGetColor(ShadowObj *obj, u8 *rgb) {
     return 0;
 }
 
-static void iShadowBuildPoly(Shadow *shadow, ShadowVec *center, ShadowVec *points, s32 count, u8 *rgb) {
+static void iShadowBuildPoly(Shadow *shadow, VECTOR *center, VECTOR *points, s32 count, u8 *rgb) {
     ShadowTex tex;
-    ShadowVec unused; /* allocated but never used */
+    VECTOR unused; /* allocated but never used */
     s32 z;
     s32 i;
 
@@ -244,13 +214,13 @@ static void iShadowBuildPoly(Shadow *shadow, ShadowVec *center, ShadowVec *point
             }
             shadow->polys[0].z = z;
             if (shadow->polys[0].data == 0) {
-                EGSDisplayAddPoly(*gCamera, &shadow->polys[0]);
+                EGSDisplayAddPoly(gCamera->display, &shadow->polys[0]);
             }
             i = 1;
         }
         for (; i < SHADOW_POLYS; i++) {
             if (shadow->polys[i].data != 0) {
-                EGSDisplayDeletePoly(*gCamera, &shadow->polys[i]);
+                EGSDisplayDeletePoly(gCamera->display, &shadow->polys[i]);
             }
         }
     }
@@ -262,29 +232,29 @@ static void iShadowBuildPoly(Shadow *shadow, ShadowVec *center, ShadowVec *point
  * (plus (plus i*16 vsv) 88), whose vsv instantiates to a separate sp+16 pseudo that loop hoists
  * (the s7/s2 base); that ADDR_EXPR marks radii addr-taken, so the loop sits in its own block to
  * keep the i++ statement from escaping radii past the block end. */
-u8 ShadowGetFootprint(ShadowObj *obj, ShadowVec *center, ShadowVec *points, s32 count) {
+u8 ShadowGetFootprint(ShadowObj *obj, VECTOR *center, VECTOR *points, s32 count) {
     s32 i;
 
     if ((u32)(obj->npcState - 1) < 2) {
         if ((obj->anim->model->flags & 0x400000) && !(obj->anim->flags & 0x10) && obj->state != NULL) {
-            ShadowVec bounds[2] = { { -32, 0, -16 }, { 32, 0, 16 } };
-            ShadowMatrix rot;
+            VECTOR bounds[2] = { { -32, 0, -16 }, { 32, 0, 16 } };
+            MATRIX rot;
 
             {
             s32 bones[5] = { 0, 7, 1, 9, 3 };
-            ShadowVec radii[5] = { { 32, 0, 16 }, { 12, 0, 16 }, { 12, 0, 16 }, { 3, 0, 3 }, { 3, 0, 3 } };
-            ShadowVec pos;
-            ShadowMatrix inv = { 0 };
-            ShadowVec fwd;
+            VECTOR radii[5] = { { 32, 0, 16 }, { 12, 0, 16 }, { 12, 0, 16 }, { 3, 0, 3 }, { 3, 0, 3 } };
+            VECTOR pos;
+            MATRIX inv = { 0 };
+            VECTOR fwd;
 
             pos = obj->state->pos;
             {
-                ShadowVec side;
-                ShadowVec up = sShadowUpVector;
+                VECTOR side;
+                VECTOR up = sShadowUpVector;
 
-                fwd.vx = obj->anim->frame->m[0][2];
-                fwd.vy = obj->anim->frame->m[1][2];
-                fwd.vz = obj->anim->frame->m[2][2];
+                fwd.vx = obj->anim->frame->matrix.m[0][2];
+                fwd.vy = obj->anim->frame->matrix.m[1][2];
+                fwd.vz = obj->anim->frame->matrix.m[2][2];
                 fwd.vy = -fwd.vy;
                 if (fwd.vy != 0) {
                     fwd.vy = 0;
@@ -311,15 +281,15 @@ u8 ShadowGetFootprint(ShadowObj *obj, ShadowVec *center, ShadowVec *points, s32 
             SetTransMatrix(&inv);
             {
             for (i = 0; i < 5; i++) {
-                ShadowVec p;
-                ShadowSVec sv;
-                ShadowVec lo;
-                ShadowVec hi;
+                VECTOR p;
+                SVECTOR sv;
+                VECTOR lo;
+                VECTOR hi;
                 s32 b = bones[i];
 
-                p.vx = obj->anim->frames[b]->t[0];
-                p.vy = obj->anim->frames[b]->t[1];
-                p.vz = obj->anim->frames[b]->t[2];
+                p.vx = obj->anim->frames[b]->matrix.t[0];
+                p.vy = obj->anim->frames[b]->matrix.t[1];
+                p.vz = obj->anim->frames[b]->matrix.t[2];
                 p.vy = -p.vy;
                 p.vx -= pos.vx;
                 p.vy -= pos.vy;
@@ -355,14 +325,14 @@ u8 ShadowGetFootprint(ShadowObj *obj, ShadowVec *center, ShadowVec *points, s32 
             }
             }
             {
-            ShadowVec axisX;
-            ShadowVec axisZ;
-            ShadowVec extX;
-            ShadowVec extZ;
-            ShadowVec halfX;
-            ShadowVec halfZ;
-            ShadowVec centerX;
-            ShadowVec centerZ;
+            VECTOR axisX;
+            VECTOR axisZ;
+            VECTOR extX;
+            VECTOR extZ;
+            VECTOR halfX;
+            VECTOR halfZ;
+            VECTOR centerX;
+            VECTOR centerZ;
 
             {
                 axisX.vx = rot.m[0][0];
@@ -462,11 +432,11 @@ u8 ShadowGetFootprint(ShadowObj *obj, ShadowVec *center, ShadowVec *points, s32 
 }
 
 static u8 iShadowDraw(ShadowObj *obj, Shadow *shadow, s32 count) {
-    ShadowVec center;
-    ShadowVec pos;
-    ShadowVec screenCenter;
-    ShadowVec points[8];
-    ShadowVec screenPoints[8];
+    VECTOR center;
+    VECTOR pos;
+    VECTOR screenCenter;
+    VECTOR points[8];
+    VECTOR screenPoints[8];
     u8 rgb[4];
     ShadowCaster *caster;
     void *camera;
@@ -482,8 +452,8 @@ static u8 iShadowDraw(ShadowObj *obj, Shadow *shadow, s32 count) {
         caster->pos[0] = pos.vx;
         caster->pos[1] = pos.vy;
         caster->pos[2] = pos.vz;
-        if (gSniperMode != 2 || (camera = gSniperCam) == NULL) {
-            camera = *gCamera;
+        if (gSniperMode != 2 || (camera = gSniperCam.display) == NULL) {
+            camera = gCamera->display;
         }
         EGSDisplaySetupTransformLocalToScreen(camera, caster->matrix);
         EGSDisplayTransformWorldToScreen(&center, &screenCenter);
@@ -503,7 +473,7 @@ static void iShadowHidePolys(ShadowPoly *polys) {
 
     for (i = 0; i < SHADOW_POLYS; i++) {
         if (polys[i].data != 0) {
-            EGSDisplayDeletePoly(*gCamera, &polys[i]);
+            EGSDisplayDeletePoly(gCamera->display, &polys[i]);
         }
     }
 }
@@ -539,13 +509,13 @@ void ShadowProcess(void) {
     }
 }
 
-static const ShadowVec sShadowUpVector = { 0, 0x1000, 0 }; /* up; emitted after ShadowGetFootprint's templates */
+static const VECTOR sShadowUpVector = { 0, 0x1000, 0 }; /* up; emitted after ShadowGetFootprint's templates */
 
-u8 ShadowCalculateProjectionMatrix(ShadowVec *normal, ShadowMatrix *out) {
-    ShadowVec ax = { 0x1000, 0, 0 };
-    ShadowVec ay = sShadowUpVector;
-    ShadowVec az = { 0, 0, 0x1000 };
-    ShadowVec t = { 0, 0, 0 };
+u8 ShadowCalculateProjectionMatrix(VECTOR *normal, MATRIX *out) {
+    VECTOR ax = { 0x1000, 0, 0 };
+    VECTOR ay = sShadowUpVector;
+    VECTOR az = { 0, 0, 0x1000 };
+    VECTOR t = { 0, 0, 0 };
     static const ShadowPlane ground = { { 0, 0, 0 }, { 0, 0, 0 } };
     ShadowPlane plane;
     u8 ok;

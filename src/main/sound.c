@@ -10,6 +10,9 @@
 #include "egsfile.h"
 #include "main.h"
 #include "strings.h"
+#include "egsdisp.h"
+#include "camera.h"
+#include "gamecam.h"
 
 /* Random XA pick list */
 typedef struct XARandTable {
@@ -77,14 +80,9 @@ extern u8 gSoundFootstep[SURFACE_COUNT];
 extern s32 npcList[6];
 
 /* system.h's SysInfo (system.h's sound prototypes disagree with this file) */
-typedef struct SoundSysInfo {
-    s16 level;
-} SoundSysInfo;
-extern SoundSysInfo gSysInfo;
 extern s32 gPlayerOffset;
 
 
-s32 EGSFileSearchCD(CdlFILE *file, char *name);
 s32 CDPosToLong(CdlFILE *file);
 int printf(const char *fmt, ...);
 void SetStereoMode(s32 flag);
@@ -116,7 +114,6 @@ int strcmp(const char *a, const char *b);
 s32 SoundRegisterXA(void *xh);
 void SoundRegisterMIDI(s32 *midi);
 void SoundSetupFootsteps(void);
-void SysSetMusicExciteLevel(u8 level);
 
 /* The bank file names; the .VB name is copied over the .VH one in place. */
 typedef struct SoundFileName {
@@ -135,10 +132,10 @@ void SetSoundPan(s32 block, s16 id, s16 pan, s32 arg3, s32 arg4);
 void SetSoundVol(s32 block, s16 id, s16 vol, s32 arg3, s32 arg4);
 s32 PlaySoundVolPan(s32 block, s16 id, s16 vol, s16 pan);
 void PlayMusicUnderscoreVolPan(s32 block, s16 id, s32 vol, s32 pan);
-void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR32 *a, VECTOR32 *b, s32 *dist);
-void EGSFrameTransformPoint(VECTOR32 *in, s32 arg1, void *frame, VECTOR32 *out);
+void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
+void EGSFrameTransformPoint(VECTOR *in, s32 arg1, void *frame, VECTOR *out);
 int ratan2(int y, int x);
-void iSndCalcVolPan(s32 type, s32 song, GameObjectRuntime *src, VECTOR32 *pos, s16 *volOut, s16 *panOut);
+void iSndCalcVolPan(s32 type, s32 song, GameObjectRuntime *src, VECTOR *pos, s16 *volOut, s16 *panOut);
 
 /* .data */
 s32 xaLevelStartIndex[20] = { 118, 118, 118, 83, 83, 52, 52, 34, 34, 34, 34, 20, 20, 0, 157, 166, 8, 8, 111, 118 };
@@ -160,10 +157,6 @@ static XARandTable32 mCasAnimXATable = { 0, { 0x285, 0x286, 0x287, -1 } }; /* So
 s8 mExciteLevelModTable[11] = { 10, 6, 6, 6, 10, 0, 1, 25, 25, 75, 25 };
 
 
-typedef struct SoundCamera {
-    void **display; /* *display: the camera frame */
-} SoundCamera;
-extern SoundCamera *gCamera;
 
 
 typedef struct SoundNPC {
@@ -348,7 +341,7 @@ void SysSoundSetMasterVolume(s32 which, s32 vol) {
     SetMasterVolume(which, vol);
 }
 
-s8 SysSoundGetMasterVolume(s32 which) {
+s32 SysSoundGetMasterVolume(s32 which) {
     return mMasterVolume[which];
 }
 
@@ -368,10 +361,10 @@ void SysStopSound(void) {
     }
 }
 
-void iSndCalcVolPan(s32 type, s32 song, GameObjectRuntime *src, VECTOR32 *pos, s16 *volOut, s16 *panOut) {
-    VECTOR32 eye;
-    VECTOR32 at;
-    VECTOR32 local;
+void iSndCalcVolPan(s32 type, s32 song, GameObjectRuntime *src, VECTOR *pos, s16 *volOut, s16 *panOut) {
+    VECTOR eye;
+    VECTOR at;
+    VECTOR local;
     s32 dist;
     s16 vol;
     s16 pan;
@@ -386,14 +379,14 @@ void iSndCalcVolPan(s32 type, s32 song, GameObjectRuntime *src, VECTOR32 *pos, s
             at.vz = pos->vz;
         } else {
             frame = src->anim->frame;
-            at.vx = frame->pos.vx;
-            at.vy = frame->pos.vy;
-            at.vz = frame->pos.vz;
+            at.vx = frame->matrix.t[0];
+            at.vy = frame->matrix.t[1];
+            at.vz = frame->matrix.t[2];
             at.vy = -at.vy;
         }
-        eye.vx = ((EGSFrame *)*gCamera->display)->pos.vx;
-        eye.vy = ((EGSFrame *)*gCamera->display)->pos.vy;
-        eye.vz = ((EGSFrame *)*gCamera->display)->pos.vz;
+        eye.vx = gCamera->display->frame->matrix.t[0];
+        eye.vy = gCamera->display->frame->matrix.t[1];
+        eye.vz = gCamera->display->frame->matrix.t[2];
         eye.vy = -eye.vy;
         EGSGeometry_GetFuzzyDistancePoint2Point(&eye, &at, &dist);
         if (type == SND_BLOCK_XA) {
@@ -409,7 +402,7 @@ void iSndCalcVolPan(s32 type, s32 song, GameObjectRuntime *src, VECTOR32 *pos, s
         if (vol < 0) {
             vol = 0;
         }
-        EGSFrameTransformPoint(&at, 0, *gCamera->display, &local);
+        EGSFrameTransformPoint(&at, 0, gCamera->display->frame, &local);
         angle = ratan2(local.vx, local.vz) * 360;
         pan = angle < 0 ? -(-angle >> 12) : angle >> 12;
         if (pan < 0) {
@@ -434,7 +427,7 @@ s16 SysPlaySong(s32 type, s32 song, s32 arg2, s32 arg3) {
     if (type == SND_BLOCK_MUSIC) {
         PlayMusicUnderscoreVolPan(mSound.blocks[SND_BLOCK_MUSIC], song, -2, -2);
     } else {
-        iSndCalcVolPan(type, song, (GameObjectRuntime *)arg2, (VECTOR32 *)arg3, &vol, &pan);
+        iSndCalcVolPan(type, song, (GameObjectRuntime *)arg2, (VECTOR *)arg3, &vol, &pan);
         if (type == SND_BLOCK_MENU && song == 3) {
             vol = 20;
         }
@@ -672,8 +665,8 @@ void SysUpdateMusicExciteLevel(s32 level) {
     }
 
 void SoundProcessThreat(GameObjectRuntime *player) {
-    VECTOR32 me;
-    VECTOR32 them;
+    VECTOR me;
+    VECTOR them;
     s32 dists[4]; /* nearest first; the fifth entry overruns into dist */
     s32 dist = -1;
     s32 count = 0;
@@ -691,9 +684,9 @@ void SoundProcessThreat(GameObjectRuntime *player) {
     GameObjectRuntime *rt;
 
     frame = player->anim->frame;
-    me.vx = frame->pos.vx;
-    me.vy = frame->pos.vy;
-    me.vz = frame->pos.vz;
+    me.vx = frame->matrix.t[0];
+    me.vy = frame->matrix.t[1];
+    me.vz = frame->matrix.t[2];
     me.vy = -me.vy;
     getNPCIndex = 0;
     for (id = -1, m = 0; m < 6; m++) {
@@ -707,9 +700,9 @@ void SoundProcessThreat(GameObjectRuntime *player) {
         rt = gameObjectsInfo[id].runtime;
         {
             EGSFrame *f = rt->anim->frame;
-            them.vx = f->pos.vx;
-            them.vy = f->pos.vy;
-            them.vz = f->pos.vz;
+            them.vx = f->matrix.t[0];
+            them.vy = f->matrix.t[1];
+            them.vz = f->matrix.t[2];
         }
         them.vy = -them.vy;
         threat = rt->target->threat;

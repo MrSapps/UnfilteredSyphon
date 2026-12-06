@@ -85,10 +85,7 @@ typedef unsigned short u16;
 typedef signed int s32;
 typedef unsigned int u32;
 
-/* PsyQ VECTOR layout (libgte.h is not included) */
-typedef struct VECTOR32 {
-    s32 vx, vy, vz, pad;
-} VECTOR32;
+#include "psyq.h"
 
 #ifndef NULL
 #define NULL ((void *)0)

@@ -1,15 +1,10 @@
 #include "common.h"
+#include "egsmisc.h"
 
 #include "game.h"
 #include "egstex.h"
 #include "sprite.h"
 
-
-typedef struct EGSListNode {
-    /* 0x00 */ void *data;
-    /* 0x04 */ struct EGSListNode *prev;
-    /* 0x08 */ struct EGSListNode *next;
-} EGSListNode;
 
 /* A sprite plus the display list node it is linked by. */
 typedef struct {
@@ -101,7 +96,6 @@ static s32 mSpriteUnused = 0; /* unreferenced */
 
 s32 EGSHogGetBlockByName(void *hog, char *name, EGSTexture *tex);
 void InterfaceHealthMeterTexture(EGSTexture *tex);
-void *EGSListAdd(EGSListNode **list, void *data);
 void EGSListRemove(EGSListNode **list, EGSListNode *node);
 void EGSDisplayDeleteSprite(void *display, SpriteEntry *sprite);
 

@@ -1,19 +1,9 @@
 #include "common.h"
 #include "scratch.h"
 #include "cobj.h"
-
-typedef struct LOSVector {
-    /* 0x00 */ s32 vx;
-    /* 0x04 */ s32 vy;
-    /* 0x08 */ s32 vz;
-    /* 0x0C */ s32 pad;
-} LOSVector;
-
-typedef struct LOSMatrix {
-    /* 0x00 */ s16 m[3][3];
-    /* 0x12 */ s16 pad;
-    /* 0x14 */ s32 t[3];
-} LOSMatrix;
+#include "egsdisp.h"
+#include "camera.h"
+#include "gamecam.h"
 
 typedef struct LOSModel {
     /* 0x00 */ u8 unk00[0x28];
@@ -24,10 +14,10 @@ typedef struct LOSAnim {
     /* 0x00 */ u8 unk00[8];
     /* 0x08 */ u8 flags;
     /* 0x09 */ u8 unk09[3];
-    /* 0x0C */ LOSMatrix *matrix;
+    /* 0x0C */ MATRIX *matrix;
     /* 0x10 */ LOSModel *model;
     /* 0x14 */ u8 unk14[4];
-    /* 0x18 */ LOSMatrix **headMatrix;
+    /* 0x18 */ MATRIX **headMatrix;
 } LOSAnim;
 
 typedef struct LOSGobj {
@@ -42,29 +32,29 @@ typedef struct LOSGobj {
  * r16: the kept-dead `addiu s0,sp,0x10` fits combine.c added_sets_2: the 4 stores of `from = *req->from` go through one address pseudo A (frame+0x10); combine folds A into each store but keeps I2 while A still looks live. A got s0 (call-saved) from pre-combine call-crossing stats, so A must have a use after the VectorModulus call in the same block that combine also folds (not tried: a use of &from right after the call in block 0).
  */
 typedef struct LOSRequest {
-    /* 0x00 */ LOSVector *from;
-    /* 0x04 */ LOSVector *to;
+    /* 0x00 */ VECTOR *from;
+    /* 0x04 */ VECTOR *to;
     /* 0x08 */ LOSGobj *fromObj;
     /* 0x0C */ LOSGobj *toObj;
-    /* 0x10 */ LOSVector *dir;
+    /* 0x10 */ VECTOR *dir;
     /* 0x14 */ void *angles;
     /* 0x18 */ s32 distance;
     /* 0x1C */ u8 *noHit;
-    /* 0x20 */ LOSVector *hitPos;
-    /* 0x24 */ LOSVector *hitNormal;
+    /* 0x20 */ VECTOR *hitPos;
+    /* 0x24 */ VECTOR *hitNormal;
     /* 0x28 */ CobjInfo *hitInfo;
     /* 0x2C */ u8 *windowHit;
     /* 0x30 */ CobjInfo *windowInfo;
 } LOSRequest;
 
 s32 EGSMathFIXMul(s32 a, s32 b);
-void EGSGeometry_VectorRotateYXZ(LOSVector *in, void *angles, LOSVector *out);
+void EGSGeometry_VectorRotateYXZ(VECTOR *in, void *angles, VECTOR *out);
 u8 _LOSPoint2Point(LOSRequest *req);
 
 /* Straight ahead, rotated by the request's angles */
-static const LOSVector sLOSForward = { 0, 0, 0x1000, 0 };
+static const VECTOR sLOSForward = { 0, 0, 0x1000, 0 };
 
-void LOSGetGobjLOSTestPoint(LOSGobj *gobj, LOSVector *out) {
+void LOSGetGobjLOSTestPoint(LOSGobj *gobj, VECTOR *out) {
     if ((gobj->kind == 1 || gobj->kind == 2) && (gobj->anim->model->flags & 0x400000) &&
         !(gobj->anim->flags & 0x10) && gobj->unk0C != NULL) {
         out->vx = (*gobj->anim->headMatrix)->t[0];
@@ -88,26 +78,25 @@ typedef struct LOSContext {
     /* 0xA0 */ LOSGobj *ignore;
     /* 0xA4 */ LOSGobj *target;
     /* 0xA8 */ u8 unkA8;
-    /* 0xAC */ LOSVector from;
-    /* 0xBC */ LOSVector delta;
-    /* 0xCC */ LOSVector mid;
+    /* 0xAC */ VECTOR from;
+    /* 0xBC */ VECTOR delta;
+    /* 0xCC */ VECTOR mid;
     /* 0xDC */ s32 radius;
     /* 0xE0 */ s32 length;
     /* 0xE4 */ s32 halfLength;
     /* 0xE8 */ s32 nearest;
     /* 0xEC */ u8 hit;
-    /* 0xF0 */ LOSVector hitPos;
-    /* 0x100 */ LOSVector hitNormal;
+    /* 0xF0 */ VECTOR hitPos;
+    /* 0x100 */ VECTOR hitNormal;
     /* 0x110 */ CobjInfo hitInfo;
 } LOSContext; /* size 0x124 */
 
 extern u16 gGabeSector;
-extern void **gCamera;
 extern s32 losWindowCount;
 extern void *losWindowArray[];
 extern CobjInfo dummyCobjInfo;
 
-s32 EGSMath_VectorModulus(LOSVector *v, s32 *out);
+s32 EGSMath_VectorModulus(VECTOR *v, s32 *out);
 void GTELOSLoop(LOSContext *ctx, s32 arg1, s32 arg2);
 void WindowLOSLoop(LOSContext *ctx);
 
@@ -119,15 +108,15 @@ void WindowLOSLoop(LOSContext *ctx);
  * keeps cse from turning it into a copy of the movstr address pseudo (combine can't merge across the call).
  * cam.vx in a1 is pinned with a register local. */
 u8 _LOSPoint2Point(LOSRequest *req) {
-    LOSVector from;
-    LOSVector delta;
-    LOSVector half;
-    LOSVector mid;
-    LOSVector cam;
+    VECTOR from;
+    VECTOR delta;
+    VECTOR half;
+    VECTOR mid;
+    VECTOR cam;
     LOSContext ctx;
     s32 length;
     s32 halfLength;
-    LOSVector *fp;
+    VECTOR *fp;
 
     fp = &from;
     from = *req->from;
@@ -145,9 +134,9 @@ u8 _LOSPoint2Point(LOSRequest *req) {
     mid.vx = from.vx + half.vx;
     mid.vy = from.vy + half.vy;
     mid.vz = from.vz + half.vz;
-    { register s32 cx __asm__("$5"); cx = (*(LOSMatrix **)*gCamera)->t[0]; cam.vx = cx; }
-    cam.vy = (*(LOSMatrix **)*gCamera)->t[1];
-    cam.vz = (*(LOSMatrix **)*gCamera)->t[2];
+    { register s32 cx __asm__("$5"); cx = gCamera->display->frame->matrix.t[0]; cam.vx = cx; }
+    cam.vy = gCamera->display->frame->matrix.t[1];
+    cam.vz = gCamera->display->frame->matrix.t[2];
     cam.vy = -cam.vy;
     do {} while (0);
 
@@ -211,7 +200,7 @@ u8 _LOSPoint2Point(LOSRequest *req) {
         ctx.hitInfo.unk0C = 0;
         ctx.hitInfo.unk08 = 0;
         ctx.hitInfo.unk10 = 0;
-        fp = (LOSVector *)&ctx;
+        fp = (VECTOR *)&ctx;
         SCRATCH_CALL1(WindowLOSLoop, fp);
         *req->windowHit = losWindowCount != 0;
         dummyCobjInfo.obj = losWindowArray[0];
@@ -223,8 +212,8 @@ u8 _LOSPoint2Point(LOSRequest *req) {
 
 /* The first product is held in a temp until the next call's arguments are loaded. */
 u8 _LOSPointAlongDirection(LOSRequest *req) {
-    LOSVector to;
-    LOSVector step;
+    VECTOR to;
+    VECTOR step;
     s32 x;
     s32 y;
     s32 dist;
@@ -244,8 +233,8 @@ u8 _LOSPointAlongDirection(LOSRequest *req) {
 
 /* The first product is held in a temp until the next call's arguments are loaded. */
 u8 _LOSPointAlongAngleDirectionYXZ(LOSRequest *req) {
-    LOSVector to;
-    LOSVector dir = sLOSForward;
+    VECTOR to;
+    VECTOR dir = sLOSForward;
     s32 x;
     s32 dist;
 
@@ -264,8 +253,8 @@ u8 _LOSPointAlongAngleDirectionYXZ(LOSRequest *req) {
 }
 
 u8 _LOSGobj2Gobj(LOSRequest *req) {
-    LOSVector from;
-    LOSVector to;
+    VECTOR from;
+    VECTOR to;
 
     if (req->fromObj == NULL || req->toObj == NULL || req->fromObj->anim == NULL || req->toObj->anim == NULL) {
         return 0;
@@ -278,7 +267,7 @@ u8 _LOSGobj2Gobj(LOSRequest *req) {
 }
 
 u8 _LOSGobj2Point(LOSRequest *req) {
-    LOSVector from;
+    VECTOR from;
 
     if (req->fromObj == NULL || req->fromObj->anim == NULL) {
         return 0;
@@ -290,9 +279,9 @@ u8 _LOSGobj2Point(LOSRequest *req) {
 
 /* The first product is held in a temp until the next call's arguments are loaded. */
 u8 _LOSGobjAlongDirection(LOSRequest *req) {
-    LOSVector from;
-    LOSVector to;
-    LOSVector step;
+    VECTOR from;
+    VECTOR to;
+    VECTOR step;
     s32 x;
     s32 y;
     s32 dist;
@@ -317,9 +306,9 @@ u8 _LOSGobjAlongDirection(LOSRequest *req) {
 
 /* The first product is held in a temp until the next call's arguments are loaded. */
 u8 _LOSGobjAlongAngleDirectionYXZ(LOSRequest *req) {
-    LOSVector from;
-    LOSVector to;
-    LOSVector dir = sLOSForward;
+    VECTOR from;
+    VECTOR to;
+    VECTOR dir = sLOSForward;
     s32 x;
     s32 dist;
 
@@ -344,10 +333,10 @@ u8 _LOSGobjAlongAngleDirectionYXZ(LOSRequest *req) {
 /* The hitInfo tail stores are written in both arms: cross-jumping merges them after sched1,
  * so sched1 sees the GTELOSLoop arg sets alone in the join block and keeps them by the call. */
 u8 _LOSPoint2PointCollide(LOSRequest *req) {
-    LOSVector from;
-    LOSVector delta;
-    LOSVector half;
-    LOSVector mid;
+    VECTOR from;
+    VECTOR delta;
+    VECTOR half;
+    VECTOR mid;
     LOSContext ctx;
     s32 length;
     s32 halfLength;

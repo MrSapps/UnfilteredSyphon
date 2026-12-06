@@ -9,6 +9,6 @@
  * emits even an unreferenced static const where it is defined, so every including TU
  * starts its .rdata with a copy. Only gamecam.c reads it.
  */
-static const VECTOR32 mOneVector = { 1, 1, 1, 0 };
+static const VECTOR mOneVector = { 1, 1, 1, 0 };
 
 #endif /* ONEVECTOR_H */

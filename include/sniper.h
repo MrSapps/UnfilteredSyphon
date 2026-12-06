@@ -20,6 +20,7 @@ extern s32 gSniperBonesHit;
 extern s16 gSniperGobjHit;
 extern s16 gSniperGobjBoxHit;
 extern s32 gSniperMode;
+extern struct Camera gSniperCam; /* the scope camera (a common) */
 extern SniperView gSniperView;
 extern s32 sWindowCount;
 void SniperInit(void);

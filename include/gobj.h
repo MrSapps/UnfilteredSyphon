@@ -3,21 +3,22 @@
 
 #include "common.h"
 #include "gameobj.h"
+#include "egsframe.h"
 
 /* Per-object movement bookkeeping (0x1B8 bytes, EGSMemMalloc'd). */
 typedef struct MoveInfo {
-    /* 0x000 */ VECTOR32 pos;
+    /* 0x000 */ VECTOR pos;
     /* 0x010 */ u8 unk010[0x70];
-    /* 0x080 */ VECTOR32 rot; /* rotation angles */
+    /* 0x080 */ VECTOR rot; /* rotation angles */
     /* 0x090 */ u8 unk090[0x10];
-    /* 0x0A0 */ VECTOR32 unkA0; /* angular velocity */
+    /* 0x0A0 */ VECTOR unkA0; /* angular velocity */
     /* 0x0B0 */ u8 unk0B0[0x30];
-    /* 0x0E0 */ VECTOR32 unkE0;
-    /* 0x0F0 */ VECTOR32 unkF0; /* angular push, applied by the movement update */
+    /* 0x0E0 */ VECTOR unkE0;
+    /* 0x0F0 */ VECTOR unkF0; /* angular push, applied by the movement update */
     /* 0x100 */ u8 unk100[9];
     /* 0x109 */ u8 unk109;
     /* 0x10A */ u8 unk10A[2];
-    /* 0x10C */ VECTOR32 unk10C; /* position (y grows downwards) */
+    /* 0x10C */ VECTOR unk10C; /* position (y grows downwards) */
     /* 0x11C */ u8 unk11C[0x10];
     /* 0x12C */ s32 unk12C; /* height */
     /* 0x130 */ s32 unk130;
@@ -30,18 +31,12 @@ typedef struct MoveInfo {
     /* 0x17C */ s32 unk17C;
     /* 0x180 */ u8 unk180[0x10];
     /* 0x190 */ s32 unk190;
-    /* 0x194 */ VECTOR32 pendingMove; /* applied by GameSysProcessMoveRequests */
+    /* 0x194 */ VECTOR pendingMove; /* applied by GameSysProcessMoveRequests */
     /* 0x1A4 */ u32 collFlags;
     /* 0x1A8 */ u8 unk1A8[8];
     /* 0x1B0 */ struct CollisionInfo *coll;
     /* 0x1B4 */ u8 unk1B4[4];
 } MoveInfo; /* size 0x1B8 */
-
-typedef struct EGSFrame {
-    /* 0x00 */ s16 m[3][3]; /* rotation; column 2 is the facing direction */
-    /* 0x12 */ s16 pad;
-    /* 0x14 */ VECTOR32 pos; /* y grows downwards */
-} EGSFrame;
 
 typedef struct GameObjectRuntime Gobj;
 

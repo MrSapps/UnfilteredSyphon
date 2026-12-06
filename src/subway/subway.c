@@ -10,6 +10,9 @@ static const char mEmptyString[] = "";
 #include "sniper.h"
 #include "sound.h"
 #include "strings.h"
+#include "egsdisp.h"
+#include "camera.h"
+#include "gamecam.h"
 
 /*
  * subway.ovl holds the level code for SUBWAY (iSubwayInit) and SUBWAY3 (iSubway3Init),
@@ -174,7 +177,7 @@ typedef struct SubwayFlashlight {
     /* 0x14 */ s32 shift;
     /* 0x18 */ s32 unk18;
     /* 0x1C */ s32 color;
-    /* 0x20 */ GOBJ_MATRIX ws;
+    /* 0x20 */ MATRIX ws;
 } SubwayFlashlight; /* size 0x40 */
 
 /* Camera shake (GameCamShake in gamecam.c) */
@@ -182,13 +185,13 @@ typedef struct SubwayCamShake {
     /* 0x00 */ u8 active;
     /* 0x04 */ s32 magnitude;
     /* 0x08 */ s32 rate;
-    /* 0x0C */ VECTOR32 axis;
+    /* 0x0C */ VECTOR axis;
     /* 0x1C */ EGSFrame *frame;
     /* 0x20 */ EGSFrame ownFrame;
 } SubwayCamShake; /* size 0x44 */
 
 typedef struct SubwayMove {
-    /* 0x000 */ VECTOR32 pos;
+    /* 0x000 */ VECTOR pos;
     /* 0x010 */ u8 unk10[0x180];
     /* 0x190 */ s32 speed; /* path speed */
 } SubwayMove;
@@ -207,7 +210,7 @@ typedef struct SubwayNPC {
 typedef struct SubwayFrame {
     /* 0x00 */ u8 unk00[4];
     /* 0x04 */ s16 rot[8]; /* rotation matrix rows (rot[0], rot[3], rot[6]: facing) */
-    /* 0x14 */ VECTOR32 pos; /* y grows downwards */
+    /* 0x14 */ VECTOR pos; /* y grows downwards */
 } SubwayFrame;
 
 typedef struct SubwayLevData {
@@ -318,14 +321,14 @@ static s16 mTexAnim1Dest[2] = {0x280, 0x60};
 static s16 mTexAnim1Frames[8] = {0x2A0, 0x20, 0x290, 0x60, 0x280, 0x40, 0x290, 0x40};
 static LevelObjectives mSubwayObjectives = {5, mSubwayPrimaryObjectives, 2, mSubwaySecondaryObjectives};
 static LevelObjectives mSubway3Objectives = {1, mSubway3PrimaryObjectives, 1, mSubway3SecondaryObjectives};
-static VECTOR32 mChaseBox[2] = { /* SUBWAY3: Aramov is through once he is in here */
+static VECTOR mChaseBox[2] = { /* SUBWAY3: Aramov is through once he is in here */
     {-0x4E76, 0x75, -0x461F}, {-0x4D8D, 0x75, -0x455C},
 };
-static VECTOR32 mPlatformLine[5] = { /* SUBWAY3 platform line points */
+static VECTOR mPlatformLine[5] = { /* SUBWAY3 platform line points */
     {-0x2C40, 0x70, -0x1183}, {-0x2D55, 0x70, -0x1385}, {-0x2B63, 0x70, -0x14B4},
     {-0x2D9D, 0x70, -0x12EB}, {-0x2FCA, 0x70, -0x1240},
 };
-static VECTOR32 mTrainShakeAxis = {0, 2, 0, 0};
+static VECTOR mTrainShakeAxis = {0, 2, 0, 0};
 static s32 mAramovTaunts[3] = {0x121, 0x127, 0x12A}; /* XA lines */
 
 static SubwayTexAnim *mTexAnim0;
@@ -333,9 +336,9 @@ static SubwayTexAnim *mTexAnim1;
 static u8 mTexAnim0On;
 static u8 mTexAnim1On;
 static SubwayFlashlight mHeadlight; /* train headlight */
-static VECTOR32 mPlatformNormal;    /* SUBWAY3 platform line normal */
+static VECTOR mPlatformNormal;    /* SUBWAY3 platform line normal */
 static SubwayCamShake mTrainShake;
-static VECTOR32 mCarStartPos[TRAIN_MAX][TRAIN_MAX_CARS];
+static VECTOR mCarStartPos[TRAIN_MAX][TRAIN_MAX_CARS];
 static SubwayFrame *mHeadlightFrame;
 static SubwayRuntime *mAramov;
 static s32 mTauntsLeft;
@@ -345,7 +348,7 @@ static s32 mTrainFarDist;
 static u16 mCarIds[TRAIN_MAX][TRAIN_MAX_CARS];
 static u16 mHeadIds[TRAIN_MAX];
 static u8 mCarCounts[TRAIN_MAX];
-static VECTOR32 mCommArrayPos;
+static VECTOR mCommArrayPos;
 static SubwayRuntime *mCommArray;
 static SubwayFlags mSubwayFlags;
 static ChaseFlags mChase;
@@ -367,16 +370,15 @@ void EGSDisplayFlashlightFrame(SubwayFlashlight *light, SubwayFrame *frame, s32 
 void EGSDisplayFlashlightOn(SubwayFlashlight *light);
 void EGSDisplayFlashlightOff(SubwayFlashlight *light);
 void EGSDisplaySetTerrainFog(s32 dist, s32 arg1);
-void EGSFrameSetPosition(SubwayFrame *frame, s32 arg1, VECTOR32 *pos);
-s32 GameSysFuzzyMathXZDistance(VECTOR32 *a, VECTOR32 *b);
-void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR32 *a, VECTOR32 *b, s32 *dist);
-void EGSGeometry_GetFuzzyXZDistancePoint2Point(VECTOR32 *a, VECTOR32 *b, s32 *dist);
-void EGSGeometry_IsIntersectXZPoint2UnrotBox(VECTOR32 *pt, VECTOR32 *box, s32 arg2, u8 *out);
-void GameCameraShakeStart(SubwayCamShake *shake, s32 magnitude, s32 rate, VECTOR32 *axis, EGSFrame *frame, VECTOR32 *pos);
+void EGSFrameSetPosition(SubwayFrame *frame, s32 arg1, VECTOR *pos);
+s32 GameSysFuzzyMathXZDistance(VECTOR *a, VECTOR *b);
+void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
+void EGSGeometry_GetFuzzyXZDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
+void EGSGeometry_IsIntersectXZPoint2UnrotBox(VECTOR *pt, VECTOR *box, s32 arg2, u8 *out);
+void GameCameraShakeStart(SubwayCamShake *shake, s32 magnitude, s32 rate, VECTOR *axis, EGSFrame *frame, VECTOR *pos);
 void GameCameraShakeStop(SubwayCamShake *shake);
 void GameCameraSetScrimOnFlag(s32 on);
 void GameCameraSetScrimScrollRate(s32 rate);
-void CameraGetDisplay(void *camera, SubwayDisplay **display);
 u16 TextAddMarker(u16 id, void *msg, s32 ticks, s32 arg3);
 void DamageGOBJ(s32 arg0, s16 by, s16 id, s16 amount, s32 kind);
 void DamageKillAllPeople(s32 by, s32 kind);
@@ -390,7 +392,7 @@ void ObjectDoQuip(s16 id, s32 type);
 void NPCSetChaseStopFlag(s16 id, s32 stop);
 void NPCSetAwarenessLevel(SubwayRuntime *rt, s32 a, s32 b, s32 c);
 void SysSoundSetChaseExciteLevel(s32 level);
-void GTEMath_VectorNormal(VECTOR32 *in, VECTOR32 *out);
+void GTEMath_VectorNormal(VECTOR *in, VECTOR *out);
 s32 LevelDoEOL(u8 force);
 int rand(void);
 void CobjAddBulletCollisionBoxGobj(SubwayRuntime *rt, s32 a, s32 b, s32 c);
@@ -424,14 +426,14 @@ static s32 SubwayQuipObjectCallback(s16 id);
 static void SubwaySpecialObjectCallback(s16 id);
 static void SubwaySpecialAmbientCallback(s16 id, s32 type);
 static void *SubwayLockedStringCallback(s16 id, s16 type);
-static void SubwayCommArrayCheckFacing(SubwayRuntime *rt, VECTOR32 *pos);
+static void SubwayCommArrayCheckFacing(SubwayRuntime *rt, VECTOR *pos);
 static void *SubwayUseStringCallback(s16 id, s16 kind);
 static void TrainRealign(s32 train);
 static void TrainSetSpeed(s32 train, u8 fast);
 static void TrainLaunch(s32 train, u8 notify);
 static void TrainPark(s32 train);
 static u8 TrainIsInactive(s32 train);
-static u8 TrainBlocksAramov(s32 train, VECTOR32 *pt);
+static u8 TrainBlocksAramov(s32 train, VECTOR *pt);
 static void ChaseResetWait(void);
 static void ChaseWait(void);
 static void Subway3DestroyedCallback(s16 id, s16 by);
@@ -557,8 +559,8 @@ static void TrainsDisable(void) {
 
 /* Closest active car of a train to an object. */
 static SubwayRuntime *TrainNearestCar(s32 train, SubwayRuntime *obj) {
-    VECTOR32 pos;
-    VECTOR32 carPos;
+    VECTOR pos;
+    VECTOR carPos;
     SubwayRuntime *car;
     SubwayRuntime *best;
     s32 bestDist;
@@ -589,8 +591,8 @@ static SubwayRuntime *TrainNearestCar(s32 train, SubwayRuntime *obj) {
 
 /* Train whose head car is level with the player. */
 static s32 TrainAtPlayerLevel(void) {
-    VECTOR32 pos;
-    VECTOR32 heads[TRAIN_MAX];
+    VECTOR pos;
+    VECTOR heads[TRAIN_MAX];
     SubwayRuntime *head;
     SubwayRuntime *best;
     s32 bestDist;
@@ -621,7 +623,7 @@ static s32 TrainAtPlayerLevel(void) {
 
 /* Objective of a bomb: OBJ_UPPER_BOMB on the upper level, OBJ_TERMINAL_BOMB below. */
 static s16 SubwayBombObjective(s32 id) {
-    VECTOR32 pos;
+    VECTOR pos;
     s32 ret;
 
     if (id == -1) {
@@ -651,8 +653,8 @@ static void SubwayDamagedCallback(s16 id, s16 by) {
 
 /* A pane blown up by an explosive or a shotgun shatters the intact panes right next to it. */
 static void SubwayShatterNearbyGlass(SubwayRuntime *rt, s16 by) {
-    VECTOR32 pos;
-    VECTOR32 other;
+    VECTOR pos;
+    VECTOR other;
     SubwayDisplay *display;
     s32 dist;
     EGSListNode *node;
@@ -676,9 +678,9 @@ static void SubwayShatterNearbyGlass(SubwayRuntime *rt, s16 by) {
                 gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == SUBWAY_TYPE_GLASS) {
                 pane = RT(id);
                 if (pane->healthInfo->health > 0) {
-                    other.vx = frame->pos.vx;
-                    other.vy = frame->pos.vy;
-                    other.vz = frame->pos.vz;
+                    other.vx = frame->matrix.t[0];
+                    other.vy = frame->matrix.t[1];
+                    other.vz = frame->matrix.t[2];
                     other.vy = -other.vy;
                     EGSGeometry_GetFuzzyDistancePoint2Point(&other, &pos, &dist);
                     if (dist < 0x20 && !(pane->flags0 & GOBJ_FLAG_DEAD)) {
@@ -696,7 +698,7 @@ static void SubwayShatterNearbyGlass(SubwayRuntime *rt, s16 by) {
 #define INFO_FLAGS(info) (*(u32 *)&(info)->flags24)
 
 static void SubwayDestroyedCallback(s16 id, s16 by, s32 arg2, s32 arg3) {
-    VECTOR32 pos;
+    VECTOR pos;
     SubwayRuntime *rt;
     SubwayRuntime *attacker;
     s32 type;
@@ -817,7 +819,7 @@ static s32 SubwaySwitchCallback(s16 id) {
 
 /* Polls whether the player walks past the comm array. */
 static void SubwayCommArrayPoll(SubwayRuntime *rt) {
-    VECTOR32 pos;
+    VECTOR pos;
     s32 dist;
 
     if (!(rt->flags0 & GOBJ_FLAG_USED) && rt->healthInfo->health > 0) {
@@ -917,8 +919,8 @@ static void *SubwayLockedStringCallback(s16 id, s16 type) {
 }
 
 /* Mark the comm array once the player faces it. */
-static void SubwayCommArrayCheckFacing(SubwayRuntime *rt, VECTOR32 *pos) {
-    VECTOR32 dir;
+static void SubwayCommArrayCheckFacing(SubwayRuntime *rt, VECTOR *pos) {
+    VECTOR dir;
     s32 dot;
 
     if (!(rt->flags0 & GOBJ_FLAG_USED)) {
@@ -936,7 +938,7 @@ static void SubwayCommArrayCheckFacing(SubwayRuntime *rt, VECTOR32 *pos) {
 
 
 static void *SubwayUseStringCallback(s16 id, s16 kind) {
-    VECTOR32 pos;
+    VECTOR pos;
     s32 ref;
 
     if (kind == USE_KIND_SWITCH) {
@@ -1102,8 +1104,8 @@ void iSubwayInit(void) {
 
 /* Line the cars of a train up behind its head car again. */
 static void TrainRealign(s32 train) {
-    VECTOR32 head;
-    VECTOR32 pos;
+    VECTOR head;
+    VECTOR pos;
     SubwayRuntime *car;
     int i;
 
@@ -1141,7 +1143,7 @@ static void TrainSetSpeed(s32 train, u8 fast) {
 
 /* Start a train from its start position (SUBWAY3). */
 static void TrainLaunch(s32 train, u8 notify) {
-    VECTOR32 pos;
+    VECTOR pos;
     SubwayRuntime *rt;
     int i;
     u16 id;
@@ -1203,8 +1205,8 @@ static u8 TrainIsInactive(s32 train) {
 }
 
 /* Aramov is not at the last car of the train, or the last car is close to a point. */
-static u8 TrainBlocksAramov(s32 train, VECTOR32 *pt) {
-    VECTOR32 pos;
+static u8 TrainBlocksAramov(s32 train, VECTOR *pt) {
+    VECTOR pos;
     s32 dist;
     SubwayRuntime *last;
     u8 ret;
@@ -1246,8 +1248,8 @@ static void ChaseWait(void) {
 
 /* SUBWAY3: Aramov's taunts and his chase along the platforms, switching trains. */
 static void Subway3ChaseUpdate(void) {
-    VECTOR32 pos;
-    VECTOR32 player;
+    VECTOR pos;
+    VECTOR player;
     u8 through; /* Aramov is in mChaseBox */
     int n;
     int i;
@@ -1457,9 +1459,9 @@ void iSubway3Init(s32 mode) {
      (v).vy = -(v).vy)
 
 void TRAINObjDispatch(SysMsg *msg) {
-    VECTOR32 player;
-    VECTOR32 car;
-    VECTOR32 end;
+    VECTOR player;
+    VECTOR car;
+    VECTOR end;
     u8 done;
     SubwayRuntime *rt;
     SubwayRuntime *last;

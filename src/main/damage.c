@@ -11,6 +11,8 @@
 #include "strings.h"
 #include "weapon.h"
 #include "damage.h"
+#include "egsdisp.h"
+#include "camera.h"
 
 /* damage.c's data is all defined in C (docs/data_migration.md). */
 
@@ -33,7 +35,7 @@ static s32 mHitBonesLeft[4] = { 11, 12, 9, 10 };  /* other side bones */
  * 8-byte list on its own would be small data (-G8) */
 static struct {
     s32 bones[2];
-    VECTOR32 holeScale;
+    VECTOR holeScale;
 } mHitBonesFrontBack = { { 14, 13 }, { 0x1000, 0, 0, 0 } };
 int rand(void);
 int rcos(int a);
@@ -52,16 +54,9 @@ typedef struct DamageDisplayNode {
     /* 0x08 */ struct DamageDisplayNode *next;
 } DamageDisplayNode;
 
-typedef struct DamageDisplay {
-    /* 0x00 */ u8 unk00[0x14];
-    /* 0x14 */ s32 index; /* camera index into anims' visibility words */
-    /* 0x18 */ u8 unk18[0x74];
-    /* 0x8C */ DamageDisplayNode *anims;
-} DamageDisplay;
-
-extern VECTOR32 gExplosionPosition;
-static VECTOR32 mDamageHitPos; /* .bss: position of the hit being applied */
-void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR32 *a, VECTOR32 *b, s32 *dist);
+extern VECTOR gExplosionPosition;
+static VECTOR mDamageHitPos; /* .bss: position of the hit being applied */
+void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
 
 static DamageCallback mDamagedCallback = NULL; /* .sdata: damaged callback */
 static DamageCallback mDestroyedCallback = NULL; /* destroyed callback */
@@ -87,16 +82,16 @@ typedef struct DamageTarget {
     /* 0x02 */ u8 unk02[0x5A];
     /* 0x5C */ s16 targetId2;
     /* 0x5E */ u8 unk5E[6];
-    /* 0x64 */ VECTOR32 targetPos; /* aim point on the target */
-    /* 0x74 */ VECTOR32 aimPos;    /* aim point otherwise */
-    /* 0x84 */ VECTOR32 targetDir;
-    /* 0x94 */ VECTOR32 aimDir;
+    /* 0x64 */ VECTOR targetPos; /* aim point on the target */
+    /* 0x74 */ VECTOR aimPos;    /* aim point otherwise */
+    /* 0x84 */ VECTOR targetDir;
+    /* 0x94 */ VECTOR aimDir;
 } DamageTarget;
 #define GOBJ_HEALTH(g) ((GobjHealth *)(g)->healthInfo)
 
 /* A thrown grenade (passed to its fuse timer callback). */
 typedef struct Grenade {
-    /* 0x00 */ VECTOR32 pos;
+    /* 0x00 */ VECTOR pos;
     /* 0x10 */ s32 owner; /* gameObjectsInfo index of the thrower */
     /* 0x14 */ s32 fuse;
     /* 0x18 */ u8 active;
@@ -109,7 +104,7 @@ void EGSDisplayRegisterDamage(void *arg0, void *arg1, void *arg2, s32 tex, Gobj 
 void SniperSetMode(s32 mode);
 void NPCDropPickupStuff(s16 id);
 void EGSAnimShowDetailDef(GameObjectAnim *anim);
-s32 DamageRadius(s16 id, VECTOR32 *pos, s32 damage, s32 inner, s32 outer, s32 kind, u8 self);
+s32 DamageRadius(s16 id, VECTOR *pos, s32 damage, s32 inner, s32 outer, s32 kind, u8 self);
 void SysExeTickQueueTimer(void (*cb)(), s32 ticks, void *arg);
 void DamageGOBJ(s16 from, s16 by, s16 to, s16 amount, s16 type);
 void DamageGobjCAS(s16 id, s32 action);
@@ -123,13 +118,13 @@ typedef struct DamageNPC {
     /* 0x4C */ s8 unk4C; /* -1: dies without a death animation */
 } DamageNPC;
 
-static const VECTOR32 sGasCloudDir; /* gas cloud particle direction (rodata) */
+static const VECTOR sGasCloudDir; /* gas cloud particle direction (rodata) */
 
 void DamageDestroyImmediately(s32 by, s32 id);
 void NPCPutFireOnNPCShow(s16 id);
 void SysPlaySong(s32 arg0, s32 song, s32 arg2, void *arg3);
-void ParticleExplosion(s32 id, VECTOR32 *pos, void *dir, s32 size, s32 arg4);
-void ParticleFire(s16 id, VECTOR32 *pos, s32 arg2, s32 color, s32 arg4, s32 arg5, s32 arg6);
+void ParticleExplosion(s32 id, VECTOR *pos, void *dir, s32 size, s32 arg4);
+void ParticleFire(s16 id, VECTOR *pos, s32 arg2, s32 color, s32 arg4, s32 arg5, s32 arg6);
 /* Delayed bullet impact (mDamagePackets[], 0x20 bytes each) */
 typedef struct DamagePacket {
     /* 0x00 */ s32 x;
@@ -168,13 +163,13 @@ typedef struct DamagePacket {
 static DamagePacket mDamagePackets[DAMAGE_PACKET_MAX];
 static Grenade mGasCloud;  /* the gas cloud's damage ticker */
 
-void DamageGobjCAS2(s16 target, s16 from, s16 by, s32 amount, s32 kind, s32 aimed, VECTOR32 *pos, VECTOR32 *normal);
+void DamageGobjCAS2(s16 target, s16 from, s16 by, s32 amount, s32 kind, s32 aimed, VECTOR *pos, VECTOR *normal);
 void DamagePacketFree(DamagePacket *packet, s32 prev); /* frees a packet */
-void ParticleGrenadeLauncher(s16 id, VECTOR32 *pos);
-void ParticleTracer(Gobj *gobj, VECTOR32 *pos, s32 arg2);
+void ParticleGrenadeLauncher(s16 id, VECTOR *pos);
+void ParticleTracer(Gobj *gobj, VECTOR *pos, s32 arg2);
 DamagePacket *DamagePacketAlloc(void); /* allocates a damage packet */
-void iDamageShowParticle(s32 id, Gobj *gobj, s32 kind, VECTOR32 *pos, VECTOR32 *normal);
-static const VECTOR32 sExplosionShakeVector; /* explosion camera shake vector (rodata) */
+void iDamageShowParticle(s32 id, Gobj *gobj, s32 kind, VECTOR *pos, VECTOR *normal);
+static const VECTOR sExplosionShakeVector; /* explosion camera shake vector (rodata) */
 
 void WeaponDoFiredCallback(s32 id, s32 weapon);
 void GameCameraShakeStart(void *state, s32 ticks, s32 arg2, void *vec, s32 arg4, void *pos);
@@ -220,8 +215,8 @@ void DamagePacketFree(DamagePacket *p, s32 prev) {
 }
 
 void DamagePacketUpdate(void) {
-    VECTOR32 pos;
-    VECTOR32 normal;
+    VECTOR pos;
+    VECTOR normal;
     DamagePacket *packet;
     Gobj *gobj;
     s32 i;
@@ -253,12 +248,12 @@ void DamagePacketUpdate(void) {
     }
 }
 
-void DamageGetHitDirection(VECTOR32 *from, Gobj *gobj, VECTOR32 *out) {
-    VECTOR32 pos;
+void DamageGetHitDirection(VECTOR *from, Gobj *gobj, VECTOR *out) {
+    VECTOR pos;
 
-    pos.vx = gobj->anim->frame->pos.vx;
-    pos.vy = gobj->anim->frame->pos.vy;
-    pos.vz = gobj->anim->frame->pos.vz;
+    pos.vx = gobj->anim->frame->matrix.t[0];
+    pos.vy = gobj->anim->frame->matrix.t[1];
+    pos.vz = gobj->anim->frame->matrix.t[2];
     pos.vy = -pos.vy;
     out->vx = from->vx - pos.vx;
     out->vy = from->vy - pos.vy;
@@ -268,17 +263,17 @@ void DamageGetHitDirection(VECTOR32 *from, Gobj *gobj, VECTOR32 *out) {
 #define DAMAGE_FIX(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
 
 /* Pick the bone a bullet coming along dir hits: by the angle to the object's facing. */
-s32 WhichBoneIsHit(GameObjectAnim *anim, VECTOR32 *dir, s32 **bones, s32 *count) {
-    VECTOR32 d;
-    VECTOR32 side;
-    VECTOR32 facing;
+s32 WhichBoneIsHit(GameObjectAnim *anim, VECTOR *dir, s32 **bones, s32 *count) {
+    VECTOR d;
+    VECTOR side;
+    VECTOR facing;
     s32 dot[2];
     s32 r = rand() & 3;
     s32 hit = 0;
 
-    facing.vx = ((EGSFrame *)anim->frame)->m[0][2];
-    facing.vy = ((EGSFrame *)anim->frame)->m[1][2];
-    facing.vz = ((EGSFrame *)anim->frame)->m[2][2];
+    facing.vx = ((EGSFrame *)anim->frame)->matrix.m[0][2];
+    facing.vy = ((EGSFrame *)anim->frame)->matrix.m[1][2];
+    facing.vz = ((EGSFrame *)anim->frame)->matrix.m[2][2];
     facing.vy = -facing.vy;
     if (mHitLimitsDirty) {
         mHitLeftCos = rcos(0x1C7);
@@ -332,52 +327,52 @@ void iDamageShowParticleGlassSpark(void *arg0, void *arg1, void *arg2) {
     ParticleHitWall(arg0, arg1, arg2, 0xC0FFFF);
 }
 
-static const VECTOR32 sDamageZeroVector; /* zero vector (rodata) */
+static const VECTOR sDamageZeroVector; /* zero vector (rodata) */
 extern u8 gTargetModeFlag;
 extern u8 gPlayerOnFireFlag;
 void DamageShowObjectBulletHole(s16 id, void *pos, void *normal);
-void EGSMathFIX_VectorScaleToLength(VECTOR32 *v, s32 length, VECTOR32 *out);
+void EGSMathFIX_VectorScaleToLength(VECTOR *v, s32 length, VECTOR *out);
 void DamageDeathCAS(s16 id, s32 action);
-void AnimateGobjRequestHit(Gobj *gobj, VECTOR32 *dir, u8 mode);
+void AnimateGobjRequestHit(Gobj *gobj, VECTOR *dir, u8 mode);
 void AnimateGobjElectrocute(Gobj *gobj);
 void DamageShowFlakJacketMsg();
 
 /* MoveInfo fields used here */
 typedef struct DamageMoveInfo {
     /* 0x00 */ u8 unk00[0x70];
-    /* 0x70 */ VECTOR32 impulse;
+    /* 0x70 */ VECTOR impulse;
 } DamageMoveInfo;
 
-static const VECTOR32 sDamageZeroVector = { 0, 0, 0, 0 };
-static const VECTOR32 sGasCloudDir = { 0, 0x1000, 0, 0 };
-static const VECTOR32 sExplosionShakeVector = { 3, 9, 3, 0 };
+static const VECTOR sDamageZeroVector = { 0, 0, 0, 0 };
+static const VECTOR sGasCloudDir = { 0, 0x1000, 0, 0 };
+static const VECTOR sExplosionShakeVector = { 3, 9, 3, 0 };
 
 /* A line between two points, or a box as its min/max corners. */
 typedef struct DamageSegment {
-    /* 0x00 */ VECTOR32 p0;
-    /* 0x10 */ VECTOR32 p1;
+    /* 0x00 */ VECTOR p0;
+    /* 0x10 */ VECTOR p1;
 } DamageSegment;
 
 /* Oriented box: origin and three edge vectors */
 typedef struct DamageBox {
-    /* 0x00 */ VECTOR32 origin;
-    /* 0x10 */ VECTOR32 axis[3];
+    /* 0x00 */ VECTOR origin;
+    /* 0x10 */ VECTOR axis[3];
 } DamageBox;
 
 extern u8 gPlayerOnFireFlag;
-s32 EGSDisplayRegisterHMDDamage(GameObjectAnim *anim, s32 bone, VECTOR32 *in, VECTOR32 *out, u8 byVertex);
-void ParticleHitGobj(s32 id, s32 gobjId, VECTOR32 *pos, VECTOR32 *normal);
-void ParticleWood(s32 id, VECTOR32 *pos, VECTOR32 *normal, s32 color);
-void ParticleHitFlakJacket(s32 id, s32 gobjId, VECTOR32 *pos, VECTOR32 *normal);
-void ParticleHitSnow(s32 id, VECTOR32 *pos, s32 color);
-void ParticleHitWallChopper(s32 id, VECTOR32 *pos, VECTOR32 *normal, s32 color);
-void ParticleHitChopper(s32 id, VECTOR32 *pos, VECTOR32 *normal);
+s32 EGSDisplayRegisterHMDDamage(GameObjectAnim *anim, s32 bone, VECTOR *in, VECTOR *out, u8 byVertex);
+void ParticleHitGobj(s32 id, s32 gobjId, VECTOR *pos, VECTOR *normal);
+void ParticleWood(s32 id, VECTOR *pos, VECTOR *normal, s32 color);
+void ParticleHitFlakJacket(s32 id, s32 gobjId, VECTOR *pos, VECTOR *normal);
+void ParticleHitSnow(s32 id, VECTOR *pos, s32 color);
+void ParticleHitWallChopper(s32 id, VECTOR *pos, VECTOR *normal, s32 color);
+void ParticleHitChopper(s32 id, VECTOR *pos, VECTOR *normal);
 void EGSCollideGetTransformedBox(GameObjectAnim *anim, s32 unused, DamageBox *out);
-void EGSGeometry_GetBoundingBox(VECTOR32 *pts, s32 n, DamageSegment *out);
-void ParticleGlassPaneCeiling(s32 id, s32 gobjId, VECTOR32 *min, VECTOR32 *max);
-void ParticleGlassPaneWall(s32 id, s32 gobjId, VECTOR32 *min, VECTOR32 *max, VECTOR32 *normal);
-void ParticleGlassPoint(s32 id, s32 gobjId, VECTOR32 *pos);
-void ParticleSparkSphere(VECTOR32 *pos, s32 color);
+void EGSGeometry_GetBoundingBox(VECTOR *pts, s32 n, DamageSegment *out);
+void ParticleGlassPaneCeiling(s32 id, s32 gobjId, VECTOR *min, VECTOR *max);
+void ParticleGlassPaneWall(s32 id, s32 gobjId, VECTOR *min, VECTOR *max, VECTOR *normal);
+void ParticleGlassPoint(s32 id, s32 gobjId, VECTOR *pos);
+void ParticleSparkSphere(VECTOR *pos, s32 color);
 
 #define GOBJ_TYPE_GLASS 0x34
 
@@ -387,10 +382,10 @@ void ParticleSparkSphere(VECTOR32 *pos, s32 color);
      GOBJ_HEALTH(g)->unk0C >= GOBJ_HEALTH(g)->armor)
 
 /* Impact effects and sounds of a hit of the given surface kind. */
-void iDamageShowParticle(s32 id, Gobj *gobj, s32 kind, VECTOR32 *pos, VECTOR32 *normal) {
-    VECTOR32 bonePos;
+void iDamageShowParticle(s32 id, Gobj *gobj, s32 kind, VECTOR *pos, VECTOR *normal) {
+    VECTOR bonePos;
     DamageSegment seg;
-    VECTOR32 dir;
+    VECTOR dir;
     Gobj *shooter;
     u16 weapon;
     s32 *bones;
@@ -406,21 +401,21 @@ void iDamageShowParticle(s32 id, Gobj *gobj, s32 kind, VECTOR32 *pos, VECTOR32 *
             }
             shooter = gameObjectsInfo[id].runtime;
             weapon = id != gPlayerOffset ? GOBJINFO_NPC_WEAPON(&gameObjectsInfo[shooter->id]) : gCurrentWeapon;
-            seg.p1.vx = shooter->anim->frame->pos.vx;
-            seg.p1.vy = shooter->anim->frame->pos.vy;
-            seg.p1.vz = shooter->anim->frame->pos.vz;
+            seg.p1.vx = shooter->anim->frame->matrix.t[0];
+            seg.p1.vy = shooter->anim->frame->matrix.t[1];
+            seg.p1.vz = shooter->anim->frame->matrix.t[2];
             seg.p1.vy = -seg.p1.vy;
-            seg.p0.vx = gobj->anim->frame->pos.vx;
-            seg.p0.vy = gobj->anim->frame->pos.vy;
-            seg.p0.vz = gobj->anim->frame->pos.vz;
+            seg.p0.vx = gobj->anim->frame->matrix.t[0];
+            seg.p0.vy = gobj->anim->frame->matrix.t[1];
+            seg.p0.vz = gobj->anim->frame->matrix.t[2];
             seg.p0.vy = -seg.p0.vy;
             dir.vx = seg.p0.vx - seg.p1.vx;
             dir.vy = seg.p0.vy - seg.p1.vy;
             dir.vz = seg.p0.vz - seg.p1.vz;
             bone = WhichBoneIsHit(gobj->anim, &dir, &bones, &count);
-            bonePos.vx = gobj->anim->frames[bone]->pos.vx;
-            bonePos.vy = gobj->anim->frames[bone]->pos.vy;
-            bonePos.vz = gobj->anim->frames[bone]->pos.vz;
+            bonePos.vx = gobj->anim->frames[bone]->matrix.t[0];
+            bonePos.vy = gobj->anim->frames[bone]->matrix.t[1];
+            bonePos.vz = gobj->anim->frames[bone]->matrix.t[2];
             bonePos.vy = -bonePos.vy;
             if ((u16)(weapon - 6) < 2) {
                 for (i = 0; i < count; i++) {
@@ -431,7 +426,7 @@ void iDamageShowParticle(s32 id, Gobj *gobj, s32 kind, VECTOR32 *pos, VECTOR32 *
             }
             ParticleHitGobj(id, gobj->id, &bonePos, normal);
         } else {
-            VECTOR32 line;
+            VECTOR line;
             s32 bits;
             Gobj *sniper;
 
@@ -439,13 +434,13 @@ void iDamageShowParticle(s32 id, Gobj *gobj, s32 kind, VECTOR32 *pos, VECTOR32 *
                 break;
             }
             sniper = gameObjectsInfo[id].runtime;
-            seg.p1.vx = sniper->anim->frame->pos.vx;
-            seg.p1.vy = sniper->anim->frame->pos.vy;
-            seg.p1.vz = sniper->anim->frame->pos.vz;
+            seg.p1.vx = sniper->anim->frame->matrix.t[0];
+            seg.p1.vy = sniper->anim->frame->matrix.t[1];
+            seg.p1.vz = sniper->anim->frame->matrix.t[2];
             seg.p1.vy = -seg.p1.vy;
-            seg.p0.vx = gobj->anim->frame->pos.vx;
-            seg.p0.vy = gobj->anim->frame->pos.vy;
-            seg.p0.vz = gobj->anim->frame->pos.vz;
+            seg.p0.vx = gobj->anim->frame->matrix.t[0];
+            seg.p0.vy = gobj->anim->frame->matrix.t[1];
+            seg.p0.vz = gobj->anim->frame->matrix.t[2];
             seg.p0.vy = -seg.p0.vy;
             line.vx = seg.p0.vx - seg.p1.vx;
             line.vy = seg.p0.vy - seg.p1.vy;
@@ -542,7 +537,7 @@ void iDamageShowParticle(s32 id, Gobj *gobj, s32 kind, VECTOR32 *pos, VECTOR32 *
             break;
         }
         if (DAMAGE_GLASS_BREAKS(gobj)) {
-            VECTOR32 corners[4];
+            VECTOR corners[4];
             DamageBox box;
 
             if (id != -1) {
@@ -572,7 +567,7 @@ void iDamageShowParticle(s32 id, Gobj *gobj, s32 kind, VECTOR32 *pos, VECTOR32 *
             break;
         }
         if (DAMAGE_GLASS_BREAKS(gobj)) {
-            VECTOR32 corners[8];
+            VECTOR corners[8];
             DamageSegment bounds;
             DamageBox box;
 
@@ -616,11 +611,11 @@ void iDamageShowParticle(s32 id, Gobj *gobj, s32 kind, VECTOR32 *pos, VECTOR32 *
         break;
     case 10:
         if (DAMAGE_GLASS_BREAKS(gobj)) {
-            VECTOR32 point;
+            VECTOR point;
 
-            point.vx = gobj->anim->frame->pos.vx;
-            point.vy = gobj->anim->frame->pos.vy;
-            point.vz = gobj->anim->frame->pos.vz;
+            point.vx = gobj->anim->frame->matrix.t[0];
+            point.vy = gobj->anim->frame->matrix.t[1];
+            point.vz = gobj->anim->frame->matrix.t[2];
             point.vy = -point.vy;
             if (id != -1) {
                 NPCSoundGobj(1, (void *)id, pos, 0x280);
@@ -693,10 +688,10 @@ void DamageShowFlakJacketMsg(id)
 #define DAMAGE_KIND_FLAK 0x17
 
 /* Apply a hit: flak jacket, health, then the death or hit reaction, and tell everyone. */
-void DamageGobjCAS2(s16 id, s16 from, s16 by, s32 amount, s32 kind, s32 aimed, VECTOR32 *pos, VECTOR32 *normal) {
-    VECTOR32 dir;
-    VECTOR32 push;
-    VECTOR32 hitDir;
+void DamageGobjCAS2(s16 id, s16 from, s16 by, s32 amount, s32 kind, s32 aimed, VECTOR *pos, VECTOR *normal) {
+    VECTOR dir;
+    VECTOR push;
+    VECTOR hitDir;
     Gobj *gobj = gameObjectsInfo[id].runtime;
     GobjHealth *health = GOBJ_HEALTH(gobj);
     s32 type = health->damageType;
@@ -842,7 +837,7 @@ void DamageGobjCAS2(s16 id, s16 from, s16 by, s32 amount, s32 kind, s32 aimed, V
 /* Hit animation callback: work out where the pending damage hit and from which direction,
  * then apply it now or queue it as a delayed bullet impact. */
 void DamageGobjCAS(s16 id, s32 action) {
-    VECTOR32 dir;
+    VECTOR dir;
     u8 aimed = 0;
     DamagePacket *packet = NULL;
     Gobj *gobj = gameObjectsInfo[id].runtime;
@@ -853,11 +848,11 @@ void DamageGobjCAS(s16 id, s32 action) {
     DamageTarget *target;
     s32 delay;
 
-    if (((s32 *)gobj->anim)[((DamageDisplay *)*gCamera)->index] != 0 || gobj->id == gPlayerOffset) {
+    if (((s32 *)gobj->anim)[gCamera->display->id] != 0 || gobj->id == gPlayerOffset) {
         if (health->damageType == 0x892) {
-            mDamageHitPos.vx = gobj->anim->frame->pos.vx;
-            mDamageHitPos.vy = gobj->anim->frame->pos.vy;
-            mDamageHitPos.vz = gobj->anim->frame->pos.vz;
+            mDamageHitPos.vx = gobj->anim->frame->matrix.t[0];
+            mDamageHitPos.vy = gobj->anim->frame->matrix.t[1];
+            mDamageHitPos.vz = gobj->anim->frame->matrix.t[2];
             mDamageHitPos.vy = -mDamageHitPos.vy;
             dir = ((DamageTarget *)gobj->target)->targetDir;
         } else if (from != -1) {
@@ -874,31 +869,31 @@ void DamageGobjCAS(s16 id, s32 action) {
                 mDamageHitPos = target->aimPos;
                 dir = target->aimDir;
             } else {
-                mDamageHitPos.vx = gobj->anim->frame->pos.vx;
-                mDamageHitPos.vy = gobj->anim->frame->pos.vy;
-                mDamageHitPos.vz = gobj->anim->frame->pos.vz;
+                mDamageHitPos.vx = gobj->anim->frame->matrix.t[0];
+                mDamageHitPos.vy = gobj->anim->frame->matrix.t[1];
+                mDamageHitPos.vz = gobj->anim->frame->matrix.t[2];
                 mDamageHitPos.vy = -mDamageHitPos.vy;
                 DamageGetHitDirection(&mDamageHitPos, attacker, &dir);
                 aimed = 0;
             }
         } else {
             if ((u32)(gobj->npcState - 1) < 2) {
-                mDamageHitPos.vx = gobj->anim->frames[rand() % 15]->pos.vx;
-                mDamageHitPos.vy = gobj->anim->frames[rand() % 15]->pos.vy;
-                mDamageHitPos.vz = gobj->anim->frames[rand() % 15]->pos.vz;
+                mDamageHitPos.vx = gobj->anim->frames[rand() % 15]->matrix.t[0];
+                mDamageHitPos.vy = gobj->anim->frames[rand() % 15]->matrix.t[1];
+                mDamageHitPos.vz = gobj->anim->frames[rand() % 15]->matrix.t[2];
                 mDamageHitPos.vy = -mDamageHitPos.vy;
             } else {
-                mDamageHitPos.vx = gobj->anim->frame->pos.vx;
-                mDamageHitPos.vy = gobj->anim->frame->pos.vy;
-                mDamageHitPos.vz = gobj->anim->frame->pos.vz;
+                mDamageHitPos.vx = gobj->anim->frame->matrix.t[0];
+                mDamageHitPos.vy = gobj->anim->frame->matrix.t[1];
+                mDamageHitPos.vz = gobj->anim->frame->matrix.t[2];
                 mDamageHitPos.vy = -mDamageHitPos.vy;
             }
             if (by != -1) {
                 DamageGetHitDirection(&mDamageHitPos, gameObjectsInfo[by].runtime, &dir);
             } else {
-                dir.vx = (*(EGSFrame **)*gCamera)->pos.vx;
-                dir.vy = (*(EGSFrame **)*gCamera)->pos.vy;
-                dir.vz = (*(EGSFrame **)*gCamera)->pos.vz;
+                dir.vx = gCamera->display->frame->matrix.t[0];
+                dir.vy = gCamera->display->frame->matrix.t[1];
+                dir.vz = gCamera->display->frame->matrix.t[2];
                 dir.vy = -dir.vy;
                 dir.vx -= mDamageHitPos.vx;
                 dir.vy -= mDamageHitPos.vy;
@@ -961,7 +956,7 @@ void DamageDeathCAS(s16 id, s32 action) {
     }
 }
 
-void DamageTerrain(s32 id, VECTOR32 *pos, s32 unused, VECTOR32 *normal, s32 kind) {
+void DamageTerrain(s32 id, VECTOR *pos, s32 unused, VECTOR *normal, s32 kind) {
     Gobj *gobj = gameObjectsInfo[id].runtime;
     DamagePacket *packet;
 
@@ -1011,7 +1006,7 @@ void DamageGOBJ(s16 from, s16 by, s16 to, s16 amount, s16 type) {
     Gobj *target;
     Gobj *attacker;
     s32 before;
-    VECTOR32 *pos;
+    VECTOR *pos;
 
     if (from != -1) {
         if (gameObjectsInfo[from].runtime->id != gPlayerOffset) {
@@ -1127,9 +1122,9 @@ void DamageKillAllPeople(s32 by, s16 kind) {
 
 /* Damage everything displayed (and the player) around pos: full damage within inner, falling off
  * to outer. Big explosions set NPCs on fire. Returns how many objects survived a full hit. */
-s32 DamageRadius(s16 id, VECTOR32 *pos, s32 damage, s32 inner, s32 outer, s32 kind, u8 self) {
-    VECTOR32 center;
-    VECTOR32 at;
+s32 DamageRadius(s16 id, VECTOR *pos, s32 damage, s32 inner, s32 outer, s32 kind, u8 self) {
+    VECTOR center;
+    VECTOR at;
     s32 dist;
     Gobj *gobj = gameObjectsInfo[id].runtime;
     DamageDisplayNode *node;
@@ -1143,14 +1138,14 @@ s32 DamageRadius(s16 id, VECTOR32 *pos, s32 damage, s32 inner, s32 outer, s32 ki
     s32 amount;
 
     if (pos == NULL) {
-        center.vx = gobj->anim->frame->pos.vx;
-        center.vy = gobj->anim->frame->pos.vy;
-        center.vz = gobj->anim->frame->pos.vz;
+        center.vx = gobj->anim->frame->matrix.t[0];
+        center.vy = gobj->anim->frame->matrix.t[1];
+        center.vz = gobj->anim->frame->matrix.t[2];
         center.vy = -center.vy;
     } else {
         center = *pos;
     }
-    node = ((DamageDisplay *)*gCamera)->anims;
+    node = (DamageDisplayNode *)gCamera->display->anims;
     while (node != NULL || !playerSeen) {
         if (node == NULL) {
             anim = (DamageDisplayAnim *)gObjPlayer->anim;
@@ -1168,9 +1163,9 @@ s32 DamageRadius(s16 id, VECTOR32 *pos, s32 damage, s32 inner, s32 outer, s32 ki
             if ((self || id != idx) && other->healthInfo->health > 0 && other->target != NULL &&
                 GOBJ_TYPE(idx) != 2 && (gSysInfo.level != 0x12 || idx == gPlayerOffset) && GOBJ_TYPE(idx) != 2 &&
                 (kind != 0x12 || isNpc)) {
-                at.vx = anim->frame->pos.vx;
-                at.vy = anim->frame->pos.vy;
-                at.vz = anim->frame->pos.vz;
+                at.vx = anim->frame->matrix.t[0];
+                at.vy = anim->frame->matrix.t[1];
+                at.vz = anim->frame->matrix.t[2];
                 at.vy = -at.vy;
                 EGSGeometry_GetFuzzyDistancePoint2Point(&at, &center, &dist);
                 if (dist <= 0) {
@@ -1202,9 +1197,9 @@ s32 DamageRadius(s16 id, VECTOR32 *pos, s32 damage, s32 inner, s32 outer, s32 ki
     return hits;
 }
 
-void DamageExplosion(s32 id, VECTOR32 *pos, u8 grenade) {
-    VECTOR32 dir = sGasCloudDir;
-    VECTOR32 shake = sExplosionShakeVector;
+void DamageExplosion(s32 id, VECTOR *pos, u8 grenade) {
+    VECTOR dir = sGasCloudDir;
+    VECTOR shake = sExplosionShakeVector;
     s32 radius = 0x280;
     s32 radius2 = 0x280;
     s32 hits;
@@ -1251,8 +1246,8 @@ void iDamageGasCloudTick(Grenade *g) {
     }
 }
 
-void DamageGasCloud(s32 id, VECTOR32 *pos, s8 active) {
-    VECTOR32 dir = sGasCloudDir;
+void DamageGasCloud(s32 id, VECTOR *pos, s8 active) {
+    VECTOR dir = sGasCloudDir;
 
     DamageRadius(id, pos, WEAPON_BLAST_DAMAGE(WEAPON_GAS_GRENADE), 0x180, 0x180, 0x12, 1);
     SysPlaySong(0, 0x1D, 0, pos);

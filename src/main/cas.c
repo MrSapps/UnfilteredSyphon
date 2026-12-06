@@ -5,6 +5,9 @@
 #include "gobj.h"
 #include "level.h"
 #include "cas.h"
+#include "egsdisp.h"
+#include "camera.h"
+#include "gamecam.h"
 
 /* cas.c's data, defined in original order (docs/data_migration.md). */
 
@@ -130,13 +133,6 @@ static u8 iCASSequenceAllowed();
 static u8 iCASRuleAllows();
 static void iCASStartAnimSet();
 static void iCASAnimEventHandler();
-extern void **gCamera;
-
-/* View of a camera handle */
-typedef struct CASCamera {
-    /* 0x00 */ u8 unk00[0x14];
-    /* 0x14 */ s32 index; /* slot in each gobj's per-camera display table */
-} CASCamera;
 
 
 
@@ -682,7 +678,7 @@ static void iCASStartAnimSet(GameObjectRuntime *rt, CASAnimSet *set, u8 *req, s3
             queue->slots.numDeferred++;
         }
     } else if (table != NULL && iCASSequenceAllowed(rt, set, r, sub)
-               && (((void **)rt->anim)[((CASCamera *)*gCamera)->index] != NULL || rt->id == gPlayerOffset)) {
+               && (((void **)rt->anim)[gCamera->display->id] != NULL || rt->id == gPlayerOffset)) {
         layer = 0;
         do {
             mask = 0;

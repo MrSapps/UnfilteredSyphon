@@ -106,7 +106,7 @@ static void Subway2StartAmbience(void);
 
 /* C4 countdown expired: the blast destroys the rubble, the CBDC agent heads for the bomb. */
 static void Subway2BlowPassage(void) {
-    VECTOR32 pos;
+    VECTOR pos;
     s16 passage;
     GameObjectRuntime *passageRt;
 

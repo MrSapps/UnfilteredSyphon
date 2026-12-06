@@ -63,10 +63,10 @@ typedef struct TargetData {
     /* 0x5E */ s16 shotGobj; /* gobj every shot also damages (cf. DamageGOBJ), -1 for none */
     /* 0x60 */ s16 dmgFX; /* surface damage fx of the last shot, 0: level default */
     /* 0x62 */ u8 unk62[2];
-    /* 0x64 */ VECTOR32 targetPos;    /* aim point on the target */
-    /* 0x74 */ VECTOR32 losPos;       /* where the line of fire ends */
-    /* 0x84 */ VECTOR32 targetNormal;
-    /* 0x94 */ VECTOR32 losNormal;
+    /* 0x64 */ VECTOR targetPos;    /* aim point on the target */
+    /* 0x74 */ VECTOR losPos;       /* where the line of fire ends */
+    /* 0x84 */ VECTOR targetNormal;
+    /* 0x94 */ VECTOR losNormal;
     /* 0xA4 */ s32 engageTick; /* when the NPC started attacking, 0 when not */
     /* 0xA8 */ s32 unkA8;
     /* 0xAC */ s32 unkAC; /* TargetInitGobj arg3; unkB0 is reset to it */

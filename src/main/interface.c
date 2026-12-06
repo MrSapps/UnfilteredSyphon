@@ -11,6 +11,9 @@
 #include "sprite.h"
 #include "strings.h"
 #include "text.h"
+#include "egsdisp.h"
+#include "camera.h"
+#include "gamecam.h"
 
 
 /* Screen-space point, passed by value (PsyQ DVECTOR layout). */
@@ -190,7 +193,7 @@ s16 mTargetCursorPosition;
 extern IfaceWeaponInfo gWeaponInfo[];
 
 
-extern VECTOR32 mBombPosition; /* pad holds the bomb's object id */
+extern VECTOR mBombPosition; /* pad holds the bomb's object id */
 extern IfacePoly4 mBombPoly;
 extern s32 gCurrentWeapon;
 extern s32 gSystemTick;
@@ -297,7 +300,7 @@ typedef struct IfacePolyG3 {
 } IfacePolyG3;
 
 /* .bss, in address order (aspsx word-aligns each .lcomm, so this is the original layout) */
-static VECTOR32 mChaseTarget;        /* chase pointer target, zero when off */
+static VECTOR mChaseTarget;        /* chase pointer target, zero when off */
 static IfacePolyG3 mRadarPlayerArrow;     /* radar: the player's arrow */
 static IfacePolyG3 mChasePointer;     /* radar: chase pointer */
 static IfaceSprite mRadarBackground;     /* radar background sprite */
@@ -329,8 +332,7 @@ static IfaceMulti mWeaponSelectIcons[7];   /* weapon select icons, [3] is the cu
 #define SNIFFER_LINES ((IfaceSnifferLine *)mCursorLines)
 
 int ratan2(int y, int x);
-void ApplyMatrixLV(GOBJ_MATRIX *m, VECTOR32 *in, VECTOR32 *out);
-void GTEMath_VectorNormal(VECTOR32 *in, VECTOR32 *out);
+void GTEMath_VectorNormal(VECTOR *in, VECTOR *out);
 #define FIX12(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
 extern const IfaceIconDef mWeaponIconDefs[];
 extern s16 gLevelSpecificNpcID;
@@ -447,22 +449,16 @@ typedef struct IfaceSnifferLine {
     /* 0x14 */ s16 x1, y1;
 } IfaceSnifferLine;
 
-void EGSDisplayTransformWorldPointToScreen(VECTOR32 *world, void *camera, VECTOR32 *screen);
+void EGSDisplayTransformWorldPointToScreen(VECTOR *world, void *camera, VECTOR *screen);
 
-VECTOR32 *SniperGetTarget(s32 arg0);
-void InterfaceTargetCursorDrawLarge(VECTOR32 *screen, s32 fresh);
-void InterfaceTargetCursorDrawSmall(VECTOR32 *screen, s32 fresh);
-void InterfaceTargetGetAimPoint(VECTOR32 *out);
-void InterfaceTargetCursorClampMove(VECTOR32 *pos);
+VECTOR *SniperGetTarget(s32 arg0);
+void InterfaceTargetCursorDrawLarge(VECTOR *screen, s32 fresh);
+void InterfaceTargetCursorDrawSmall(VECTOR *screen, s32 fresh);
+void InterfaceTargetGetAimPoint(VECTOR *out);
+void InterfaceTargetCursorClampMove(VECTOR *pos);
 
 
 #define XY(x, y) ((u16)(x) | ((u16)(y) << 16))
-
-/* What *gCamera points at, as far as the interface goes. */
-typedef struct IfaceCamera {
-    /* 0x00 */ u8 unk00[4];
-    /* 0x04 */ u16 h; /* projection distance */
-} IfaceCamera;
 
 extern s32 gPlayerOffset;
 void WeaponSelect(Gobj *obj, s32 action, s32 arg2);
@@ -563,11 +559,11 @@ static inline s32 iRadarOrigin(void) {
  * and none keep the original register choices; iRadarOrigin's 16-byte leftover is the frame gap
  * at sp+0x48. */
 
-const VECTOR32 mIfaceZeroVector = {0, 0, 0};
+const VECTOR mIfaceZeroVector = {0, 0, 0};
 extern const IfacePoint mMeterOrigins[];   /* meter origins */
 extern const s32 mMeterColors[];          /* meter colours */
 void EGSDeviceGraphicsGetResolution(u16 *w, u16 *h);
-void EGSCameraCreate(s32 arg0, VECTOR32 *pos, s32 arg2, void *arg3, s32 arg4, s32 arg5, s32 arg6, void **out);
+void EGSCameraCreate(s32 arg0, VECTOR *pos, s32 arg2, void *arg3, s32 arg4, s32 arg5, s32 arg6, void **out);
 void EGSDisplayAddSprite(void *window, IfaceSprite *sprite);
 void EGSDisplayBuildPoly3F(void *prim, s32 color, s32 xy0, s32 xy1, s32 xy2);
 void EGSDisplayBuildPoly3G(void *prim, s32 c0, s32 xy0, s32 xy1, s32 xy2, s32 c1, s32 c2);
@@ -580,7 +576,7 @@ s32 InterfaceSetMode(s32 mode);
 #define OFFSCREEN 0x04000400
 
 void InterfaceSetup(void) {
-    VECTOR32 pos;
+    VECTOR pos;
     u16 w;
     u16 h;
     s32 i;
@@ -878,7 +874,7 @@ INCLUDE_RODATA("asm/main/nonmatchings/interface", mRadarScaleTrans);
 int rsin(int a);
 
 /* Radar blip for NPC slot at radar-space pos (vx, vy): corner box, target box, threat arrow. */
-void InterfaceRadarPlaceNPC(s32 slot, VECTOR32 *pos) {
+void InterfaceRadarPlaceNPC(s32 slot, VECTOR *pos) {
     s32 w;
     s32 h;
     s32 x;
@@ -1171,9 +1167,9 @@ void InterfaceViralRadarInit(void) {
 void InterfaceAddBomb(s32 id) {
     Gobj *obj = gameObjectsInfo[id].runtime;
 
-    mBombPosition.vx = obj->anim->frame->pos.vx;
-    mBombPosition.vy = obj->anim->frame->pos.vy;
-    mBombPosition.vz = obj->anim->frame->pos.vz;
+    mBombPosition.vx = obj->anim->frame->matrix.t[0];
+    mBombPosition.vy = obj->anim->frame->matrix.t[1];
+    mBombPosition.vz = obj->anim->frame->matrix.t[2];
     mBombPosition.vy = -mBombPosition.vy;
     if (mBombPosition.vx == 0 && mBombPosition.vy == 0 && mBombPosition.vz == 0) {
         mBombPosition.vy = 1;
@@ -1188,7 +1184,7 @@ void InterfaceDeleteBomb(void) {
     mBombPosition.vz = 0;
 }
 
-void InterfaceRadarUpdateBombPointer(VECTOR32 *pos) {
+void InterfaceRadarUpdateBombPointer(VECTOR *pos) {
     IfacePointW pt;
     IfacePointW center;
     u32 f;
@@ -1244,15 +1240,15 @@ typedef struct IfaceT3 {
 } IfaceT3;
 
 extern const IfaceT3 mRadarScaleTrans;
-void MatrixNormal_0(GOBJ_MATRIX *in, GOBJ_MATRIX *out);
-GOBJ_MATRIX *TransposeMatrix(GOBJ_MATRIX *m0, GOBJ_MATRIX *m1);
-GOBJ_MATRIX *MulMatrix0(GOBJ_MATRIX *m0, GOBJ_MATRIX *m1, GOBJ_MATRIX *m2);
-void InterfaceRadarUpdatePlayerArrow(GOBJ_MATRIX *m);
+void MatrixNormal_0(MATRIX *in, MATRIX *out);
+MATRIX *TransposeMatrix(MATRIX *m0, MATRIX *m1);
+MATRIX *MulMatrix0(MATRIX *m0, MATRIX *m1, MATRIX *m2);
+void InterfaceRadarUpdatePlayerArrow(MATRIX *m);
 void InterfaceRadarPulseThreatArrows(void);
 
 /* The radar's scale matrix (x by mRadarScaleX, z by mRadarScaleZ). */
-static inline void iRadarScale(GOBJ_MATRIX *out) {
-    GOBJ_MATRIX tmp;
+static inline void iRadarScale(MATRIX *out) {
+    MATRIX tmp;
     IfaceRows rows;
     IfaceSV3 r0;
     IfaceSV3 r1;
@@ -1310,9 +1306,9 @@ static inline void iFadeBox(IfacePoly4 *box) {
 /* Radar update: NPC boxes and blips (with the danger level they add), the target box and
  * the bomb pointer, all in the player's frame scaled to the radar. */
 void InterfaceRadarUpdate(void) {
-    VECTOR32 pos;
-    GOBJ_MATRIX m;
-    GOBJ_MATRIX scale;
+    VECTOR pos;
+    MATRIX m;
+    MATRIX scale;
     IfacePoly4 *box;
     s32 i;
     s32 id;
@@ -1322,18 +1318,18 @@ void InterfaceRadarUpdate(void) {
     IfacePoly4 *base;
 
     iRadarScale(&scale);
-    m.m[0][0] = (*(EGSFrame **)*gCamera)->m[0][0];
-    m.m[0][1] = -(*(EGSFrame **)*gCamera)->m[0][1];
-    m.m[0][2] = (*(EGSFrame **)*gCamera)->m[0][2];
-    m.m[1][0] = -(*(EGSFrame **)*gCamera)->m[1][0];
-    m.m[1][1] = (*(EGSFrame **)*gCamera)->m[1][1];
-    m.m[1][2] = -(*(EGSFrame **)*gCamera)->m[1][2];
-    m.m[2][0] = (*(EGSFrame **)*gCamera)->m[2][0];
-    m.m[2][1] = -(*(EGSFrame **)*gCamera)->m[2][1];
-    m.m[2][2] = (*(EGSFrame **)*gCamera)->m[2][2];
-    m.t[0] = (*(EGSFrame **)*gCamera)->pos.vx;
-    m.t[1] = -(*(EGSFrame **)*gCamera)->pos.vy;
-    m.t[2] = (*(EGSFrame **)*gCamera)->pos.vz;
+    m.m[0][0] = gCamera->display->frame->matrix.m[0][0];
+    m.m[0][1] = -gCamera->display->frame->matrix.m[0][1];
+    m.m[0][2] = gCamera->display->frame->matrix.m[0][2];
+    m.m[1][0] = -gCamera->display->frame->matrix.m[1][0];
+    m.m[1][1] = gCamera->display->frame->matrix.m[1][1];
+    m.m[1][2] = -gCamera->display->frame->matrix.m[1][2];
+    m.m[2][0] = gCamera->display->frame->matrix.m[2][0];
+    m.m[2][1] = -gCamera->display->frame->matrix.m[2][1];
+    m.m[2][2] = gCamera->display->frame->matrix.m[2][2];
+    m.t[0] = gCamera->display->frame->matrix.t[0];
+    m.t[1] = -gCamera->display->frame->matrix.t[1];
+    m.t[2] = gCamera->display->frame->matrix.t[2];
     /* keep only the heading */
     m.m[2][1] = 0;
     m.m[1][2] = 0;
@@ -1744,8 +1740,8 @@ INCLUDE_ASM("asm/main/nonmatchings/interface", InterfaceMetersUpdate);
 #endif
 
 /* Radar: the player's arrow (rotated into view space by m) and the compass letters. */
-void InterfaceRadarUpdatePlayerArrow(GOBJ_MATRIX *m) {
-    VECTOR32 dir;
+void InterfaceRadarUpdatePlayerArrow(MATRIX *m) {
+    VECTOR dir;
     s32 sx;
     s32 sz;
     s32 tipX;
@@ -1760,9 +1756,9 @@ void InterfaceRadarUpdatePlayerArrow(GOBJ_MATRIX *m) {
     IfacePoly4 *poly;
     s32 i;
 
-    dir.vx = gObjPlayer->anim->frame->m[0][2];
-    dir.vy = gObjPlayer->anim->frame->m[1][2];
-    dir.vz = gObjPlayer->anim->frame->m[2][2];
+    dir.vx = gObjPlayer->anim->frame->matrix.m[0][2];
+    dir.vy = gObjPlayer->anim->frame->matrix.m[1][2];
+    dir.vz = gObjPlayer->anim->frame->matrix.m[2][2];
     dir.vy = 0;
     GTEMath_VectorNormal(&dir, &dir);
     ApplyMatrixLV(m, &dir, &dir);
@@ -1814,7 +1810,7 @@ void InterfaceRadarUpdatePlayerArrow(GOBJ_MATRIX *m) {
 s32 InterfaceTargetCursorShow(big)
     u8 big;
 {
-    void *cam = *gCamera;
+    void *cam = gCamera->display;
     s32 i;
     IfaceLine *line;
 
@@ -1848,7 +1844,7 @@ s32 InterfaceTargetCursorShow(big)
 }
 
 void iDeleteTargetCursor(void) {
-    void *cam = *gCamera;
+    void *cam = gCamera->display;
     s32 i;
     IfaceLine *line;
 
@@ -1881,7 +1877,7 @@ s32 InterfaceTargetCursorResize(s32 delta) {
     return mTargetCursorSize;
 }
 
-void InterfaceTargetCursorDrawLarge(VECTOR32 *scr, s32 fresh) {
+void InterfaceTargetCursorDrawLarge(VECTOR *scr, s32 fresh) {
     IfaceLine *lines = mCursorLines;
     s32 i;
     s32 size;
@@ -1909,7 +1905,7 @@ void InterfaceTargetCursorDrawLarge(VECTOR32 *scr, s32 fresh) {
         }
     }
     if (scr->vz > 0) {
-        w = (*(IfaceCamera **)gCamera)->h * 60 / scr->vz;
+        w = gCamera->display->projection * 60 / scr->vz;
         size = 4;
         if (w >= 4) {
             size = w;
@@ -1955,7 +1951,7 @@ void InterfaceTargetCursorDrawLarge(VECTOR32 *scr, s32 fresh) {
     }
 }
 
-void InterfaceTargetCursorDrawSmall(VECTOR32 *scr, s32 fresh) {
+void InterfaceTargetCursorDrawSmall(VECTOR *scr, s32 fresh) {
     IfaceLine *lines = mCursorLines;
     s32 i;
     s32 size;
@@ -1983,7 +1979,7 @@ void InterfaceTargetCursorDrawSmall(VECTOR32 *scr, s32 fresh) {
         }
     }
     if (scr->vz > 0) {
-        t = (*(IfaceCamera **)gCamera)->h * 30 / scr->vz;
+        t = gCamera->display->projection * 30 / scr->vz;
         size = 4;
         if (t >= 4) {
             size = t;
@@ -2030,19 +2026,19 @@ void InterfaceTargetCursorDrawSmall(VECTOR32 *scr, s32 fresh) {
     }
 }
 
-void InterfaceTargetGetAimPoint(VECTOR32 *out) {
+void InterfaceTargetGetAimPoint(VECTOR *out) {
     Gobj *obj = gameObjectsInfo[gObjPlayer->target->targetId].runtime;
-    VECTOR32 a;
-    VECTOR32 b;
+    VECTOR a;
+    VECTOR b;
 
     if (obj->npcState == 1 || obj->npcState == 2) {
-        a.vx = obj->anim->frames[0]->pos.vx;
-        a.vy = obj->anim->frames[0]->pos.vy;
-        a.vz = obj->anim->frames[0]->pos.vz;
+        a.vx = obj->anim->frames[0]->matrix.t[0];
+        a.vy = obj->anim->frames[0]->matrix.t[1];
+        a.vz = obj->anim->frames[0]->matrix.t[2];
         a.vy = -a.vy;
-        b.vx = obj->anim->frames[13]->pos.vx;
-        b.vy = obj->anim->frames[13]->pos.vy;
-        b.vz = obj->anim->frames[13]->pos.vz;
+        b.vx = obj->anim->frames[13]->matrix.t[0];
+        b.vy = obj->anim->frames[13]->matrix.t[1];
+        b.vz = obj->anim->frames[13]->matrix.t[2];
         b.vy = -b.vy;
         out->vx = (a.vx * 3 + b.vx) >> 2;
         out->vy = (a.vy * 3 + b.vy) >> 2;
@@ -2053,7 +2049,7 @@ void InterfaceTargetGetAimPoint(VECTOR32 *out) {
 }
 
 /* The stores go through a plain s32 pointer, which keeps the cursor reloads after each one. */
-void InterfaceTargetCursorClampMove(VECTOR32 *pos) {
+void InterfaceTargetCursorClampMove(VECTOR *pos) {
     s32 dx = pos->vx - mTargetCursorPosition;
     s32 dy = pos->vy - D_8011031A;
     s32 dz = pos->vz - D_8011031C;
@@ -2071,7 +2067,7 @@ void InterfaceTargetCursorClampMove(VECTOR32 *pos) {
 }
 
 void InterfaceTargetCursorUpdate(void) {
-    VECTOR32 pos;
+    VECTOR pos;
     s32 targeting = 0;
     s32 sniper;
     s32 fresh;
@@ -2129,7 +2125,7 @@ void InterfaceTargetCursorUpdate(void) {
         pos.vy = D_8011031A;
         pos.vz = D_8011031C;
     }
-    EGSDisplayTransformWorldPointToScreen(&pos, *gCamera, &pos);
+    EGSDisplayTransformWorldPointToScreen(&pos, gCamera->display, &pos);
     pos.vy = -pos.vy;
     if (D_8011031E) {
         if (D_8011031E == 1) {
@@ -2184,7 +2180,7 @@ void InterfaceUpdate(void) {
     SysPostMessage(0xE, 4, 0xFFFE, 0xFFFE, 0, 0, 0, 0);
 }
 
-void InterfaceSetChasePointerTarget(VECTOR32 *target) {
+void InterfaceSetChasePointerTarget(VECTOR *target) {
     mChaseTarget.vx = target->vx;
     mChaseTarget.vy = target->vy;
     mChaseTarget.vz = target->vz;
@@ -3138,7 +3134,7 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
             for (i = 0; i < 5; i++) {
                 EGSDisplayDeleteSprite(gInterfaceWindow, &spr[i]);
             }
-            EGSDisplayInfraredOff(*gCamera);
+            EGSDisplayInfraredOff(gCamera->display);
             SysStatePush(6);
             InterfaceSetViewColors(0x503028, 0xE77E6B, 0xD0D0D0);
             mCountdownColorState = 5;
@@ -3181,7 +3177,7 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
             SET_SEMI_TRANS(&mSniperArrows[i].tag);
             EGSDisplayAddPoly(gInterfaceWindow, &mSniperArrows[i]);
         }
-        EGSDisplayInfraredOn(*gCamera, 0);
+        EGSDisplayInfraredOn(gCamera->display, 0);
         SysStatePush(6);
         InterfaceSetViewColors(0x285030, 0x40FF40, 0x20D020);
         mCountdownColorState = 5;
@@ -3738,7 +3734,7 @@ u8 InterfaceModeScannerAnimate(u8 active) {
     }
     if (lvl == 0) {
         if (active) {
-            EGSDisplayInfraredOn(*gCamera, 1);
+            EGSDisplayInfraredOn(gCamera->display, 1);
             InterfaceSetViewColors(0x1E5080, 0x4DAEFF, 0x20D0D0);
             SysStatePush(6);
             for (i = 0; i < 28; i++) {
@@ -3750,7 +3746,7 @@ u8 InterfaceModeScannerAnimate(u8 active) {
             mCursorLines[6].xy0 = XY(192, 0);
             mCursorLines[7].xy0 = XY(-192, 0);
         } else {
-            EGSDisplayInfraredOff(*gCamera, 1);
+            EGSDisplayInfraredOff(gCamera->display, 1);
             InterfaceSetViewColors(0x503028, 0xE77E6B, 0xD0D0D0);
             SysStatePush(6);
             for (i = 0; i < 28; i++) {
@@ -4105,7 +4101,7 @@ void InterfaceBuildMenuBackgroundPolys(IfacePoly4 *poly) {
 }
 
 void iInterfaceDoSniffer(void) {
-    VECTOR32 scr;
+    VECTOR scr;
     s32 color = 0x404DAEFF;
     s32 dist;
     s32 half;
@@ -4113,7 +4109,7 @@ void iInterfaceDoSniffer(void) {
     IfaceSnifferLine *lines;
 
     if (mBombPosition.vx != 0 || mBombPosition.vy != 0 || mBombPosition.vz != 0) {
-        EGSDisplayTransformWorldPointToScreen(&mBombPosition, *gCamera, &scr);
+        EGSDisplayTransformWorldPointToScreen(&mBombPosition, gCamera->display, &scr);
         dist = 0;
         if (scr.vz > 0 && (scr.vx < 0 ? -scr.vx : scr.vx) < 30) {
             dist = -((scr.vy < 0 ? -scr.vy : scr.vy) < 21) & 30;

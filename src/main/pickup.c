@@ -36,7 +36,7 @@ typedef struct PickupPending {
 #define PICKUP_TAKEN_MSG_COUNT 27 /* one per weapon/item id, 0x1A is the flak jacket */
 
 /* .data */
-static VECTOR32 mDoorPanelZeroVelocity = { 0, 0, 0, 0 };
+static VECTOR mDoorPanelZeroVelocity = { 0, 0, 0, 0 };
 
 /* .sdata */
 static char mEmptyUseString[1] = "";
@@ -79,15 +79,15 @@ void EGSDisplayRemoveDamage(Gobj *obj);
 void EGSAnimShowDetailDef(GameObjectAnim *anim);
 u16 TextAddMarker(u16 objId, char *str, s32 arg2, s32 arg3);
 void DamageKillAllPeople(s32 by, s32 type);
-void ParticleSmoke(s32 arg0, VECTOR32 *pos, void *dir, s32 arg3, s32 arg4);
+void ParticleSmoke(s32 arg0, VECTOR *pos, void *dir, s32 arg3, s32 arg4);
 
 Gobj *ObjectMatchToRefID(s16 id, s32 type);
 void PlayerUseCAS();
 Gobj *iObjectFindNearbyLight(Gobj *obj, s32 type);
 
 void iPickupObjectTakenMsg(char *msg, s32 idx);
-void MatrixNormal_0(GOBJ_MATRIX *in, GOBJ_MATRIX *out);
-void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR32 *pos);
+void MatrixNormal_0(MATRIX *in, MATRIX *out);
+void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR *pos);
 s32 LevelDoEOL(u8 force);
 void iElevatorUpdate(Gobj *door, s32 type);
 void CobjAddBulletCollisionBoxGobj(Gobj *obj, s32 arg1, s32 arg2, s32 arg3);
@@ -101,13 +101,13 @@ void DOORObjInit(Gobj *obj, s32 type); /* init.ovl */
 void iDoorUpdate(Gobj *door, s32 type);
 void PickUpInventory(s16 objId);
 s32 IsWideDoor(Gobj *obj);
-void EGSFrameRotateLocalYXZ(EGSFrame *frame, VECTOR32 *rot);
+void EGSFrameRotateLocalYXZ(EGSFrame *frame, VECTOR *rot);
 void MovementRemoveGobj(Gobj *obj);
 void iDoorPlayOpenSound(Gobj *obj);
 void iDoorUpdateOpenerSide(Gobj *obj, s32 openerId);
 void MovementAddGobj(Gobj *obj);
 void PathSetPositionToPoint(Gobj *obj, s32 point);
-void EGSFrameSetRotationYXZ(EGSFrame *frame, s32 arg1, VECTOR32 *rot);
+void EGSFrameSetRotationYXZ(EGSFrame *frame, s32 arg1, VECTOR *rot);
 void ELEVATORObjInit(Gobj *obj, s32 type); /* init.ovl */
 u8 PathObjectIsAtClosestPoint(Gobj *obj, Gobj *other, s32 arg2, s32 arg3, s32 arg4);
 void BunkerMissileAction(Gobj *obj); /* baseext.ovl */
@@ -118,8 +118,8 @@ s32 PathGetNumPoints(Gobj *obj);
 u8 PathObjectIsAtPoint(Gobj *obj, s32 point);
 void AUTOPICKUPObjInit(Gobj *obj); /* init.ovl */
 Gobj *ObjectMatchToRefIDByCatID(s16 id, s32 cat);
-void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR32 *a, VECTOR32 *b, s32 *dist);
-void EGSFrameSetOrientation(EGSFrame *frame, s32 arg1, VECTOR32 *dir, s32 arg3);
+void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
+void EGSFrameSetOrientation(EGSFrame *frame, s32 arg1, VECTOR *dir, s32 arg3);
 void iKeyRestore(Gobj *obj);
 
 typedef struct SVECTOR16 {
@@ -139,7 +139,7 @@ void iSwitchReactivate(Gobj *obj);
 u8 PathHandleEx(Gobj *gobj, s32 scale, s32 orient, u8 pingPong, s16 first, s16 last, u8 *reachedEnd);
 void SysSetSongVolPan(s32 arg0, s32 song, Gobj *obj, s32 vol, s32 pan);
 
-extern VECTOR32 gObjPathScaleVector;
+extern VECTOR gObjPathScaleVector;
 u8 WeaponHasMaxAmmo(s32 weapon);
 
 
@@ -536,7 +536,7 @@ static inline u32 PickupBitTest(void *base, s32 n) {
 /* logic complete; loop induction variables and the manual/auto test layout differ (369 vs 388 insns) */
 /* Take the pickups the player is standing on (auto = from walking over them, else on "use"). */
 u8 PickupObjectTake(u8 manual) {
-    VECTOR32 pos;
+    VECTOR pos;
     char flakMsg[0x40];
     char takenMsg[0x40];
     u8 took;
@@ -653,9 +653,9 @@ u8 PickupObjectTake(u8 manual) {
         } while (--i >= 0);
     }
     if (any) {
-        pos.vx = gObjPlayer->anim->frame->pos.vx;
-        pos.vy = gObjPlayer->anim->frame->pos.vy;
-        pos.vz = gObjPlayer->anim->frame->pos.vz;
+        pos.vx = gObjPlayer->anim->frame->matrix.t[0];
+        pos.vy = gObjPlayer->anim->frame->matrix.t[1];
+        pos.vz = gObjPlayer->anim->frame->matrix.t[2];
         pos.vy = -pos.vy;
         SysPlaySong(1, 0x14, 0, (s32)&pos);
     }
@@ -683,7 +683,7 @@ s32 UseKey(void) {
 }
 
 void KeyDroppedByNPC(Gobj *npc) {
-    VECTOR32 pos;
+    VECTOR pos;
     Gobj *key;
     GameObjectInfo *info;
     s32 ref = gameObjectsInfo[npc->id].refId;
@@ -692,7 +692,7 @@ void KeyDroppedByNPC(Gobj *npc) {
         key = ObjectMatchToRefID(ref, 0x63);
         if (key->id != npc->id && !(*(u32 *)key & 0x22)) {
             key->flags0 |= 2;
-            gameObjectsInfo[key->id].matrix = *(GOBJ_MATRIX *)npc->anim->frames[2];
+            gameObjectsInfo[key->id].matrix = *(MATRIX *)npc->anim->frames[2];
             info = &gameObjectsInfo[key->id];
             info->matrix.m[0][0] = 0;
             info->matrix.m[2][0] = 0;
@@ -773,11 +773,11 @@ void ObjectBombDeath(s32 reason, s32 xa, s32 secondary, s32 id) {
 }
 
 void ObjectDetonateBomb(Gobj *obj) {
-    VECTOR32 pos;
+    VECTOR pos;
 
-    pos.vx = obj->anim->frame->pos.vx;
-    pos.vy = obj->anim->frame->pos.vy;
-    pos.vz = obj->anim->frame->pos.vz;
+    pos.vx = obj->anim->frame->matrix.t[0];
+    pos.vy = obj->anim->frame->matrix.t[1];
+    pos.vz = obj->anim->frame->matrix.t[2];
     pos.vy = -pos.vy;
     ParticleSmoke(-1, &pos, &gExploDir, 0x1000, 1);
     InterfaceDeleteBomb();
@@ -816,19 +816,19 @@ s32 IsWideDoor(Gobj *obj) {
 
 /* Door: set flags0 bit 1 when the player (or the opening NPC) is behind it. */
 void iDoorUpdateOpenerSide(Gobj *obj, s32 openerId) {
-    VECTOR32 dir;
-    VECTOR32 pos;
-    VECTOR32 opener;
+    VECTOR dir;
+    VECTOR pos;
+    VECTOR opener;
     EGSFrame *frame = obj->anim->frame;
     Gobj *who;
 
-    dir.vx = frame->m[0][2];
-    dir.vy = frame->m[1][2];
-    dir.vz = frame->m[2][2];
+    dir.vx = frame->matrix.m[0][2];
+    dir.vy = frame->matrix.m[1][2];
+    dir.vz = frame->matrix.m[2][2];
     dir.vy = -dir.vy;
-    pos.vx = frame->pos.vx;
-    pos.vy = frame->pos.vy;
-    pos.vz = frame->pos.vz;
+    pos.vx = frame->matrix.t[0];
+    pos.vy = frame->matrix.t[1];
+    pos.vz = frame->matrix.t[2];
     pos.vy = -pos.vy;
     who = gameObjectsInfo[openerId].runtime;
     if (who->npcState != 1 && who->npcState != 2) {
@@ -843,12 +843,12 @@ void iDoorUpdateOpenerSide(Gobj *obj, s32 openerId) {
 }
 
 void iDoorPlayOpenSound(Gobj *obj) {
-    VECTOR32 pos;
+    VECTOR pos;
     s32 type = GOBJ_TYPE(obj->id);
 
-    pos.vx = obj->anim->frame->pos.vx;
-    pos.vy = obj->anim->frame->pos.vy;
-    pos.vz = obj->anim->frame->pos.vz;
+    pos.vx = obj->anim->frame->matrix.t[0];
+    pos.vy = obj->anim->frame->matrix.t[1];
+    pos.vz = obj->anim->frame->matrix.t[2];
     pos.vy = -pos.vy;
     if (type != 7 && type != 0x3B) {
         if (!(obj->flags1 & 0x80)) {
@@ -905,11 +905,11 @@ start:
 
 /* Door opens: the position computed here is never used. */
 void iElevatorStart(Gobj *obj, s32 type) {
-    VECTOR32 pos;
+    VECTOR pos;
 
-    pos.vx = obj->anim->frame->pos.vx;
-    pos.vy = obj->anim->frame->pos.vy;
-    pos.vz = obj->anim->frame->pos.vz;
+    pos.vx = obj->anim->frame->matrix.t[0];
+    pos.vy = obj->anim->frame->matrix.t[1];
+    pos.vz = obj->anim->frame->matrix.t[2];
     pos.vy = -pos.vy;
     SysPlaySong(0, 0x15, (s32)obj, 0);
     SysPlaySong(0, 0x11, (s32)obj, 0);
@@ -987,15 +987,15 @@ void AUTOPICKUPObjDispatch(SysMsg *msg) {
 
     switch (msg->id) {
     case 10: {
-        VECTOR32 playerPos;
-        VECTOR32 keyPos;
+        VECTOR playerPos;
+        VECTOR keyPos;
         s32 dist;
 
         if ((*(u32 *)key & 0x62) == 0x42) {
             playerPos = gObjPlayer->move->pos;
-            keyPos.vx = key->anim->frame->pos.vx;
-            keyPos.vy = key->anim->frame->pos.vy;
-            keyPos.vz = key->anim->frame->pos.vz;
+            keyPos.vx = key->anim->frame->matrix.t[0];
+            keyPos.vy = key->anim->frame->matrix.t[1];
+            keyPos.vz = key->anim->frame->matrix.t[2];
             keyPos.vy = -keyPos.vy;
             EGSGeometry_GetFuzzyDistancePoint2Point(&playerPos, &keyPos, &dist);
             if (dist <= 0xC0) {
@@ -1015,8 +1015,8 @@ void AUTOPICKUPObjDispatch(SysMsg *msg) {
     }
     case 41: {
         SVECTOR16 saved;
-        VECTOR32 pos;
-        VECTOR32 up;
+        VECTOR pos;
+        VECTOR up;
 
         ref = gameObjectsInfo[key->id].refId;
         if (ref != -1) {
@@ -1026,9 +1026,9 @@ void AUTOPICKUPObjDispatch(SysMsg *msg) {
             }
         }
         if ((*(u32 *)key & 0x22) == 2) {
-            pos.vx = key->anim->frame->pos.vx;
-            pos.vy = key->anim->frame->pos.vy;
-            pos.vz = key->anim->frame->pos.vz;
+            pos.vx = key->anim->frame->matrix.t[0];
+            pos.vy = key->anim->frame->matrix.t[1];
+            pos.vz = key->anim->frame->matrix.t[2];
             pos.vy = -pos.vy;
             saved.vx = pos.vx;
             saved.vy = pos.vy;
@@ -1080,7 +1080,7 @@ void AUTOPICKUPObjDispatch(SysMsg *msg) {
 }
 
 void BOMBObjDispatch(SysMsg *msg) {
-    VECTOR32 pos;
+    VECTOR pos;
     Gobj *bomb = gameObjectsInfo[msg->to].runtime;
     u8 byPlayer;
     u8 usable;
@@ -1150,9 +1150,9 @@ void BOMBObjDispatch(SysMsg *msg) {
                     EGSAnimShowDetailDef(bomb->anim);
                 }
             }
-            pos.vx = bomb->anim->frame->pos.vx;
-            pos.vy = bomb->anim->frame->pos.vy;
-            pos.vz = bomb->anim->frame->pos.vz;
+            pos.vx = bomb->anim->frame->matrix.t[0];
+            pos.vy = bomb->anim->frame->matrix.t[1];
+            pos.vz = bomb->anim->frame->matrix.t[2];
             pos.vy = -pos.vy;
             SysPlaySong(1, 0x14, 0, (s32)&pos);
             if (bomb->healthInfo->health > 0 && mBombCallback != NULL) {
@@ -1181,7 +1181,7 @@ void BOMBObjDispatch(SysMsg *msg) {
 }
 
 void COMPUTERObjDispatch(SysMsg *msg) {
-    VECTOR32 pos;
+    VECTOR pos;
     Gobj *pc = gameObjectsInfo[msg->to].runtime;
     s32 type = GOBJ_TYPE(pc->id);
     u8 result;
@@ -1248,9 +1248,9 @@ void COMPUTERObjDispatch(SysMsg *msg) {
                 if (mComputerCallback != NULL) {
                     result = mComputerCallback(pc->id, type);
                 }
-                pos.vx = pc->anim->frame->pos.vx;
-                pos.vy = pc->anim->frame->pos.vy;
-                pos.vz = pc->anim->frame->pos.vz;
+                pos.vx = pc->anim->frame->matrix.t[0];
+                pos.vy = pc->anim->frame->matrix.t[1];
+                pos.vz = pc->anim->frame->matrix.t[2];
                 pos.vy = -pos.vy;
                 SysPlaySong(0, 0xE, 0, (s32)&pos);
                 if (result == 1) {
@@ -1300,7 +1300,7 @@ void iDoorUpdate(Gobj *door, s32 type) {
             iElevatorCheckLevelExit(door);
             return;
         } else {
-            VECTOR32 rot = { 0, !(door->flags0 & 2) ? -0xAA : 0xAA, 0 };
+            VECTOR rot = { 0, !(door->flags0 & 2) ? -0xAA : 0xAA, 0 };
             u8 wide;
 
             wide = IsWideDoor(door);
@@ -1366,8 +1366,8 @@ void iDoorUpdate(Gobj *door, s32 type) {
         }
         return;
     case 0x3E: {
-        VECTOR32 rot = door->move->rot;
-        VECTOR32 vel;
+        VECTOR rot = door->move->rot;
+        VECTOR vel;
         u8 done = 0;
 
         if ((door->flags1 & 7) == 2) {
@@ -1420,7 +1420,7 @@ void iDoorUpdate(Gobj *door, s32 type) {
 }
 
 void DOORObjDispatch(SysMsg *msg) {
-    VECTOR32 rot;
+    VECTOR rot;
     Gobj *door = gameObjectsInfo[msg->to].runtime;
     s32 type = GOBJ_TYPE(door->id);
     s32 ref;
@@ -1679,8 +1679,8 @@ void iElevatorUpdate(Gobj *door, s32 type) {
 }
 
 void ELEVATORObjDispatch(SysMsg *msg) {
-    VECTOR32 pos;
-    VECTOR32 riderPos;
+    VECTOR pos;
+    VECTOR riderPos;
     Gobj *lift = gameObjectsInfo[msg->to].runtime;
     s32 type = GOBJ_TYPE(lift->id);
     Gobj *rider;
@@ -1715,13 +1715,13 @@ void ELEVATORObjDispatch(SysMsg *msg) {
         if (type != 0xD && (lift->flags0 & 8)) {
             rider = gameObjectsInfo[msg->from].runtime;
             if (lift->flags0 & 1) {
-                pos.vx = lift->anim->frame->pos.vx;
-                pos.vy = lift->anim->frame->pos.vy;
-                pos.vz = lift->anim->frame->pos.vz;
+                pos.vx = lift->anim->frame->matrix.t[0];
+                pos.vy = lift->anim->frame->matrix.t[1];
+                pos.vz = lift->anim->frame->matrix.t[2];
                 pos.vy = -pos.vy;
-                riderPos.vx = rider->anim->frame->pos.vx;
-                riderPos.vy = rider->anim->frame->pos.vy;
-                riderPos.vz = rider->anim->frame->pos.vz;
+                riderPos.vx = rider->anim->frame->matrix.t[0];
+                riderPos.vy = rider->anim->frame->matrix.t[1];
+                riderPos.vz = rider->anim->frame->matrix.t[2];
                 riderPos.vy = -riderPos.vy;
                 if (riderPos.vy + 0x69 < pos.vy) {
                     MoveInfo *move = lift->move;
@@ -1792,17 +1792,17 @@ void ELEVATORObjDispatch(SysMsg *msg) {
         }
         break;
     case 41:
-        pos.vx = lift->anim->frame->pos.vx;
-        pos.vy = lift->anim->frame->pos.vy;
-        pos.vz = lift->anim->frame->pos.vz;
+        pos.vx = lift->anim->frame->matrix.t[0];
+        pos.vy = lift->anim->frame->matrix.t[1];
+        pos.vz = lift->anim->frame->matrix.t[2];
         pos.vy = -pos.vy;
         *(s32 *)msg->data[0] = pos.vy;
         *(s16 *)msg->data[1] = lift->flags0 | (lift->move->unk174 << 8);
         break;
     case 42:
-        pos.vx = lift->anim->frame->pos.vx;
-        pos.vy = lift->anim->frame->pos.vy;
-        pos.vz = lift->anim->frame->pos.vz;
+        pos.vx = lift->anim->frame->matrix.t[0];
+        pos.vy = lift->anim->frame->matrix.t[1];
+        pos.vz = lift->anim->frame->matrix.t[2];
         pos.vy = -pos.vy;
         pos.vy = *(s32 *)msg->data[0];
         EGSFrameSetPosition(lift->anim->frame, 0, &pos);
@@ -1823,8 +1823,8 @@ void ELEVATORObjDispatch(SysMsg *msg) {
 }
 
 void INTERACTObjDispatch(SysMsg *msg) {
-    VECTOR32 pos;
-    VECTOR32 other;
+    VECTOR pos;
+    VECTOR other;
     Gobj *obj = gameObjectsInfo[msg->to].runtime;
     s32 type = GOBJ_TYPE(obj->id);
     char *str;
@@ -1862,9 +1862,9 @@ void INTERACTObjDispatch(SysMsg *msg) {
         if (!(obj->flags0 & 0x20)) {
             PickupAddUseMsg(obj->id, 3);
             if (!(obj->flags0 & 0x10)) {
-                pos.vx = obj->anim->frame->pos.vx;
-                pos.vy = obj->anim->frame->pos.vy;
-                pos.vz = obj->anim->frame->pos.vz;
+                pos.vx = obj->anim->frame->matrix.t[0];
+                pos.vy = obj->anim->frame->matrix.t[1];
+                pos.vz = obj->anim->frame->matrix.t[2];
                 pos.vy = -pos.vy;
                 other = gObjPlayer->move->unk10C;
                 SysPostMessage((pos.vy < other.vy + 0x69 && type != 0x6C) ? 0x24 : 0x14, 4, obj->id, gPlayerOffset,
@@ -1892,9 +1892,9 @@ void INTERACTObjDispatch(SysMsg *msg) {
         if (!(obj->flags0 & 0x20)) {
             obj->flags0 |= 0x20;
             gObjectInteractionCallback(obj->id);
-            pos.vx = obj->anim->frame->pos.vx;
-            pos.vy = obj->anim->frame->pos.vy;
-            pos.vz = obj->anim->frame->pos.vz;
+            pos.vx = obj->anim->frame->matrix.t[0];
+            pos.vy = obj->anim->frame->matrix.t[1];
+            pos.vz = obj->anim->frame->matrix.t[2];
             pos.vy = -pos.vy;
             SysPlaySong(1, 0x14, 0, (s32)&pos);
             if (type != 0x58) {
@@ -1915,9 +1915,9 @@ void INTERACTObjDispatch(SysMsg *msg) {
         break;
     case 41:
         if (obj->move != NULL && (type == 0x64 || type == 0x6C)) {
-            other.vx = obj->anim->frame->pos.vx;
-            other.vy = obj->anim->frame->pos.vy;
-            other.vz = obj->anim->frame->pos.vz;
+            other.vx = obj->anim->frame->matrix.t[0];
+            other.vy = obj->anim->frame->matrix.t[1];
+            other.vz = obj->anim->frame->matrix.t[2];
             other.vy = -other.vy;
             *(s32 *)msg->data[0] = other.vy;
         } else {
@@ -1944,9 +1944,9 @@ void INTERACTObjDispatch(SysMsg *msg) {
             } else {
                 break;
             }
-            other.vx = obj->anim->frame->pos.vx;
-            other.vy = obj->anim->frame->pos.vy;
-            other.vz = obj->anim->frame->pos.vz;
+            other.vx = obj->anim->frame->matrix.t[0];
+            other.vy = obj->anim->frame->matrix.t[1];
+            other.vz = obj->anim->frame->matrix.t[2];
             other.vy = -other.vy;
             other.vy = *(s32 *)msg->data[0];
             EGSFrameSetPosition(obj->anim->frame, 0, &other);
@@ -1968,8 +1968,8 @@ void INTERACTObjDispatch(SysMsg *msg) {
 }
 
 void PICKUPObjDispatch(SysMsg *msg) {
-    VECTOR32 pos;
-    VECTOR32 playerPos;
+    VECTOR pos;
+    VECTOR playerPos;
     Gobj *obj = gameObjectsInfo[msg->to].runtime;
 
     switch (msg->id) {
@@ -1988,9 +1988,9 @@ void PICKUPObjDispatch(SysMsg *msg) {
     case 18:
         if (!(obj->flags0 & 0x20)) {
             if (LevelGameObjectHasModel(msg->to)) {
-                pos.vx = obj->anim->frame->pos.vx;
-                pos.vy = obj->anim->frame->pos.vy;
-                pos.vz = obj->anim->frame->pos.vz;
+                pos.vx = obj->anim->frame->matrix.t[0];
+                pos.vy = obj->anim->frame->matrix.t[1];
+                pos.vz = obj->anim->frame->matrix.t[2];
                 pos.vy = -pos.vy;
             } else {
                 GameObjectInfo *info = (GameObjectInfo *)(obj->id * sizeof(GameObjectInfo) + (u32)gameObjectsInfo);
@@ -2036,7 +2036,7 @@ void PICKUPObjDispatch(SysMsg *msg) {
 }
 
 void SWITCHObjDispatch(SysMsg *msg) {
-    VECTOR32 pos;
+    VECTOR pos;
     Gobj *sw = gameObjectsInfo[msg->to].runtime;
     s16 type = GOBJ_TYPE(sw->id);
     s32 ref;
@@ -2155,9 +2155,9 @@ void SWITCHObjDispatch(SysMsg *msg) {
                         WeaponRemove(0x17);
                     }
                 }
-                pos.vx = sw->anim->frame->pos.vx;
-                pos.vy = sw->anim->frame->pos.vy;
-                pos.vz = sw->anim->frame->pos.vz;
+                pos.vx = sw->anim->frame->matrix.t[0];
+                pos.vy = sw->anim->frame->matrix.t[1];
+                pos.vz = sw->anim->frame->matrix.t[2];
                 pos.vy = -pos.vy;
                 SysPlaySong(0, 0x14, 0, (s32)&pos);
                 result = 1;

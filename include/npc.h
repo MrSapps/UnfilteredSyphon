@@ -6,8 +6,8 @@
 
 /* NPC state hanging off GameObjectRuntime.npc (level.h's NPCInfo, filled in). */
 typedef struct NPC {
-    /* 0x00 */ VECTOR32 dir; /* direction of travel along the path */
-    /* 0x10 */ VECTOR32 lastSeenPos; /* where the player was last seen */
+    /* 0x00 */ VECTOR dir; /* direction of travel along the path */
+    /* 0x10 */ VECTOR lastSeenPos; /* where the player was last seen */
     /* 0x20 */ s32 flags;
     /* 0x24 */ struct NPCScriptStep *script; /* point action script */
     /* 0x28 */ s16 pcDist; /* sound radius threshold */
@@ -69,7 +69,7 @@ extern s16 getNPCIndex;
 extern u8 npcGrenadeLandedCheck;
 extern s16 npcGrenadeThrowerID;
 extern s32 npcPCInvisibleFlag;
-void LOSOverride(VECTOR32 *pos);
+void LOSOverride(VECTOR *pos);
 s32 NPCActivationOK(s32 id);
 s32 NPCAddGobjToRadar(s32 id);
 void NPCAim(void);
@@ -83,7 +83,7 @@ void NPCInit(void);
 void NPCInitData(void);
 void NPCInitHostageTaker(s32 id);
 void NPCInitTerrainGenerator(s32 id);
-s32 NPCKill(s32 id, VECTOR32 *dir);
+s32 NPCKill(s32 id, VECTOR *dir);
 void NPCLosCheck(void);
 void NPCPutAllOnRadar(s32 on);
 void NPCPutFireOnNPCMove(s32 id);

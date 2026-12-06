@@ -3,11 +3,6 @@
 #include "egstex.h"
 /* .sdata, then .bss, in original order */
 
-/* libgs / libgpu types */
-typedef struct {
-    s16 x, y, w, h;
-} RECT;
-
 
 #define VRAM_SLOT_MAX 50
 

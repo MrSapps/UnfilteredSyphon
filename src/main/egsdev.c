@@ -95,7 +95,6 @@ static void EGSDeviceControllerDecode(Controller *c, u8 *buf, s32 port);
 Callback *FindFreeCallback(void);
 s32 EGSDeviceGraphicsClearScreen(u8 *rgb);
 static void EGSDeviceControllerVibrateStop(s32 motor);
-void EGSDisplayQueueInterrupt(void (*fn)(s32), s32 ticks, s32 arg);
 void GsInitGraph(u16 w, u16 h, s32 mode, s32 dither, s32 vram);
 void GsInitGraph2(u16 w, u16 h, s32 mode, s32 dither, s32 vram);
 void GsDefDispBuff(s32 x0, s32 y0, s32 x1, s32 y1);
@@ -267,7 +266,7 @@ s32 PadInfoMode(s32 port, s32 term, s32 offs);
 s32 PadSetActAlign(s32 port, u8 *table);
 void PadSetAct(s32 port, u8 *table, s32 len);
 
-#define ABS(x) ((x) >= 0 ? (x) : -(x))
+#define PAD_ABS(x) ((x) >= 0 ? (x) : -(x))
 
 /* Decode one raw pad packet into a Controller. */
 static void EGSDeviceControllerDecode(Controller *c, u8 *buf, s32 port) {
@@ -346,10 +345,10 @@ static void EGSDeviceControllerDecode(Controller *c, u8 *buf, s32 port) {
         if (c->axis[0].vx == 0 && c->axis[0].vy == 0 && c->axis[0].vz == 0) {
             for (i = 1; i < 3; i++) {
                 z = c->axis[i].vz;
-                az = ABS(z);
-                if (az > 0x60 || ABS(c->axis[i].vx) > 0x60) {
+                az = PAD_ABS(z);
+                if (az > 0x60 || PAD_ABS(c->axis[i].vx) > 0x60) {
                     x = c->axis[i].vx;
-                    if (ABS(x) < az) {
+                    if (PAD_ABS(x) < az) {
                         if (z > 0x60) {
                             SetBit(BUTTON_BITS(c), PAD_UP);
                         } else if (z < -0x60) {

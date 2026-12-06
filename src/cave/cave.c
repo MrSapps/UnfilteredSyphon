@@ -9,6 +9,9 @@ static const char mEmptyString[] = "";
 #include "particle.h"
 #include "save.h"
 #include "strings.h"
+#include "egsdisp.h"
+#include "camera.h"
+#include "gamecam.h"
 
 /*
  * cave.ovl holds the level code for CAVE, CAVE2 and SILO (iCaveInit, iCave2Init,
@@ -96,18 +99,18 @@ typedef struct GameCamShake {
     /* 0x00 */ u8 active;
     /* 0x04 */ s32 magnitude; /* <0: until stopped */
     /* 0x08 */ s32 rate;
-    /* 0x0C */ VECTOR32 axis;
+    /* 0x0C */ VECTOR axis;
     /* 0x1C */ EGSFrame *frame;
     /* 0x20 */ EGSFrame ownFrame;
 } GameCamShake;
 
 /* Path/movement state hanging off GameObjectRuntime+0x0C. */
 typedef struct CaveMoveInfo {
-    /* 0x000 */ VECTOR32 pos;
+    /* 0x000 */ VECTOR pos;
     /* 0x010 */ u8 unk10[0x10];
-    /* 0x020 */ VECTOR32 vel;
+    /* 0x020 */ VECTOR vel;
     /* 0x030 */ u8 unk30[0x40];
-    /* 0x070 */ VECTOR32 accel; /* next tick's */
+    /* 0x070 */ VECTOR accel; /* next tick's */
     /* 0x080 */ u8 unk80[0x81];
     /* 0x101 */ u8 gravity;
     /* 0x102 */ u8 unk102[6];
@@ -224,10 +227,10 @@ static char *commandComputerText = "Command Computer";           /* use string (
 static LevelObjectives caveObjectives = {5, caveObjectiveTexts};                /* cave objectives/timers save info */
 static LevelObjectives siloObjectives = {5, caveObjectiveTexts, 3, siloParameterTexts}; /* silo objectives/timers save info */
 /* camera shake axes */
-static VECTOR32 shakeAxisWeak = {0, 1, 0, 0};
-static VECTOR32 shakeAxisMedium = {1, 4, 1, 0};
-static VECTOR32 shakeAxisStrong = {2, 8, 2, 0};
-static VECTOR32 shakeAxisLaunch = {9, 9, 9, 0};
+static VECTOR shakeAxisWeak = {0, 1, 0, 0};
+static VECTOR shakeAxisMedium = {1, 4, 1, 0};
+static VECTOR shakeAxisStrong = {2, 8, 2, 0};
+static VECTOR shakeAxisLaunch = {9, 9, 9, 0};
 
 static GameCamShake computerShake; /* power room rumble, grows with each computer used */
 static GameCamShake fallingShake;  /* rumble while a falling chain comes down */
@@ -265,12 +268,12 @@ void SndSysCheckXADoneCallback(s32 arg);
 void StringContactMeiXingMsg(void);
 void DamageGOBJ(s32 arg0, s16 id, s16 by, s16 amount, s32 kind);
 void GSActivateGameObject(GameObjectRuntime *rt, void *camera, s32 arg2);
-void ParticleExplosion(s16 id, VECTOR32 *pos, void *dir, s32 size, s32 arg4);
-void ParticleSmoke(s32 id, VECTOR32 *pos, void *dir, s32 size, s32 arg4);
+void ParticleExplosion(s16 id, VECTOR *pos, void *dir, s32 size, s32 arg4);
+void ParticleSmoke(s32 id, VECTOR *pos, void *dir, s32 size, s32 arg4);
 s32 ParticleFireFade(s16 id);
 s32 PathGetVelocity(CaveRuntime *rt);
 s32 PathGetNumPoints(CaveRuntime *rt);
-void PathGetPoint(CaveRuntime *rt, s32 index, VECTOR32 *out);
+void PathGetPoint(CaveRuntime *rt, s32 index, VECTOR *out);
 void PathSetPositionToPoint(CaveRuntime *rt, s32 index);
 void PathSetupEX(CaveRuntime *rt, s32 arg1);
 void MovementAddGobj(CaveRuntime *rt);
@@ -283,7 +286,7 @@ void CobjRemoveBulletCollisionBoxGobj(CaveRuntime *rt);
 void CobjRemoveCollisionBoxGobj(CaveRuntime *rt);
 void CollisionGobjBasicInit(CaveRuntime *rt, s32 a, s32 b, s32 c, s32 d, s32 e);
 /* cave passes no movement vector ($a3 is left unset) */
-void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR32 *pos);
+void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR *pos);
 void LevelCreateGOBJ(s16 id, s32 hmd); /* init.ovl */
 
 /* Start a chain of falling objects, each one later than the previous. */
@@ -469,7 +472,7 @@ static void SiloLaunchEffects(void) {
         if (type == CAVE_TYPE_LAUNCH_FIRE) {
             gameObjectsInfo[i].runtime->flags23 &= ~GOBJ_DESTROYED;
             gameObjectsInfo[i].runtime->flags23 |= GOBJ_ALWAYS_ACTIVE;
-            GSActivateGameObject(gameObjectsInfo[i].runtime, *gCamera, 0);
+            GSActivateGameObject(gameObjectsInfo[i].runtime, gCamera->display, 0);
         }
         if (type == CAVE_TYPE_LAUNCH_SMOKE) {
             gameObjectsInfo[i].runtime->flags23 |= GOBJ_DESTROYED;
@@ -503,7 +506,7 @@ static void SiloFadeEffects(s32 unused) {
 
 void SiloMissileStart(s16 id) {
     CaveRuntime *rt;
-    VECTOR32 pos;
+    VECTOR pos;
 
     rt = (CaveRuntime *)gameObjectsInfo[id].runtime;
     rt->flags0 |= GOBJ_MOVING;
@@ -516,14 +519,14 @@ void SiloMissileStart(s16 id) {
 }
 
 
-static const VECTOR32 missileClimbVel = { 0, 0x100, 0, 0 }; /* missile climb per tick */
+static const VECTOR missileClimbVel = { 0, 0x100, 0, 0 }; /* missile climb per tick */
 
 void SiloMissileAction(CaveRuntime *rt) {
-    VECTOR32 pos;
+    VECTOR pos;
 
-    pos.vx = rt->anim->frame->pos.vx;
-    pos.vy = rt->anim->frame->pos.vy;
-    pos.vz = rt->anim->frame->pos.vz;
+    pos.vx = rt->anim->frame->matrix.t[0];
+    pos.vy = rt->anim->frame->matrix.t[1];
+    pos.vz = rt->anim->frame->matrix.t[2];
     pos.vy = -pos.vy;
     if (!(gExeTick & 3)) {
         pos.vy -= 0x20;
@@ -547,7 +550,7 @@ void SiloMissileAction(CaveRuntime *rt) {
 
 /* Missile launch: anyone still under it burns, then the countdown starts. */
 static void SiloMissileLaunch(void) {
-    VECTOR32 pos;
+    VECTOR pos;
     s32 burned;
     GameObjectHealth *health;
 
@@ -609,7 +612,7 @@ static void SiloBossCamDone(void) {
 }
 
 static void SiloDestroyedCallback(s16 id) {
-    VECTOR32 pos; /* never filled in */
+    VECTOR pos; /* never filled in */
     GameObjectHealth *health;
 
     if (id == gLevelSpecificNpcID2 && !gDeviceDetonated) {
@@ -805,7 +808,7 @@ void iSiloInit(void) {
                 silo = &gameObjectsInfo[(s16)i];
             }
         } else if (type == CAVE_TYPE_SILO_LIFT) {
-            VECTOR32 pos;
+            VECTOR pos;
 
             rt = (CaveRuntime *)gameObjectsInfo[i].runtime;
             PathGetPoint(rt, PathGetNumPoints(rt) - 1, &pos);
@@ -861,8 +864,8 @@ static inline u8 FallingLanded(CaveMoveInfo *move) {
 }
 
 void FALLINGObjDispatch(SysMsg *msg) {
-    VECTOR32 pt;
-    VECTOR32 pos;
+    VECTOR pt;
+    VECTOR pos;
     CaveRuntime *rt;
     CaveRuntime *other;
     CaveMoveInfo *move;
@@ -896,18 +899,18 @@ void FALLINGObjDispatch(SysMsg *msg) {
                     PathSetPositionToPoint(rt, 1);
                     done = 1;
                     if (++fallingLanded & 4) {
-                        pos.vx = rt->anim->frame->pos.vx;
-                        pos.vy = rt->anim->frame->pos.vy;
-                        pos.vz = rt->anim->frame->pos.vz;
+                        pos.vx = rt->anim->frame->matrix.t[0];
+                        pos.vy = rt->anim->frame->matrix.t[1];
+                        pos.vz = rt->anim->frame->matrix.t[2];
                         pos.vy = -pos.vy;
                         ParticleSmoke(-1, &pos, gExploDir, 0x1000, 1);
                     }
                     if (fallingTriggered == fallingLanded) {
-                        pos.vx = rt->anim->frame->pos.vx;
-                        pos.vy = rt->anim->frame->pos.vy;
+                        pos.vx = rt->anim->frame->matrix.t[0];
+                        pos.vy = rt->anim->frame->matrix.t[1];
                         fallingLanded = 0;
                         fallingTriggered = 1;
-                        pos.vz = rt->anim->frame->pos.vz;
+                        pos.vz = rt->anim->frame->matrix.t[2];
                         pos.vy = -pos.vy;
                         ParticleSmoke(-1, &pos, gExploDir, 0x1000, 1);
                         GameCameraShakeStop(&fallingShake);

@@ -3,32 +3,13 @@
 
 #include "common.h"
 #include "gobj.h"
-
-/* Display-side camera owned by the EGS display code (egsdisp.c's gCameraArray entry,
- * 0xF4 bytes); only the head is used here. */
-typedef struct EGSCamera {
-    /* 0x00 */ EGSFrame *frame;
-    /* 0x04 */ u16 projection; /* projection distance */
-    /* 0x06 */ u16 flags;      /* EGS_CAMERA_* */
-    /* 0x08 */ u8 priority;
-    /* 0x09 */ u8 index;
-    /* 0x0A */ u8 otShift;
-    /* 0x0B */ u8 unk0B;
-    /* 0x0C */ void *region;
-    /* 0x10 */ u8 bgColor[3];
-    /* 0x13 */ u8 unk13;
-    /* 0x14 */ s32 id;
-} EGSCamera;
-
-/* EGSCamera.flags */
-#define EGS_CAMERA_DISPLAYED 1
-#define EGS_CAMERA_GAME 8
+#include "egsdisp.h"
 
 /* A value with its per-frame velocity and acceleration (0x30 bytes). */
 typedef struct CameraMotion {
-    /* 0x00 */ VECTOR32 value;
-    /* 0x10 */ VECTOR32 vel;
-    /* 0x20 */ VECTOR32 accel;
+    /* 0x00 */ VECTOR value;
+    /* 0x10 */ VECTOR vel;
+    /* 0x20 */ VECTOR accel;
 } CameraMotion;
 
 /* A frame the camera tracks: its own, the lead frame or the watch frame (0x8C bytes). */
@@ -36,8 +17,8 @@ typedef struct CameraFrameInfo {
     /* 0x00 */ EGSFrame *frame;
     /* 0x04 */ CameraMotion pos;
     /* 0x34 */ CameraMotion angle;
-    /* 0x64 */ VECTOR32 orientation;
-    /* 0x74 */ VECTOR32 offset; /* tracked point, in the frame's space */
+    /* 0x64 */ VECTOR orientation;
+    /* 0x74 */ VECTOR offset; /* tracked point, in the frame's space */
     /* 0x84 */ EGSFrame *parent;
     /* 0x88 */ u8 unused88[4];
 } CameraFrameInfo; /* size 0x8C */
@@ -61,9 +42,9 @@ typedef struct CameraFrameInfo {
 
 /* How fast a value may follow its goal, per component (0x30 bytes). */
 typedef struct CameraSpringParams {
-    /* 0x00 */ VECTOR32 maxVel;
-    /* 0x10 */ VECTOR32 maxAccel;
-    /* 0x20 */ VECTOR32 gain;
+    /* 0x00 */ VECTOR maxVel;
+    /* 0x10 */ VECTOR maxAccel;
+    /* 0x20 */ VECTOR gain;
 } CameraSpringParams;
 
 struct CameraModeParams;
@@ -72,9 +53,9 @@ struct CameraModeParams;
 typedef struct CameraAccess {
     /* 0x00 */ EGSFrame *frame; /* frame/parent fields; camera's own frame on entry */
     /* 0x04 */ EGSFrame **framePtr;
-    /* 0x08 */ VECTOR32 vec;
-    /* 0x18 */ VECTOR32 *src; /* vector fields: the field read */
-    /* 0x1C */ VECTOR32 mask; /* which components of vec to write (1) */
+    /* 0x08 */ VECTOR vec;
+    /* 0x18 */ VECTOR *src; /* vector fields: the field read */
+    /* 0x1C */ VECTOR mask; /* which components of vec to write (1) */
     /* 0x2C */ u8 apply;      /* setting a goal: also make it the held goal */
     /* 0x2D */ u8 pad2D[3];
     /* 0x30 */ struct CameraModeParams *params; /* current mode's parameters */
@@ -94,18 +75,18 @@ typedef struct CameraMoveInfo {
     /* 0x004 */ s32 type;       /* CAMERA_VALUE_* */
     /* 0x008 */ s32 springMode; /* CAMERA_SPRING_* */
     /* 0x00C */ CameraMotion current;
-    /* 0x03C */ VECTOR32 goal;
-    /* 0x04C */ VECTOR32 heldGoal;
+    /* 0x03C */ VECTOR goal;
+    /* 0x04C */ VECTOR heldGoal;
     /* 0x05C */ CameraMotion goalMotion;
     /* 0x08C */ s32 goalSet[3]; /* per component: goal written this frame */
     /* 0x098 */ u8 pad098[4];
-    /* 0x09C */ VECTOR32 min;
-    /* 0x0AC */ VECTOR32 max;
-    /* 0x0BC */ VECTOR32 nextMin;
-    /* 0x0CC */ VECTOR32 nextMax;
+    /* 0x09C */ VECTOR min;
+    /* 0x0AC */ VECTOR max;
+    /* 0x0BC */ VECTOR nextMin;
+    /* 0x0CC */ VECTOR nextMax;
     /* 0x0DC */ CameraSpringParams spring;
     /* 0x10C */ CameraSpringParams nextSpring;
-    /* 0x13C */ VECTOR32 *origin;   /* goal is relative to this */
+    /* 0x13C */ VECTOR *origin;   /* goal is relative to this */
     /* 0x140 */ EGSFrame **frameRef; /* goal is in this frame's space */
 } CameraMoveInfo; /* size 0x144 */
 
@@ -140,6 +121,20 @@ typedef struct CameraMoveInfo {
 #define CAMERA_MOVE_VIEW_ANGLE 7 /* view angle relative to the watch frame; vx is the pitch */
 #define CAMERA_MOVE_FOV 8        /* projection angle */
 #define CAMERA_MOVE_MAX 9
+
+/* Read a move's goal / current value: a CAMERA_VALUE_SCALAR move only keeps vx. */
+#define CAMERA_MOVE_GOAL(m, out)               \
+    if ((m).type == CAMERA_VALUE_SCALAR) {     \
+        (out).vx = (m).goal.vx;                \
+    } else {                                   \
+        (out) = (m).goal;                      \
+    }
+#define CAMERA_MOVE_CURRENT(m, out)            \
+    if ((m).type == CAMERA_VALUE_SCALAR) {     \
+        (out).vx = (m).current.value.vx;       \
+    } else {                                   \
+        (out) = (m).current.value;             \
+    }
 
 struct Camera;
 
@@ -185,7 +180,7 @@ typedef struct Camera {
 extern Camera *gCameraList[CAMERA_COUNT];
 
 void SYSCameraInit(void);
-u8 CameraInit(Camera *cam, EGSCamera *display, VECTOR32 *pos, VECTOR32 *angle, s32 fov, void *region,
+u8 CameraInit(Camera *cam, EGSCamera *display, VECTOR *pos, VECTOR *angle, s32 fov, void *region,
               u8 priority, s32 unused, CameraModeFuncs *funcs, CameraModeParams *params, u8 activate, u8 show);
 u8 CameraActivate(Camera *cam, u8 on);
 u8 CameraDisplay(Camera *cam, u8 on);
@@ -194,10 +189,10 @@ u8 CameraGetDisplay(Camera *cam, EGSCamera **out);
 u8 CameraSetDisplayRegion(Camera *cam, void *region);
 u8 CameraSetDisplayPriority(Camera *cam, u8 priority);
 u8 CameraSetMode(Camera *cam, CameraModeFuncs *funcs, CameraModeParams *params);
-void CameraSetLeadFrame(Camera *cam, EGSFrame *frame, VECTOR32 *offset);
-void CameraSetWatchFrame(Camera *cam, EGSFrame *frame, VECTOR32 *offset);
-void CameraSetLeadFrameOffset(Camera *cam, VECTOR32 *offset);
-void CameraSetWatchFrameOffset(Camera *cam, VECTOR32 *offset);
+void CameraSetLeadFrame(Camera *cam, EGSFrame *frame, VECTOR *offset);
+void CameraSetWatchFrame(Camera *cam, EGSFrame *frame, VECTOR *offset);
+void CameraSetLeadFrameOffset(Camera *cam, VECTOR *offset);
+void CameraSetWatchFrameOffset(Camera *cam, VECTOR *offset);
 u8 CameraSetParent(Camera *cam, Camera *parent);
 u8 CameraAccessMoveInfo(Camera *cam, s32 op, s32 index, s32 field);
 u8 CameraAccessFrameInfo(Camera *cam, s32 op, s32 which, s32 field);

@@ -42,6 +42,7 @@
 #define GAMECAM_SCRIPT_ORBIT 9  /* circle the primary */
 
 /* Defined in gamecam.c */
+extern struct Camera *gCamera; /* the game camera */
 u8 GameCameraCheckMode(s32 mode);
 void GameCameraCurrentModeGetDefaultDistance(s32 *out);
 s32 GameCameraGetAction(void);

@@ -1,3 +1,4 @@
+#define SAVE_C /* defines gContinueLevel (system.h) */
 #include "common.h"
 #include "onevector.h"
 #include "game.h"
@@ -112,16 +113,10 @@ typedef struct GameObjectWeaponInfo {
 
 #define GOBJ_WEAPON_INFO(id) ((GameObjectWeaponInfo *)&gameObjectsInfo[id])
 
-/* system.h's SysInfo; that header's gContinueLevel[] clashes with the definition here */
-typedef struct SysInfo {
-    /* 0x00 */ s16 level;
-} SysInfo;
-
 /* .bss */
 static SaveData mSaveData;     /* gSaveData */
 static ContinueData mContinueData; /* gContinueData */
 extern PlayerSave mSOLState;
-extern SysInfo gSysInfo;
 extern WeaponSlot gWeaponState[WEAPON_SLOTS];
 extern WeaponDesc D_80105F58[];
 extern GameObjectRuntime *gObjPlayer;
@@ -141,7 +136,6 @@ void WeaponSelect(GameObjectRuntime *obj, s32 weapon, s32 arg2);
 void WeaponReplace(GameObjectRuntime *obj);
 void PlayerCASInit(GameObjectRuntime *obj, s32 cas);
 void JoystickSetFlightControls(s32 on);
-s32 SysSoundGetMasterVolume(s32 channel);
 void SysSoundSetMasterVolume(s32 channel, s32 vol);
 void SysChangeLevel(u32 level);
 
@@ -318,11 +312,11 @@ void SaveStoreContinue(void) {
 #line 311
     ASSERT(gNPCGeneratorCount < SAVE_GENERATOR_MAX);
     gLevData->sector = mContinueData.sector = gGabeSector;
-    mContinueData.orient[0] = gObjPlayer->anim->frame->m[0][2];
-    mContinueData.orient[1] = gObjPlayer->anim->frame->m[1][2];
-    mContinueData.orient[2] = gObjPlayer->anim->frame->m[2][2];
+    mContinueData.orient[0] = gObjPlayer->anim->frame->matrix.m[0][2];
+    mContinueData.orient[1] = gObjPlayer->anim->frame->matrix.m[1][2];
+    mContinueData.orient[2] = gObjPlayer->anim->frame->matrix.m[2][2];
     mContinueData.orient[1] = -mContinueData.orient[1];
-    *(VECTOR32 *)mContinueData.position = gObjPlayer->move->pos;
+    *(VECTOR *)mContinueData.position = gObjPlayer->move->pos;
     mContinueData.position[1] = FriendlyGobjGetReferenceY(gObjPlayer, 1) + 0x69;
 #line 325
     ASSERT(gObjectives != NULL);
@@ -349,7 +343,7 @@ void SaveStoreContinue(void) {
                 BITARRAY_CLEAR(mContinueData.objAlive, i);
             }
         }
-        SysPostMessage(SYS_MSG_OBJ_SAVE, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, i, (s32)&entry->data1, (s32)&entry->data0, 0, 0);
+        SysPostMessage(MSG_SAVE_STATE, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, i, (s32)&entry->data1, (s32)&entry->data0, 0, 0);
         if (entry->data0 != 0 || entry->data1 != 0) {
             saved++;
             entry->id = i;
@@ -422,10 +416,10 @@ s32 SaveRestoreContinue(void) {
         if (entry->id == i) {
 #line 500
             ASSERT(saved < mContinueData.savedObjCount);
-            SysPostMessage(SYS_MSG_OBJ_RESTORE, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, entry->id, (s32)&entry->data1, (s32)&entry->data0, 0, 0);
+            SysPostMessage(MSG_RESTORE_STATE, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, entry->id, (s32)&entry->data1, (s32)&entry->data0, 0, 0);
             saved++;
         } else {
-            SysPostMessage(SYS_MSG_OBJ_RESTORE, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, i, (s32)&dummy, (s32)&dummy, 0, 0);
+            SysPostMessage(MSG_RESTORE_STATE, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, i, (s32)&dummy, (s32)&dummy, 0, 0);
         }
     }
     for (i = 0; i < gNPCGeneratorCount; i++) {

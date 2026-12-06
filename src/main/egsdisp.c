@@ -1,4 +1,5 @@
 #include "common.h"
+#include "egsmisc.h"
 #include "game.h"
 #include "egsframe.h"
 #include "scratch.h"
@@ -11,64 +12,6 @@
 #include "terrain.h"
 
 /* egsdisp.c's data is defined before the first function */
-
-typedef struct EGSListNode {
-    /* 0x00 */ void *data;
-    /* 0x04 */ struct EGSListNode *prev;
-    /* 0x08 */ struct EGSListNode *next;
-} EGSListNode;
-
-typedef struct GsOT {
-    u32 length;
-    void *org;
-    u32 offset;
-    u32 point;
-    void *tag;
-} GsOT; /* size 0x14 */
-
-typedef struct GsCOORDINATE2 {
-    /* 0x00 */ u32 flg;
-    /* 0x04 */ MATRIX coord;
-    /* 0x24 */ MATRIX workm;
-    /* 0x44 */ void *param;
-    /* 0x48 */ struct GsCOORDINATE2 *super;
-    /* 0x4C */ struct GsCOORDINATE2 *sub;
-} GsCOORDINATE2; /* size 0x50 */
-
-/* Display camera (gCameraArray, 0xF4 bytes). */
-typedef struct EGSCamera {
-    /* 0x00 */ EGSFrame *frame;
-    /* 0x04 */ u16 projection;
-    /* 0x06 */ u16 flags; /* 1: displayed, 2: movie, 4: text over movies, 8: game camera */
-    /* 0x08 */ u8 priority;
-    /* 0x09 */ u8 index;
-    /* 0x0A */ u8 otShift;
-    /* 0x0B */ u8 unk0B;
-    /* 0x0C */ void *region;
-    /* 0x10 */ u8 bgColor[3];
-    /* 0x13 */ u8 unk13;
-    /* 0x14 */ s32 id;
-    /* 0x18 */ GsCOORDINATE2 coord;
-    /* 0x68 */ MATRIX view;
-    /* 0x88 */ GsCOORDINATE2 *viewCoord;
-    /* 0x8C */ EGSListNode *anims;
-    /* 0x90 */ EGSListNode *sprites;
-    /* 0x94 */ EGSListNode *glines;
-    /* 0x98 */ EGSListNode *polys;
-    /* 0x9C */ void *refAnim;
-    /* 0xA0 */ u16 polysSorted;
-    /* 0xA2 */ u16 unkA2;
-    /* 0xA4 */ u8 unkA4[0x3C];
-    /* 0xE0 */ u8 ambient[3];
-    /* 0xE3 */ u8 unkE3;
-    /* 0xE4 */ s16 fogNear;
-    /* 0xE6 */ u8 unkE6[2];
-    /* 0xE8 */ s32 fogFar;
-    /* 0xEC */ u8 fogColor[3];
-    /* 0xEF */ u8 unkEF;
-    /* 0xF0 */ u8 fogOn;
-    /* 0xF1 */ u8 unkF1[3];
-} EGSCamera; /* size 0xF4 */
 
 /* Point light source (0x2C bytes; gPointSourceArray holds per-frame copies). */
 typedef struct EGSPointSource {
@@ -159,10 +102,6 @@ typedef struct DR_MODE {
     /* 0x00 */ u32 tag;
     /* 0x04 */ u32 code[2];
 } DR_MODE;
-
-typedef struct RECT {
-    s16 x, y, w, h;
-} RECT;
 
 /* Sector description of a level model. */
 typedef struct EGSSectorInfo {
@@ -261,16 +200,6 @@ typedef struct BillboardAnim {
 
 #define POLY_W(p, o) (*(s32 *)((p) + (o)))
 #define POLY_H(p, o) (*(u16 *)((p) + (o)))
-
-typedef struct GsIMAGE {
-    /* 0x00 */ u32 pmode;
-    /* 0x04 */ s16 px, py;
-    /* 0x08 */ u16 pw, ph;
-    /* 0x0C */ u32 *pixel;
-    /* 0x10 */ s16 cx, cy;
-    /* 0x14 */ u16 cw, ch;
-    /* 0x18 */ u32 *clut;
-} GsIMAGE;
 
 typedef struct EGSTexture {
     /* 0x00 */ u32 *tim;

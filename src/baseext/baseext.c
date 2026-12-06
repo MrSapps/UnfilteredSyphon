@@ -11,6 +11,8 @@ static const char mEmptyString[] = "";
 #include "joystick.h"
 #include "particle.h"
 #include "save.h"
+#include "camera.h"
+#include "gamecam.h"
 
 /*
  * baseext.ovl holds the level code for BASEEXT, BASEEXT2 and BUNKER (iBaseextInit,
@@ -377,11 +379,6 @@ typedef struct BaseextFlashlight {
     /* 0x1C */ s32 color; /* 0xBBGGRR */
 } BaseextFlashlight;
 
-typedef struct BaseextCamera {
-    /* 0x00 */ u8 unk00[0x8C];
-    /* 0x8C */ EGSListNode *objects; /* BaseextDisplayObj in view */
-} BaseextCamera;
-
 typedef struct BaseextDisplayObj {
     /* 0x00 */ u8 unk00[0x14];
     /* 0x14 */ u16 id; /* low 10 bits object id, 0x2000 = game object */
@@ -391,7 +388,7 @@ s32 PathGetNumPoints(GameObjectRuntime *rt);
 u8 PathObjectIsAtPoint(GameObjectRuntime *rt, s32 point);
 void PathHandleEx(void *rt, void *scale, s32 b, s32 c, s32 d, s32 e, u8 *done);
 void PathSetupEX(LightRuntime *rt, s32 arg1);
-void PathGetPoint(LightRuntime *rt, s32 index, VECTOR32 *out);
+void PathGetPoint(LightRuntime *rt, s32 index, VECTOR *out);
 u8 UseObjectAlreadyInList(s16 id);
 void MovementAddGobj(LightRuntime *rt);
 void MovementRemoveGobj(LightRuntime *rt);
@@ -403,7 +400,7 @@ void CobjRemoveBulletCollisionBoxGobj(LightRuntime *rt);
 void TargetInitGobj(LightRuntime *rt, void *profile, s32 a, s32 b);
 void EGSAnimHideDetailDef(BaseextAnim *anim);
 void EGSAnimShowDetailDef(BaseextAnim *anim);
-void EGSFrameLookAtPoint(EGSFrame *frame, s32 arg1, VECTOR32 *point, s32 arg3);
+void EGSFrameLookAtPoint(EGSFrame *frame, s32 arg1, VECTOR *point, s32 arg3);
 BaseextTexAnim *EGSDisplayInitTextureAnimation(void *a, void *b, s32 c, s32 d, s32 e);
 void EGSDisplayFlashlightInit(BaseextFlashlight *light);
 void EGSDisplayFlashlightParams(BaseextFlashlight *light, s32 a, s32 b, s32 c);
@@ -439,7 +436,7 @@ static void BaseextDamagedCallback(s16 id, s16 by) {
 }
 
 void iBaseextDetonateExplosives(GameObjectRuntime *rt) {
-    VECTOR32 pos; /* never filled in */
+    VECTOR pos; /* never filled in */
     GameObjectHealth *health;
 
     ObjectBigExplosionFX(rt->id, &pos, 0x1000, 5, 10);
@@ -871,7 +868,7 @@ static void Baseext2CountdownExpired(void) {
     GameObjectRuntime *rt;
 
     if (!gDeviceDetonated) {
-        for (node = ((BaseextCamera *)*gCamera)->objects; node != NULL; node = node->next) {
+        for (node = gCamera->display->anims; node != NULL; node = node->next) {
             id = ((BaseextDisplayObj *)node->data)->id;
             if ((id & 0x2000) && (id &= 0x3FF) != GOBJ_ID_666 &&
                 gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == BASEEXT_TYPE_CHARGE) {
@@ -974,7 +971,7 @@ static void BunkerDamagedCallback(s16 id, s16 by) {
 
 /* A missile was destroyed: the warhead takes out the bunker. */
 static void BunkerDestroyedCallback(s16 id) {
-    VECTOR32 pos; /* never filled in */
+    VECTOR pos; /* never filled in */
 
     if (id != GOBJ_ID_666 && gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == BASEEXT_TYPE_MISSILE) {
         if (SysSoundIsXAPlaying()) {
@@ -1129,7 +1126,7 @@ static void AlertLightInitFlashlight(LightRuntime *rt, BaseextFlashlight *light)
 
 /* Switch on: start spinning. */
 static void AlertLightStart(LightRuntime *rt) {
-    VECTOR32 spin;
+    VECTOR spin;
 
     MovementAddGobj(rt);
     spin.vz = 0;
@@ -1214,7 +1211,7 @@ void SPOTLIGHTObjDispatch(SysMsg *msg) {
     BaseextFlashlight *light;
     EGSFrame *frame;
     MoveInfo *move;
-    VECTOR32 saved;
+    VECTOR saved;
     u8 done;
     s32 timer;
 
@@ -1226,25 +1223,25 @@ void SPOTLIGHTObjDispatch(SysMsg *msg) {
             (timer = LIGHT_TIMER(rt) - 1, LIGHT_SET_TIMER(rt, timer), LIGHT_TIMER(rt) != 0)) {
             frame = rt->anim->frame;
             move = rt->move;
-            saved.vx = frame->pos.vx;
-            saved.vy = frame->pos.vy;
-            saved.vz = frame->pos.vz;
-            frame->pos.vx = move->pos.vx;
-            frame->pos.vy = move->pos.vy;
-            frame->pos.vz = move->pos.vz;
+            saved.vx = frame->matrix.t[0];
+            saved.vy = frame->matrix.t[1];
+            saved.vz = frame->matrix.t[2];
+            frame->matrix.t[0] = move->pos.vx;
+            frame->matrix.t[1] = move->pos.vy;
+            frame->matrix.t[2] = move->pos.vz;
             PathHandleEx(rt, gObjPathScaleVector, 1, 0, -1, -1, &done);
-            frame->pos.vx += rt->move->pendingMove.vx;
-            frame->pos.vy += rt->move->pendingMove.vy;
-            frame->pos.vz += rt->move->pendingMove.vz;
+            frame->matrix.t[0] += rt->move->pendingMove.vx;
+            frame->matrix.t[1] += rt->move->pendingMove.vy;
+            frame->matrix.t[2] += rt->move->pendingMove.vz;
             rt->move->pendingMove.vx = 0;
             rt->move->pendingMove.vy = 0;
             rt->move->pendingMove.vz = 0;
-            rt->move->pos.vx = frame->pos.vx;
-            rt->move->pos.vy = frame->pos.vy;
-            rt->move->pos.vz = frame->pos.vz;
-            frame->pos.vx = saved.vx;
-            frame->pos.vy = saved.vy;
-            frame->pos.vz = saved.vz;
+            rt->move->pos.vx = frame->matrix.t[0];
+            rt->move->pos.vy = frame->matrix.t[1];
+            rt->move->pos.vz = frame->matrix.t[2];
+            frame->matrix.t[0] = saved.vx;
+            frame->matrix.t[1] = saved.vy;
+            frame->matrix.t[2] = saved.vz;
             EGSFrameLookAtPoint(frame, 0, &move->pos, 0);
             if (rt->flags0 & GOBJ_ACTIVE) {
                 SysPostMessage(MSG_UPDATE, 4, rt->id, rt->id, 0, 0, 0, 0);

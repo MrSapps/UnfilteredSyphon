@@ -3,16 +3,9 @@
 
 #include "common.h"
 
-/* Per-level table of placed game objects (gameObjectsInfo[], 0x4C bytes each). */
-typedef struct GOBJ_MATRIX {
-    s16 m[3][3];
-    s16 pad;
-    s32 t[3];
-} GOBJ_MATRIX; /* layout of the PsyQ MATRIX */
-
 typedef struct GameObjectInfo {
     /* 0x00 */ s32 modelIndex; /* index into gameObjectsModelInfo */
-    /* 0x04 */ GOBJ_MATRIX matrix; /* placement; t[] is the start position */
+    /* 0x04 */ MATRIX matrix; /* placement; t[] is the start position */
     /* 0x24 */ u16 flags24;
     /* 0x26 */ u8 unk26[2];
     /* 0x28 */ s32 pathStart;
