@@ -340,23 +340,6 @@ typedef struct MenuStackEntry {
     u8 cursor;
 } MenuStackEntry;
 
-
-/* One displayed character / icon: a GsSPRITE plus two words (0x2C bytes, see text.c) */
-typedef struct TextChar {
-    /* 0x00 */ u32 attribute;
-    /* 0x04 */ s16 x, y;
-    /* 0x08 */ u16 w, h;
-    /* 0x0C */ u16 tpage;
-    /* 0x0E */ u8 u, v;
-    /* 0x10 */ s16 cx, cy;
-    /* 0x14 */ u8 r, g, b, pad17;
-    /* 0x18 */ s16 mx, my;
-    /* 0x1C */ s16 scalex, scaley;
-    /* 0x20 */ s32 rotate;
-    /* 0x24 */ s32 pri;         /* OT depth */
-    /* 0x28 */ EGSListNode *node; /* display list node, NULL while not displayed */
-} TextChar;
-
 /* What MenuOpen allocates from the display packet area: MenuChars, the work buffer
  * (WORK_BUFFER_SIZE), MenuPrims */
 typedef struct MenuChars {

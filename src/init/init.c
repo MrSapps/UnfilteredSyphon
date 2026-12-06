@@ -110,15 +110,12 @@ void TextSetStringIntensity(u16 str, s32 r, s32 g, s32 b);
 
 /* main.exe */
 extern u8 initOvlSize[]; /* linker constant: size of init.ovl */
-typedef struct EGSSprite {
-    u8 unk00[0x2C];
-} EGSSprite;
 
-extern EGSSprite *gInitHeap;
+extern TextChar *gInitHeap;
 u8 LevelGameObjectIsInvisibleClass(s16 id);
 u8 TextAddWindow(s32 x, s32 y, s32 w, s32 h);
 void TextSetWindowColor(u8 window, s32 r, s32 g, s32 b);
-u16 TextAddString(u8 window, char *str, s32 ticks, EGSSprite *sprites);
+u16 TextAddString(u8 window, char *str, s32 ticks, TextChar *sprites);
 s32 TextStringLength(u16 id, s32 arg1);
 void TextSpriteInitialize(void *buf, s32 count);
 int strlen(const char *);
@@ -608,7 +605,7 @@ static void LevelShowBriefing(void) {
     s32 i;
     s32 count;
     s32 len;
-    EGSSprite *sprites;
+    TextChar *sprites;
 
     InterfaceSetMode(IFACE_MODE_BRIEFING);
     gSpareTextWindow = TextAddWindow(-150, -100, 300, 200);
@@ -663,7 +660,7 @@ extern s16 gGabeSector;
 void LoadPlayerAnimations(s32 arg0, ...);
 void SetupSound(s32 arg0);
 void EGSFileOpenFog(char *path);
-u16 TextAddPersistentString(char *str, EGSSprite *sprites, s32 x, s32 y);
+u16 TextAddPersistentString(char *str, TextChar *sprites, s32 x, s32 y);
 u16 TextReplaceString(u16 id, char *str);
 void EGSDeviceCounterSetPeriodicCallback(void (*cb)(void), s32 period, s32 *id);
 void EGSDeviceCounterUnsetPeriodicCallback(s32 id);
@@ -691,7 +688,7 @@ void ENTEROverlay(SysMsg *msg) {
     s32 page;
     LevelLoadHeader *file;
     u8 reload;
-    EGSSprite *sprites;
+    TextChar *sprites;
 
     callback = 0;
     mode = msg->data[0];

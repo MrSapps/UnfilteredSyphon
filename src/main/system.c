@@ -77,7 +77,6 @@ static u8 mMovieVramPages[SYS_MOVIE_VRAM_PAGES] = { /* texture pages the movie d
 };
 
 #define TEXT_WINDOW_NONE 0xFF
-#define TEXT_CHAR_SIZE 0x2C /* sizeof(TextChar), text.c */
 #define DEBUG_TEXT_CHARS 20
 
 /* .sdata */
@@ -105,7 +104,7 @@ static u16 mDebugLoadString[4];  /* display load; only [0] is used, but the obje
 static ExeTickTimer mExeTickTimers[SYS_EXE_TICK_TIMER_MAX];
 static SysMsgQueue mSysMsgQueue;
 static SysMsgQueue mSysMsgQueueNext;
-static u8 mDebugTextChars[DEBUG_TEXT_CHARS][TEXT_CHAR_SIZE];
+static TextChar mDebugTextChars[DEBUG_TEXT_CHARS];
 
 /* commons this TU reaches through $gp */
 EGSListNode *exeTickTimerList;
@@ -295,10 +294,10 @@ void SysExecute(void) {
                 TextSpriteInitialize(mDebugTextChars, DEBUG_TEXT_CHARS);
                 xx = mDebugPlaceholderText;
                 mDebugSectorString = TextAddString(mDebugWindow, xx, -1, mDebugTextChars);
-                TextAddStringMulti(mDebugWindow, 2, noDmgText, -1, mDebugTextChars[16], mDebugFlagStrings);
+                TextAddStringMulti(mDebugWindow, 2, noDmgText, -1, &mDebugTextChars[16], mDebugFlagStrings);
                 TextSetStringIntensity(mDebugSectorString, 0xA0, 0x60, 0xA0);
                 TextSetStringIntensity(mDebugFlagStrings[1], 0x30, 0x60, 0xA0);
-                mDebugLoadString[0] = TextAddString(mDebugWindow, xx, -1, mDebugTextChars[21]); /* past the end */
+                mDebugLoadString[0] = TextAddString(mDebugWindow, xx, -1, &mDebugTextChars[21]); /* past the end */
                 mDebugFlagStrings[0] = TextReplaceString(mDebugFlagStrings[0], mBlankString);
                 TextSetStringIntensity(mDebugLoadString[0], 0xA0, 0x50, 0x30);
             }
