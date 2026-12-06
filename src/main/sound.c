@@ -162,20 +162,6 @@ s8 mExciteLevelModTable[11] = { 10, 6, 6, 6, 10, 0, 1, 25, 25, 75, 25 };
 #define D_80106AD5 mExciteLevelModTable[9]  /* excite: full threat */
 #define D_80106AD6 mExciteLevelModTable[10] /* excite: shooting bonus */
 
-#ifndef _PSYQ
-/* labels the asm functions use */
-__asm__(".set D_80106AD0, mExciteLevelModTable+4\n"
-        ".set D_80106AD1, mExciteLevelModTable+5\n"
-        ".set D_80106AD2, mExciteLevelModTable+6\n"
-        ".set D_80106AD3, mExciteLevelModTable+7\n"
-        ".set D_80106AD4, mExciteLevelModTable+8\n"
-        ".set D_80106AD5, mExciteLevelModTable+9\n"
-        ".set D_80106AD6, mExciteLevelModTable+10\n"
-        ".set D_8011EB30, D_8011EB08+0x28\n"
-        ".set D_8011EB34, D_8011EB08+0x2C\n"
-        ".set D_8011EB36, D_8011EB08+0x2E\n"
-        ".set D_8011EB38, D_8011EB08+0x30\n");
-#endif
 
 typedef struct SoundCamera {
     void **display; /* *display: the camera frame */

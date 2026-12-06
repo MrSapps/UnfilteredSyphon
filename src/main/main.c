@@ -48,11 +48,6 @@ static inline u32 PadBit(u8 *bits, s32 n) {
     return ((u32 *)bits)[word] & bit;
 }
 
-#ifndef _PSYQ
-/* lib_sn's __main walks an (empty) constructor list at the start of .rdata, which
- * splat names after MainLoop's jump table; label that address for the asm. */
-__asm__("\t.rdata\n\t.globl jtbl_80010000\njtbl_80010000:\n\t.text");
-#endif
 
 /* cc1 inserts the __main() constructor call itself */
 int main(void) {

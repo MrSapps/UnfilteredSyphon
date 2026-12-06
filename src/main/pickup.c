@@ -62,21 +62,11 @@ static s16 D_801101C4_pad2;
 static u8 D_801101C8;
 
 /* .bss */
-#ifdef _PSYQ
 /* separate .lcomms would be 16-aligned by aspsx 2.77: laid out by hand below */
 extern UseMsg D_80121978[USE_MSG_MAX];
 extern PickupPending D_80121990[PICKUP_PENDING_MAX];
 extern u16 D_801219B0[PICKUP_TAKEN_MSG_COUNT]; /* taken-message text ids */
 extern u8 D_801219E8[PICKUP_TAKEN_MSG_COUNT];  /* checksums of those messages */
-#else
-/* maspsx's 2.7x layout would 16-align the arrays; one block, named with .set below
- * (psylink 8-aligns save's .bss after it: the 4-byte gap is a splat piece) */
-static u8 D_80121978_bss[0x8C];
-extern UseMsg D_80121978[USE_MSG_MAX];
-extern PickupPending D_80121990[PICKUP_PENDING_MAX];
-extern u16 D_801219B0[PICKUP_TAKEN_MSG_COUNT];
-extern u8 D_801219E8[PICKUP_TAKEN_MSG_COUNT];
-#endif
 
 /* commons this TU reaches through $gp */
 u8 gDeviceDetonated;
@@ -209,18 +199,8 @@ void PickupInitData(void) {
     UseSetSwitchCallback(NULL);
 }
 
-#ifdef _PSYQ
 __asm__("\t.bss\nD_80121978:\t.space\t24\nD_80121990:\t.space\t32\n"
         "D_801219B0:\t.space\t56\nD_801219E8:\t.space\t27\n\t.text");
-#else
-__asm__(".set D_80121978, D_80121978_bss\n"
-        ".set D_80121990, D_80121978_bss+0x18\n"
-        ".set D_801219B0, D_80121978_bss+0x38\n"
-        ".set D_801219E8, D_80121978_bss+0x70\n"
-        /* snddrv's SoundSeqCallback indexes its own array from this
-         * folded address */
-        ".globl D_801101C8\n");
-#endif
 
 void SetNextTickAllowMsgLongText(u32 tick) {
     if (gNextTickAllowMsgLongText < tick) {

@@ -688,25 +688,13 @@ static DamageInitFlags D_8010FE68 = { 1, 1 }; /* deferred re-inits requested by 
 void *gOTStart = NULL;
 
 /* .bss */
-#ifdef _PSYQ
 extern TILE D_801225C8[2];     /* laid out by hand after EGSDisplayInit: as .lcomms */
 extern DR_MODE D_801225E8[2];  /* aspsx 2.77 would 16-align the draw areas */
 extern DR_AREA D_80122600[10]; /* per OT draw areas */
-#else
-static TILE D_801225C8[2];
-/* maspsx's 2.7x layout would 16-align the draw areas; one block, named with .set */
-static DR_MODE D_801225E8_bss[12];
-extern DR_MODE D_801225E8[2];
-extern DR_AREA D_80122600[10];
-#endif
 
 /* .data */
 VECTOR gFoo = { 0, -0xFFF, 0, 0 };
 
-#ifndef _PSYQ
-__asm__(".set D_801225E8, D_801225E8_bss\n"
-        ".set D_80122600, D_801225E8_bss+0x18\n");
-#endif
 
 /* hand-written: break 0, then returns through gEmergencyRA via $at */
 INCLUDE_ASM("asm/main/nonmatchings/egsdisp", EGSEmergencyBreak);
@@ -733,10 +721,8 @@ s32 EGSDisplayInit(void) {
     return 0;
 }
 
-#ifdef _PSYQ
 __asm__("\t.bss\nD_801225C8:\t.space\t32\nD_801225E8:\t.space\t24\n"
         "D_80122600:\t.space\t120\n\t.text"); /* + 40 unreferenced bytes, as the modern block */
-#endif
 
 s32 EGSDisplayAddMovie(EGSCamera *camera) {
     if (camera->flags & 2) {
@@ -3284,17 +3270,12 @@ void EGSDisplayResetOTs(void) {
  * an asm name it doesn't recognise ("dTicks+0+0"; GNU as expands that to lui/lw). Under ccpsx (aspsx
  * gp-converts any operand naming a symbol defined in this TU) the load is an inline asm lui/lw.
  */
-#ifdef _PSYQ
 static inline s32 DTicksLuiLw(void) {
     s32 v;
     __asm__("lui %0, 0x8011\n\tlw %0, -0x220(%0)" : "=r"(v));
     return v;
 }
 #define DT DTicksLuiLw()
-#else
-extern s32 dTicksNoGp[] __asm__("dTicks+0+0");
-#define DT dTicksNoGp[0]
-#endif
 #define POLY_SH(p, o) (*(s16 *)((p) + (o)))
 void BillboardAnimate(EGSAnim *anim) {
     BillboardAnim *ba = anim->unk18;

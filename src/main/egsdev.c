@@ -164,15 +164,8 @@ Callback *FindFreeCallback(void) {
 }
 
 /* .bss, laid out by hand: a separate .lcomm per array would be 16-aligned */
-#ifdef _PSYQ
 __asm__("\t.bss\nD_80122678:\t.space\t12\ngControllers:\t.space\t480\n"
         "D_80122864:\t.space\t68\nD_801228A8:\t.space\t400\n\t.text");
-#else
-static u8 D_80122678[0x3C0];
-__asm__(".set gControllers, D_80122678+0xC\n"
-        ".set D_80122864, D_80122678+0x1EC\n"
-        ".set D_801228A8, D_80122678+0x230\n");
-#endif
 
 void EGSDeviceRender(void) {
     volatile s32 *tick;

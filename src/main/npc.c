@@ -190,14 +190,7 @@ static u8 D_80110118;
 static void (*D_8011011C)();      /* interact entered range callback */
 static void (*D_80110120)();      /* interact exited range callback */
 static void (*D_80110124)();      /* interact other callback */
-#ifdef _PSYQ
 static u8 D_80110128[NPC_SLOTS];
-#else
-/* maspsx puts a stray nop before an indexed access to a small static (real aspsx does
- * not), so the modern build names the storage differently and aliases it below */
-static u8 D_80110128_[NPC_SLOTS];
-extern u8 D_80110128[];
-#endif
 static s32 D_80110130;
 static PathPoint *D_80110134;     /* current NPC's path */
 static s16 D_80110138; SBSS_PAD2(D_80110138_pad)
@@ -231,19 +224,10 @@ static VECTOR32 D_8011D230;       /* ... on screen */
 static TargetInfo D_8011D240[NPC_SLOTS];
 static MoveInfo D_8011D750[NPC_SLOTS];
 static NPCPathCtrl D_8011E1A0[NPC_SLOTS];
-#ifdef _PSYQ
 extern s32 D_8011E890[NPC_SLOTS]; /* laid out by hand below: as .lcomms, aspsx 2.77 */
 extern VECTOR32 D_8011E8A8;       /* player position as seen by NPCs (16-aligns them) */
 extern VECTOR32 D_8011E8B8;       /* current NPC's position (y up) */
 extern VECTOR32 D_8011E8C8;       /* LOS override position (pad is the active flag) */
-#else
-/* The vectors are only 8-aligned; maspsx's 2.7x layout would 16-align them, so the
- * modern build reserves them with D_8011E890 and names them with .set below. */
-static s32 D_8011E890[NPC_SLOTS + 12];
-extern VECTOR32 D_8011E8A8;
-extern VECTOR32 D_8011E8B8;
-extern VECTOR32 D_8011E8C8;
-#endif
 
 /* commons this TU reaches through $gp */
 u8 NPCEndActivationFlag;
@@ -519,19 +503,8 @@ static NPCXALines D_801067C0[11][6] = {
 };
 u8 bone[4][4] = { { 11, 9, 11, 13 }, { 5, 3, 5, 13 }, { 12, 10, 12, 14 }, { 6, 4, 6, 14 } }; /* fire bones */
 
-#ifdef _PSYQ
 __asm__("\t.bss\nD_8011E890:\t.space\t24\nD_8011E8A8:\t.space\t16\n"
         "D_8011E8B8:\t.space\t16\nD_8011E8C8:\t.space\t16\n\t.text");
-#else
-/* labels the asm functions use inside the vectors above */
-__asm__(".set D_80110128, D_80110128_\n"
-        ".set D_8011D1D4, D_8011D1D0+4\n"
-        ".set D_8011D1D8, D_8011D1D0+8\n"
-        ".set D_8011E8A8, D_8011E890+0x18\n"
-        ".set D_8011E8B8, D_8011E890+0x28\n"
-        ".set D_8011E8C8, D_8011E890+0x38\n"
-        ".set D_8011E8D4, D_8011E890+0x44\n");
-#endif
 
 /* Wake an NPC up: full awareness, and leave its path unless it is a stationary type */
 #define NPC_ALERT(obj, npc)                                                                 \

@@ -193,16 +193,8 @@ void func_80082C4C(void) {
 }
 
 /* .bss: as separate .lcomms aspsx 2.77 would 16-align the windows and lines */
-#ifdef _PSYQ
 __asm__("\t.bss\nD_8011FAB0:\t.space\t4400\nD_80120BE0:\t.space\t1400\n"
         "D_80121158:\t.space\t140\nD_801211E4:\t.space\t240\n\t.text");
-#else
-static u8 D_8011FAB0_bss[0x1824];
-__asm__(".set D_8011FAB0, D_8011FAB0_bss\n"
-        ".set D_80120BE0, D_8011FAB0_bss+0x1130\n"
-        ".set D_80121158, D_8011FAB0_bss+0x16A8\n"
-        ".set D_801211E4, D_8011FAB0_bss+0x1734\n");
-#endif
 
 /* Justify each line (run of glyphs with increasing x) of a string. */
 void func_80082CE8(TextString *text) {
@@ -246,7 +238,6 @@ void func_80082E70(TextString *text, s32 x, s32 y) {
     }
 }
 
-#ifdef _PSYQ
 /* aspsx turns `sltu rd,rs,-1` into one sltiu; the original has li $at,-1 + sltu */
 static inline s32 LtMaxU(u32 v) {
     s32 r;
@@ -254,9 +245,6 @@ static inline s32 LtMaxU(u32 v) {
     return r;
 }
 #define LT_MAXU(v) LtMaxU(v)
-#else
-#define LT_MAXU(v) ((v) < (u32)-1)
-#endif
 /* Only the endTick test differs: cc1 emits `sltu $2,$3,-1` for every spelling tried
  * ((u32)-1, 0xFFFFFFFFU, ~0U, <= 0xFFFFFFFE, ...) and maspsx --aspsx-version=2.77
  * (sltu_at=False for >= 2.60) passes it to GNU as as sltiu, while the original has

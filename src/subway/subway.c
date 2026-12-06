@@ -850,20 +850,6 @@ static void func_80142C7C(SubwayRuntime *rt, VECTOR32 *pos) {
     }
 }
 
-#ifndef _PSYQ
-/* labels inside the storage structs above (see the top of the file) */
-__asm__(".set D_80145608, D_80145604+0x4\n"
-        ".set D_80145708, D_801456F0+0x18\n"
-        ".set D_80145740, D_80145740_s\n"
-        ".set D_80145784, D_80145740_s+0x44\n"
-        ".set D_80145830, D_80145830_s\n"
-        ".set D_80145834, D_80145830_s+0x4\n"
-        ".set D_80145838, D_80145830_s+0x8\n"
-        ".set D_8014583C, D_80145830_s+0xC\n"
-        ".set D_80145850, D_80145830_s+0x20\n"
-        ".set D_80145854, D_80145830_s+0x24\n"
-        ".set D_80145858, D_80145830_s+0x28\n");
-#endif
 
 static void *func_80142D74(s16 id, s16 kind) {
     VECTOR32 pos;

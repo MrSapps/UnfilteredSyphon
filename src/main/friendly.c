@@ -204,10 +204,6 @@ static FaceCollect D_80106AEC = {
         { 7, 16, 17, (s32)0x80000001, -0x800, -0x1B, 0x50 },
     },
 };
-#ifndef _PSYQ
-/* D_80107740 (.foundCount) is an absolute symbol in config/main.syms.ld: lib_gte's
- * rcos reaches its table through the same folded %hi */
-#endif
 static void func_80088270();
 s32 FriendlyGobjGetReferenceY(Gobj *gobj, u8 useMove);
 s32 GobjCollideLoop(Gobj *gobj);

@@ -233,32 +233,6 @@ static JoyDirDefault D_80105B80[20] = { /* 4 per set */
 #define D_80105810 (D_801056C8.panTicks)
 #define D_80105814 (D_801056C8.runTicks)
 #define D_80105818 (D_801056C8.invertY)
-#ifndef _PSYQ
-/* INCLUDE_ASM functions address the fields through their splat labels */
-__asm__(
-        ".set D_801056CC, D_801056C8+0x4\n"
-        ".set D_801056D4, D_801056C8+0xC\n"
-        ".set D_801056D8, D_801056C8+0x10\n"
-        ".set D_801056D9, D_801056C8+0x11\n"
-        ".set D_801056E0, D_801056C8+0x18\n"
-        ".set D_801056E8, D_801056C8+0x20\n"
-        ".set D_801056F4, D_801056C8+0x2C\n"
-        ".set D_801056F5, D_801056C8+0x2D\n"
-        ".set D_801056F8, D_801056C8+0x30\n"
-        ".set D_801056FC, D_801056C8+0x34\n"
-        ".set D_80105700, D_801056C8+0x38\n"
-        ".set D_801057F4, D_801056C8+0x12C\n"
-        ".set D_801057F8, D_801056C8+0x130\n"
-        ".set D_801057FC, D_801056C8+0x134\n"
-        ".set D_80105800, D_801056C8+0x138\n"
-        ".set D_80105804, D_801056C8+0x13C\n"
-        ".set D_80105808, D_801056C8+0x140\n"
-        ".set D_8010580C, D_801056C8+0x144\n"
-        ".set D_80105810, D_801056C8+0x148\n"
-        ".set D_80105814, D_801056C8+0x14C\n"
-        ".set D_80105818, D_801056C8+0x150\n"
-        );
-#endif
 extern s32 gCASJoystickGobjID;
 
 void MovementGobjTeleport();

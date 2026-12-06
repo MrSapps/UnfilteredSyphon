@@ -25,11 +25,6 @@ static s32 D_80110170; /* cos 40 deg: side limits */
 static s32 D_80110174;
 static s32 D_80110178; /* cos 65 deg: front/back limits */
 static s32 D_8011017C;
-#ifndef _PSYQ
-/* snddrv's SoundSeqCallback indexes one of its own arrays from these
- * folded addresses, so the labels have to stay visible to it */
-__asm__(".globl D_80110170\n.globl D_80110178\n.globl D_80110180\n.globl D_80110184\n");
-#endif
 /* .data; the unreferenced list before the body bones is taken as this file's (it is
  * a bone list like the others) */
 static s32 D_801069E0[4] = { 11, 12, 14, 13 };

@@ -691,10 +691,6 @@ void iMenuVolumeMusicStop(void) {
     }
 }
 
-#ifndef _PSYQ
-/* addresses inside the data above that the asm functions use */
-__asm__(".set D_8013FE26, D_8013FE20+6\n");
-#endif
 
 s32 MapLocateSubway(s32 map, VECTOR32 *pos, u32 *out) {
     s32 ret = 0;

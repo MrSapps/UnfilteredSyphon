@@ -2273,16 +2273,7 @@ void KillAllEventsForSound(SoundBlock *block, s16 snd) {
     }
 }
 
-#ifndef _PSYQ
-/*
- * maspsx counts an indexed store to a .sbss array as gp-relative and puts a load-delay nop
- * before it; the original has lui/addu with no nop. Reach the array through an asm name
- * maspsx doesn't recognise (cf. dTicksNoGp in egsdisp.c).
- */
-extern u8 D_801101E0NoGp[] __asm__("D_801101E0+0+0");
-#else
 #define D_801101E0NoGp D_801101E0
-#endif
 
 /*
  * SEP mark callback: the marks embedded in the MIDI underscores form a small

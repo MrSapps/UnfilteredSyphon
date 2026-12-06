@@ -476,11 +476,6 @@ count:
     }
 }
 
-#ifndef _PSYQ
-/* INCLUDE_ASM functions still address these through their splat labels */
-__asm__(
-        ".set D_80115670, D_80115638+0x38\n");
-#endif
 
 void CASReset(s32 id) {
     GameObjectRuntime *rt;

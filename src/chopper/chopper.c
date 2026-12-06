@@ -600,36 +600,6 @@ static void func_80141C64(void) {
 
 static const s32 D_80141480 = 0xB;
 
-#ifndef _PSYQ
-/* labels inside the bss storage blocks (see the top of the file) */
-__asm__(".set D_80145578, D_80145578_s+0x0\n"
-        ".set D_801455A8, D_80145578_s+0x30\n"
-        ".set D_801455AE, D_80145578_s+0x36\n"
-        ".set D_801455C0, D_80145578_s+0x48\n"
-        ".set D_801455CC, D_80145578_s+0x54\n"
-        ".set D_801455D4, D_80145578_s+0x5C\n"
-        ".set D_801455DC, D_80145578_s+0x64\n"
-        ".set D_801455EC, D_80145578_s+0x74\n"
-        ".set D_801455FC, D_80145578_s+0x84\n"
-        ".set D_8014560C, D_80145578_s+0x94\n"
-        ".set D_8014561C, D_80145578_s+0xA4\n"
-        ".set D_80145620, D_80145578_s+0xA8\n"
-        ".set D_80145638, D_80145638_s+0x0\n"
-        ".set D_80145660, D_80145638_s+0x28\n"
-        ".set D_80145670, D_80145638_s+0x38\n"
-        ".set D_80145680, D_80145638_s+0x48\n"
-        ".set D_80145690, D_80145638_s+0x58\n"
-        ".set D_801456A0, D_80145638_s+0x68\n"
-        ".set D_801456B0, D_80145638_s+0x78\n"
-        ".set D_801456C0, D_80145638_s+0x88\n"
-        ".set D_801456D0, D_80145638_s+0x98\n"
-        ".set D_801456E0, D_80145638_s+0xA8\n"
-        ".set D_801456F0, D_80145638_s+0xB8\n"
-        ".set D_801456F4, D_80145638_s+0xBC\n"
-        ".set D_801456F0x, D_80145638_s+0xB8\n"
-        ".set D_80145700, D_80145638_s+0xC8\n"
-        ".set D_80145710, D_80145638_s+0xD8\n");
-#endif
 
 /* Written from the m2c output; the zero-initialised Vec4s live in .rodata (D_80141484). The
  * D_801456F0x/D_801457A4 aliases, sched barriers and register pins reproduce the original's

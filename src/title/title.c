@@ -176,11 +176,6 @@ static struct {
 extern TitlePolyF4 D_80144948[13];
 extern TitleLineF2 D_80144B1C[13][2];
 extern TitleLineF2 D_80144D8C[30];
-#ifndef _PSYQ
-__asm__(".set D_80144948, titleBss+0x28\n"
-        ".set D_80144B1C, titleBss+0x1FC\n"
-        ".set D_80144D8C, titleBss+0x46C\n");
-#endif
 #define D_8014505C (titleBss.highlight)
 
 /* commons: psylink lays them out after the .bss */

@@ -758,9 +758,6 @@ void iMuseum2Init(void) {
     gDefaultLevelDmgFX = 11;
 }
 
-#ifndef _PSYQ
-__asm__(".set D_80143F80, D_80143F80_s\n");
-#endif /* FIXME: aspsx has no equate here; under _PSYQ psylink resolves D_80143F80 */
 
 #define HALF(x) ((x) >= 0 ? (x) >> 1 : -(-(x) >> 1))
 
