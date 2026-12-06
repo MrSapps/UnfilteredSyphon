@@ -2096,8 +2096,6 @@ void KillAllEventsForSound(SoundBlock *block, s16 snd) {
     }
 }
 
-#define D_801101E0NoGp mMIDIRegs
-
 /*
  * SEP mark callback: the marks embedded in the MIDI underscores form a small
  * per-sequence script (conditions on the excite level / registers, channel
@@ -2179,7 +2177,7 @@ s32 SoundSeqCallback(s16 acc, s16 seq, s16 data) {
             break;
         case 1:
             if (mMarkSkip[seq] == 0) {
-                D_801101E0NoGp[mMarkOperand[seq]] = data;
+                mMIDIRegs[mMarkOperand[seq]] = data;
             } else if (mMarkSkip[seq] == 1) {
                 mMarkSkip[seq] = 0;
             }

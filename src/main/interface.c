@@ -2489,9 +2489,6 @@ u8 InterfaceModeNormalAnimate(u8 active) {
 }
 
 /* Sniper view frame: POLY_F4s (mScopePolys) and POLY_F3s (mScopeArrows). */
-#define mSniperPolys mScopePolys
-#define mSniperArrows mScopeArrows
-#define mSniperBars (&mScopePolys[8])
 #define XY32(x, y) (((x) & 0xFFFF) | ((y) << 16))
 #define XYB(x, y) (((y) << 16) | ((x) & 0xFFFF))
 
@@ -2530,14 +2527,14 @@ u8 InterfaceModeScopeAnimate(u8 active) {
         if (lvl < 0) {
             iDestroyDirectionSprites();
             for (i = 0; i < 2; i++) {
-                EGSDisplayDeletePoly(gInterfaceWindow, &mSniperArrows[i]);
+                EGSDisplayDeletePoly(gInterfaceWindow, &mScopeArrows[i]);
             }
             EGSDisplayDeleteSprite(gInterfaceWindow, SpriteGet(0x2D));
             for (i = 0; i < 26; i++) {
                 EGSDisplayDeletePoly(gInterfaceWindow, &mCursorLines[i]);
             }
             for (i = 0; i < 14; i++) {
-                EGSDisplayDeletePoly(gInterfaceWindow, &mSniperPolys[i]);
+                EGSDisplayDeletePoly(gInterfaceWindow, &mScopePolys[i]);
             }
             return 0;
         }
@@ -2558,16 +2555,16 @@ u8 InterfaceModeScopeAnimate(u8 active) {
             spr->node = EGSListAdd(&((EGSCamera *)gInterfaceWindow)->sprites, spr);
             InterfaceShowLines(mCursorLines, 26, 0x40FF40, 1);
             for (i = 0; i < 14; i++) {
-                mSniperPolys[i].color = 0x2840FF40;
+                mScopePolys[i].color = 0x2840FF40;
                 if (i >= 8) {
-                    SET_SEMI_TRANS(&mSniperPolys[i].tag);
+                    SET_SEMI_TRANS(&mScopePolys[i].tag);
                 } else {
-                    CLEAR_SEMI_TRANS(&mSniperPolys[i].tag);
+                    CLEAR_SEMI_TRANS(&mScopePolys[i].tag);
                 }
-                EGSDisplayAddPoly(gInterfaceWindow, &mSniperPolys[i]);
+                EGSDisplayAddPoly(gInterfaceWindow, &mScopePolys[i]);
             }
             for (i = 0; i < 2; i++) {
-                EGSDisplayAddPoly(gInterfaceWindow, &mSniperArrows[i]);
+                EGSDisplayAddPoly(gInterfaceWindow, &mScopeArrows[i]);
             }
             iSetupDirectionSprites(mRequestedMode);
         }
@@ -2640,7 +2637,7 @@ u8 InterfaceModeScopeAnimate(u8 active) {
                 y3 = 0;
             }
         }
-        p = &mSniperPolys[i * 2];
+        p = &mScopePolys[i * 2];
         p[0].xy[0] = p[1].xy[0] = XY32(x, y);
         p[0].xy[1] = p[1].xy[2] = XY32(x3, y3);
         p[1].xy[3] = XYB(x2, y3);
@@ -2653,30 +2650,30 @@ u8 InterfaceModeScopeAnimate(u8 active) {
         s32 top = mSniperViewTop + mSniperViewHeight;
         s32 m = mSniperViewMax;
 
-        mSniperBars[0].xy[0] = XY32(cx, top + 15);
-        mSniperBars[0].xy[1] = XY32(cx + w + 1, top + 15);
-        mSniperBars[0].xy[2] = XY32(cx, top + 16);
-        mSniperBars[0].xy[3] = XY32(cx + w + 1, top + 16);
-        mSniperBars[1].xy[0] = XY32(cx, top + 9);
-        mSniperBars[1].xy[1] = XY32(cx + 2, top + 9);
-        mSniperBars[1].xy[2] = XY32(cx, top + 15);
-        mSniperBars[1].xy[3] = XY32(cx + 2, top + 15);
-        mSniperBars[2].xy[0] = XY32(cx + w - 1, top + 9);
-        mSniperBars[2].xy[1] = XY32(cx + w + 1, top + 9);
-        mSniperBars[2].xy[2] = XY32(cx + w - 1, top + 15);
-        mSniperBars[2].xy[3] = XY32(cx + w + 1, top + 15);
-        mSniperBars[3].xy[0] = XY32(m - 19, cy);
-        mSniperBars[3].xy[1] = XY32(m - 17, cy);
-        mSniperBars[3].xy[2] = XY32(m - 19, cy + h + 1);
-        mSniperBars[3].xy[3] = XY32(m - 17, cy + h + 1);
-        mSniperBars[4].xy[0] = XY32(m - 17, cy);
-        mSniperBars[4].xy[1] = XY32(m - 10, cy);
-        mSniperBars[4].xy[2] = XY32(m - 17, cy + 1);
-        mSniperBars[4].xy[3] = XY32(m - 10, cy + 1);
-        mSniperBars[5].xy[0] = XY32(m - 17, cy + h);
-        mSniperBars[5].xy[1] = XY32(m - 10, cy + h);
-        mSniperBars[5].xy[2] = XY32(m - 17, cy + h + 1);
-        mSniperBars[5].xy[3] = XY32(m - 10, cy + h + 1);
+        mScopePolys[8].xy[0] = XY32(cx, top + 15);
+        mScopePolys[8].xy[1] = XY32(cx + w + 1, top + 15);
+        mScopePolys[8].xy[2] = XY32(cx, top + 16);
+        mScopePolys[8].xy[3] = XY32(cx + w + 1, top + 16);
+        mScopePolys[9].xy[0] = XY32(cx, top + 9);
+        mScopePolys[9].xy[1] = XY32(cx + 2, top + 9);
+        mScopePolys[9].xy[2] = XY32(cx, top + 15);
+        mScopePolys[9].xy[3] = XY32(cx + 2, top + 15);
+        mScopePolys[10].xy[0] = XY32(cx + w - 1, top + 9);
+        mScopePolys[10].xy[1] = XY32(cx + w + 1, top + 9);
+        mScopePolys[10].xy[2] = XY32(cx + w - 1, top + 15);
+        mScopePolys[10].xy[3] = XY32(cx + w + 1, top + 15);
+        mScopePolys[11].xy[0] = XY32(m - 19, cy);
+        mScopePolys[11].xy[1] = XY32(m - 17, cy);
+        mScopePolys[11].xy[2] = XY32(m - 19, cy + h + 1);
+        mScopePolys[11].xy[3] = XY32(m - 17, cy + h + 1);
+        mScopePolys[12].xy[0] = XY32(m - 17, cy);
+        mScopePolys[12].xy[1] = XY32(m - 10, cy);
+        mScopePolys[12].xy[2] = XY32(m - 17, cy + 1);
+        mScopePolys[12].xy[3] = XY32(m - 10, cy + 1);
+        mScopePolys[13].xy[0] = XY32(m - 17, cy + h);
+        mScopePolys[13].xy[1] = XY32(m - 10, cy + h);
+        mScopePolys[13].xy[2] = XY32(m - 17, cy + h + 1);
+        mScopePolys[13].xy[3] = XY32(m - 10, cy + h + 1);
     }
 
     /* cross hairs: long arms when the view is big enough, jittering otherwise */
@@ -2738,15 +2735,15 @@ u8 InterfaceModeScopeAnimate(u8 active) {
         s32 ax;
         s32 ay;
 
-        mSniperArrows[0].xy0 = XY32(mSniperViewMax - 17, 0);
-        mSniperArrows[1].xy0 = (top + 15) << 16;
+        mScopeArrows[0].xy0 = XY32(mSniperViewMax - 17, 0);
+        mScopeArrows[1].xy0 = (top + 15) << 16;
         ax = lvl * 9 / 12 - 17;
         ax += mSniperViewMax;
-        mSniperArrows[0].xy1 = XY32(ax, 3);
-        mSniperArrows[0].xy2 = XY32(ax, -3);
+        mScopeArrows[0].xy1 = XY32(ax, 3);
+        mScopeArrows[0].xy2 = XY32(ax, -3);
         ay = top - (lvl * 7 / 12 - 15);
-        mSniperArrows[1].xy1 = XY32(4, ay);
-        mSniperArrows[1].xy2 = XY32(-4, ay);
+        mScopeArrows[1].xy1 = XY32(4, ay);
+        mScopeArrows[1].xy2 = XY32(-4, ay);
     }
 
     iAnimateDirectionSprites(lvl);
@@ -2819,7 +2816,7 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
         {
             EGSPolyF3 *f3;
 
-            for (i = 0, f3 = mSniperArrows; i < 2; i++, f3++) {
+            for (i = 0, f3 = mScopeArrows; i < 2; i++, f3++) {
                 if (f3->node != 0) {
                     return mRequestedMode == IFACE_MODE_NIGHTVISION;
                 }
@@ -2837,7 +2834,7 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
         {
             EGSPolyF4 *q;
 
-            for (i = 0, q = mSniperPolys; i < 16; i++, q++) {
+            for (i = 0, q = mScopePolys; i < 16; i++, q++) {
                 if (q->node != 0) {
                     return mRequestedMode == IFACE_MODE_NIGHTVISION;
                 }
@@ -2853,13 +2850,13 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
         {
             iDestroyDirectionSprites();
             for (i = 0; i < 2; i++) {
-                EGSDisplayDeletePoly(gInterfaceWindow, &mSniperArrows[i]);
+                EGSDisplayDeletePoly(gInterfaceWindow, &mScopeArrows[i]);
             }
             for (i = 0; i < 18; i++) {
                 EGSDisplayDeletePoly(gInterfaceWindow, &mCursorLines[i]);
             }
             for (i = 0; i < 16; i++) {
-                EGSDisplayDeletePoly(gInterfaceWindow, &mSniperPolys[i]);
+                EGSDisplayDeletePoly(gInterfaceWindow, &mScopePolys[i]);
             }
             for (i = 0; i < 5; i++) {
                 EGSDisplayDeleteSprite(gInterfaceWindow, &spr[i]);
@@ -2898,14 +2895,14 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
             spr[i].node = EGSListAdd(&((EGSCamera *)gInterfaceWindow)->sprites, &spr[i]);
         }
         for (i = 0; i < 16; i++) {
-            mSniperPolys[i].color = 0x28106010;
-            SET_SEMI_TRANS(&mSniperPolys[i].tag);
-            EGSDisplayAddPoly(gInterfaceWindow, &mSniperPolys[i]);
+            mScopePolys[i].color = 0x28106010;
+            SET_SEMI_TRANS(&mScopePolys[i].tag);
+            EGSDisplayAddPoly(gInterfaceWindow, &mScopePolys[i]);
         }
         InterfaceShowLines(mCursorLines, 18, 0x106010, 1);
         for (i = 0; i < 2; i++) {
-            SET_SEMI_TRANS(&mSniperArrows[i].tag);
-            EGSDisplayAddPoly(gInterfaceWindow, &mSniperArrows[i]);
+            SET_SEMI_TRANS(&mScopeArrows[i].tag);
+            EGSDisplayAddPoly(gInterfaceWindow, &mScopeArrows[i]);
         }
         EGSDisplayInfraredOn(gCamera->display, 0);
         SysStatePush(6);
@@ -2942,7 +2939,7 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
         dx = i ? -1 : 1;
         ty = i ? lvl * 31 / 12 : -(lvl * 31) / 12;
         ty2 = i ? lvl * 50 / 12 : -(lvl * 50) / 12;
-        p = &mSniperPolys[i * 4];
+        p = &mScopePolys[i * 4];
         p[0].xy[0] = XY32(i ? -1 : 1, y);
         p[0].xy[1] = p[1].xy[3] = XY32(x0, y);
         p[0].xy[2] = XY32(i ? -1 : 1, y2);
@@ -2986,7 +2983,7 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
     register s32 zy __asm__("$6");
 
     zy = 52;
-    for (i = 0, p = &mSniperPolys[8]; i < 8; i++, p++) {
+    for (i = 0, p = &mScopePolys[8]; i < 8; i++, p++) {
         __asm__("" : "=r"(i) : "0"(i));
         h = i * 2 + 4;
         zy -= h + 2;
@@ -2997,12 +2994,12 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
     }
     }
 
-    mSniperArrows[0].xy0 = XY32(140 - lvl / 4, 0);
-    mSniperArrows[0].xy1 = XY32(140 - lvl, 3);
-    mSniperArrows[0].xy2 = XY32(140 - lvl, -3);
-    mSniperArrows[1].xy0 = XY32(-70, -(lvl * 50) / 12);
-    mSniperArrows[1].xy1 = XY32(-66, lvl * -43 / 12);
-    mSniperArrows[1].xy2 = XY32(-74, lvl * -43 / 12);
+    mScopeArrows[0].xy0 = XY32(140 - lvl / 4, 0);
+    mScopeArrows[0].xy1 = XY32(140 - lvl, 3);
+    mScopeArrows[0].xy2 = XY32(140 - lvl, -3);
+    mScopeArrows[1].xy0 = XY32(-70, -(lvl * 50) / 12);
+    mScopeArrows[1].xy1 = XY32(-66, lvl * -43 / 12);
+    mScopeArrows[1].xy2 = XY32(-74, lvl * -43 / 12);
 
     iAnimateDirectionSprites(lvl);
     return 1;
