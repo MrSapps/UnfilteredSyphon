@@ -186,7 +186,7 @@ void SysInit(u8 mode) {
         BreakDraw();
     }
 
-    SysLoadOverlay("INIT.OVL", D_80145BF0, 0);
+    SysLoadOverlay("INIT.OVL", _init_org, 0);
     SYSCasInit();
     SYSCameraInit();
     SYSMovementInit();
@@ -493,7 +493,7 @@ s32 SysLoadOverlay(char *name, u8 *addr, u8 viaBuffer) {
 #line 1135
     ASSERT(EGSFileOpen(path, &file) == 0);
     EGSFileGetBufferSize(file, &len);
-    dst = D_801377E0;
+    dst = _tcache_org;
     if (!viaBuffer) {
         dst = addr;
     }
@@ -501,10 +501,10 @@ s32 SysLoadOverlay(char *name, u8 *addr, u8 viaBuffer) {
     ASSERT(EGSFileRead(file, dst, len, &nread) == 0);
     if (viaBuffer) {
         len = (len + 3) & ~3;
-        max = len < (u32)(D_80145BF0 - D_80140FE0) ? len : (u32)(D_80145BF0 - D_80140FE0);
+        max = len < (u32)(_init_org - _levspec_org) ? len : (u32)(_init_org - _levspec_org);
         len = max;
-        EGSMiscMemcpy(addr, D_801377E0, max >> 2);
-        EGSMemRegisterVariableOverlayEnd(D_80140FE0 + len);
+        EGSMiscMemcpy(addr, _tcache_org, max >> 2);
+        EGSMemRegisterVariableOverlayEnd(_levspec_org + len);
         tcOverlay[0] = 0;
     }
     EGSFileClose(&file);
@@ -517,7 +517,7 @@ void SysLoadTextureCacheOverlay(char *name, u8 arg1) {
         return;
     }
     if (strcmp(name, tcOverlay) != 0) {
-        SysLoadOverlay(name, D_801377E0, arg1);
+        SysLoadOverlay(name, _tcache_org, arg1);
         strcpy(tcOverlay, name);
     }
 }
@@ -531,7 +531,7 @@ void SysStreamTextureCacheOverlay(char *name, void (*done)(s32)) {
         done(0);
         return;
     }
-    StreamOverlay(path, D_801377E0, 0x9800, (u8)name[0] | 0xFF000000, done);
+    StreamOverlay(path, _tcache_org, 0x9800, (u8)name[0] | 0xFF000000, done);
     /* first byte stays cleared until the stream finishes */
     strcpy(tcOverlay + 1, name + 1);
     tcOverlay[0] = 0;
@@ -595,7 +595,7 @@ static void SysEnterState(u32 state, int push) {
             EGSDisplayStopLevel();
             DrawSync(0);
         }
-        SysLoadOverlay("TITLE.OVL", D_80140FE0, 1);
+        SysLoadOverlay("TITLE.OVL", _levspec_org, 1);
         SysLoadTextureCacheOverlay("MOVIE.OVL", 0);
         if (gLevelRestartHeap != NULL) {
             EGSMemSetHeap(gLevelRestartHeap);
@@ -735,7 +735,7 @@ void SysStopMovie(void) {
 }
 
 void SysPlayMovieCB(void) {
-    EGSDisplayMovieMalloc(D_80145BF0, gMovieInfo.bufferSize + 0x11000);
+    EGSDisplayMovieMalloc(_init_org, gMovieInfo.bufferSize + 0x11000);
     if (gSystemState != SYS_STATE_TITLE) {
         SysStatePush(SYS_STATE_MOVIE);
         SysSetMusicExciteLevel(1);
@@ -753,7 +753,7 @@ void SysPlayMovie(MovieInfo *info) {
     u8 *buf;
     s32 err;
 
-    buf = D_80145BF0;
+    buf = _init_org;
     err = 5;
     if (!StreamLock()) {
         if (SysSoundIsXAPlaying()) {

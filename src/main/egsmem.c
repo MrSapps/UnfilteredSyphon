@@ -16,10 +16,10 @@ u32 EGSMemInit(u32 top) {
     u32 size;
 
     gEndOfMemory = (u8 *)top;
-    size = top - (u32)D_80145BF0;
-    gStaticChunk = D_80145BF0;
-    gStaticChunkCurrent = D_80145BF0 + size;
-    gStaticChunkEnd = D_80145BF0 + size;
+    size = top - (u32)_init_org;
+    gStaticChunk = _init_org;
+    gStaticChunkCurrent = _init_org + size;
+    gStaticChunkEnd = _init_org + size;
     return size;
 }
 

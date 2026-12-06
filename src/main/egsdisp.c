@@ -9,6 +9,7 @@
 #include "egshmd.h"
 #include "egsmath.h"
 #include "movie.h"
+#include "link.h"
 #include "egsmem.h"
 #include "terrain.h"
 
@@ -423,7 +424,6 @@ extern DamageEntry *D_8011045C; /* gGabeCache + 4 */
 extern DamageEntry gGabeCacheEntry;
 extern void *gDLA_npc_gun_flash[];
 extern char mEGSDisplaySourceFile[];
-extern u8 D_8014BAD8[]; /* initial packet area */
 extern const GsBOXF mVideoBorderBox; /* video-mode border box */
 extern u16 gCameraID;
 extern s32 gFlashEffect;
@@ -1866,8 +1866,8 @@ s32 EGSDisplayCameraMalloc(EGSCamera *camera, s32 packets) {
     if (packets > 0) {
         s32 bytes = packets << 6;
 
-        D_80110234 = D_8014BAD8;
-        gOutPacket = D_8014BAD8 + bytes;
+        D_80110234 = _init_objend;
+        gOutPacket = _init_objend + bytes;
         gPacketAreaSize = bytes;
         gPacketAreaSafeSize = bytes;
         gInitHeap = gOutPacket + bytes;

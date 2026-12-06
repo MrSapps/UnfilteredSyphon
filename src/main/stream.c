@@ -74,7 +74,7 @@ void FlushStreamReqList(EGSListNode **list);
 void InitStreamRequests(void) {
     s32 i;
 
-    gTextureCache = D_801377E0;
+    gTextureCache = _tcache_org;
     gCurrentStreamReq = NULL;
     gStreamReqListRun = NULL;
     gStreamReqListPause = NULL;

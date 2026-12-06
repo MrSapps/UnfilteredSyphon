@@ -399,7 +399,7 @@ static void LevelLoadDataAndOverlay(void) {
     gLevData = &levdata;
     SysLoadData(path, &gLevData, 0x800);
     sprintf(ovl, "%s.OVL", mLevelOverlayNames[gSysInfo.level]);
-    SysLoadOverlay(ovl, D_80140FE0, 1);
+    SysLoadOverlay(ovl, _levspec_org, 1);
     EGSDisplaySetCollideXZ(gLevData->collideX, gLevData->collideZ);
 }
 
@@ -762,7 +762,7 @@ void ENTEROverlay(SysMsg *msg) {
         sprintf(str, "\\FOG\\%s.FOG;1", gLevelNames[gSysInfo.level]);
         EGSFileOpenFog(str);
         sprintf(str, "%s.OVL", mLevelOverlayNames[gSysInfo.level]);
-        SysLoadOverlay(str, D_80140FE0, 1);
+        SysLoadOverlay(str, _levspec_org, 1);
         InitStreaming();
         sprites = gInitHeap;
         sprintf(str, gLoadedStringFmt, gLevelPrettyNames[gSysInfo.level]);

@@ -3,6 +3,7 @@
 
 #include "game.h"
 #include "egsmisc.h"
+#include "link.h"
 #include "egsfile.h"
 
 #define SYS_STATE_STACK_MAX 10
@@ -189,7 +190,6 @@ extern MovieInfo gMovieInfo;
 extern u8 gUsePCFiles;
 extern char mBlankString[]; /* "" (.sdata) */
 extern char tcOverlay[];
-extern u8 D_801377E0[]; /* load address of texture-cache/menu/movie overlays */
 extern void (*gStallCallback)(void);
 extern void (*gSysMovieDoneCallback)(void);
 /* TODO: string literals; addressed directly until system.c's data moves to C */
@@ -219,7 +219,6 @@ extern u8 gContinueLevel[];
 extern u8 gLevelReady;
 extern u8 gInEOLState;
 extern u8 mDebugWindow;
-extern u8 D_80145BF0[]; /* load address of INIT.OVL */
 
 void SysHalt(u8 mode);
 void SysStatePush(int state);
@@ -242,7 +241,6 @@ int DrawSync(int);
 int SysIsPaused(void);
 
 extern char *gLevelNames[];
-extern u8 D_80140FE0[]; /* load address of level overlays */
 
 #define ABS(x) ((x) < 0 ? -(x) : (x))
 
