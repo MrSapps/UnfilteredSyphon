@@ -12,36 +12,6 @@
 
 static const VECTOR mMovementZeroVector = { 0, 0, 0, 0 };
 
-/* Character (CAS driven) movement request (MoveInfo.charMove). */
-typedef struct CharacterMovement {
-    /* 0x00 */ s32 turnSpeedStill;
-    /* 0x04 */ s32 turnSpeedMoving;
-    /* 0x08 */ VECTOR input; /* joystick direction, character relative */
-    /* 0x18 */ VECTOR vel;
-    /* 0x28 */ s32 unk28;
-    /* 0x2C */ VECTOR faceDir;
-    /* 0x3C */ s32 type; /* 5, 8, 9: standing still; 6, 7: moving */
-    /* 0x40 */ s32 prevType;
-    /* 0x44 */ u8 unk44;
-    /* 0x45 */ u8 unk45[3];
-    /* 0x48 */ VECTOR unk48;
-    /* 0x58 */ VECTOR unk58;
-    /* 0x68 */ VECTOR unk68;
-    /* 0x78 */ s32 unk78;
-    /* 0x7C */ VECTOR unk7C;
-    /* 0x8C */ VECTOR unk8C;
-    /* 0x9C */ VECTOR unk9C;
-    /* 0xAC */ VECTOR unkAC;
-    /* 0xBC */ VECTOR unkBC;
-    /* 0xCC */ s32 unkCC;
-    /* 0xD0 */ VECTOR unkD0;
-    /* 0xE0 */ VECTOR unkE0;
-    /* 0xF0 */ VECTOR unkF0;
-    /* 0x100 */ s32 unk100;
-    /* 0x104 */ u8 drawShadow;
-    /* 0x105 */ u8 unk105[0x23];
-} CharacterMovement; /* size 0x128 */
-
 /* MovementGobjReset request. */
 typedef struct MovementResetInfo {
     /* 0x0 */ u32 type; /* 0: matrix, 1: position + rotation matrix, 2: position + YXZ angles, 3: teleport */
@@ -113,7 +83,7 @@ extern s32 D_800FE5EC;
 
 /* Movement has (nearly) stopped. Same test as museum.c's PathIsStopped. */
 static inline u8 MovementIsStopped(MoveInfo *move) {
-    if (((move->moved && (move->edgeFlags & 0x100000)) || !move->gravity) &&
+    if (((move->moved && (move->edgeFlags & MOVE_EDGE_FLOOR)) || !move->gravity) &&
         IN_RANGE(move->translation.cur.vel.vx) && IN_RANGE(move->translation.cur.vel.vy) &&
         IN_RANGE(move->translation.cur.vel.vz) && IN_RANGE(move->rotation.cur.vel.vx) &&
         IN_RANGE(move->rotation.cur.vel.vy) && IN_RANGE(move->rotation.cur.vel.vz)) {
@@ -123,7 +93,6 @@ static inline u8 MovementIsStopped(MoveInfo *move) {
 }
 void EGSFrameLookAtPoint(EGSFrame *frame, s32 arg1, VECTOR *point, s32 roll);
 void EGSFrameLookAt(EGSFrame *frame, EGSFrame *target, s32 roll);
-u8 FriendlyGobjGetFoundEdge(Gobj *gobj, s32 kind);
 s32 MovementGobjUpdatePosition(Gobj *gobj, u8 translation, u8 rotation);
 
 s32 MovementGobjSetOrientation(Gobj *gobj, VECTOR *dir, s32 roll) {
@@ -392,7 +361,7 @@ void MovementGobjReset(Gobj *gobj, MovementResetInfo *info) {
     move->edgeNormal.vx = 0;
     move->edgeNormal.vy = 0x1000;
     move->edgeNormal.vz = 0;
-    move->height = 0x80000001;
+    move->height = MOVE_NO_GROUND;
 }
 
 s32 MovementGobjInit(Gobj *gobj, VECTOR *from, VECTOR *pos, VECTOR *dir, u8 addToList) {
@@ -409,9 +378,9 @@ s32 MovementGobjInit(Gobj *gobj, VECTOR *from, VECTOR *pos, VECTOR *dir, u8 addT
     }
     PhysicsGobjBasicInit(gobj, -1, 0);
     (*pmove)->collides = 0;
-    (*pmove)->unk160.vx = 0;
-    (*pmove)->unk160.vy = 0;
-    (*pmove)->unk160.vz = 0;
+    (*pmove)->detectorOffset.vx = 0;
+    (*pmove)->detectorOffset.vy = 0;
+    (*pmove)->detectorOffset.vz = 0;
     (*pmove)->stopTicks = 0;
     (*pmove)->stillTicks = 0;
     move = *pmove;
@@ -1041,50 +1010,50 @@ s32 MovementGobjInitCAS(Gobj *gobj, s32 a1, s32 a2, s32 a3, s32 a4, s32 a5, s32 
     (*cm)->vel.vx = 0;
     (*cm)->vel.vy = 0;
     (*cm)->vel.vz = 0;
-    (*cm)->unk28 = 0;
+    (*cm)->speed = 0;
     (*cm)->faceDir.vx = 0;
     (*cm)->faceDir.vy = 0;
     (*cm)->faceDir.vz = 0;
     (*cm)->type = 5;
     (*cm)->prevType = 5;
-    (*cm)->unk44 = 1;
-    (*cm)->unk48.vx = 0;
-    (*cm)->unk48.vy = 0;
-    (*cm)->unk48.vz = 0;
-    (*cm)->unk58.vx = 0;
-    (*cm)->unk58.vy = 0;
-    (*cm)->unk58.vz = 0;
-    (*cm)->unk68.vx = 0;
-    (*cm)->unk68.vy = 0;
-    (*cm)->unk68.vz = 0;
-    (*cm)->unk68.pad = 0;
-    (*cm)->unk7C.vx = 0;
-    (*cm)->unk7C.vy = 0;
-    (*cm)->unk7C.vz = 0;
-    (*cm)->unk8C.vx = 0;
-    (*cm)->unk8C.vy = 0;
-    (*cm)->unk8C.vz = 0;
-    (*cm)->unk9C.vx = 0;
-    (*cm)->unk9C.vy = 0;
-    (*cm)->unk9C.vz = 0;
-    (*cm)->unkAC.vx = 0;
-    (*cm)->unkAC.vy = 0;
-    (*cm)->unkAC.vz = 0;
-    (*cm)->unkAC.pad = 0;
-    (*cm)->unkBC.vx = 0;
-    (*cm)->unkBC.vy = 0;
-    (*cm)->unkBC.vz = 0;
-    (*cm)->unkBC.pad = 0;
-    (*cm)->unkD0.vx = 0;
-    (*cm)->unkD0.vy = 0;
-    (*cm)->unkD0.vz = 0;
-    (*cm)->unkE0.vx = 0;
-    (*cm)->unkE0.vy = 0;
-    (*cm)->unkE0.vz = 0;
-    (*cm)->unkF0.vx = 0;
-    (*cm)->unkF0.vy = 0;
-    (*cm)->unkF0.vz = 0;
-    (*cm)->unk100 = 0x80000001;
+    (*cm)->edgeDirty = 1;
+    (*cm)->edge0.vx = 0;
+    (*cm)->edge0.vy = 0;
+    (*cm)->edge0.vz = 0;
+    (*cm)->edge1.vx = 0;
+    (*cm)->edge1.vy = 0;
+    (*cm)->edge1.vz = 0;
+    (*cm)->edgeLen = 0;
+    (*cm)->edgeDir.vx = 0;
+    (*cm)->edgeDir.vy = 0;
+    (*cm)->edgeDir.vz = 0;
+    (*cm)->foundEdge.pt.vx = 0;
+    (*cm)->foundEdge.pt.vy = 0;
+    (*cm)->foundEdge.pt.vz = 0;
+    (*cm)->foundEdge.dir.vx = 0;
+    (*cm)->foundEdge.dir.vy = 0;
+    (*cm)->foundEdge.dir.vz = 0;
+    (*cm)->foundEdge.normal.vx = 0;
+    (*cm)->foundEdge.normal.vy = 0;
+    (*cm)->foundEdge.normal.vz = 0;
+    (*cm)->pushZ = 0;
+    (*cm)->pushY = 0;
+    (*cm)->aimTick[0] = 0;
+    (*cm)->aimTick[1] = 0;
+    (*cm)->aimTick[2] = 0;
+    (*cm)->aimAngle[0].vx = 0;
+    (*cm)->aimAngle[0].vy = 0;
+    (*cm)->aimAngle[0].vz = 0;
+    (*cm)->aimAngle[1].vx = 0;
+    (*cm)->aimAngle[1].vy = 0;
+    (*cm)->aimAngle[1].vz = 0;
+    (*cm)->aimAngle[2].vx = 0;
+    (*cm)->aimAngle[2].vy = 0;
+    (*cm)->aimAngle[2].vz = 0;
+    (*cm)->aimAngle[3].vx = 0;
+    (*cm)->aimAngle[3].vy = 0;
+    (*cm)->aimAngle[3].vz = 0;
+    (*cm)->groundY = MOVE_NO_GROUND;
     (*cm)->drawShadow = 0;
     return 1;
 }
@@ -1129,54 +1098,54 @@ s32 MovementCharacterEdgeActions(Gobj *gobj) {
     CharacterMovement *cm = move->charMove;
     s32 isFirstPerson;
 
-    if (flags & 0x400) {
+    if (flags & MOVE_EDGE_LAND_HARD) {
         CASRequestAction(gobj->id, 0x14);
-        (gobj)->move->edgeFlags &= ~0x400;
-    } else if (flags & 0x200) {
+        (gobj)->move->edgeFlags &= ~MOVE_EDGE_LAND_HARD;
+    } else if (flags & MOVE_EDGE_FALL_HARD) {
         CASRequestAction(gobj->id, 0x13);
-    } else if ((flags & 0xC000) == 0xC000 &&
-               ((flags & 0x100) || (gobj->cas->flags & 0x800000) ||
+    } else if ((flags & (MOVE_EDGE_JUMP_LEFT | MOVE_EDGE_JUMP_RIGHT)) == (MOVE_EDGE_JUMP_LEFT | MOVE_EDGE_JUMP_RIGHT) &&
+               ((flags & MOVE_EDGE_AIRBORNE) || (gobj->cas->flags & 0x800000) ||
                 ((gobj->cas->flags & 0x1000) && move->translation.cur.vel.vy >= 0)) &&
                (!(gobj->cas->flags & 0x10000) || (gobj)->move->translation.cur.vel.vy <= -0x1D709) &&
-               gobj->cas->active != 8 && FriendlyGobjGetFoundEdge(gobj, 6)) {
+               gobj->cas->active != 8 && FriendlyGobjGetFoundEdge(gobj, FRIENDLY_EDGE_JUMP)) {
         CASRequestAction(gobj->id, 0x1C);
-    } else if (((gobj)->move->edgeFlags & 0x3000) == 0x3000 && (gobj->cas->flags & 0x1000) &&
-               (gobj)->move->translation.cur.vel.vy >= 0 && FriendlyGobjGetFoundEdge(gobj, 5)) {
+    } else if (((gobj)->move->edgeFlags & (MOVE_EDGE_MID_LEFT | MOVE_EDGE_MID_RIGHT)) == (MOVE_EDGE_MID_LEFT | MOVE_EDGE_MID_RIGHT) && (gobj->cas->flags & 0x1000) &&
+               (gobj)->move->translation.cur.vel.vy >= 0 && FriendlyGobjGetFoundEdge(gobj, FRIENDLY_EDGE_MID)) {
         CASRequestAction(gobj->id, 0x19);
     } else {
         if ((gobj)->move->translation.cur.vel.vy <= 0 &&
-            (((gobj)->move->edgeFlags & 0x100) || (gobj->cas->flags & 0x800000) ||
-             ((gobj)->move->edgeFlags & 0x80000)) &&
+            (((gobj)->move->edgeFlags & MOVE_EDGE_AIRBORNE) || (gobj->cas->flags & 0x800000) ||
+             ((gobj)->move->edgeFlags & MOVE_EDGE_NEAR_GROUND)) &&
             !(gobj->cas->flags & 0x1000) && gobj->cas->active != 8) {
             CASRequestAction(gobj->id, 0x33);
         }
         if ((gobj->cas->flags & 0x8000) && gobj->cas->active != 0xC) {
-            if ((gobj)->move->edgeFlags & 0x800) {
+            if ((gobj)->move->edgeFlags & MOVE_EDGE_LAND) {
                 CASRequestAction(gobj->id, 0x21);
-            } else if ((gobj)->move->edgeFlags & 0x100000) {
+            } else if ((gobj)->move->edgeFlags & MOVE_EDGE_FLOOR) {
                 CASRequestAction(gobj->id, 0x3E);
             }
         }
     }
     if (gobj->id == gCASJoystickGobjID) {
-        if (gobj->cas->active == 2 && (gobj->cas->flags & 0xC) && ((gobj)->move->edgeFlags & 8) &&
-            FriendlyGobjGetFoundEdge(gobj, 3)) {
+        if (gobj->cas->active == 2 && (gobj->cas->flags & 0xC) && ((gobj)->move->edgeFlags & MOVE_EDGE_LEDGE) &&
+            FriendlyGobjGetFoundEdge(gobj, FRIENDLY_EDGE_LEDGE)) {
             CASRequestAction(gobj->id, 0x5D);
         }
-        if (gobj->id == gCASJoystickGobjID && gobj->cas->active == 8 && ((gobj)->move->edgeFlags & 0x40)) {
-            FriendlyGobjGetFoundEdge(gobj, 6);
+        if (gobj->id == gCASJoystickGobjID && gobj->cas->active == 8 && ((gobj)->move->edgeFlags & MOVE_EDGE_JUMP)) {
+            FriendlyGobjGetFoundEdge(gobj, FRIENDLY_EDGE_JUMP);
         }
     }
     MovementGobjBank(gobj);
     if (gobj->id == gCASJoystickGobjID &&
         ((isFirstPerson = gobj->cas->flags & 0x1000) ||
          (gobj != NULL && gobj->move != NULL && (gobj)->move->coll != 0 &&
-          *(s32 *)(gobj)->move->coll == 1)) &&
+          (gobj)->move->coll->mode == COLL_MODE_GRAB)) &&
         gobj != NULL && gobj->move != NULL && (gobj)->move->charMove != NULL) {
         if (isFirstPerson) {
-            cm->faceDir.vx = -cm->unk9C.vx;
-            cm->faceDir.vy = -cm->unk9C.vy;
-            cm->faceDir.vz = -cm->unk9C.vz;
+            cm->faceDir.vx = -cm->foundEdge.normal.vx;
+            cm->faceDir.vy = -cm->foundEdge.normal.vy;
+            cm->faceDir.vz = -cm->foundEdge.normal.vz;
         }
         MovementTurnTowards(gobj, &cm->faceDir, 0);
     }
@@ -1196,7 +1165,7 @@ void MovementGobjTeleport(Gobj *gobj, VECTOR *pos, VECTOR *dir, s32 arg3) {
         info.unkC = arg3;
         MovementGobjReset(gobj, &info);
         MovementGobjInitCAS(gobj, 0, 0, 0, 0, 0, 0);
-        CollisionGobjBasicInit(gobj, 0x80000001, -1, -1, -1, -1);
+        CollisionGobjBasicInit(gobj, MOVE_NO_GROUND, -1, -1, -1, -1);
     }
 }
 
@@ -1245,7 +1214,7 @@ s32 MovementCharacterRelative(s16 id, s32 arg1) {
         }
     } else if (input.vx < 0) {
         if (gobj->cas->active == 8) {
-            if ((gobj)->move->edgeFlags & 0x8000) {
+            if ((gobj)->move->edgeFlags & MOVE_EDGE_JUMP_RIGHT) {
                 CASRequestAction(gobj->id, 0x1D);
             } else {
                 CASRequestAction(gobj->id, 0x1F);
@@ -1253,7 +1222,7 @@ s32 MovementCharacterRelative(s16 id, s32 arg1) {
         }
     } else if (input.vx > 0) {
         if (gobj->cas->active == 8) {
-            if ((gobj)->move->edgeFlags & 0x4000) {
+            if ((gobj)->move->edgeFlags & MOVE_EDGE_JUMP_LEFT) {
                 CASRequestAction(gobj->id, 0x1E);
             } else {
                 CASRequestAction(gobj->id, 0x1F);
@@ -1294,7 +1263,7 @@ void MovementGobjBank(Gobj *gobj) {
     angle.vz = (gobj)->move->rotation.next.pos.vz + d.vz;
     WRAP_ANGLE(angle.vz);
     angle.vz <<= 12;
-    if ((gobj->cas->flags & 8) && gobj->cas->active == 1 && !((gobj)->move->edgeFlags & 0x100)) {
+    if ((gobj->cas->flags & 8) && gobj->cas->active == 1 && !((gobj)->move->edgeFlags & MOVE_EDGE_AIRBORNE)) {
         d = (gobj)->move->translation.cur.vel;
         d.vy = 0;
         EGSMath_VectorModulus(&d, &speed);
@@ -1330,7 +1299,7 @@ void MovementCharacterTurn(Gobj *gobj, VECTOR *out) {
     s32 yaw;
     s32 speed;
 
-    if ((move->edgeFlags & 0x104) != 4) {
+    if ((move->edgeFlags & (MOVE_EDGE_AIRBORNE | MOVE_EDGE_GROUND)) != MOVE_EDGE_GROUND) {
         return;
     }
     if (gobj == gameObjectsInfo[gCASJoystickGobjID].runtime) {
@@ -1420,19 +1389,19 @@ void MovementGobjJumpCAS(s16 id) {
     s32 action = 0;
 
     if (gobj != NULL && gobj->move != NULL && (gobj)->move->charMove != NULL) {
-        if (!((gobj)->move->edgeFlags & 0x40000)) {
-            if (((gobj)->move->edgeFlags & 0xC000) == 0xC000 && FriendlyGobjGetFoundEdge(gobj, 6)) {
+        if (!((gobj)->move->edgeFlags & MOVE_EDGE_JUMP_REQUEST)) {
+            if (((gobj)->move->edgeFlags & (MOVE_EDGE_JUMP_LEFT | MOVE_EDGE_JUMP_RIGHT)) == (MOVE_EDGE_JUMP_LEFT | MOVE_EDGE_JUMP_RIGHT) && FriendlyGobjGetFoundEdge(gobj, FRIENDLY_EDGE_JUMP)) {
                 action = 0x1A;
-            } else if (((gobj)->move->edgeFlags & 0x3000) == 0x3000 && FriendlyGobjGetFoundEdge(gobj, 5)) {
+            } else if (((gobj)->move->edgeFlags & (MOVE_EDGE_MID_LEFT | MOVE_EDGE_MID_RIGHT)) == (MOVE_EDGE_MID_LEFT | MOVE_EDGE_MID_RIGHT) && FriendlyGobjGetFoundEdge(gobj, FRIENDLY_EDGE_MID)) {
                 action = 0x19;
-            } else if (((gobj)->move->edgeFlags & 0x30000) == 0x30000 && FriendlyGobjGetFoundEdge(gobj, 7)) {
+            } else if (((gobj)->move->edgeFlags & (MOVE_EDGE_HIGH_LEFT | MOVE_EDGE_HIGH_RIGHT)) == (MOVE_EDGE_HIGH_LEFT | MOVE_EDGE_HIGH_RIGHT) && FriendlyGobjGetFoundEdge(gobj, FRIENDLY_EDGE_HIGH)) {
                 action = 0x18;
             }
             if (action != 0) {
                 CASRequestAction(gobj->id, action);
             }
         }
-        (gobj)->move->edgeFlags &= ~0x40000;
+        (gobj)->move->edgeFlags &= ~MOVE_EDGE_JUMP_REQUEST;
     }
 }
 
@@ -1442,7 +1411,7 @@ void MovementGobjCrouchCAS(s16 id, s32 action) {
 
     if (action == 0x4D) {
         if (gobj->cas->flags & 2) {
-            if (((gobj)->move->edgeFlags & 8) && FriendlyGobjGetFoundEdge(gobj, 3)) {
+            if (((gobj)->move->edgeFlags & MOVE_EDGE_LEDGE) && FriendlyGobjGetFoundEdge(gobj, FRIENDLY_EDGE_LEDGE)) {
                 CASRequestAction(id, 0x1B);
             }
         } else if (!(gobj->cas->flags & 0x100000)) {

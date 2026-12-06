@@ -4,6 +4,8 @@
 #include "gobj.h"
 #include "scratch.h"
 #include "joystick.h"
+#include "collision.h"
+#include "movement.h"
 #include "friendly.h"
 
 /* friendly.c's data is defined in C (docs/data_migration.md) */
@@ -32,53 +34,29 @@ typedef struct FriendlyPoly {
     /* 0x50 */ s32 unk50;
 } FriendlyPoly;
 
-typedef struct VEC3 {
-    s32 vx, vy, vz;
-} VEC3;
-
-typedef struct FakeVertex {
-    s16 x, y, z, pad;
-} FakeVertex;
-
-/* Collision face as walked by the collision code (0x24 bytes). */
-typedef struct CollisionFace {
-    /* 0x00 */ s32 count;
-    /* 0x04 */ u8 *flags;
-    /* 0x08 */ s16 *normalPtr;
-    /* 0x0C */ s16 normal[3];
-    /* 0x12 */ s16 pad;
-    /* 0x14 */ FakeVertex *verts[4];
-} CollisionFace;
-
-/* Temporary face linked into a model's face list (0x2C bytes). */
-typedef struct FakeFace {
-    /* 0x00 */ struct FakeFace *prev;
-    /* 0x04 */ struct FakeFace *next;
-    /* 0x08 */ CollisionFace face;
-} FakeFace;
-
+/* Temporary faces (CollisionGobjAddFakeFace), cleared after every collision update. */
 typedef struct FakeFacePool {
     /* 0x000 */ s32 count;
-    /* 0x004 */ FakeFace faces[30];
-    /* 0x52C */ FakeVertex verts[30][4];
-    /* 0x8EC */ u8 flags[30];
+    /* 0x004 */ CollisionFaceNode faces[30];
+    /* 0x52C */ SVECTOR verts[30][4];
+    /* 0x8EC */ u8 edgeFlags[30];
 } FakeFacePool;
 
 extern FakeFacePool mCollisionFakeFacePool;
-#define COLLISION_BOX_MAX 15
-extern FakeVertex mCollisionBoxVertices[COLLISION_BOX_MAX][2][2][2];
-extern FakeFace mCollisionBoxFaces[COLLISION_BOX_MAX][3][2];
-extern u8 mCollisionBoxFaceFlags[COLLISION_BOX_MAX][3][2];
-static s32 mNegatedVertexCount = 0;          /* .sdata: number of vertices in mNegatedVertices */
-static FakeVertex *mNegatedVertices[400]; /* .bss: vertices whose y is currently negated */
+static s32 mNegatedVertexCount = 0;      /* .sdata: number of vertices in mNegatedVertices */
+static SVECTOR *mNegatedVertices[400]; /* .bss: vertices whose y is currently negated */
 
+void CollisionInitFakeFaces(void);
 void CollisionClearFakeFaces(void);
+
+/* The camera's anim block, wrapped in a temporary gobj to reuse the face-list code. */
+extern GameObjectAnim gCameraAnim;
 
 /* A face found under/around an object (fields seen so far). */
 typedef struct FoundFace {
     /* 0x00 */ VECTOR p0;
     /* 0x10 */ VECTOR p1;
-    /* 0x20 */ VECTOR unk20;
+    /* 0x20 */ VECTOR dir; /* p1 - p0 */
     /* 0x30 */ VECTOR normal;
     /* 0x40 */ s32 midY;
     /* 0x44 */ s32 facing; /* normal . collector direction */
@@ -90,7 +68,7 @@ typedef struct FoundFace {
 
 /* One class of collected faces (floor/wall/...). */
 typedef struct FaceGroup {
-    /* 0x00 */ s32 flagBit; /* bit of move->flags1A4 set while best != NULL */
+    /* 0x00 */ s32 flagBit; /* bit of move->edgeFlags set while best != NULL */
     /* 0x04 */ s32 leftBit;
     /* 0x08 */ s32 rightBit;
     /* 0x0C */ s32 facingMin;
@@ -111,8 +89,8 @@ typedef struct FaceCollect {
     /* 0x214 */ s32 vel[3]; /* in whole units (>> 12) */
     /* 0x220 */ u8 unk220[4];
     /* 0x224 */ VECTOR ref; /* pos with vy = reference y */
-    /* 0x234 */ VECTOR unk234;
-    /* 0x244 */ VECTOR unk244;
+    /* 0x234 */ VECTOR probeLeft;
+    /* 0x244 */ VECTOR probeRight;
     /* 0x254 */ FoundFace found[32];
     /* 0xC54 */ s32 foundCount;
 } FaceCollect;
@@ -121,86 +99,22 @@ static void iFriendlyFaceGroupFindBest(Gobj *gobj, struct FaceCollect *c, struct
 s32 EGSMathFIXMul(s32 a, s32 b);
 void CollisionGobjAddFakeFace(Gobj *gobj, FriendlyPoly *poly, u8 flags);
 
-/* View of MoveInfo with the fields used here. */
-typedef struct FriendlyMove {
-    /* 0x000 */ u8 unk000[0x60];
-    /* 0x060 */ VECTOR unk60;
-    /* 0x070 */ VECTOR unk70;
-    /* 0x080 */ u8 unk080[0x8C];
-    /* 0x10C */ VECTOR unk10C;
-    /* 0x11C */ VECTOR unk11C;
-    /* 0x12C */ s32 floorY; /* 0x80000001: none */
-    /* 0x130 */ u8 unk130[0x10];
-    /* 0x140 */ VECTOR groundA;
-    /* 0x150 */ VECTOR groundB;
-    /* 0x160 */ u8 unk160[0x44];
-    /* 0x1A4 */ u32 flags1A4;
-    /* 0x1A8 */ struct FriendlyEdgeInfo *edgeInfo;
-    /* 0x1AC */ u8 unk1AC[4];
-    /* 0x1B0 */ void *ride; /* FriendlyRide */
-} FriendlyMove;
-
-typedef struct FriendlyRideTarget {
-    /* 0x00 */ s32 bone;
-} FriendlyRideTarget;
-
-/* Collision box of a ride (fields seen so far). */
-typedef struct FriendlyRideBox {
-    /* 0x00 */ u8 unk00[0x14];
-    /* 0x14 */ s32 height;
-    /* 0x18 */ u8 unk18[0x24];
-    /* 0x3C */ VEC3 offset;
-} FriendlyRideBox;
-
-/* What an object is standing on / attached to. */
-typedef struct FriendlyRide {
-    /* 0x00 */ s32 type;
-    /* 0x04 */ u8 unk04[4];
-    /* 0x08 */ FriendlyRideTarget *target;
-    /* 0x0C */ u8 unk0C[0x1C];
-    /* 0x28 */ FriendlyRideBox *box;
-    /* 0x2C */ u8 unk2C[0xC];
-    /* 0x38 */ struct GroundFace *ground;
-} FriendlyRide;
-
-/* The face an object stands on, as returned by iFriendlyGobjFindGroundFace. */
-typedef struct GroundFace {
-    /* 0x00 */ s32 type;
-    /* 0x04 */ u8 unk04[4];
-    /* 0x08 */ s16 *normal;
-    /* 0x0C */ u8 unk0C[2];
-    /* 0x0E */ s16 unkE;
-    /* 0x10 */ u8 unk10[4];
-    /* 0x14 */ s16 *point;
-} GroundFace;
-
-typedef struct FriendlyEdgeInfo {
-    /* 0x00 */ u8 unk00[0x7C];
-    /* 0x7C */ VECTOR a;
-    /* 0x8C */ VECTOR b;
-    /* 0x9C */ VECTOR c;
-    /* 0xAC */ u8 unkAC[0x58];
-    /* 0x104 */ u8 shadow;
-    /* 0x105 */ u8 unk105[3];
-    /* 0x108 */ u8 shadowMatrix[1];
-} FriendlyEdgeInfo;
-
 /* .data: the face groups' parameters are initialised, the rest is zero */
 static FaceCollect mFaceCollect = {
     {
-        { 3, 0, 0, 0x800, 0x7FFFFFFF, -0x30, 0x10 },
-        { 4, 0, 0, (s32)0x80000001, -0x800, -0x10, 0x30 },
-        { 5, 12, 13, (s32)0x80000001, -0x800, -0x10, 0x50 },
-        { 6, 14, 15, (s32)0x80000001, -0x800, -0x33, 0x60 },
-        { 7, 16, 17, (s32)0x80000001, -0x800, -0x1B, 0x50 },
+        { FRIENDLY_EDGE_LEDGE, 0, 0, 0x800, 0x7FFFFFFF, -0x30, 0x10 },
+        { FRIENDLY_EDGE_LOW, 0, 0, (s32)0x80000001, -0x800, -0x10, 0x30 },
+        { FRIENDLY_EDGE_MID, 12, 13, (s32)0x80000001, -0x800, -0x10, 0x50 },
+        { FRIENDLY_EDGE_JUMP, 14, 15, (s32)0x80000001, -0x800, -0x33, 0x60 },
+        { FRIENDLY_EDGE_HIGH, 16, 17, (s32)0x80000001, -0x800, -0x1B, 0x50 },
     },
 };
-static void iFriendlyFaceGroupFindBestSided();
+static void iFriendlyFaceGroupFindBestSided(Gobj *gobj, FaceCollect *c, FaceGroup *g);
 s32 FriendlyGobjGetReferenceY(Gobj *gobj, u8 useMove);
 s32 GobjCollideLoop(Gobj *gobj);
 static void iFriendlyGobjNegateFaceListYs(Gobj *gobj, u8 unnegate);
 static s32 iFriendlyGobjCollideHotBoxes(Gobj *gobj);
-static s32 iFriendlyGobjFindGroundFace(Gobj *gobj, u8 *found, struct GroundFace **face, s32 *floorY, s32 *dist);
+static s32 iFriendlyGobjFindGroundFace(Gobj *gobj, u8 *found, struct CollisionFace **face, s32 *floorY, s32 *dist);
 s32 EGSGeometryINT_PointProjectOnFacePlaneAlongY(VECTOR *p, FriendlyPoly *face, u8 *ok, s32 *y);
 u8 ShadowCalculateProjectionMatrix(VECTOR *normal, void *out);
 static void iFriendlyGobjUpdateGround(Gobj *gobj);
@@ -232,33 +146,16 @@ void CobjLoop(CobjRequest *req);
 void CobjHandleHotBoxXZ();
 void CobjHandleHotBox();
 
-/* GameObjectAnim with its collision face list. */
-typedef struct FriendlyAnim {
-    /* 0x00 */ u8 unk00[8];
-    /* 0x08 */ u8 flag8;
-    /* 0x09 */ u8 unk09[2];
-    /* 0x0B */ u8 flagB;
-    /* 0x0C */ MATRIX *frame;
-    /* 0x10 */ GameObjectModel *model;
-    /* 0x14 */ u8 unk14[4];
-    /* 0x18 */ MATRIX **frames; /* per-bone world matrices */
-    /* 0x1C */ u8 unk1C[0xC];
-    /* 0x28 */ FakeFace *faceList;
-} FriendlyAnim;
-
-/* The camera's anim block, wrapped in a temporary gobj to reuse the face-list code. */
-extern FriendlyAnim gCameraAnim;
-
 /* Build the six faces (two per axis) of every collision box. */
 /* The vertex/face/flag tables are [box][x][y][z] / [box][axis][side] (as in gtegeo.c); flat
  * [box][axis * 2 + side] indexing defeats the strength reduction of the face offsets. */
 void FriendlyInit(void) {
-    FakeVertex *quad[4];
+    SVECTOR *quad[4];
     s32 box;
     s32 axis;
     s32 side;
 
-    for (box = 0; box < COLLISION_BOX_MAX; box++) {
+    for (box = 0; box < COLL_BOX_MAX; box++) {
         for (axis = 0; axis < 3; axis++) {
             for (side = 0; side < 2; side++) {
                 switch (axis) {
@@ -296,8 +193,8 @@ void FriendlyInit(void) {
                         mCollisionBoxFaces[box][axis][side].face.verts[3] = quad[1];
                         break;
                 }
-                mCollisionBoxFaces[box][axis][side].face.flags = &mCollisionBoxFaceFlags[box][axis][side];
-                mCollisionBoxFaces[box][axis][side].face.normalPtr = mCollisionBoxFaces[box][axis][side].face.normal;
+                mCollisionBoxFaces[box][axis][side].face.edgeFlags = &mCollisionBoxFaceFlags[box][axis][side];
+                mCollisionBoxFaces[box][axis][side].face.normal = (SVECTOR *)mCollisionBoxFaces[box][axis][side].face.normalBuf;
             }
         }
     }
@@ -306,7 +203,7 @@ void FriendlyInit(void) {
 
 void CollisionInitFakeFaces(void) {
     s32 i, j;
-    FakeFace *f;
+    CollisionFaceNode *f;
 
     for (i = 0; i < 30; i++) {
         f = &mCollisionFakeFacePool.faces[i];
@@ -314,16 +211,16 @@ void CollisionInitFakeFaces(void) {
         for (j = 0; j < 4; j++) {
             /* two address forms: 2D index for the pointer, byte offset i*32 + j*8 for the clears */
             f->face.verts[j] = &mCollisionFakeFacePool.verts[i][j];
-            (*(FakeVertex *)((u8 *)mCollisionFakeFacePool.verts + (i * 32 + j * 8))).x = 0;
-            (*(FakeVertex *)((u8 *)mCollisionFakeFacePool.verts + (i * 32 + j * 8))).y = 0;
-            (*(FakeVertex *)((u8 *)mCollisionFakeFacePool.verts + (i * 32 + j * 8))).z = 0;
+            (*(SVECTOR *)((u8 *)mCollisionFakeFacePool.verts + (i * 32 + j * 8))).vx = 0;
+            (*(SVECTOR *)((u8 *)mCollisionFakeFacePool.verts + (i * 32 + j * 8))).vy = 0;
+            (*(SVECTOR *)((u8 *)mCollisionFakeFacePool.verts + (i * 32 + j * 8))).vz = 0;
         }
-        f->face.normalPtr = f->face.normal;
-        f->face.normal[0] = 0;
-        f->face.normal[1] = 0;
-        f->face.normal[2] = 0;
-        f->face.flags = &mCollisionFakeFacePool.flags[i];
-        mCollisionFakeFacePool.flags[i] = 0;
+        f->face.normal = (SVECTOR *)f->face.normalBuf;
+        f->face.normalBuf[0] = 0;
+        f->face.normalBuf[1] = 0;
+        f->face.normalBuf[2] = 0;
+        f->face.edgeFlags = &mCollisionFakeFacePool.edgeFlags[i];
+        mCollisionFakeFacePool.edgeFlags[i] = 0;
         f->prev = NULL;
         f->next = NULL;
     }
@@ -335,7 +232,7 @@ void CollisionClearFakeFaces(void) {
 }
 
 void CollisionGobjAddFakeFace(Gobj *gobj, FriendlyPoly *poly, u8 flags) {
-    FakeFace *f;
+    CollisionFaceNode *f;
     CollisionFace *face;
     int i;
 
@@ -344,18 +241,18 @@ void CollisionGobjAddFakeFace(Gobj *gobj, FriendlyPoly *poly, u8 flags) {
         face = &f->face;
         face->count = poly->count;
         for (i = 0; i < poly->count; i++) {
-            face->verts[i]->x = poly->v[i].vx;
-            face->verts[i]->y = poly->v[i].vy;
-            face->verts[i]->z = poly->v[i].vz;
+            face->verts[i]->vx = poly->v[i].vx;
+            face->verts[i]->vy = poly->v[i].vy;
+            face->verts[i]->vz = poly->v[i].vz;
         }
-        face->normal[0] = poly->nx;
-        face->normal[1] = poly->ny;
-        face->normal[2] = poly->nz;
-        face->normalPtr = face->normal;
-        *face->flags = flags;
+        face->normalBuf[0] = poly->nx;
+        face->normalBuf[1] = poly->ny;
+        face->normalBuf[2] = poly->nz;
+        face->normal = (SVECTOR *)face->normalBuf;
+        *face->edgeFlags = flags;
         f->prev = NULL;
-        f->next = ((FriendlyAnim *)gobj->anim)->faceList;
-        ((FriendlyAnim *)gobj->anim)->faceList = f;
+        f->next = gobj->anim->faceList;
+        gobj->anim->faceList = f;
         if (f->next != NULL) {
             f->next->prev = f;
         }
@@ -365,20 +262,20 @@ void CollisionGobjAddFakeFace(Gobj *gobj, FriendlyPoly *poly, u8 flags) {
 
 /* Negate (or restore) the y of every vertex and normal in gobj's face list. */
 static void iFriendlyGobjNegateFaceListYs(Gobj *gobj, u8 unnegate) {
-    FakeFace *f;
-    FakeVertex *v;
+    CollisionFaceNode *f;
+    SVECTOR *v;
     int i;
     int j;
     int n;
 
-    f = ((FriendlyAnim *)gobj->anim)->faceList;
+    f = gobj->anim->faceList;
     if (unnegate == 1) {
         for (i = 0; i < mNegatedVertexCount; i++) {
-            mNegatedVertices[i]->y = -mNegatedVertices[i]->y;
+            mNegatedVertices[i]->vy = -mNegatedVertices[i]->vy;
         }
         mNegatedVertexCount = 0;
         while (f != NULL) {
-            f->face.normalPtr[1] = -f->face.normalPtr[1];
+            f->face.normal->vy = -f->face.normal->vy;
             f = f->next;
         }
     } else {
@@ -395,11 +292,11 @@ static void iFriendlyGobjNegateFaceListYs(Gobj *gobj, u8 unnegate) {
                     if (mNegatedVertexCount >= 400) {
                         return;
                     }
-                    v->y = -v->y;
+                    v->vy = -v->vy;
                     mNegatedVertices[mNegatedVertexCount++] = v;
                 }
             }
-            f->face.normalPtr[1] = -f->face.normalPtr[1];
+            f->face.normal->vy = -f->face.normal->vy;
             f = f->next;
         }
     }
@@ -409,7 +306,7 @@ static s32 iFriendlyGobjCollideHotBoxes(Gobj *gobj) {
     VECTOR pos;
     CobjRequest req;
 
-    pos = *(VECTOR *)gobj->move;
+    pos = gobj->move->translation.cur.pos;
     req.sector = gGabeSector;
     req.flags = 4;
     req.unk08 = 0;
@@ -468,13 +365,13 @@ static s32 iFriendlyPointInPolyXZ(VECTOR *pt, FriendlyPoly *poly, u8 *inside) {
  * Find the highest face of gobj's face list under its feet (within 0x40 above
  * them); *face, *floorY and *dist (feet - floor) describe it.
  */
-static s32 iFriendlyGobjFindGroundFace(Gobj *gobj, u8 *found, GroundFace **face, s32 *floorY, s32 *dist) {
+static s32 iFriendlyGobjFindGroundFace(Gobj *gobj, u8 *found, CollisionFace **face, s32 *floorY, s32 *dist) {
     VECTOR pos;
     FriendlyPoly poly;
     u8 near;
     u8 hit;
     s32 y;
-    FakeFace *f;
+    CollisionFaceNode *f;
     CollisionFace *cf;
     u32 *words;
     s32 bit;
@@ -483,43 +380,43 @@ static s32 iFriendlyGobjFindGroundFace(Gobj *gobj, u8 *found, GroundFace **face,
     s32 i;
     FriendlyPoly *pp;
 
-    f = ((FriendlyAnim *)gobj->anim)->faceList;
-    pos = ((FriendlyMove *)gobj->move)->unk10C;
+    f = gobj->anim->faceList;
+    pos = gobj->move->lowest;
     pos.vy -= 9;
-    pos = *(VECTOR *)gobj->move;
-    pos.vx += ((FriendlyRide *)((FriendlyMove *)gobj->move)->ride)->box->offset.vx;
-    pos.vy += ((FriendlyRide *)((FriendlyMove *)gobj->move)->ride)->box->offset.vy;
-    pos.vz += ((FriendlyRide *)((FriendlyMove *)gobj->move)->ride)->box->offset.vz;
-    pos.vy -= ((FriendlyRide *)((FriendlyMove *)gobj->move)->ride)->box->height;
-    ((FriendlyMove *)gobj->move)->floorY = 0x80000001;
+    pos = gobj->move->translation.cur.pos;
+    pos.vx += gobj->move->coll->hold->translation.cur.pos.vx;
+    pos.vy += gobj->move->coll->hold->translation.cur.pos.vy;
+    pos.vz += gobj->move->coll->hold->translation.cur.pos.vz;
+    pos.vy -= gobj->move->coll->hold->radius;
+    gobj->move->height = MOVE_NO_GROUND;
     top = pos.vy + 0x40;
     *found = 0;
     *face = NULL;
     *dist = 0x7FFFFFFF;
     for (; f != NULL; f = f->next) {
         cf = &f->face;
-        BITS_WORD(&f->face.pad, 0, words, bit);
-        if ((*words & (1 << bit)) || cf->normalPtr[1] <= 0x800) {
+        BITS_WORD(&f->face.info, 0, words, bit);
+        if ((*words & (1 << bit)) || cf->normal->vy <= 0x800) {
             continue;
         }
         switch (cf->count) {
             case 3:
                 near = 0;
-                if (!(top < cf->verts[0]->y && top < cf->verts[1]->y && top < cf->verts[2]->y)) {
+                if (!(top < cf->verts[0]->vy && top < cf->verts[1]->vy && top < cf->verts[2]->vy)) {
                     near = 1;
                 }
                 break;
             case 4:
                 near = 0;
-                if (!(top < cf->verts[0]->y && top < cf->verts[1]->y && top < cf->verts[2]->y &&
-                      top < cf->verts[3]->y)) {
+                if (!(top < cf->verts[0]->vy && top < cf->verts[1]->vy && top < cf->verts[2]->vy &&
+                      top < cf->verts[3]->vy)) {
                     near = 1;
                 }
                 break;
             default:
                 near = 0;
                 for (i = 0; i < cf->count; i++) {
-                    if (top >= cf->verts[i]->y) {
+                    if (top >= cf->verts[i]->vy) {
                         near = 1;
                         break;
                     }
@@ -529,9 +426,9 @@ static s32 iFriendlyGobjFindGroundFace(Gobj *gobj, u8 *found, GroundFace **face,
         if (near) {
             poly.count = cf->count;
             for (i = 0; i < poly.count; i++) {
-                (&poly.v[i])->vx = cf->verts[i]->x;
-                (&poly.v[i])->vy = cf->verts[i]->y;
-                (&poly.v[i])->vz = cf->verts[i]->z;
+                (&poly.v[i])->vx = cf->verts[i]->vx;
+                (&poly.v[i])->vy = cf->verts[i]->vy;
+                (&poly.v[i])->vz = cf->verts[i]->vz;
             }
             pp = &poly;
             iFriendlyPointInPolyXZ(&pos, pp, &near);
@@ -539,9 +436,9 @@ static s32 iFriendlyGobjFindGroundFace(Gobj *gobj, u8 *found, GroundFace **face,
                 EGSGeometryINT_PointProjectOnFacePlaneAlongY(&pos, pp, &hit, &y);
                 d = pos.vy - y;
                 if (hit && d >= -0x3F && d < *dist) {
-                    ((FriendlyMove *)gobj->move)->floorY = y;
+                    gobj->move->height = y;
                     *found = 1;
-                    *face = (GroundFace *)cf;
+                    *face = (CollisionFace *)cf;
                     *floorY = y;
                     *dist = d;
                 }
@@ -553,59 +450,59 @@ static s32 iFriendlyGobjFindGroundFace(Gobj *gobj, u8 *found, GroundFace **face,
 
 static void iFriendlyGobjUpdateGround(Gobj *gobj) {
     u8 found;
-    GroundFace *face;
+    CollisionFace *face;
     s32 unk20;
     s32 dist;
 
-    if (gobj == NULL || gobj->move == NULL || ((FriendlyMove *)gobj->move)->ride == NULL) {
+    if (gobj == NULL || gobj->move == NULL || gobj->move->coll == NULL) {
         return;
     }
-    if (((FriendlyRide *)((FriendlyMove *)gobj->move)->ride)->type == 1) {
-        ((FriendlyMove *)gobj->move)->flags1A4 &= ~0x100;
-        ((FriendlyMove *)gobj->move)->flags1A4 &= ~0x80000;
+    if (gobj->move->coll->mode == COLL_MODE_GRAB) {
+        gobj->move->edgeFlags &= ~MOVE_EDGE_AIRBORNE;
+        gobj->move->edgeFlags &= ~MOVE_EDGE_NEAR_GROUND;
     } else {
-        if (((FriendlyMove *)gobj->move)->flags1A4 & 4) {
-            ((FriendlyMove *)gobj->move)->flags1A4 &= ~0x100;
+        if (gobj->move->edgeFlags & MOVE_EDGE_GROUND) {
+            gobj->move->edgeFlags &= ~MOVE_EDGE_AIRBORNE;
         }
-        if (((FriendlyMove *)gobj->move)->flags1A4 & 0x100000) {
-            ((FriendlyMove *)gobj->move)->flags1A4 &= ~0x80000;
+        if (gobj->move->edgeFlags & MOVE_EDGE_FLOOR) {
+            gobj->move->edgeFlags &= ~MOVE_EDGE_NEAR_GROUND;
         }
     }
     iFriendlyGobjFindGroundFace(gobj, &found, &face, &unk20, &dist);
-    ((FriendlyRide *)((FriendlyMove *)gobj->move)->ride)->ground = face;
-    if (face != NULL && face->type == 3) {
-        ((FriendlyAnim *)gobj->anim)->flagB |= 0x80;
+    gobj->move->coll->ground = face;
+    if (face != NULL && face->count == 3) { /* standing on a triangle */
+        gobj->anim->unk00[0xB] |= 0x80;
     } else {
-        ((FriendlyAnim *)gobj->anim)->flagB &= 0x7F;
+        gobj->anim->unk00[0xB] &= 0x7F;
     }
     if (face != NULL) {
         VECTOR point;
         VECTOR normal;
-        FriendlyMove *move;
+        MoveInfo *move;
 
-        point.vx = face->point[0];
-        point.vy = face->point[1];
-        point.vz = face->point[2];
-        normal.vx = face->normal[0];
-        normal.vy = face->normal[1];
-        normal.vz = face->normal[2];
-        move = (FriendlyMove *)gobj->move;
-        move->groundA = point;
-        move->groundB = normal;
-        ((FriendlyMove *)gobj->move)->edgeInfo->shadow = ShadowCalculateProjectionMatrix(
-            &normal, ((FriendlyMove *)gobj->move)->edgeInfo->shadowMatrix);
+        point.vx = face->verts[0]->vx;
+        point.vy = face->verts[0]->vy;
+        point.vz = face->verts[0]->vz;
+        normal.vx = face->normal->vx;
+        normal.vy = face->normal->vy;
+        normal.vz = face->normal->vz;
+        move = gobj->move;
+        move->edgeBase = point;
+        move->edgeNormal = normal;
+        gobj->move->charMove->drawShadow = ShadowCalculateProjectionMatrix(
+            &normal, &gobj->move->charMove->shadowMatrix);
     } else {
-        ((FriendlyMove *)gobj->move)->edgeInfo->shadow = 0;
+        gobj->move->charMove->drawShadow = 0;
     }
-    if (found && dist <= 0x40 && ((FriendlyRide *)((FriendlyMove *)gobj->move)->ride)->type != 1 &&
-        !(((FriendlyMove *)gobj->move)->flags1A4 & 0x100000) && face->unkE < 0xB50) {
-        ((FriendlyMove *)gobj->move)->flags1A4 &= ~0x100;
-        ((FriendlyMove *)gobj->move)->flags1A4 |= 0x80000;
+    if (found && dist <= 0x40 && gobj->move->coll->mode != COLL_MODE_GRAB &&
+        !(gobj->move->edgeFlags & MOVE_EDGE_FLOOR) && face->normalBuf[1] < 0xB50) {
+        gobj->move->edgeFlags &= ~MOVE_EDGE_AIRBORNE;
+        gobj->move->edgeFlags |= MOVE_EDGE_NEAR_GROUND;
     } else if (!found || dist > 0x40) {
-        if (((FriendlyRide *)((FriendlyMove *)gobj->move)->ride)->type != 1 &&
-            !(((FriendlyMove *)gobj->move)->flags1A4 & 4)) {
-            ((FriendlyMove *)gobj->move)->flags1A4 |= 0x100;
-            ((FriendlyMove *)gobj->move)->flags1A4 &= ~0x80000;
+        if (gobj->move->coll->mode != COLL_MODE_GRAB &&
+            !(gobj->move->edgeFlags & MOVE_EDGE_GROUND)) {
+            gobj->move->edgeFlags |= MOVE_EDGE_AIRBORNE;
+            gobj->move->edgeFlags &= ~MOVE_EDGE_NEAR_GROUND;
         }
     }
 }
@@ -614,50 +511,50 @@ s32 FriendlyGobjGetReferenceY(Gobj *gobj, u8 useMove) {
     VECTOR a;
     VECTOR b;
     VECTOR c;
-    FriendlyRide *ride;
-    FriendlyAnim *anim;
+    CollisionInfo *ride;
+    GameObjectAnim *anim;
     s32 floorY;
 
     ride = NULL;
     if (gobj != NULL && gobj->move != NULL) {
-        if (((FriendlyMove *)gobj->move)->ride != NULL) {
-            ride = ((FriendlyMove *)gobj->move)->ride;
+        if (gobj->move->coll != NULL) {
+            ride = gobj->move->coll;
         }
     }
     if (gobj->cas->active == 8) {
         if ((u8)(gobj->kind - 1) < 2 &&
-            ((anim = (FriendlyAnim *)gobj->anim)->model->flags & GOBJ_MODEL_FLAG_400000) &&
-            !(anim->flag8 & 0x10) && gobj->move != NULL && ride != NULL && ride->type == 1 &&
-            ride->target != NULL && (ride->target->bone == 8 || ride->target->bone == 2)) {
-            a.vx = anim->frames[ride->target->bone]->t[0];
-            a.vy = ((FriendlyAnim *)gobj->anim)->frames[ride->target->bone]->t[1];
-            a.vz = ((FriendlyAnim *)gobj->anim)->frames[ride->target->bone]->t[2];
+            ((anim = (GameObjectAnim *)gobj->anim)->model->flags & GOBJ_MODEL_FLAG_400000) &&
+            !(anim->unk00[8] & 0x10) && gobj->move != NULL && ride != NULL && ride->mode == COLL_MODE_GRAB &&
+            ride->grab != NULL && (ride->grab->bone == 8 || ride->grab->bone == 2)) {
+            a.vx = anim->frames[ride->grab->bone]->matrix.t[0];
+            a.vy = gobj->anim->frames[ride->grab->bone]->matrix.t[1];
+            a.vz = gobj->anim->frames[ride->grab->bone]->matrix.t[2];
             a.vy = -a.vy;
             return a.vy - 0xD0;
         }
-        b.vx = ((FriendlyAnim *)gobj->anim)->frames[8]->t[0];
-        b.vy = ((FriendlyAnim *)gobj->anim)->frames[8]->t[1];
-        b.vz = ((FriendlyAnim *)gobj->anim)->frames[8]->t[2];
+        b.vx = gobj->anim->frames[8]->matrix.t[0];
+        b.vy = gobj->anim->frames[8]->matrix.t[1];
+        b.vz = gobj->anim->frames[8]->matrix.t[2];
         b.vy = -b.vy;
-        c.vx = ((FriendlyAnim *)gobj->anim)->frames[8]->t[0];
-        c.vy = ((FriendlyAnim *)gobj->anim)->frames[8]->t[1];
-        c.vz = ((FriendlyAnim *)gobj->anim)->frames[8]->t[2];
+        c.vx = gobj->anim->frames[8]->matrix.t[0];
+        c.vy = gobj->anim->frames[8]->matrix.t[1];
+        c.vz = gobj->anim->frames[8]->matrix.t[2];
         c.vy = -c.vy;
         if (b.vy < c.vy) {
             return c.vy - 0xD0;
         }
         return b.vy - 0xD0;
     }
-    floorY = ((FriendlyMove *)gobj->move)->floorY;
-    a = ((FriendlyMove *)gobj->move)->unk10C;
+    floorY = gobj->move->height;
+    a = gobj->move->lowest;
     a.vy -= 9;
     if ((gobj->cas->flags & 0x9000) || gobj->cas->active == 4 || gobj->cas->active == 10 ||
-        (gobj->cas->flags & 0x800000) || (((FriendlyMove *)gobj->move)->flags1A4 & 0x100) ||
-        floorY == 0x80000001 || a.vy - floorY > 0x40 || (ride != NULL && ride->type == 1)) {
+        (gobj->cas->flags & 0x800000) || (gobj->move->edgeFlags & MOVE_EDGE_AIRBORNE) ||
+        floorY == MOVE_NO_GROUND || a.vy - floorY > 0x40 || (ride != NULL && ride->mode == COLL_MODE_GRAB)) {
         if (useMove) {
             return a.vy;
         }
-        b = *(VECTOR *)gobj->move;
+        b = gobj->move->translation.cur.pos;
         return b.vy - 0x69;
     }
     return floorY;
@@ -822,7 +719,7 @@ static void iFriendlyFaceGroupFindBest(Gobj *gobj, FaceCollect *c, FaceGroup *g)
     for (i = 0; i < g->count;) {
         face = g->faces[i];
         a = face->p0;
-        b = face->unk20;
+        b = face->dir;
         pos = c->pos;
         n2 = face->normal;
         FriendlyInsideEdge(&a, &b, &pos, &n2, &inside);
@@ -840,10 +737,10 @@ static void iFriendlyFaceGroupFindBest(Gobj *gobj, FaceCollect *c, FaceGroup *g)
         }
     }
     if (best != NULL) {
-        ((FriendlyMove *)gobj->move)->flags1A4 |= 1 << g->flagBit;
+        gobj->move->edgeFlags |= 1 << g->flagBit;
         g->best = best;
     } else {
-        ((FriendlyMove *)gobj->move)->flags1A4 &= ~(1 << g->flagBit);
+        gobj->move->edgeFlags &= ~(1 << g->flagBit);
     }
 }
 
@@ -852,7 +749,7 @@ static void iFriendlyFaceGroupFindBest(Gobj *gobj, FaceCollect *c, FaceGroup *g)
  * face's left/right edge (from the two probe points when Gabe is climbing,
  * else from points one unit along the face); faces inside neither are dropped.
  * The best face's left/right flags (or those of faces nearly parallel to it)
- * set g's leftBit/rightBit in move->flags1A4.
+ * set g's leftBit/rightBit in move->edgeFlags.
  */
 static void iFriendlyFaceGroupFindBestSided(Gobj *gobj, FaceCollect *c, FaceGroup *g) {
     VECTOR p;
@@ -898,12 +795,12 @@ static void iFriendlyFaceGroupFindBestSided(Gobj *gobj, FaceCollect *c, FaceGrou
     for (i = 0; i < g->count;) {
         face = g->faces[i];
         a = face->p0;
-        b = face->unk20;
+        b = face->dir;
         if (gobj->cas->active == 8 && g == &c->groups[3]) {
-            pos = c->unk234;
+            pos = c->probeLeft;
             n2 = face->normal;
             FriendlyInsideEdge(&a, &b, &pos, &n2, &face->left);
-            pos = c->unk244;
+            pos = c->probeRight;
             n2 = face->normal;
             FriendlyInsideEdge(&a, &b, &pos, &n2, &face->right);
         } else {
@@ -957,19 +854,19 @@ static void iFriendlyFaceGroupFindBestSided(Gobj *gobj, FaceCollect *c, FaceGrou
             }
         }
     }
-    ((FriendlyMove *)gobj->move)->flags1A4 &= ~(1 << g->leftBit);
-    ((FriendlyMove *)gobj->move)->flags1A4 &= ~(1 << g->rightBit);
+    gobj->move->edgeFlags &= ~(1 << g->leftBit);
+    gobj->move->edgeFlags &= ~(1 << g->rightBit);
     if (best != NULL) {
-        ((FriendlyMove *)gobj->move)->flags1A4 |= 1 << g->flagBit;
+        gobj->move->edgeFlags |= 1 << g->flagBit;
         if (left) {
-            ((FriendlyMove *)gobj->move)->flags1A4 |= 1 << g->leftBit;
+            gobj->move->edgeFlags |= 1 << g->leftBit;
         }
         if (right) {
-            ((FriendlyMove *)gobj->move)->flags1A4 |= 1 << g->rightBit;
+            gobj->move->edgeFlags |= 1 << g->rightBit;
         }
         g->best = best;
     } else {
-        ((FriendlyMove *)gobj->move)->flags1A4 &= ~(1 << g->flagBit);
+        gobj->move->edgeFlags &= ~(1 << g->flagBit);
     }
 }
 
@@ -1015,7 +912,7 @@ static void iFriendlyGobjAddEdgeWalls(Gobj *gobj, FaceCollect *c) {
     }
 }
 
-static void iFriendlyFindBestEdge(void *arg0, FaceCollect *c) {
+static void iFriendlyFindBestEdge(Gobj *gobj, FaceCollect *c) {
     int i;
     FoundFace *face;
 
@@ -1027,22 +924,22 @@ static void iFriendlyFindBestEdge(void *arg0, FaceCollect *c) {
             c->groups[0].count--;
         }
     }
-    iFriendlyFaceGroupFindBest(arg0, c, c);
+    iFriendlyFaceGroupFindBest(gobj, c, &c->groups[0]);
 }
 
 static void iFriendlyFindBestLowFace(Gobj *gobj, FaceCollect *c) {
 }
 
-static void iFriendlyFindBestMidFace(void *arg0, u8 *arg1) {
-    iFriendlyFaceGroupFindBestSided(arg0, arg1, arg1 + 0xC8);
+static void iFriendlyFindBestMidFace(Gobj *gobj, FaceCollect *c) {
+    iFriendlyFaceGroupFindBestSided(gobj, c, &c->groups[2]);
 }
 
-static void iFriendlyFindBestJumpFace(void *arg0, u8 *arg1) {
-    iFriendlyFaceGroupFindBestSided(arg0, arg1, arg1 + 0x12C);
+static void iFriendlyFindBestJumpFace(Gobj *gobj, FaceCollect *c) {
+    iFriendlyFaceGroupFindBestSided(gobj, c, &c->groups[3]);
 }
 
-static void iFriendlyFindBestHighFace(void *arg0, u8 *arg1) {
-    iFriendlyFaceGroupFindBestSided(arg0, arg1, arg1 + 0x190);
+static void iFriendlyFindBestHighFace(Gobj *gobj, FaceCollect *c) {
+    iFriendlyFaceGroupFindBestSided(gobj, c, &c->groups[4]);
 }
 
 #define FIX_TO_INT(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
@@ -1050,7 +947,7 @@ void GTEMath_VectorNormal(VECTOR *in, VECTOR *out);
 
 /* As iFriendlyGobjSortFoundFaces, everything goes through c = &mFaceCollect.  The edgeFlags choice is a real
  * if/else: its join label ends cse's path, so cf (&f->face) is opaque afterwards (count,
- * normalPtr and verts are read through cf, and flags is re-masked).  k (the second vertex)
+ * normal and verts are read through cf, and flags is re-masked).  k (the second vertex)
  * is its own variable, not the dedupe loop's j. */
 /*
  * Fill mFaceCollect for gobj: position, probes, direction and velocity, then
@@ -1060,9 +957,9 @@ void GTEMath_VectorNormal(VECTOR *in, VECTOR *out);
 static void iFriendlyGobjCollectEdges(Gobj *gobj) {
     FaceCollect *c;
     CollisionFace *cf;
-    FakeFace *f;
+    CollisionFaceNode *f;
     FoundFace *found;
-    FakeVertex **verts;
+    SVECTOR **verts;
     VECTOR normal;
     VECTOR v;
     u8 *edgeFlags;
@@ -1074,45 +971,45 @@ static void iFriendlyGobjCollectEdges(Gobj *gobj) {
 
     c = &mFaceCollect;
     c->foundCount = 0;
-    c->pos = *(VECTOR *)gobj->move;
-    c->unk234.vx = ((FriendlyAnim *)gobj->anim)->frames[8]->t[0];
-    c->unk234.vy = ((FriendlyAnim *)gobj->anim)->frames[8]->t[1];
-    c->unk234.vz = ((FriendlyAnim *)gobj->anim)->frames[8]->t[2];
-    c->unk234.vy = -c->unk234.vy;
-    c->unk244.vx = ((FriendlyAnim *)gobj->anim)->frames[2]->t[0];
-    c->unk244.vy = ((FriendlyAnim *)gobj->anim)->frames[2]->t[1];
-    c->unk244.vz = ((FriendlyAnim *)gobj->anim)->frames[2]->t[2];
-    c->unk244.vy = -c->unk244.vy;
+    c->pos = gobj->move->translation.cur.pos;
+    c->probeLeft.vx = gobj->anim->frames[8]->matrix.t[0];
+    c->probeLeft.vy = gobj->anim->frames[8]->matrix.t[1];
+    c->probeLeft.vz = gobj->anim->frames[8]->matrix.t[2];
+    c->probeLeft.vy = -c->probeLeft.vy;
+    c->probeRight.vx = gobj->anim->frames[2]->matrix.t[0];
+    c->probeRight.vy = gobj->anim->frames[2]->matrix.t[1];
+    c->probeRight.vz = gobj->anim->frames[2]->matrix.t[2];
+    c->probeRight.vy = -c->probeRight.vy;
     c->ref = c->pos;
     c->ref.vy = FriendlyGobjGetReferenceY(gobj, 0);
-    c->dir[0] = ((FriendlyAnim *)gobj->anim)->frame->m[0][2];
-    c->dir[1] = ((FriendlyAnim *)gobj->anim)->frame->m[1][2];
-    c->dir[2] = ((FriendlyAnim *)gobj->anim)->frame->m[2][2];
+    c->dir[0] = gobj->anim->frame->matrix.m[0][2];
+    c->dir[1] = gobj->anim->frame->matrix.m[1][2];
+    c->dir[2] = gobj->anim->frame->matrix.m[2][2];
     c->dir[1] = -c->dir[1];
-    c->vel[0] = ((FriendlyMove *)gobj->move)->unk60.vx + ((FriendlyMove *)gobj->move)->unk70.vx;
-    c->vel[1] = ((FriendlyMove *)gobj->move)->unk60.vy + ((FriendlyMove *)gobj->move)->unk70.vy;
-    c->vel[2] = ((FriendlyMove *)gobj->move)->unk60.vz + ((FriendlyMove *)gobj->move)->unk70.vz;
+    c->vel[0] = gobj->move->translation.next.vel.vx + gobj->move->translation.next.accel.vx;
+    c->vel[1] = gobj->move->translation.next.vel.vy + gobj->move->translation.next.accel.vy;
+    c->vel[2] = gobj->move->translation.next.vel.vz + gobj->move->translation.next.accel.vz;
     c->vel[0] = FIX_TO_INT(c->vel[0]);
     c->vel[1] = FIX_TO_INT(c->vel[1]);
     c->vel[2] = FIX_TO_INT(c->vel[2]);
-    for (f = ((FriendlyAnim *)gobj->anim)->faceList; f != NULL; f = f->next) {
-        flags = *f->face.flags;
+    for (f = gobj->anim->faceList; f != NULL; f = f->next) {
+        flags = *f->face.edgeFlags;
         cf = &f->face;
         if (flags == 0) {
             continue;
         }
         if (f->face.count == 4) {
-            edgeFlags = f->face.flags - 1;
+            edgeFlags = f->face.edgeFlags - 1;
         } else {
-            edgeFlags = f->face.flags - 12;
+            edgeFlags = f->face.edgeFlags - 12;
         }
-        if (*edgeFlags & 8) {
+        if (*edgeFlags & MOVE_EDGE_LEDGE) {
             continue;
         }
         n = cf->count;
-        normal.vx = cf->normalPtr[0];
-        normal.vy = cf->normalPtr[1];
-        normal.vz = cf->normalPtr[2];
+        normal.vx = cf->normal->vx;
+        normal.vy = cf->normal->vy;
+        normal.vz = cf->normal->vz;
         verts = cf->verts;
         for (i = 0; i < n; i++) {
             if (!((flags >> (i * 2)) & 3)) {
@@ -1127,23 +1024,23 @@ static void iFriendlyGobjCollectEdges(Gobj *gobj) {
                 k = 0;
             }
             if (normal.vy > 0x800) {
-                found->p0.vx = verts[i]->x;
-                found->p0.vy = verts[i]->y;
-                found->p0.vz = verts[i]->z;
-                found->p1.vx = verts[k]->x;
-                found->p1.vy = verts[k]->y;
-                found->p1.vz = verts[k]->z;
+                found->p0.vx = verts[i]->vx;
+                found->p0.vy = verts[i]->vy;
+                found->p0.vz = verts[i]->vz;
+                found->p1.vx = verts[k]->vx;
+                found->p1.vy = verts[k]->vy;
+                found->p1.vz = verts[k]->vz;
             } else {
-                found->p0.vx = verts[k]->x;
-                found->p0.vy = verts[k]->y;
-                found->p0.vz = verts[k]->z;
-                found->p1.vx = verts[i]->x;
-                found->p1.vy = verts[i]->y;
-                found->p1.vz = verts[i]->z;
+                found->p0.vx = verts[k]->vx;
+                found->p0.vy = verts[k]->vy;
+                found->p0.vz = verts[k]->vz;
+                found->p1.vx = verts[i]->vx;
+                found->p1.vy = verts[i]->vy;
+                found->p1.vz = verts[i]->vz;
             }
-            found->unk20.vx = found->p1.vx - found->p0.vx;
-            found->unk20.vy = found->p1.vy - found->p0.vy;
-            found->unk20.vz = found->p1.vz - found->p0.vz;
+            found->dir.vx = found->p1.vx - found->p0.vx;
+            found->dir.vy = found->p1.vy - found->p0.vy;
+            found->dir.vz = found->p1.vz - found->p0.vz;
             for (j = 0; j < c->foundCount; j++) {
                 if (c->found[j].p0.vx == found->p0.vx && c->found[j].p0.vy == found->p0.vy &&
                     c->found[j].p0.vz == found->p0.vz && c->found[j].p1.vx == found->p1.vx &&
@@ -1154,9 +1051,9 @@ static void iFriendlyGobjCollectEdges(Gobj *gobj) {
             if (j < c->foundCount) {
                 continue;
             }
-            v.vx = -found->unk20.vz;
+            v.vx = -found->dir.vz;
             v.vy = 0;
-            v.vz = found->unk20.vx;
+            v.vz = found->dir.vx;
             GTEMath_VectorNormal(&v, &found->normal);
             found->kind = (flags >> (i * 2)) & 3;
             c->foundCount++;
@@ -1177,24 +1074,24 @@ static void iFriendlyGobjSortFoundFaces(Gobj *gobj) {
     int i;
 
     c = &mFaceCollect;
-    c->pos = *(VECTOR *)gobj->move;
-    c->unk234.vx = ((FriendlyAnim *)gobj->anim)->frames[8]->t[0];
-    c->unk234.vy = ((FriendlyAnim *)gobj->anim)->frames[8]->t[1];
-    c->unk234.vz = ((FriendlyAnim *)gobj->anim)->frames[8]->t[2];
-    c->unk234.vy = -c->unk234.vy;
-    c->unk244.vx = ((FriendlyAnim *)gobj->anim)->frames[2]->t[0];
-    c->unk244.vy = ((FriendlyAnim *)gobj->anim)->frames[2]->t[1];
-    c->unk244.vz = ((FriendlyAnim *)gobj->anim)->frames[2]->t[2];
-    c->unk244.vy = -c->unk244.vy;
+    c->pos = gobj->move->translation.cur.pos;
+    c->probeLeft.vx = gobj->anim->frames[8]->matrix.t[0];
+    c->probeLeft.vy = gobj->anim->frames[8]->matrix.t[1];
+    c->probeLeft.vz = gobj->anim->frames[8]->matrix.t[2];
+    c->probeLeft.vy = -c->probeLeft.vy;
+    c->probeRight.vx = gobj->anim->frames[2]->matrix.t[0];
+    c->probeRight.vy = gobj->anim->frames[2]->matrix.t[1];
+    c->probeRight.vz = gobj->anim->frames[2]->matrix.t[2];
+    c->probeRight.vy = -c->probeRight.vy;
     c->ref = c->pos;
     c->ref.vy = FriendlyGobjGetReferenceY(gobj, 0);
-    c->dir[0] = ((FriendlyAnim *)gobj->anim)->frame->m[0][2];
-    c->dir[1] = ((FriendlyAnim *)gobj->anim)->frame->m[1][2];
-    c->dir[2] = ((FriendlyAnim *)gobj->anim)->frame->m[2][2];
+    c->dir[0] = gobj->anim->frame->matrix.m[0][2];
+    c->dir[1] = gobj->anim->frame->matrix.m[1][2];
+    c->dir[2] = gobj->anim->frame->matrix.m[2][2];
     c->dir[1] = -c->dir[1];
-    c->vel[0] = ((FriendlyMove *)gobj->move)->unk60.vx + ((FriendlyMove *)gobj->move)->unk70.vx;
-    c->vel[1] = ((FriendlyMove *)gobj->move)->unk60.vy + ((FriendlyMove *)gobj->move)->unk70.vy;
-    c->vel[2] = ((FriendlyMove *)gobj->move)->unk60.vz + ((FriendlyMove *)gobj->move)->unk70.vz;
+    c->vel[0] = gobj->move->translation.next.vel.vx + gobj->move->translation.next.accel.vx;
+    c->vel[1] = gobj->move->translation.next.vel.vy + gobj->move->translation.next.accel.vy;
+    c->vel[2] = gobj->move->translation.next.vel.vz + gobj->move->translation.next.accel.vz;
     c->vel[0] = FIX_TO_INT(c->vel[0]);
     c->vel[1] = FIX_TO_INT(c->vel[1]);
     c->vel[2] = FIX_TO_INT(c->vel[2]);
@@ -1213,10 +1110,10 @@ static void iFriendlyGobjSortFoundFaces(Gobj *gobj) {
     iFriendlyFindBestHighFace(gobj, c);
 }
 
-s32 FriendlyGobjGetFoundEdge(Gobj *gobj, s32 kind) {
+u8 FriendlyGobjGetFoundEdge(Gobj *gobj, s32 kind) {
     FaceGroup *slots;
     FoundFace *edge;
-    FriendlyEdgeInfo *info;
+    CharacterMovement *info;
 
     slots = mFaceCollect.groups;
     edge = NULL;
@@ -1226,24 +1123,24 @@ s32 FriendlyGobjGetFoundEdge(Gobj *gobj, s32 kind) {
     if (gobj->move == NULL) {
         return 0;
     }
-    if (((FriendlyMove *)gobj->move)->edgeInfo == NULL) {
+    if (gobj->move->charMove == NULL) {
         return 0;
     }
-    info = ((FriendlyMove *)gobj->move)->edgeInfo;
+    info = gobj->move->charMove;
     switch (kind) {
-        case 3:
+        case FRIENDLY_EDGE_LEDGE:
             edge = slots[0].best;
             break;
-        case 4:
+        case FRIENDLY_EDGE_LOW:
             edge = slots[1].best;
             break;
-        case 5:
+        case FRIENDLY_EDGE_MID:
             edge = slots[2].best;
             break;
-        case 6:
+        case FRIENDLY_EDGE_JUMP:
             edge = slots[3].best;
             break;
-        case 7:
+        case FRIENDLY_EDGE_HIGH:
             edge = slots[4].best;
             break;
     }
@@ -1251,9 +1148,9 @@ s32 FriendlyGobjGetFoundEdge(Gobj *gobj, s32 kind) {
     fail:
         return 0;
     }
-    info->a = edge->p0;
-    info->b = edge->unk20;
-    info->c = edge->normal;
+    info->foundEdge.pt = edge->p0;
+    info->foundEdge.dir = edge->dir;
+    info->foundEdge.normal = edge->normal;
     return 1;
 }
 
@@ -1274,16 +1171,16 @@ void FriendlyGobjCollectGameObjectBoxFaces(Gobj *gobj) {
 }
 
 void FriendlyGobjUpdateBeforeCollision(Gobj *gobj) {
-    FriendlyMove *move;
+    MoveInfo *move;
     VECTOR v;
 
     SPAD_ENTER();
     iFriendlyGobjCollectEdges(gobj);
     SPAD_LEAVE();
-    move = (FriendlyMove *)gobj->move;
-    if ((move->flags1A4 & 0x100) || (gobj->cas->flags & 0x1000)) {
-        v = move->unk10C;
-        ((FriendlyMove *)gobj->move)->unk11C = v;
+    move = gobj->move;
+    if ((move->edgeFlags & MOVE_EDGE_AIRBORNE) || (gobj->cas->flags & 0x1000)) {
+        v = move->lowest;
+        gobj->move->highest = v;
     }
 }
 
@@ -1302,7 +1199,7 @@ void FriendlyGobjUpdateAfterCollision(Gobj *gobj) {
 
 void FriendlyPreparePlayerAndCameraFaceListsBeforeUse(u8 collect) {
     Gobj camera;
-    FriendlyAnim *anim;
+    GameObjectAnim *anim;
 
     if (gObjPlayer != NULL) {
         FriendlyGobjNegateFaceListYs(gObjPlayer);
@@ -1312,21 +1209,21 @@ void FriendlyPreparePlayerAndCameraFaceListsBeforeUse(u8 collect) {
     }
     anim = &gCameraAnim;
     if ((u32)anim->faceList > 0x80000000) {
-        camera.anim = (GameObjectAnim *)anim;
+        camera.anim = anim;
         FriendlyGobjNegateFaceListYs(&camera);
     }
 }
 
 void FriendlyRevertPlayerAndCameraFaceListsAfterUse(void) {
     Gobj camera;
-    FriendlyAnim *anim;
+    GameObjectAnim *anim;
 
     if (gObjPlayer != NULL) {
         FriendlyGobjUnNegateFaceListYs(gObjPlayer);
     }
     anim = &gCameraAnim;
     if ((u32)anim->faceList > 0x80000000) {
-        camera.anim = (GameObjectAnim *)anim;
+        camera.anim = anim;
         FriendlyGobjUnNegateFaceListYs(&camera);
     }
 }

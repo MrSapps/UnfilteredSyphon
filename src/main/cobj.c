@@ -111,42 +111,11 @@ s32 CobjListAdd(CobjNode *node, CobjNode **list);
 s32 CobjListAddCopy(CobjNode *src, CobjNode **list);
 s32 CobjListRemoveGobj(Gobj *gobj, CobjNode **list);
 
-/* Collision physics state (fields used here) */
-typedef struct CobjPhysics {
-    /* 0x00 */ u8 unk00[0x24];
-    /* 0x24 */ s32 minNormalY; /* contacts with a flatter normal count as floor */
-    /* 0x28 */ s32 maxNormalY;
-    /* 0x2C */ s32 wallStatic;
-    /* 0x30 */ s32 wallKinetic;
-    /* 0x34 */ s32 floorStatic;
-    /* 0x38 */ s32 floorKinetic;
-} CobjPhysics;
-
-/* Contact found by the collision detector */
-typedef struct CobjContact {
-    /* 0x00 */ u8 unk00[0x44];
-    /* 0x44 */ VECTOR normal;
-    /* 0x54 */ s32 unk54;
-    /* 0x58 */ VECTOR motion;
-    /* 0x68 */ u8 unk68[0x14];
-    /* 0x7C */ s32 staticCoef;
-    /* 0x80 */ s32 kineticCoef;
-    /* 0x84 */ s32 coef;
-} CobjContact;
-
-/* MoveInfo.coll (fields used here) */
-struct CollisionInfo {
-    /* 0x00 */ u8 unk00[0x10];
-    /* 0x10 */ s32 unk10;
-    /* 0x14 */ u8 unk14[0x14];
-    /* 0x28 */ void *hold;
-};
-
-s32 iCollisionPhysicsFaceGetFrictionForceValue(u8 *physics, s32 *out) {
+s32 iCollisionPhysicsFaceGetFrictionForceValue(CollisionContact *contact, s32 *out) {
     s32 modulus;
 
-    EGSMath_VectorModulus(physics + 0x68, &modulus);
-    *out = EGSMathFIXMul(*(s32 *)(physics + 0x84), modulus);
+    EGSMath_VectorModulus(&contact->push, &modulus);
+    *out = EGSMathFIXMul(contact->coef, modulus);
     return 1;
 }
 
@@ -171,7 +140,7 @@ s32 iCollisionPhysicsGetKineticFrictionForce(VECTOR *v, s32 force, VECTOR *out) 
 }
 
 /* Push out along the averaged normal of the floor-like contacts. */
-void iCollisionPhysicsAddFloorPush(CobjPhysics *phys, CobjContact **contacts, s32 count, VECTOR *out) {
+void iCollisionPhysicsAddFloorPush(CollisionDetector *phys, CollisionContact **contacts, s32 count, VECTOR *out) {
     VECTOR sum = { 0, 0, 0, 0 };
     VECTOR push;
     s32 len;
@@ -181,7 +150,7 @@ void iCollisionPhysicsAddFloorPush(CobjPhysics *phys, CobjContact **contacts, s3
     s32 *v; /* push as an array: v[0] is a plain scalar store, v[1]/v[2] are not */
 
     for (i = 0; i < count; i++) {
-        if (contacts[i]->normal.vy >= phys->minNormalY) {
+        if (contacts[i]->normal.vy >= phys->floorMinNormalY) {
             sum.vx += contacts[i]->normal.vx;
             sum.vy += contacts[i]->normal.vy;
             n++;
@@ -195,7 +164,7 @@ void iCollisionPhysicsAddFloorPush(CobjPhysics *phys, CobjContact **contacts, s3
             scale = 0x0CCCC000 / len;
         }
         for (i = 0; i < count; i++) {
-            if (contacts[i]->normal.vy >= phys->minNormalY) {
+            if (contacts[i]->normal.vy >= phys->floorMinNormalY) {
                 v = &push.vx;
                 v[0] = EGSMathFIXMul(contacts[i]->normal.vx, -scale);
                 v[1] = EGSMathFIXMul(contacts[i]->normal.vy, -scale);
@@ -208,9 +177,6 @@ void iCollisionPhysicsAddFloorPush(CobjPhysics *phys, CobjContact **contacts, s3
     }
 }
 
-s32 CollisionGobjGetDriveMotion(Gobj *obj, CobjPhysics *det, VECTOR *vel, VECTOR *out);
-s32 CollisionSolveContactPlanes(VECTOR *v, VECTOR *a1, VECTOR *axis, s32 *a3, CobjContact **hits, s32 *count);
-void CollisionProjectOnContacts(VECTOR *v, CobjContact **hit, s32 mode, VECTOR *axis, VECTOR *out, s32 *len);
 s32 PhysicsGobjRegisterForce(Gobj *gobj, VECTOR *force);
 s32 iCollisionPhysicsGetKineticFrictionForce(VECTOR *v, s32 force, VECTOR *out);
 
@@ -223,8 +189,8 @@ s32 iCollisionPhysicsGetKineticFrictionForce(VECTOR *v, s32 force, VECTOR *out);
         (hit)->coef = EGSMathFIXMul(a, b);  \
     }
 
-s32 CollisionPhysicsGobj_DetectorMotion(Gobj *obj, Gobj *other, CobjPhysics *det, CobjContact **hits, s32 count,
-                                        u8 *kineticFlag) {
+s32 CollisionPhysicsGobj_DetectorMotion(Gobj *obj, Gobj *other, CollisionDetector *det, CollisionContact **hits, s32 count,
+                                        u8 *sliding) {
     VECTOR a;
     VECTOR b;
     VECTOR c;
@@ -239,14 +205,14 @@ s32 CollisionPhysicsGobj_DetectorMotion(Gobj *obj, Gobj *other, CobjPhysics *det
     VECTOR kin;
     s32 len;
     s32 friction;
-    struct CollisionInfo *coll;
+    CollisionInfo *coll;
     u8 prev;
     u8 kinetic;
     s32 staticSum;
     s32 i;
 
-    prev = *kineticFlag;
-    *kineticFlag = 0;
+    prev = *sliding;
+    *sliding = 0;
     coll = obj->move->coll;
     if (count == 0) {
         return 1;
@@ -303,7 +269,7 @@ s32 CollisionPhysicsGobj_DetectorMotion(Gobj *obj, Gobj *other, CobjPhysics *det
     for (i = 0; i < count; i++) {
         hits[i]->staticCoef = 0x1833;
         hits[i]->kineticCoef = 0x872;
-        if (hits[i]->normal.vy >= det->minNormalY && hits[i]->normal.vy <= det->maxNormalY) {
+        if (hits[i]->normal.vy >= det->floorMinNormalY && hits[i]->normal.vy <= det->floorMaxNormalY) {
             if (kinetic == 0) {
                 COBJ_COEF(hits[i], hits[i]->staticCoef, det->floorStatic);
             } else {
@@ -314,7 +280,7 @@ s32 CollisionPhysicsGobj_DetectorMotion(Gobj *obj, Gobj *other, CobjPhysics *det
         } else {
             COBJ_COEF(hits[i], hits[i]->kineticCoef, det->wallKinetic);
         }
-        iCollisionPhysicsFaceGetFrictionForceValue((u8 *)hits[i], &friction);
+        iCollisionPhysicsFaceGetFrictionForceValue(hits[i], &friction);
         if (kinetic == 1) {
             iCollisionPhysicsGetKineticFrictionForce(&hits[i]->motion, friction, &kin);
             fr.vx += kin.vx;
@@ -341,7 +307,7 @@ s32 CollisionPhysicsGobj_DetectorMotion(Gobj *obj, Gobj *other, CobjPhysics *det
         force.vy = -e.vy;
         force.vz = -e.vz;
     }
-    if (coll->unk10 == 0) {
+    if (coll->drive.vy == 0) {
         iCollisionPhysicsAddFloorPush(det, hits, count, &force);
     }
     PhysicsGobjRegisterForce(obj, &force);
@@ -351,7 +317,7 @@ s32 CollisionPhysicsGobj_DetectorMotion(Gobj *obj, Gobj *other, CobjPhysics *det
         force.vz = -force.vz;
         PhysicsGobjRegisterForce(other, &force);
     }
-    *kineticFlag = kinetic;
+    *sliding = kinetic;
     return 1;
 }
 
