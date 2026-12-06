@@ -5,5 +5,6 @@
 
 /* Defined in movie.c */
 extern u8 gMovieOpenFlag;
+s32 MoviePlayNextFrame(void);
 
 #endif /* MOVIE_H */

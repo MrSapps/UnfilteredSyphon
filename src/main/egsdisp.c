@@ -8,6 +8,7 @@
 #include "egsdisp.h"
 #include "egshmd.h"
 #include "egsmath.h"
+#include "movie.h"
 #include "egsmem.h"
 #include "terrain.h"
 
@@ -508,7 +509,6 @@ void SortHMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer);
 void SortEMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer);
 void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer);
 s32 GetVideoMode(void);
-s32 func_80138718();
 void GsDrawOt(GsOT *ot);
 void GetDispEnv(DISPENV *env);
 void SetDispMask(s32 mask);
@@ -1710,7 +1710,7 @@ s32 EGSDisplayDraw(void) {
     EGSDeviceGraphicsGetResolution(&res[0], &res[1]);
     SetDispMask(1);
     if (gCameraArray[0].flags & 2) {
-        ret = func_80138718();
+        ret = MoviePlayNextFrame();
         if (ret != 0) {
             return ret;
         }
