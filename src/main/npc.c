@@ -3,6 +3,7 @@
 #include "level.h"
 #include "gameobj.h"
 #include "gobj.h"
+#include "movement.h"
 #include "game.h"
 #include "interface.h"
 #include "npc.h"
@@ -33,14 +34,6 @@ typedef struct NPCXALines {
     /* 0x5 */ u8 pad[3];
 } NPCXALines;
 
-/* MoveInfo.charMove (movement.c CharacterMovement, 0x128 bytes): the fields used here */
-struct CharacterMovement {
-    /* 0x00 */ u8 unk00[0x44];
-    /* 0x44 */ u8 pathActive; /* walk from pathFrom to pathTo */
-    /* 0x48 */ VECTOR pathFrom;
-    /* 0x58 */ VECTOR pathTo;
-    /* 0x68 */ u8 unk68[0xC0];
-}; /* size 0x128 */
 
 #define FIX_TO_INT(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
 
@@ -2014,9 +2007,9 @@ void NPCRollTowardPath(Gobj *obj) {
         cur.vx = mPath[npc->curPoint].x;
         cur.vy = mPath[npc->curPoint].y;
         cur.vz = mPath[npc->curPoint].z;
-        obj->move->charMove->pathActive = 1;
-        obj->move->charMove->pathFrom = cur;
-        obj->move->charMove->pathTo = target;
+        obj->move->charMove->edgeDirty = 1;
+        obj->move->charMove->edge0 = cur;
+        obj->move->charMove->edge1 = target;
         npc->actionTimer = 0x7FFF;
         npc->actionPoint = link | 0x80;
         pointActionMoveMode = 5;
@@ -2047,9 +2040,9 @@ void NPCRollAwayFromPath(Gobj *obj) {
         from.vx = mPath[npc->actionPoint].x;
         from.vy = mPath[npc->actionPoint].y;
         from.vz = mPath[npc->actionPoint].z;
-        obj->move->charMove->pathActive = 1;
-        obj->move->charMove->pathFrom = from;
-        obj->move->charMove->pathTo = target;
+        obj->move->charMove->edgeDirty = 1;
+        obj->move->charMove->edge0 = from;
+        obj->move->charMove->edge1 = target;
         npc->actionTimer = 0x7FFF;
         pointActionMoveMode = 5;
         npc->burstShots = 0;
@@ -2127,9 +2120,9 @@ void NPCStrafeTowardPath(Gobj *obj) {
         cur.vx = mPath[npc->curPoint].x;
         cur.vy = mPath[npc->curPoint].y;
         cur.vz = mPath[npc->curPoint].z;
-        obj->move->charMove->pathActive = 1;
-        obj->move->charMove->pathFrom = cur;
-        obj->move->charMove->pathTo = target;
+        obj->move->charMove->edgeDirty = 1;
+        obj->move->charMove->edge0 = cur;
+        obj->move->charMove->edge1 = target;
         npc->actionTimer = 0x7FFF;
         npc->actionPoint = link;
         pointActionMoveMode = 5;
@@ -2155,9 +2148,9 @@ void NPCStrafeAwayFromPath(Gobj *obj) {
         from.vx = mPath[npc->actionPoint].x;
         from.vy = mPath[npc->actionPoint].y;
         from.vz = mPath[npc->actionPoint].z;
-        obj->move->charMove->pathActive = 1;
-        obj->move->charMove->pathFrom = from;
-        obj->move->charMove->pathTo = target;
+        obj->move->charMove->edgeDirty = 1;
+        obj->move->charMove->edge0 = from;
+        obj->move->charMove->edge1 = target;
         npc->actionTimer = 0x7FFF;
         npc->actionPoint = npc->curPoint;
         npc->flags |= 0x10000;
@@ -2671,9 +2664,9 @@ void NPCIQEveryFrame(Gobj *obj) {
                         pos.vx = mPath[npc->curPoint].x;
                         pos.vy = mPath[npc->curPoint].y;
                         pos.vz = mPath[npc->curPoint].z;
-                        obj->move->charMove->pathActive = 1;
-                        obj->move->charMove->pathFrom = pt;
-                        obj->move->charMove->pathTo = pos;
+                        obj->move->charMove->edgeDirty = 1;
+                        obj->move->charMove->edge0 = pt;
+                        obj->move->charMove->edge1 = pos;
                         npc->dir.vx = pos.vx - mNPCPos.vx;
                         npc->dir.vy = 0;
                         npc->dir.vz = pos.vz - mNPCPos.vz;
@@ -3389,9 +3382,9 @@ s32 NPCKill(s32 id, VECTOR *dir) {
             dir->vx = b.vx - a.vx;
             dir->vy = 0;
             dir->vz = b.vz - a.vz;
-            obj->move->charMove->pathActive = 1;
-            obj->move->charMove->pathFrom = a;
-            obj->move->charMove->pathTo = b;
+            obj->move->charMove->edgeDirty = 1;
+            obj->move->charMove->edge0 = a;
+            obj->move->charMove->edge1 = b;
             npc->groundY = b.vy;
             obj->move->height = b.vy;
             refId = gameObjectsInfo[obj->id].refId;
@@ -3420,9 +3413,9 @@ s32 NPCKill(s32 id, VECTOR *dir) {
             a.vz = mPath[found].z;
             b = obj->move->translation.cur.pos;
             b.vy = a.vy;
-            obj->move->charMove->pathActive = 1;
-            obj->move->charMove->pathFrom = b;
-            obj->move->charMove->pathTo = a;
+            obj->move->charMove->edgeDirty = 1;
+            obj->move->charMove->edge0 = b;
+            obj->move->charMove->edge1 = a;
             a.vy = 0;
             a.vx = b.vx - a.vx;
             a.vz = b.vz - a.vz;
@@ -4454,9 +4447,9 @@ void NPCInitSlot(Gobj *obj, s32 slot) {
     to.vx = mPath[(obj)->npc->curPoint].x;
     to.vy = mPath[(obj)->npc->curPoint].y;
     to.vz = mPath[(obj)->npc->curPoint].z;
-    obj->move->charMove->pathActive = 1;
-    obj->move->charMove->pathFrom = from;
-    obj->move->charMove->pathTo = to;
+    obj->move->charMove->edgeDirty = 1;
+    obj->move->charMove->edge0 = from;
+    obj->move->charMove->edge1 = to;
     (obj)->npc->flags &= ~NPC_FLAG_POINT_ACTION;
     (obj)->npc->pathTicks = 0;
     mInteractInRange[slot] = 0;

@@ -125,14 +125,21 @@ typedef struct CollisionEdgeGrab {
 #define COLL_EDGE_FACE_EDGE 1  /* turn against the ledge normal (face the wall) */
 #define COLL_EDGE_FACE_AWAY 2  /* turn along it */
 
+/* One flag per axis of the character frame (CollisionInfo.noCarry) */
+typedef struct CollisionAxes {
+    /* 0x00 */ s8 x; /* right */
+    /* 0x01 */ s8 y; /* up */
+    /* 0x02 */ s8 z; /* forward */
+    /* 0x03 */ u8 pad;
+} CollisionAxes;
+
 /* Per-object collision state (MoveInfo.coll, 0x40 bytes). */
 typedef struct CollisionInfo {
     /* 0x00 */ s32 mode; /* COLL_MODE_* */
     /* 0x04 */ s32 prevMode; /* restored when the grab ends */
     /* 0x08 */ CollisionGrab *grab;
     /* 0x0C */ VECTOR drive; /* CAS hip motion, character relative: x right, z forward (<< 12) */
-    /* 0x1C */ s8 noCarry[3]; /* per axis (right, up, forward): 0 adds the support detector's own motion */
-    /* 0x1F */ u8 pad1F;
+    /* 0x1C */ CollisionAxes noCarry; /* 0 adds the support detector's own motion on that axis ({1, 1, 1} while jumping) */
     /* 0x20 */ CollisionDetector *support; /* detector the object currently moves with */
     /* 0x24 */ CollisionDetector *push;    /* lowest of pushList (physics mode) */
     /* 0x28 */ CollisionDetector *hold;      /* detector attached to the hips (CAS) */
@@ -152,6 +159,10 @@ typedef struct CollisionInfo {
 void CollisionGobjBasicUpdate_Human(Gobj *obj);
 void CollisionGobjBasicUpdate_NonHuman(Gobj *obj);
 void CollisionGobjSetPushDetector(Gobj *obj, s32 which);
+s32 CollisionGobjInit(Gobj *obj, s32 *mode);
+s32 CollisionDetectorCreate(CollisionDetector **out, CollisionDetectorParams *params, Gobj *ref);
+s32 CollisionDetectorAddToList(CollisionDetector *det, s32 pos, CollisionDetector **list);
+s32 CollisionGobjSetPushDetectorList(Gobj *obj, CollisionDetector *list);
 s32 CollisionGetRelativeMotion(Gobj *a, Gobj *b, VECTOR *rel, VECTOR *out);
 s32 CollisionGobjGetDriveMotion(Gobj *obj, CollisionDetector *det, VECTOR *vel, VECTOR *out);
 s32 CollisionSolveContactPlanes(VECTOR *v, VECTOR *rest, VECTOR *axis, s32 *lenOut, CollisionContact **hits,

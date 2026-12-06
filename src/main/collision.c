@@ -118,7 +118,6 @@ s32 CollisionGobjUpdateFallFlags(Gobj *obj);
 void CollisionGobjApplyAngularFriction(Gobj *obj);
 s32 MovementGobjUpdatePosition(Gobj *obj, s32 a, s32 b);
 s32 CollisionDetectorInitParams(CollisionDetector *det, CollisionDetectorParams *params, Gobj *ref);
-s32 CollisionDetectorAddToList(CollisionDetector *det, s32 pos, CollisionDetector **list);
 s32 CollisionDetectorRemoveFromList(CollisionDetector *det, CollisionDetector **list);
 s32 CollisionGobjSetModeGrab(Gobj *obj, CollisionGrab *grab);
 s32 CollisionGobjSetMode(Gobj *obj, s32 *mode);
@@ -828,9 +827,9 @@ s32 CollisionGobjUpdateHoldDetector(Gobj *obj, u8 attach) {
                     det->contactCount = 0;
                 }
                 info->support = det;
-                info->noCarry[0] = 0;
-                info->noCarry[1] = 0;
-                info->noCarry[2] = 0;
+                info->noCarry.x = 0;
+                info->noCarry.y = 0;
+                info->noCarry.z = 0;
                 det->height = (obj)->move->highest.vy - (obj)->move->lowest.vy;
             }
         }
@@ -1831,9 +1830,9 @@ s32 CollisionGobjUpdate(Gobj *obj) {
     info->drive.vx = 0;
     info->drive.vy = 0;
     info->drive.vz = 0;
-    info->noCarry[0] = 1;
-    info->noCarry[1] = 1;
-    info->noCarry[2] = 1;
+    info->noCarry.x = 1;
+    info->noCarry.y = 1;
+    info->noCarry.z = 1;
     pm = &(obj)->move->pendingMove;
     if (pm->vx != 0 || pm->vy != 0 || pm->vz != 0) {
         pm->vx <<= 12;
@@ -2177,9 +2176,9 @@ s32 CollisionGobjGetDriveMotion(Gobj *obj, CollisionDetector *det, VECTOR *vel, 
             vel->vy = EGSMathFIXDiv(vel->vy, mass);
             vel->vz = EGSMathFIXDiv(vel->vz, mass);
         }
-        carry[0] = info->noCarry[0] == 0;
-        carry[1] = info->noCarry[1] == 0;
-        carry[2] = info->noCarry[2] == 0;
+        carry[0] = info->noCarry.x == 0;
+        carry[1] = info->noCarry.y == 0;
+        carry[2] = info->noCarry.z == 0;
         if (carry[0] || carry[1] || carry[2]) {
             g = info->support->translation.next.vel;
             if (carry[0]) {
