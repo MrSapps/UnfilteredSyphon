@@ -3399,11 +3399,13 @@ typedef struct GMDPrim {
 
 /* GMD model header, the fields EGSDisplaySortGMD reads. */
 typedef struct GMDHeader {
-    /* 0x00 */ u8 unk00[4];
+    /* 0x00 */ u32 version; /* 0x7B in the files, never checked */
     /* 0x04 */ u16 nPrims;
     /* 0x06 */ u16 vertOffset; /* vertex table, from the header */
     /* 0x08 */ u16 normalOffset; /* normal table, from the header */
-    /* 0x0A */ u8 unk0A[0xE];
+    /* 0x0A */ s16 min[3]; /* bounding box (egsanim.c's EGSAnimInitBox) */
+    /* 0x10 */ s16 max[3];
+    /* 0x16 */ u16 pad16;
     /* 0x18 */ GMDPrim prims[1];
 } GMDHeader;
 

@@ -22,12 +22,12 @@ typedef struct SaveData {
     /* 0x07 */ u8 ambient;
     /* 0x08 */ u8 volume[3];
     /* 0x0B */ u8 joyMap[8];
-    /* 0x13 */ u8 unk13;
+    /* 0x13 */ u8 pad13;
     /* 0x14 */ u32 weaponsAvailable;
     /* 0x18 */ WeaponSlot weapons[WEAPON_COUNT - 1];
     /* 0x7C */ u16 screenX; /* POSITION: the screen adjust option */
     /* 0x7E */ u16 screenY;
-    /* 0x80 */ u8 unk80[0x78];
+    /* 0x80 */ u8 unused80[0x78]; /* never written (zero .bss), covered by the checksums */
     /* 0xF8 */ u32 xorSum;
     /* 0xFC */ u32 sum;
 } SaveData; /* size 0x100 */

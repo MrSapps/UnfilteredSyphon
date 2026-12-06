@@ -22,9 +22,10 @@ typedef struct FogEntry {
 } FogEntry;
 
 typedef struct FogHeader {
-    /* 0x00 */ u8 unk00[8];
+    /* 0x00 */ s32 magic;   /* 0x80000001, never checked */
+    /* 0x04 */ s32 sectors; /* end of the last entry, never read */
     /* 0x08 */ s32 sector; /* absolute sector of the fog file */
-    /* 0x0C */ u8 unk0C[4];
+    /* 0x0C */ s32 unused0C; /* 0 in the files */
     /* 0x10 */ FogEntry entries[FOG_ENTRY_MAX];
 } FogHeader;
 

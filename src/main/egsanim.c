@@ -12,9 +12,12 @@
  * Keep the line count: ASSERT bakes __LINE__ into .text.
  */
 
-/* Model header fields used for the bounding box. */
+/* Model header fields used for the bounding box (the GMD header, egsdisp.c's GMDHeader). */
 typedef struct EGSModelHeader {
-    /* 0x00 */ u8 unk0[0xA];
+    /* 0x00 */ u32 version; /* 0x7B */
+    /* 0x04 */ u16 nPrims;
+    /* 0x06 */ u16 vertOffset;
+    /* 0x08 */ u16 normalOffset;
     /* 0x0A */ s16 min[3];
     /* 0x10 */ s16 max[3];
 } EGSModelHeader;
@@ -207,9 +210,9 @@ s32 EGSAnimHMDCreate(void *model, void *anims, s32 unused, u8 shaded, EGSAnim **
     light->b = 500;
     light->g = 500;
     light->r = 500;
-    light->unk0C[2] = 0;
-    light->unk0C[1] = 0;
-    light->unk0C[0] = 0;
+    light->unused0C[2] = 0;
+    light->unused0C[1] = 0;
+    light->unused0C[0] = 0;
     light->dla = NULL;
     anim->light = light;
     EGSAnimHMDLink(anim, model, anims, copies);
