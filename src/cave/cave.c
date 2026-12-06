@@ -5,6 +5,7 @@ static const char mEmptyString[] = "";
 #include "level.h"
 #include "system.h"
 #include "gobj.h"
+#include "npc.h"
 #include "joystick.h"
 #include "particle.h"
 #include "save.h"
@@ -95,19 +96,10 @@ typedef struct CaveAnim {
     /* 0x00 */ u8 unk00[9];
     /* 0x09 */ u8 lightAttr;
     /* 0x0A */ u8 flags2;
-    /* 0x0B */ u8 unk0B;
+    /* 0x0B */ u8 flagsB;
     /* 0x0C */ EGSFrame *frame;
     /* 0x10 */ GameObjectModel *model;
 } CaveAnim;
-
-typedef struct CaveNPCInfo {
-    /* 0x00 */ u8 unk00[0x2C];
-    /* 0x2C */ s16 unk2C;
-    /* 0x2E */ u8 unk2E[0xA];
-    /* 0x38 */ s16 shotInterval; /* ticks between shots */
-    /* 0x3A */ u8 unk3A[7];
-    /* 0x41 */ u8 unk41;
-} CaveNPCInfo;
 
 /* GameObjectRuntime as seen by the falling objects, the silo missile and Rhoemer. */
 typedef struct CaveRuntime {
@@ -117,11 +109,12 @@ typedef struct CaveRuntime {
     /* 0x04 */ s32 typeData; /* falling object: tick it starts to fall; missile: top of its path */
     /* 0x08 */ CaveAnim *anim;
     /* 0x0C */ CaveMoveInfo *move;
-    /* 0x10 */ u8 unk10[8];
+    /* 0x10 */ struct CASState *cas;
+    /* 0x14 */ struct TargetInfo *target;
     /* 0x18 */ GameObjectHealth *healthInfo;
-    /* 0x1C */ CaveNPCInfo *npc;
-    /* 0x20 */ u8 unk20;
-    /* 0x21 */ u8 drawRange; /* in 32-unit steps */
+    /* 0x1C */ NPC *npc;
+    /* 0x20 */ u8 flags20;
+    /* 0x21 */ u8 activationRange; /* in 32 unit steps, 0: gActivationDistance */
     /* 0x22 */ u8 kind;
     /* 0x23 */ u8 flags23;
 } CaveRuntime;
@@ -749,7 +742,7 @@ void iSiloInit(void) {
                     siloMissileId = ref;
                     rt->anim->flags2 |= ANIM_FAR_VISIBLE;
                     rt->anim->model->flags |= 0x8000;
-                    rt->drawRange = 0xFA;
+                    rt->activationRange = 0xFA;
                     rt->flags23 |= GOBJ_FLAG23_4;
                     MovementGobjInit(rt, 0, 0, 0, 0);
                     PhysicsGobjBasicInit(rt, 0x1000, 0);
@@ -790,9 +783,9 @@ void iSiloInit(void) {
             if (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_ACCESS_COMPUTER))) {
                 npc->flags23 |= GOBJ_FLAG23_DISABLED;
             }
-            npc->npc->shotInterval = 100;
-            npc->npc->unk2C = 100;
-            npc->npc->unk41 = 0;
+            npc->npc->shotDelay = 100;
+            npc->npc->actionTimer = 100;
+            npc->npc->burstShots = 0;
         }
     }
     if (silo != NULL && !missileLaunched) {

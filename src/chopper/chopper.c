@@ -93,7 +93,7 @@ typedef struct ChopperFrames {
 typedef struct ChopperAnim {
     /* 0x00 */ u8 unk00[8];
     /* 0x08 */ u8 flags8;
-    /* 0x09 */ u8 lighting;
+    /* 0x09 */ u8 lightAttr;
     /* 0x0A */ u8 flagsA;
     /* 0x0B */ u8 flagsB;
     /* 0x0C */ EGSFrame *frame;

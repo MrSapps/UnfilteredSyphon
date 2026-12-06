@@ -47,7 +47,7 @@ typedef struct InitModel {
 typedef struct InitAnim {
     /* 0x00 */ u8 unk00[8];
     /* 0x08 */ u8 flags08;
-    /* 0x09 */ u8 lighting; /* ANIM_LIGHT_* */
+    /* 0x09 */ u8 lightAttr; /* ANIM_LIGHT_* */
     /* 0x0A */ u8 flags0A;
     /* 0x0B */ u8 flags0B;
     /* 0x0C */ MATRIX *frame;
@@ -60,7 +60,7 @@ typedef struct InitAnim {
 #define ANIM_OWNER_GOBJ 0x2000 /* InitAnim.owner: the anim belongs to a placed object */
 #define ANIM_HAS_XRAY 8        /* InitAnim.flags0A: model->xrayModel is set */
 
-/* InitAnim.lighting (egsdisp.c's model drawing) */
+/* InitAnim.lightAttr (egsdisp.c's model drawing) */
 #define ANIM_LIGHT_FIXED 0x10   /* fixed light level ANIM_LIGHT_FIXED | level (0..15, 12 is normal) */
 #define ANIM_LIGHT_TERRAIN 0x40 /* lit with the terrain colour under it (lightCache) */
 
@@ -1064,7 +1064,7 @@ static void ObjectCreateKeycardModel(s16 id) {
         EGSAnimSimpleCreate(model, &info->matrix, 0x04010000, &anim);
         if (anim != NULL) {
             anim->lightCache = 0;
-            anim->lighting = ANIM_LIGHT_FIXED | 1;
+            anim->lightAttr = ANIM_LIGHT_FIXED | 1;
             anim->owner = id + ANIM_OWNER_GOBJ;
             frame = anim->frame;
             LevelGetGameObjectStartPosition(id, &pos);
@@ -1102,7 +1102,7 @@ void BOMBObjInit(InitRuntime *rt) {
     rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
     TargetInitGobj(rt, target, 0, 0);
-    rt->anim->lighting = ANIM_LIGHT_TERRAIN;
+    rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
     rt->flags0 &= ~GOBJ_FLAG0_USED;
     rt->flags1 &= ~0x80;
     rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
@@ -1113,7 +1113,7 @@ void BOMBObjInit(InitRuntime *rt) {
 void COMPUTERObjInit(InitRuntime *rt, s32 type) {
     rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
-    rt->anim->lighting = ANIM_LIGHT_TERRAIN;
+    rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
     rt->flags0 &= 0x16;
     if (type != 5) {
         rt->flags0 &= ~GOBJ_FLAG0_LOCKED;
@@ -1161,7 +1161,7 @@ void DOORObjInit(InitRuntime *rt, s32 type) {
 
     rt->kind = GOBJ_KIND_DOOR;
     LevelCreateGOBJ(rt->id, 0);
-    rt->anim->lighting = ANIM_LIGHT_TERRAIN;
+    rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
     PathSetupEX(rt, 1);
     if (rt->move != NULL) {
         PathSetPositionToPoint(rt, 0);
@@ -1244,7 +1244,7 @@ void ELEVATORObjInit(InitRuntime *rt, s32 type) {
 
     rt->kind = GOBJ_KIND_ELEVATOR;
     LevelCreateGOBJ(rt->id, 0);
-    rt->anim->lighting = ANIM_LIGHT_TERRAIN;
+    rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
     PathSetupEX(rt, 1);
     if (rt->move != NULL) {
         rt->flags1 |= 0x80;
@@ -1306,16 +1306,16 @@ void GENObjInit(InitRuntime *rt) {
     LevelCreateGOBJ(rt->id, 0);
     switch (type) {
     case 0x11:
-        rt->anim->lighting = ANIM_LIGHT_TERRAIN;
+        rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
         rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         break;
     case 0x4E:
-        rt->anim->lighting = ANIM_LIGHT_TERRAIN;
+        rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
         rt->flags20 |= GOBJ_FLAG20_KEEP_UPRIGHT;
         break;
     case 0x19:
         rt->anim->lightCache = 0;
-        rt->anim->lighting = ANIM_LIGHT_FIXED | 8;
+        rt->anim->lightAttr = ANIM_LIGHT_FIXED | 8;
         rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         break;
     }
@@ -1340,11 +1340,11 @@ void GLASSObjInit(InitRuntime *rt, s32 type) {
             rt->flags0 |= 1;
         }
         rt->anim->lightCache = 0;
-        rt->anim->lighting = ANIM_LIGHT_FIXED | 4;
+        rt->anim->lightAttr = ANIM_LIGHT_FIXED | 4;
     } else {
         rt->flags0 |= 1;
         rt->anim->lightCache = 0;
-        rt->anim->lighting = ANIM_LIGHT_FIXED | 7;
+        rt->anim->lightAttr = ANIM_LIGHT_FIXED | 7;
         rt->flags20 |= GOBJ_FLAG20_KEEP_UPRIGHT;
     }
     if (rt->anim->flags0A & ANIM_HAS_XRAY) {
@@ -1375,14 +1375,14 @@ void INTERACTObjInit(InitRuntime *rt, s32 type) {
     case 0x57:
         ObjectRaiseTopOfBoxIfTooShort(rt, 0x30);
         rt->anim->lightCache = 0;
-        rt->anim->lighting = ANIM_LIGHT_FIXED | 0;
+        rt->anim->lightAttr = ANIM_LIGHT_FIXED | 0;
         health = rt->healthInfo;
         health->armor = HEALTH_INVULNERABLE;
         health->health = HEALTH_INVULNERABLE;
         break;
     default:
         anim = rt->anim;
-        anim->lighting = ANIM_LIGHT_TERRAIN;
+        anim->lightAttr = ANIM_LIGHT_TERRAIN;
         health = rt->healthInfo;
         health->armor = HEALTH_INVULNERABLE;
         health->health = HEALTH_INVULNERABLE;
@@ -1403,7 +1403,7 @@ void INTERACTObjInit(InitRuntime *rt, s32 type) {
         TargetInitGobj(rt, target, 0, 0);
         if (rt->move != NULL) {
             rt->anim->lightCache = 0;
-            rt->anim->lighting = ANIM_LIGHT_FIXED | 6;
+            rt->anim->lightAttr = ANIM_LIGHT_FIXED | 6;
             rt->anim->flags0A |= 0x20;
             rt->anim->model->flags |= 0x8000;
             rt->flags0 |= GOBJ_FLAG0_USED;
@@ -1428,7 +1428,7 @@ void LASERObjInit(InitRuntime *rt) {
     health->armor = HEALTH_INVULNERABLE;
     health->health = HEALTH_INVULNERABLE;
     rt->anim->lightCache = 0;
-    rt->anim->lighting = ANIM_LIGHT_FIXED | 7;
+    rt->anim->lightAttr = ANIM_LIGHT_FIXED | 7;
 }
 
 void LIGHTObjInit(InitRuntime *rt, s32 type) {
@@ -1440,7 +1440,7 @@ void LIGHTObjInit(InitRuntime *rt, s32 type) {
     rt->activationRange = 0xA0;
     rt->cas = NULL;
     rt->anim->lightCache = 0;
-    rt->anim->lighting = ANIM_LIGHT_FIXED | 7;
+    rt->anim->lightAttr = ANIM_LIGHT_FIXED | 7;
     rt->flags0 = (rt->flags0 | 2) & 0x37;
     rt->flags1 &= 0x7F;
     PathSetupEX(rt, type == 0x6D);
@@ -1488,10 +1488,10 @@ void PICKUPObjInit(InitRuntime *rt) {
     if (LevelGameObjectHasModel(rt->id)) {
         LevelCreateGOBJ(rt->id, 0);
         if (GOBJ_TYPE(rt->id) != 0x4F) {
-            rt->anim->lighting = ANIM_LIGHT_TERRAIN;
+            rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
         } else {
             rt->anim->lightCache = 0;
-            rt->anim->lighting = ANIM_LIGHT_FIXED | 0;
+            rt->anim->lightAttr = ANIM_LIGHT_FIXED | 0;
         }
         ObjectRaiseTopOfBoxIfTooShort(rt, 0x30);
     }
@@ -1505,7 +1505,7 @@ void PICKUPObjInit(InitRuntime *rt) {
 void ROTATINGObjInit(InitRuntime *rt) {
     rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
-    rt->anim->lighting = ANIM_LIGHT_TERRAIN;
+    rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
     MovementGobjInit(rt, 0, 0, 0, 0);
     PhysicsGobjBasicInit(rt, 0x2000, 1);
     CollisionGobjBasicInit(rt, rt->move->translation.cur.pos.vy, 0x666, 0x1000, 0x800, 0);
@@ -1517,10 +1517,10 @@ void SWITCHObjInit(InitRuntime *rt, s32 type) {
     rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
     if (type != 0x79 && type != 0x7A && type != 0x7B && type != 0x7C) {
-        rt->anim->lighting = ANIM_LIGHT_TERRAIN;
+        rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
     } else {
         rt->anim->lightCache = 0;
-        rt->anim->lighting = ANIM_LIGHT_FIXED | 0;
+        rt->anim->lightAttr = ANIM_LIGHT_FIXED | 0;
     }
     rt->flags0 &= 0x9F;
     if (type != 0x1C && type != 0x7A) {
@@ -1625,7 +1625,7 @@ void TGTObjInit(InitRuntime *rt, s32 type) {
         MovementGobjInit(rt, 0, 0, 0, 0);
         PhysicsGobjBasicInit(rt, 0x3000, 1);
         CollisionGobjBasicInit(rt, rt->move->translation.cur.pos.vy, 0x666, 0x1000, 0x800, 0);
-        rt->anim->lighting = ANIM_LIGHT_TERRAIN;
+        rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
         rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         break;
     case OBJ_TYPE_CAR:
@@ -1634,7 +1634,7 @@ void TGTObjInit(InitRuntime *rt, s32 type) {
         rt->flags0 &= ~GOBJ_FLAG0_USED;
         rt->flags1 = (rt->flags1 & 0x80) | 1;
         rt->anim->lightCache = 0;
-        rt->anim->lighting = ANIM_LIGHT_FIXED | 8;
+        rt->anim->lightAttr = ANIM_LIGHT_FIXED | 8;
         rt->anim->flags0A |= 0x20;
         rt->anim->model->flags |= 0x8000;
         MovementGobjInit(rt, 0, 0, 0, 0);
@@ -1649,15 +1649,15 @@ void TGTObjInit(InitRuntime *rt, s32 type) {
         rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         break;
     case 0x44:
-        rt->anim->lighting = ANIM_LIGHT_TERRAIN;
+        rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
         rt->flags20 |= GOBJ_FLAG20_KEEP_UPRIGHT;
         break;
     case 0x42:
-        rt->anim->lighting = ANIM_LIGHT_TERRAIN;
+        rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
         break;
     case 0x21:
     default:
-        rt->anim->lighting = ANIM_LIGHT_TERRAIN;
+        rt->anim->lightAttr = ANIM_LIGHT_TERRAIN;
         rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         break;
     }

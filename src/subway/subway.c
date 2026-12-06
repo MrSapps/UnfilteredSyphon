@@ -41,7 +41,7 @@ static const char mEmptyString[] = "";
 
 /* Object messages (SysMsg.id) */
 
-/* SubwayAnim.lighting (egsdisp.c's model drawing) */
+/* SubwayAnim.lightAttr (egsdisp.c's model drawing) */
 #define ANIM_LIGHT_FAR 0x80 /* still drawn half as far again into the fog */
 
 /* SubwayAnim.flags8 */
@@ -178,7 +178,7 @@ typedef struct SubwayModel {
 typedef struct SubwayAnim {
     /* 0x00 */ u8 unk00[8];
     /* 0x08 */ u8 flags8; /* ANIM_FLAG_HIDDEN */
-    /* 0x09 */ u8 lighting; /* ANIM_LIGHT_* */
+    /* 0x09 */ u8 lightAttr; /* ANIM_LIGHT_* */
     /* 0x0A */ u8 flagsA;
     /* 0x0B */ u8 flagsB;
     /* 0x0C */ SubwayFrame *frame;
@@ -1561,7 +1561,7 @@ void TRAINObjDispatch(SysMsg *msg) {
         rt->anim->flagsA |= 0x20;
         rt->anim->model->flags |= 0x8000;
         rt->flags0 &= ~(GOBJ_FLAG0_ACTIVE | GOBJ_FLAG0_MOVING);
-        rt->anim->lighting = ANIM_LIGHT_FAR;
+        rt->anim->lightAttr = ANIM_LIGHT_FAR;
         if (type == SUBWAY_TYPE_TRAIN) {
             rt->activationRange = 0x96;
         } else {
