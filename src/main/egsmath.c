@@ -736,10 +736,10 @@ int EGSFrameNodeUpdate(EGSFrame *frame)
     return 0;
 }
 
-INCLUDE_RODATA("asm/main/nonmatchings/egsmath", gEGSZeroVector);
+const VECTOR gEGSZeroVector = { 0, 0, 0, 0 };
 
-INCLUDE_RODATA("asm/main/nonmatchings/egsmath", gEGSUnitVectorX);
+const VECTOR gEGSUnitVectorX = { 0x1000, 0, 0, 0 };
 
-INCLUDE_RODATA("asm/main/nonmatchings/egsmath", gEGSUnitVectorY);
+const VECTOR gEGSUnitVectorY = { 0, 0x1000, 0, 0 };
 
-INCLUDE_RODATA("asm/main/nonmatchings/egsmath", gEGSUnitVectorZ);
+const VECTOR gEGSUnitVectorZ = { 0, 0, 0x1000, 0 };

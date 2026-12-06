@@ -186,7 +186,7 @@ s32 gGabeCache; /* common, $gp */
 extern HMDCacheEntry *D_8011045C; /* ((HMDCacheList *)&gGabeCache)->entries */
 extern HMDCacheEntry gGabeCacheEntry;
 extern void *gDLA_npc_gun_flash[];
-extern char mEGSDisplaySourceFile[];
+static const char mEGSDisplaySourceFile[12]; /* __FILE__, defined below where cc1 emitted it */
 extern const GsBOXF mVideoBorderBox; /* video-mode border box */
 extern u16 gCameraID;
 extern s32 gFlashEffect;
@@ -1175,7 +1175,7 @@ void EGSDisplaySortFogScrim(GsOT *ot) {
     GsOUT_PACKET_P = pkt;
 }
 
-INCLUDE_RODATA("asm/main/nonmatchings/egsdisp", mEGSDisplaySourceFile);
+static const char mEGSDisplaySourceFile[12] = "s/egsdisp.c";
 
 /* Keys: c0 is fd reused (stack 0x30); tags is gImageColors[i]; camera and image loops share `i`,
  * `j` is both the % 5 index and the level index; `e = gFLArray; n = gFLCount; e += n;` order. */
