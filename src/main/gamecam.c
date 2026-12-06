@@ -15,13 +15,8 @@
 #include "terrain.h"
 #include "egsdisp.h"
 
-/* Script camera position slot (mGameCam.slots), 0x14 bytes. */
-typedef struct GameCamSlot {
-    /* 0x00 */ s32 mode; /* -1 when free */
-    /* 0x04 */ VECTOR pos;
-} GameCamSlot;
-
-/* Camera shake (GameCameraShakeStart), 0x44 bytes, five slots. */
+/* Camera shake (GameCameraShakeStart), 0x44 bytes, five slots.
+ * cave.c still has its own copy, so it is not in gamecam.h yet. */
 typedef struct GameCamShake {
     /* 0x00 */ u8 active;
     /* 0x04 */ s32 magnitude; /* <0: until stopped */
@@ -33,7 +28,6 @@ typedef struct GameCamShake {
 } GameCamShake;
 
 #define GAMECAM_SHAKE_MAX 5
-#define GAMECAM_SLOT_MAX 4
 
 /* Per-mode settings (mGameCamModeInfo), 0x3C bytes. */
 typedef struct GameCamModeInfo {

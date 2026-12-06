@@ -43,11 +43,11 @@ typedef struct GameWeaponInfo {
     /* 0x0B */ u8 dropAmmo;  /* rounds in a dropped one */
     /* 0x0C */ u32 spareClips : 3; /* full clips the reserve holds; 0: no clips (reload-less) */
     /* 0x0C */ u32 holdType : 3;   /* WEAPON_HOLD_*: draw animation, aiming */
-    /* 0x0C */ u32 unk0C_6 : 2;
+    /* 0x0C */ u32 unused0C_6 : 2; /* 0 for every weapon */
     /* 0x0C */ u32 fireMode : 3;   /* WEAPON_FIRE_* */
     /* 0x0C */ u32 tracerRate : 3; /* a tracer every n shots, 0: none */
     /* 0x0C */ u32 silenced : 1;
-    /* 0x0C */ u32 unk0C_15 : 1;
+    /* 0x0C */ u32 unused0C_15 : 1; /* 0 for every weapon */
     /* 0x0E */ s8 fireSong;  /* SysPlaySong id, negative for none */
     /* 0x0F */ s8 npcFireSnd; /* SysPlayWpnSnd id; -2: use fireSong */
     /* 0x10 */ s16 npcAlertSnd;
@@ -56,7 +56,7 @@ typedef struct GameWeaponInfo {
     /* 0x14 */ u32 damageNear : 10; /* also the blast damage of the grenades */
     /* 0x14 */ u32 damageFar : 10;
     /* 0x14 */ u32 fireDelay : 5; /* ticks between shots */
-    /* 0x14 */ u32 unk14_31 : 1;
+    /* 0x14 */ u32 unused14_31 : 1; /* 0 for every weapon */
     /* 0x18 */ s16 nameMsg;  /* index into gUseMsgs */
     /* 0x1A */ s8 tipY;      /* muzzle offset in the hand */
     /* 0x1B */ s8 tipZ;

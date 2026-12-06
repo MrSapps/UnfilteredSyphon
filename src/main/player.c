@@ -104,12 +104,13 @@ typedef struct CollisionDetectorDesc {
     /* 0x38 */ PlayerContact **contacts;
 } CollisionDetectorDesc;
 
-extern PlayerContact *mBodyContacts[15]; /* body contacts */
-extern PlayerContact *mHeadContacts[15]; /* head contacts */
-extern PlayerContact *mFeetContacts[15]; /* feet contacts */
-extern PlayerContact mBodyContactPool[15];
-extern PlayerContact mHeadContactPool[15];
-extern PlayerContact mFeetContactPool[15];
+/* .bss (0x80113D88..0x80115638) */
+static PlayerContact *mBodyContacts[15]; /* body contacts */
+static PlayerContact *mHeadContacts[15]; /* head contacts */
+static PlayerContact *mFeetContacts[15]; /* feet contacts */
+static PlayerContact mBodyContactPool[15];
+static PlayerContact mHeadContactPool[15];
+static PlayerContact mFeetContactPool[15];
 static s32 mBodyCollisionDetector; /* .sbss: body collision detector */
 static s32 mHeadCollisionDetector; /* .sbss: head collision detector */
 s32 mPlayerFeetCollisionDetector_Left; /* commons, $gp */
@@ -228,14 +229,13 @@ void EGSDisplayFlashlightOn(void *light);
 void EGSDisplayFlashlightOff(void *light);
 void EGSDisplayPointSourceOn(void *ps);
 void EGSDisplayPointSourceOff(void *ps);
-struct GameCamSlot;
-void GameCameraSetModeFixed(s32 on, s32 arg1, void *pos, struct GameCamSlot *slot, s32 arg4);
+void GameCameraSetModeFixed(s32 on, s32 arg1, void *pos, GameCamSlot *slot, s32 arg4);
 u8 SysSoundIsXAQueued(void);
 void LevelRemoveContactMeiXingMsgForRadio(void);
 u8 PickupObjectIsNotMaxed(s32 objId);
 void ObjectTeleportPlayer(s16 id, s32 sector);
 s32 ObjectInvisibleMatchToRefID(s16 id, s16 type);
-extern struct GameCamSlot mUseCameraSlot; /* camera slot used while operating an object */
+static GameCamSlot mUseCameraSlot; /* camera slot used while operating an object (.bss) */
 void MovementGobjTeleport_ByXZLookAtPoint(Gobj *gobj, VECTOR *pos, VECTOR *lookAt, s32 arg3);
 VECTOR *SniperGetTarget(s32 *outId);
 void WeaponThrowGrenade(Gobj *gobj, Gobj *target, s32 power, VECTOR *aim);
@@ -426,7 +426,7 @@ void AnimateGobj(Gobj *gobj, u8 active, u8 mode);
 void GameCameraSetModeTarget(s32 on, Gobj *primary, Gobj *target, s32 arg3);
 void GameCameraSetModeElevator(s32 on, Gobj *primary, s32 arg2);
 void GameCameraSetModeDeath(s32 on, s32 arg1, Gobj *gobj, s32 arg3, VECTOR *lead, VECTOR *watch,
-                            struct GameCamSlot *slot, s32 flag);
+                            GameCamSlot *slot, s32 flag);
 Gobj *GameCameraGetPrimaryGobj(void);
 void LevelGameOver(s32 arg0);
 void NPCPutFireOnNPCShow(s32 id);
@@ -1044,7 +1044,7 @@ void PlayerOpenDoorCASAnimCB(s16 id, s32 action) {
     }
 }
 
-static inline void PlayerCameraFixOn(s16 id, struct GameCamSlot *slot, VECTOR *pos) {
+static inline void PlayerCameraFixOn(s16 id, GameCamSlot *slot, VECTOR *pos) {
     pos->vx = gameObjectsInfo[id].matrix.t[0];
     pos->vy = gameObjectsInfo[id].matrix.t[1];
     pos->vz = gameObjectsInfo[id].matrix.t[2];
@@ -1062,7 +1062,7 @@ static inline u8 PlayerObjectIsInactive(s16 id) {
 }
 
 /* Use action start: fix the camera on a camera object, turn to face the used object. */
-void PlayerUseStart(Gobj *gobj, Gobj *used, struct GameCamSlot *slot, s32 camera) {
+void PlayerUseStart(Gobj *gobj, Gobj *used, GameCamSlot *slot, s32 camera) {
     VECTOR pos;
 
     if (camera != -1 && GOBJ_TYPE(camera) == 0x77) {

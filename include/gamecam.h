@@ -41,6 +41,14 @@
 #define GAMECAM_SCRIPT_HOLD 3   /* keep the current angle, no collision */
 #define GAMECAM_SCRIPT_ORBIT 9  /* circle the primary */
 
+/* Script camera position slot (mGameCam.slots), 0x14 bytes. */
+typedef struct GameCamSlot {
+    /* 0x00 */ s32 mode; /* -1 when free */
+    /* 0x04 */ VECTOR pos;
+} GameCamSlot; /* size 0x14 */
+
+#define GAMECAM_SLOT_MAX 4
+
 /* Defined in gamecam.c */
 extern struct Camera *gCamera; /* the game camera */
 u8 GameCameraCheckMode(s32 mode);
