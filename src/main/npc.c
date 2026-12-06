@@ -496,7 +496,7 @@ void NPCTakeShot(Gobj *obj, s32 arg1);
 void ParticleNPCFireShow(s16 id, VECTOR32 *pos, s32 size);
 void InterfaceRemoveNPC(s16 id);
 void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR32 *a, VECTOR32 *b, s32 *dist);
-void func_801463A4(s16 id, void *anims); /* LevelCreateGOBJ (init.ovl) */
+void LevelCreateGOBJ(s16 id, void *anims); /* init.ovl */
 void PlayerCASInit(Gobj *obj, s32 arg1);
 void WeaponDrop(Gobj *obj, s32 arg1);
 s32 LevelGetPathInfo(s32 id, s32 *start, PathPoint **path);
@@ -2842,7 +2842,7 @@ void NPCGenDispatch(SysMsg *msg) {
     if (generatorInfo != NULL) {
         gameObjectsInfo[id].path = 0;
         gameObjectsInfo[id].modelIndex = *generatorInfo->models;
-        func_801463A4(id, iAnimationArray);
+        LevelCreateGOBJ(id, iAnimationArray);
         obj = gameObjectsInfo[id].runtime;
         if (obj->anim == NULL) {
             EGSDebugAssert(1, 0, mNPCSourceFile, 4000);
@@ -3581,7 +3581,7 @@ void NPCObjDispatch(SysMsg *msg) {
     switch (msg->id) {
     case 2:
         if (obj->npc == NULL) {
-            func_801463A4(obj->id, iAnimationArray);
+            LevelCreateGOBJ(obj->id, iAnimationArray);
             npc = EGSMemMalloc(sizeof(NPC));
             if (npc == NULL) {
                 EGSDebugAssert(1, 0, mNPCSourceFile, 4884);
@@ -4097,7 +4097,7 @@ void _LOSPoint2Point(NPCLosP2P *q);
 void _LOSPointAlongDirection(NPCLosRay *q);
 s16 LOSGetSortOrder(void);
 s32 HMDLOSLoop(GameObjectAnim *anim);
-void func_801442B4(void *threat, u8 *inSight);
+void ChopperTargeting(void *threat, u8 *inSight); /* chopper.ovl */
 void NPCLosUpdateOtherStuff(s32 id);
 
 /* TargetInfo.flags as bitfields (bit 4 is stored through store_bit_field: value first) */
@@ -4168,7 +4168,7 @@ void NPCLosCheck(void) {
         if (GOBJ_TYPE(obj->id) == 3) {
             u32 was = obj->target->flags >> 3;
 
-            func_801442B4(&obj->target->threat, &inSight);
+            ChopperTargeting(&obj->target->threat, &inSight);
             if ((was & 1) != inSight) {
                 if (inSight) {
                     InterfaceAddNPC(obj->id);

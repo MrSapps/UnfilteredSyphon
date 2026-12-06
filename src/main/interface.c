@@ -221,7 +221,7 @@ void SpriteHideMulti(void *window, IfaceMulti *multi);
 void SpriteShowMulti(void *window, IfaceMulti *multi);
 void *memcpy(void *dst, void *src, s32 n);
 int rand(void);
-u8 func_801417D0(u8 on, s32 arg1);
+u8 AnimateMemCardScreen(u8 on, s32 level); /* title.ovl */
 
 /* Health meter texture header handed to InterfaceHealthMeterTexture. */
 typedef struct IfaceTexture {
@@ -3898,7 +3898,7 @@ u8 InterfaceModeMemCardAnimate(u8 on) {
     if (!InterfaceModeStep(on, level)) {
         return 0;
     }
-    return func_801417D0(on, *level);
+    return AnimateMemCardScreen(on, *level);
 }
 
 s32 InterfaceSetMode(s32 mode) {
