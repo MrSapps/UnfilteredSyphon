@@ -33,4 +33,6 @@ extern CASEvent iCallbackWK[];
 extern CASEvent iCallbackWKLOB[];
 void PlayerCASInit(Gobj *gobj, s32 mode);
 
+void NPCActionDoneCAS(s16 id, s32 action);
+
 #endif /* PLAYCAS_H */

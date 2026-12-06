@@ -35,21 +35,12 @@
 #include "egsmem.h"
 #include "object.h"
 
-/* Path point (LevelGetPathInfo), 0xC bytes. */
-typedef struct PathPoint {
-    /* 0x0 */ s16 x, y, z;
-    /* 0x6 */ u16 flags; /* bits 8-11: point action kind */
-    /* 0x8 */ s8 links[3]; /* neighbouring points, -1 for none */
-    /* 0xB */ u8 pad;
-} PathPoint;
-
 /* Random XA lines, mNPCXALines[voice][kind] */
 typedef struct NPCXALines {
     /* 0x0 */ s16 *tracks;
     /* 0x4 */ u8 count;
     /* 0x5 */ u8 pad[3];
 } NPCXALines;
-
 
 #define FIX_TO_INT(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
 
@@ -88,7 +79,7 @@ static void (*mInteractExitedRangeCallback)(); /* interact exited range callback
 static void (*mInteractOtherCallback)(); /* interact other callback */
 static u8 mInteractInRange[NPC_SLOTS];
 static s32 mNPCUnused2;
-static PathPoint *mPath; /* current NPC's path */
+static NPCPathPoint *mPath; /* current NPC's path */
 static s16 mActiveNPCId;
 static s16 mStrafingNPCId;
 static s16 mGeneratedNPCId;
@@ -137,12 +128,6 @@ s16 npcGrenadeThrowerID;
 u16 grenadeWeaponRestore;
 u16 npcNumGenerators;
 
-/* Generators to try per terrain sector (generatorActivationList[]) */
-typedef struct NPCGenActivation {
-    /* 0x0 */ s32 count;
-    /* 0x4 */ u8 *gens;
-} NPCGenActivation;
-
 /* NPCGenerator.flags as bitfields */
 typedef struct NPCGenBits {
     u16 count : 11;
@@ -151,8 +136,8 @@ typedef struct NPCGenBits {
     u16 perm : 1;
 } NPCGenBits;
 
+extern Gobj *gGrenadeGobj[]; /* player.c; unsized, as npc.c reaches it without $gp */
 extern s16 gGabeSector;
-extern NPCGenActivation *generatorActivationList;
 
 static inline void *TerrGetSector(s32 id) {
     return (id < gTerrSectorCount && id >= 0) ? (u8 *)gTerrSector + id * 0x3C : NULL;
@@ -197,36 +182,7 @@ extern VECTOR grenadePos;
 extern u8 iAnimationArray[];
 extern u8 bone[][4]; /* fire bones */
 
-s32 npcRequestKneel(Gobj *obj);
-s32 npcRequestKneelRelease(Gobj *obj);
-void doShootingLogic(Gobj *obj, s32 arg1);
-void NPCInitSlot(Gobj *obj, s32 slot);
-void *NPCSetInteractEnteredRangeCallback(void (*cb)());
-void *NPCSetInteractExitedRangeCallback(void (*cb)());
-void *NPCSetInteractOtherCallback(void (*cb)());
-void NPCSoundFromPC(s32 kind, s32 radius);
-void NPCSound(s32 kind, VECTOR *pos, s32 radius, s32 id);
-s32 NPCPointIQ(); /* (Gobj *obj, PathPoint *path), some callers leave out the path */
-void NPCKneel(Gobj *obj);
-void NPCStand(Gobj *obj);
-void NPCNavigateActionPath(Gobj *obj);
-void NPCPathDeltaToAction(PathPoint *path, Gobj *obj, VECTOR *target, VECTOR *out);
-s32 getPointActionLink(PathPoint *points, Gobj *obj);
-s32 NPCGetGrenadeLink(Gobj *obj);
-void NPCHazmatKill(s32 id, s32 by);
-u8 NPCGetMoveMode(Gobj *obj);
-
-void NPCShoot(Gobj *obj);
-void NPCSwitch(Gobj *obj);
-void NPCOpenDoor(Gobj *obj);
-void NPCOpenDoorMessage(Gobj *obj);
-void NPCHazmatDone(Gobj *obj);
-void NPCThrowGrenade(Gobj *obj);
-void NPCRollTowardPath(Gobj *obj);
-void NPCRollAwayFromPath(Gobj *obj);
-void NPCWalkToPoint(Gobj *obj);
-void NPCStrafeTowardPath(Gobj *obj);
-void NPCStrafeAwayFromPath(Gobj *obj);
+s32 NPCPointIQ(); /* (Gobj *obj, NPCPathPoint *path), some callers leave out the path */
 
 /* .data */
 static u16 mNPCHealthPerLevel[20] = { 100, 100, 100, 100, 100, 100, 100, 150, 150, 150, 150, 150, 150, 150, 200, 200, 200, 200, 200, 100 }; /* NPC health per level */
@@ -339,33 +295,8 @@ u8 bone[4][4] = { { 11, 9, 11, 13 }, { 5, 3, 5, 13 }, { 12, 10, 12, 14 }, { 6, 4
             (npc)->flags |= 0x4000000;                                                     \
         }                                                                                  \
     }
-void doPointAction(Gobj *obj, s32 kind);
-void NPCIQ(Gobj *obj);
-void NPCDeadContactTheLiving(Gobj *dead);
-s32 NPCViewConeCheck(Gobj *obj);
 extern s32 gActivationDistance;
-void NPCRestore(s32 id, u8 awareness, s32 flags, u8 point);
 extern void (*gObjectInteractionCallback)();
-s32 NPCPickHostageTarget(s32 id, s32 release);
-void NPCListAdd(Gobj *obj);
-s32 NPCGenerate(s32 genIdx);
-void NPCPutFireOnNPCHide(s32 id);
-s32 NPCCreateGenerator(NPCGenerator *gen, s32 id, s32 path, u32 variant);
-s32 NPCFindGobjIDForGenerator(void);
-s32 NPCFindGeneratorPath(s32 idx);
-void NPCSetLOSFirstSeen(Gobj *obj, s32 seen, s32 unused);
-void NPCListDelete(Gobj *obj);
-void npcHostageSetActivation(Gobj *obj, s32 activate);
-void NPCGetNumActive(void);
-void NPCIQEveryFrame(Gobj *obj);
-void NPCAimAll(Gobj *obj);
-void NPCInteractRangeCheck(Gobj *obj);
-void NPCDeactivateGenerated(Gobj *obj);
-void NPCRecordPlayerSighting(Gobj *obj);
-void NPCPlayRandXA(Gobj *obj, s32 kind);
-void NPCTryToDeactivate(s32 force, s32 unused1, s32 unused2);
-void NPCDamaged(s32 id, s32 by);
-void NPCTakeShot(Gobj *obj, s32 arg1);
 
 /*
  * Walk the active NPCs:
@@ -872,7 +803,7 @@ void NPCRegPCSound(s16 id) {
     }
 }
 
-s32 LevelGetPathInfo(s32 id, s32 *start, PathPoint **path);
+s32 LevelGetPathInfo(s32 id, s32 *start, NPCPathPoint **path);
 void NPCGobjInit(Gobj *obj) {
     NPC *npc = (obj)->npc;
     VECTOR pos;
@@ -1141,7 +1072,7 @@ void npcGrenadeLanded(s32 which) {
     if (!(npcGrenadeLandedCheck & (which + 1))) {
         safe = 1;
         obj = NULL;
-        grenade = &mGrenadeGobj[which]->move->translation.cur.pos;
+        grenade = &gGrenadeGobj[which]->move->translation.cur.pos;
         id = NPCGetFirstID();
         while (id >= 0) {
             obj = gameObjectsInfo[id].runtime;
@@ -1175,7 +1106,7 @@ void npcGrenadeLanded(s32 which) {
  * raise range/npc global-alloc priority (flow.c loop-depth ref weight) to get the s-reg order. */
 s32 NPCPointIQ(obj, path)
 Gobj *obj;
-PathPoint *path;
+NPCPathPoint *path;
 {
     VECTOR pt;
     s32 dist;
@@ -1198,17 +1129,17 @@ PathPoint *path;
 
     if (npcGrenadeLandedCheck) {
         if (npcGrenadeLandedCheck & 1) {
-            EGSGeometry_GetFuzzyDistancePoint2Point(&mGrenadeGobj[0]->move->translation.cur.pos, &mNPCPos, &dist);
+            EGSGeometry_GetFuzzyDistancePoint2Point(&gGrenadeGobj[0]->move->translation.cur.pos, &mNPCPos, &dist);
             if (dist < 0xA00) {
-                goal = &mGrenadeGobj[0]->move->translation.cur.pos;
+                goal = &gGrenadeGobj[0]->move->translation.cur.pos;
                 do {
                     range = 0x780;
                 } while (0);
             }
         } else if (npcGrenadeLandedCheck & 2) {
-            EGSGeometry_GetFuzzyDistancePoint2Point(&mGrenadeGobj[1]->move->translation.cur.pos, &mNPCPos, &dist);
+            EGSGeometry_GetFuzzyDistancePoint2Point(&gGrenadeGobj[1]->move->translation.cur.pos, &mNPCPos, &dist);
             if (dist < 0x500) {
-                goal = &mGrenadeGobj[1]->move->translation.cur.pos;
+                goal = &gGrenadeGobj[1]->move->translation.cur.pos;
                 range = 0x3C0;
             }
         }
@@ -1348,7 +1279,7 @@ PathPoint *path;
     return next;
 }
 
-s32 NPCPickNextPoint(Gobj *obj, PathPoint *path, s32 cur) {
+s32 NPCPickNextPoint(Gobj *obj, NPCPathPoint *path, s32 cur) {
     NPC *npc = (obj)->npc;
     s32 next = -1;
     s32 link;
@@ -1375,7 +1306,7 @@ s32 NPCPickNextPoint(Gobj *obj, PathPoint *path, s32 cur) {
     return 0;
 }
 
-void NPCRethinkNextPoint(Gobj *obj, PathPoint *path) {
+void NPCRethinkNextPoint(Gobj *obj, NPCPathPoint *path) {
     NPC *npc = (obj)->npc;
     u8 next;
     u8 cur;
@@ -1741,7 +1672,7 @@ void NPCShoot(Gobj *obj) {
     }
 }
 
-VECTOR *getPointActionVector(PathPoint *points, Gobj *obj) {
+VECTOR *getPointActionVector(NPCPathPoint *points, Gobj *obj) {
     VECTOR *v = NULL;
     VECTOR *p;
     NPC *npc = (obj)->npc;
@@ -1773,7 +1704,7 @@ VECTOR *getPointActionVector(PathPoint *points, Gobj *obj) {
     return v;
 }
 
-s32 getPointActionLink(PathPoint *points, Gobj *obj) {
+s32 getPointActionLink(NPCPathPoint *points, Gobj *obj) {
     s32 found = -1;
     s32 link = -1;
     s32 i;
@@ -1793,7 +1724,7 @@ s32 getPointActionLink(PathPoint *points, Gobj *obj) {
     return found;
 }
 
-void NPCPathDeltaToAction(PathPoint *path, Gobj *obj, VECTOR *target, VECTOR *out) {
+void NPCPathDeltaToAction(NPCPathPoint *path, Gobj *obj, VECTOR *target, VECTOR *out) {
     VECTOR d;
     MoveInfo *move = obj->move;
 
@@ -1896,9 +1827,9 @@ void NPCThrowGrenade(Gobj *obj) {
     s32 r;
     s32 w;
 
-    if (mGrenadeGobj[1]->flags0 && !(obj->cas->flags & 0x1000000)) {
+    if (gGrenadeGobj[1]->flags0 && !(obj->cas->flags & 0x1000000)) {
         if (NPCGetGrenadeLink(obj) >= 0) {
-            mGrenadeGobj[1]->flags0 = 0;
+            gGrenadeGobj[1]->flags0 = 0;
             npcGrenadeThrowerID = obj->id;
             npc->burstShots = 0;
             if (grenadePos.vy - mNPCPos.vy < 0x280) {
@@ -1907,7 +1838,7 @@ void NPCThrowGrenade(Gobj *obj) {
             } else {
                 grenadePos.vy += 0x80;
             }
-            mGrenadeGobj[1]->typeData = (GOBJ_INFO_WORD(&gameObjectsInfo[obj->id]) & GOBJ_INFO_WEAPON_KIND) != GOBJ_INFO_GAS_GRENADES ? 19 : 20;
+            gGrenadeGobj[1]->typeData = (GOBJ_INFO_WORD(&gameObjectsInfo[obj->id]) & GOBJ_INFO_WEAPON_KIND) != GOBJ_INFO_GAS_GRENADES ? 19 : 20;
             NPCPathDeltaToAction(mPath, obj, &grenadePos, &npc->dir);
             CASRequestAction(obj->id, 0x3A);
             npc->lastShotTick = gExeTick;
@@ -2126,7 +2057,7 @@ typedef struct NPCInfoW {
     s32 raw;
 } NPCInfoW;
 
-void initPointAction(PathPoint *path, Gobj *obj, s32 kind) {
+void initPointAction(NPCPathPoint *path, Gobj *obj, s32 kind) {
     NPC *npc = (obj)->npc;
     s32 flags = npc->flags;
     s32 action;
@@ -2184,7 +2115,7 @@ void initPointAction(PathPoint *path, Gobj *obj, s32 kind) {
             mStrafingNPCId = obj->id;
             break;
         case 3:
-            if (npc->awareness != NPC_AWARE_ALERT || !mGrenadeGobj[1]->flags0 || NPCGetGrenadeLink(obj) < 0) {
+            if (npc->awareness != NPC_AWARE_ALERT || !gGrenadeGobj[1]->flags0 || NPCGetGrenadeLink(obj) < 0) {
                 goto skip;
             }
             npcGrenadeThrowerID = obj->id;
@@ -2885,7 +2816,7 @@ s32 NPCGenerate(s32 genIdx) {
     s32 id;
     Gobj *obj;
     s32 path;
-    PathPoint *pt;
+    NPCPathPoint *pt;
     s32 r;
     s32 slot;
 
@@ -2895,7 +2826,7 @@ s32 NPCGenerate(s32 genIdx) {
             obj = gameObjectsInfo[id].runtime;
             path = NPCFindGeneratorPath(genIdx);
             if (path >= 0) {
-                pt = (PathPoint *)gen->paths[path];
+                pt = (NPCPathPoint *)gen->paths[path];
                 if (gSysInfo.level == LEVEL_CHOPPER) {
                     force = 1;
                     pt->y = chopperPos.vy;
@@ -3271,7 +3202,7 @@ s32 NPCKill(s32 id, VECTOR *dir) {
     s32 k;
     s32 link;
     s32 found;
-    PathPoint *cur;
+    NPCPathPoint *cur;
     s32 refId;
     Gobj *ref;
     s32 f;
@@ -3292,7 +3223,7 @@ s32 NPCKill(s32 id, VECTOR *dir) {
     }
     /* the do-while(0) doubles cur's ref weight so it outranks found in global alloc */
     do {
-        cur = (PathPoint *)(npc->curPoint * sizeof(PathPoint) + (u32)mPath);
+        cur = (NPCPathPoint *)(npc->curPoint * sizeof(NPCPathPoint) + (u32)mPath);
     } while (0);
     found = -1;
     if (((cur->flags & 0xF00) >> 8) == 7) {
@@ -3707,7 +3638,7 @@ void NPCDropPickupStuff(s32 id) {
 void NPCLosUpdateOtherStuff(s32 id) {
     VECTOR point;
     s32 start;
-    PathPoint *path;
+    NPCPathPoint *path;
     s32 dist;
     Gobj *obj;
     NPC *npc;
@@ -3938,7 +3869,6 @@ s32 NPCLosToPCProcess(s32 self, s32 pc) {
 }
 
 s32 HMDLOSLoop(EGSAnim *anim);
-void NPCLosUpdateOtherStuff(s32 id);
 
 /* TargetInfo.flags as bitfields (bit 4 is stored through store_bit_field: value first) */
 typedef struct TargetFlagBits {
@@ -4788,4 +4718,3 @@ void NPCInteractRangeCheck(Gobj *obj) {
         }
     }
 }
-

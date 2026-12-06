@@ -169,4 +169,6 @@ void EGSAnimHideDetailDef(EGSAnim *anim);
 void EGSAnimShowDetailDef(EGSAnim *anim);
 s32 EGSAnimSimpleCreate(void *model, EGSFrame *frame, u32 flags, EGSAnim **out);
 
+s32 EGSAnimInitBox(EGSMasterAnim *master, GMDHeader *model);
+
 #endif /* EGSANIM_H */

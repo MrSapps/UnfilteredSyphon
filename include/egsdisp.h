@@ -99,6 +99,17 @@ typedef struct EGSLineF {
     /* 0x14 */ u32 xy1;
 } EGSLineF;
 
+/* Gouraud line (particle shots, built in Particle.prim) */
+typedef struct EGSLineG2 {
+    /* 0x00 */ EGSListNode *node;
+    /* 0x04 */ u32 pri; /* OT depth */
+    /* 0x08 */ u32 tag; /* 4 << 24 */
+    /* 0x0C */ u32 c0;  /* 0x50 << 24 | bgr */
+    /* 0x10 */ u32 xy0; /* y << 16 | x */
+    /* 0x14 */ u32 c1;
+    /* 0x18 */ u32 xy1;
+} EGSLineG2;
+
 /* Flat triangle (EGSDisplayBuildPoly3F) */
 typedef struct EGSPolyF3 {
     /* 0x00 */ EGSListNode *node; /* in EGSCamera.polys, NULL while not displayed */
@@ -149,6 +160,49 @@ typedef struct EGSPolyG4 {
     /* 0x2C */ u32 abr; /* semi-transparency rate, 4: opaque */
 } EGSPolyG4;
 
+/* Textured quad (EGSDisplayBuildPoly4FT): POLY_FT4 behind the prim header */
+typedef struct EGSPolyFT4 {
+    /* 0x00 */ EGSListNode *node;
+    /* 0x04 */ u32 pri; /* OT depth */
+    /* 0x08 */ u32 tag;
+    /* 0x0C */ u32 code;
+    /* 0x10 */ u32 xy0;
+    /* 0x14 */ u8 u0, v0;
+    /* 0x16 */ u16 clut;
+    /* 0x18 */ u32 xy1;
+    /* 0x1C */ u8 u1, v1;
+    /* 0x1E */ u16 tpage;
+    /* 0x20 */ u32 xy2;
+    /* 0x24 */ u8 u2, v2;
+    /* 0x26 */ u16 pad1;
+    /* 0x28 */ u32 xy3;
+    /* 0x2C */ u8 u3, v3;
+    /* 0x2E */ u16 pad2;
+} EGSPolyFT4;
+
+/* Gouraud textured quad (EGSDisplayBuildPoly4GT): POLY_GT4 behind the prim header */
+typedef struct EGSPolyGT4 {
+    /* 0x00 */ EGSListNode *node;
+    /* 0x04 */ u32 pri; /* OT depth */
+    /* 0x08 */ u32 tag;
+    /* 0x0C */ u32 code;
+    /* 0x10 */ u32 xy0;
+    /* 0x14 */ u8 u0, v0;
+    /* 0x16 */ u16 clut;
+    /* 0x18 */ u32 c1;
+    /* 0x1C */ u32 xy1;
+    /* 0x20 */ u8 u1, v1;
+    /* 0x22 */ u16 tpage;
+    /* 0x24 */ u32 c2;
+    /* 0x28 */ u32 xy2;
+    /* 0x2C */ u8 u2, v2;
+    /* 0x2E */ u16 pad1;
+    /* 0x30 */ u32 c3;
+    /* 0x34 */ u32 xy3;
+    /* 0x38 */ u8 u3, v3;
+    /* 0x3A */ u16 pad2;
+} EGSPolyGT4;
+
 /* Texture animation: copies frames of a strip to a VRAM rectangle (0x18 bytes). */
 typedef struct EGSTexAnim {
     /* 0x00 */ EGSListNode *node; /* in gTextureAnimationList */
@@ -159,8 +213,8 @@ typedef struct EGSTexAnim {
     /* 0x09 */ u8 h;
     /* 0x0A */ u8 pad0A[2];
     /* 0x0C */ s32 lastTick;
-    /* 0x10 */ s16 *dest; /* VRAM x, y the frames are copied to */
-    /* 0x14 */ s16 (*frames)[2]; /* VRAM x, y of each frame */
+    /* 0x10 */ DVECTOR *dest; /* VRAM x, y the frames are copied to */
+    /* 0x14 */ DVECTOR *frames; /* VRAM x, y of each frame */
 } EGSTexAnim; /* size 0x18 */
 
 /* Billboard texture animation (EGSAnim.data.billboard, 0xC bytes). */
@@ -176,12 +230,12 @@ typedef struct BillboardAnim {
  * Gouraud quads. */
 typedef struct EGSFogInfo {
     /* 0x00 */ SVECTOR *verts;
-    /* 0x04 */ u32 *colors; /* one GPU colour word per vertex (code 0x3A: POLY_G4) */
-    /* 0x08 */ u32 *quads;  /* 4 vertex indices per quad, one per byte */
+    /* 0x04 */ CVECTOR *colors; /* per vertex; cd is the GPU code 0x3A (POLY_G4) */
+    /* 0x08 */ u8 (*quads)[4];  /* 4 vertex indices per quad */
     /* 0x0C */ s16 quadCount;
     /* 0x0E */ s16 vertCount;
-    /* 0x10 */ s32 abr; /* 4: no scrim */
-    /* 0x14 */ u8 r, g, b;
+    /* 0x10 */ s32 abr; /* semi-transparency mode of the scrim tile, 4: no scrim tile */
+    /* 0x14 */ u8 r, g, b; /* scrim tile colour */
 } EGSFogInfo;
 
 /* Terrain sector model data (EGSMasterAnim.model.sector): header of its first streamed part. */
@@ -307,7 +361,7 @@ s32 EGSDisplayTMDOnScreen(s32 maxDepth, s32 halfWidth);
 void EGSDisplaySortGMD(void *tmd, u8 flags, u32 *ot, s8 attr);
 s32 EGSDisplayCameraMalloc(EGSCamera *camera, s32 packets);
 void EGSDisplayNoSort(void);
-void EGSDisplayRegisterFogScrim(void *info);
+void EGSDisplayRegisterFogScrim(EGSFogInfo *info);
 void EGSDisplaySetAlternateViewpoint(MATRIX *m);
 void EGSDisplaySetCollideXZ(s32 xz, s32 fineXZ);
 void EGSDisplaySetFlashTime(s32 effect);
@@ -357,7 +411,7 @@ void EGSDisplayHAStartUnique(EGSAnim *anim, s32 animId, u8 flags);
 s32 EGSDisplayHAStop(EGSAnim *anim, s32 id);
 void EGSDisplayHMDCache(EGSAnim *anim, s32 add);
 s32 EGSDisplayInit(void);
-EGSTexAnim *EGSDisplayInitTextureAnimation(s16 *dest, s16 (*frames)[2], s32 numFrames, s32 delay, s32 frame);
+EGSTexAnim *EGSDisplayInitTextureAnimation(DVECTOR *dest, DVECTOR *frames, s32 numFrames, s32 delay, s32 frame);
 s32 EGSDisplayMalloc(u32 size);
 s32 EGSDisplayMovieMalloc(u8 *buf, s32 size);
 void EGSDisplayPacketAreaFree(void);
@@ -417,5 +471,27 @@ void SortEMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer);
 /* Defined in egsgte.s */
 void EGSDisplayKillAnimatedLight(s32 sector, s32 id);
 void EGSDisplaySectorLight(s32 sector, s32 id, u8 on);
+
+s32 EGSDisplayClear();
+void iEGSDisplayFromLetterbox(void (*done)());
+void iEGSDisplayToLetterbox(void (*done)());
+void EGSFaceListInit(EGSFaceNode *faces, s16 count);
+void EGSHAnimationInit(void);
+void EndFlash(EGSAnim *anim);
+void EGSDisplayCheckInterruptQueue(u8 vsync);
+void EGSDisplayRunTextureAnimations(void);
+void DCallback(void);
+void EGSDisplaySortFade(GsOT *ot);
+void EGSDisplaySortFogScrim(GsOT *ot);
+s32 iEGSDisplaySort(EGSCamera *camera, u8 sortHMDs, s32 tick);
+void InitPointSources(void *anim);
+void FinalizePointSources(void);
+s32 EGSFrameLinkParent(EGSFrame *frame, EGSFrame *parent);
+void EGSFastInitFaceList(void);
+void a_prim(u32 *ot, void *prim);
+HAnimation *FindFreeHAnimation(void);
+void EGSDisplayFlushCamera(EGSCamera *camera);
+void InitGabeDamage(void);
+void InitDamagePolys(void);
 
 #endif /* EGSDISP_H */

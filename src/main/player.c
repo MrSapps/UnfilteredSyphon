@@ -38,6 +38,7 @@
 #include "text.h"
 #include "egsdebug.h"
 #include "egsmem.h"
+#include "player.h"
 
 #define abs(x) __builtin_abs(x)
 
@@ -63,10 +64,8 @@ static CollisionDetector *mHeadCollisionDetector; /* .sbss: head collision detec
 CollisionDetector *mPlayerFeetCollisionDetector_Left; /* commons, $gp */
 CollisionDetector *mPlayerFeetCollisionDetector_Right;
 
-s32 PlayerCollisionInit(Gobj *gobj);
-
 void *mGabeAnim;      /* common, $gp */
-Gobj *mGrenadeGobj[2]; /* common, $gp */
+Gobj *gGrenadeGobj[2]; /* common, $gp */
 extern struct EGSFrame *mGrenadeFrame[2];
 /* Fire button state */
 typedef struct PlayerShootState {
@@ -78,16 +77,11 @@ extern PlayerShootState mShootInfo;
 s32 gPlayerNumConsecutiveHits; /* common, $gp */
 extern u8 gPlayerOnFireFlag;
 
-
 extern u8 gSoundFootstep[];
 s32 mFootFx; /* common, $gp */
 
-
 u8 mShootReqFlag; /* (common, $gp) 1: shot requested, 2: shot queued, 3: shot queued unrequested */
 extern u8 iAnimationArray[];
-
-
-
 
 static inline s32 WeaponOfGobj(Gobj *gobj) {
     s32 weapon;
@@ -117,16 +111,8 @@ static inline s32 WeaponOfGobj(Gobj *gobj) {
 
 extern s32 gCASJoystickGobjID;
 
-void iWeaponShootCB(void);
-void PlayerFootCB(s16 id, s32 arg1, s32 arg2, u8 right);
-void PlayerJumpFeet(Gobj *gobj, u32 action);
 static GameCamSlot mUseCameraSlot; /* camera slot used while operating an object (.bss) */
-void WeaponThrowGrenade(Gobj *gobj, Gobj *target, s32 power, VECTOR *aim);
 
-void iWeaponGrenadeCB(Gobj *grenade);
-
-
-void PlayerFlashlightSet(u8 on);
 extern void (*gHitNPCCallback)(s16 id, s32 bones);
 
 extern VECTOR grenadePos; /* NPC grenade target */
@@ -221,8 +207,6 @@ static CollisionEdgeGrab mEdgeHangProbes[1] = {
 static XARandTable mOrdersConfirmedXA = { 0, { 0xCE, 0xCF, 0xD0, 0xD1, 0xD2, 0xD3, 0xD4, 0xD5, 0xD6, 0xD7, 0xD8, -1 } };
 static XARandTable mMissionFailedXA = { 0, { 0xE3, 0xE4, 0xE5, -1 } };
 
-void PlayerCreate(Gobj *gobj, struct EGSFrame **frameOut, MoveInfo *move);
-void iPlayerShoot(Gobj *gobj, s32 action);
 extern u8 gTargetModeFlag;
 
 u16 TextAddMarker(u16 id, char *str, s32 ticks, void *sprites);
@@ -478,27 +462,27 @@ void PlayerCreate(Gobj *gobj, struct EGSFrame **frameOut, MoveInfo *move) {
     PhysicsGobjBasicInit(gobj, 0x1000, 1);
     PlayerCollisionInit(gobj);
     for (i = 0; i < 2; i++) {
-        mGrenadeGobj[i] = EGSMemMalloc(sizeof(Gobj));
+        gGrenadeGobj[i] = EGSMemMalloc(sizeof(Gobj));
 #line 1027
-        ASSERT(mGrenadeGobj[i] != NULL);
+        ASSERT(gGrenadeGobj[i] != NULL);
         EGSFrameCreate(&mGrenadeFrame[i]);
         LevelGetModel("GRENADE.GMD", &model);
-        EGSAnimSimpleCreate(model, mGrenadeFrame[i], 0x04010000, &mGrenadeGobj[i]->anim);
-        mGrenadeGobj[i]->anim->data.frames = NULL;
-        mGrenadeGobj[i]->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 1;
-        mGrenadeGobj[i]->anim->data.frames = NULL;
-        mGrenadeGobj[i]->move = NULL;
-        MovementGobjInit(mGrenadeGobj[i], &m, 0, 0, 0);
-        PhysicsGobjBasicInit(mGrenadeGobj[i], 0x1000, 1);
-        CollisionGobjBasicInit(mGrenadeGobj[i], 0x80000001, 0x400, 0x800, -1, -1);
-        mGrenadeGobj[i]->cas = NULL;
-        mGrenadeGobj[i]->id = GOBJ_ID_666;
+        EGSAnimSimpleCreate(model, mGrenadeFrame[i], 0x04010000, &gGrenadeGobj[i]->anim);
+        gGrenadeGobj[i]->anim->data.frames = NULL;
+        gGrenadeGobj[i]->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 1;
+        gGrenadeGobj[i]->anim->data.frames = NULL;
+        gGrenadeGobj[i]->move = NULL;
+        MovementGobjInit(gGrenadeGobj[i], &m, 0, 0, 0);
+        PhysicsGobjBasicInit(gGrenadeGobj[i], 0x1000, 1);
+        CollisionGobjBasicInit(gGrenadeGobj[i], 0x80000001, 0x400, 0x800, -1, -1);
+        gGrenadeGobj[i]->cas = NULL;
+        gGrenadeGobj[i]->id = GOBJ_ID_666;
         /* one u8 v for both constants: after the loop cse2 knows v = 0x13, so the later
          * kind/released 1 is a new constant (s1) rather than the in-loop QImode 1 */
         v = 1;
-        mGrenadeGobj[i]->flags0 = v;
+        gGrenadeGobj[i]->flags0 = v;
         v = 0x13;
-        mGrenadeGobj[i]->typeData = v;
+        gGrenadeGobj[i]->typeData = v;
     }
     gobj->flags23 = 0;
     gobj->healthInfo = &gameObjectsInfo[gobj->id].health;
@@ -774,7 +758,6 @@ void PlayerJumpFeet(Gobj *gobj, u32 action) {
 void PlayerJumpCASAnimCB(s16 id, u32 action) {
     PlayerJumpFeet(gameObjectsInfo[id].runtime, action);
 }
-
 
 void PlayerEdgeGrabCASAnimCB(s16 id, s32 action, s32 frame) {
     Gobj *gobj = gameObjectsInfo[id].runtime;
@@ -1137,7 +1120,7 @@ void iPlayerShoot(Gobj *gobj, s32 action) {
     WeaponGetRounds(weapon, &rounds, &clips);
     if (action == 7) {
         if (WEAPON_IS_GRENADE(weapon)) {
-            if (rounds != 0 && mShootInfo.released != 0 && mGrenadeGobj[0]->flags0 != 0) {
+            if (rounds != 0 && mShootInfo.released != 0 && gGrenadeGobj[0]->flags0 != 0) {
                 mShootInfo.released = 0;
                 mShootInfo.lastTick = gExeTick;
             }
@@ -1251,9 +1234,9 @@ void iPlayerShoot(Gobj *gobj, s32 action) {
             WeaponTaser(gobj, 0);
             return;
         }
-        if (WEAPON_IS_GRENADE(weapon) && mGrenadeGobj[0]->flags0 != 0 && rounds != 0) {
-            mGrenadeGobj[0]->flags0 = 0;
-            mGrenadeGobj[0]->typeData = weapon;
+        if (WEAPON_IS_GRENADE(weapon) && gGrenadeGobj[0]->flags0 != 0 && rounds != 0) {
+            gGrenadeGobj[0]->flags0 = 0;
+            gGrenadeGobj[0]->typeData = weapon;
             CASRequestAction(gobj->id, 0x3A);
             WeaponSubRound(gobj);
             return;
@@ -1370,7 +1353,7 @@ void iWeaponGrenadeCB(Gobj *grenade) {
     if (grenade->flags1++ > 60) {
         EGSDisplayDeleteAnim(display, grenade->anim);
         pos = grenade->move->translation.cur.pos;
-        thrower = grenade == mGrenadeGobj[0] ? gPlayerOffset : npcGrenadeThrowerID;
+        thrower = grenade == gGrenadeGobj[0] ? gPlayerOffset : npcGrenadeThrowerID;
         if (kind == 0x14) {
             DamageGasCloud(thrower, &pos, 1);
         } else {
@@ -1415,7 +1398,7 @@ void iWeaponGrenadeCB(Gobj *grenade) {
             hit = gameObjectsInfo[id].runtime;
         }
         if (hit == NULL || (u32)(hit->kind - 1) >= 2 || hit->healthInfo->health == -1) {
-            npcGrenadeLanded(grenade != mGrenadeGobj[0]);
+            npcGrenadeLanded(grenade != gGrenadeGobj[0]);
             push.vx = hitPos.vx - next.vx;
             push.vy = hitPos.vy - next.vy;
             push.vz = hitPos.vz - next.vz;
@@ -1503,9 +1486,9 @@ void WeaponThrowGrenade(Gobj *gobj, Gobj *target, s32 power, VECTOR *aim) {
     s32 dy;
 
     if (gobj->id != gPlayerOffset) {
-        slot = &mGrenadeGobj[1];
+        slot = &gGrenadeGobj[1];
     } else {
-        slot = &mGrenadeGobj[0];
+        slot = &gGrenadeGobj[0];
     }
     grenade = *slot;
     pos.vx = gobj->anim->data.frames[8]->matrix.t[0];

@@ -24,14 +24,9 @@
 #include "level.h"
 #include "title.h"
 
-/* Screen-space point, passed by value (PsyQ DVECTOR layout). */
-typedef struct IfacePoint {
-    s16 vx, vy;
-} IfacePoint;
-
 typedef union IfacePointW {
     s32 w; /* (y << 16) | x */
-    IfacePoint p;
+    DVECTOR p;
 } IfacePointW;
 
 /* Sprite group handle used with SpriteShowMulti/SpriteHideMulti (8 bytes). */
@@ -131,25 +126,8 @@ s32 gInterfaceCurrentMode;
 void *gInterfaceWindow;
 SVECTOR mTargetCursorPosition; /* .pad: target cursor lines shown (0, 1, 2) */
 
-
 extern VECTOR mBombPosition; /* pad holds the bomb's object id */
 extern EGSPolyF4 mBombPoly;
-
-void iInterfaceRadarRemove(void);
-void iInterfaceRadarAdd(void);
-void iDeleteTargetCursor(void);
-void InterfaceMetersUpdate(void);
-void InterfaceCountdownDisplay(void);
-
-u8 InterfaceModeNormalAnimate(u8 active);
-u8 InterfaceModeScopeAnimate(u8 active);
-u8 InterfaceModeNightvisionAnimate(u8 active);
-u8 InterfaceModeMenuAnimate(u8 active);
-u8 InterfaceModeScannerAnimate(u8 active);
-u8 InterfaceModeBriefingAnimate(u8 active);
-u8 InterfaceModeMemCardAnimate(u8 active);
-
-void InterfaceWeaponSelectCreateIcons(s32 weapon);
 
 /* Weapon icon sprite ranges, indexed by IfaceWeaponInfo.sprite. */
 typedef struct IfaceIconDef {
@@ -191,15 +169,9 @@ static IfaceMulti mWeaponSelectIcons[7];   /* weapon select icons, [3] is the cu
 
 #define FIX12(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
 static const IfaceIconDef mWeaponIconDefs[24];
-void InterfaceTargetCursorUpdate(void);
-void InterfaceRadarUpdate(void);
-void iInterfaceDoSniffer(void);
-void InterfaceScopeNoiseUpdate(void);
-void InterfaceScannerFillerText(void);
 
 static const s32 mMenuVertices[62]; /* menu background vertices, (y << 16) | x */
 static const u8 mMenuQuads[7][4];    /* menu background quads (indices into mMenuVertices) */
-EGSLineF *InterfaceShowLines(EGSLineF *lines, s32 count, s32 color, s32 trans);
 
 /* Returns the previous callback. */
 void (*InterfaceSetAddLevelSpecificNPCCallback(void (*cb)()))() {
@@ -233,7 +205,7 @@ void InterfaceForceOff(void) {
     }
 }
 
-void InterfacePlaceQuad(EGSPolyF4 *poly, IfacePoint pos, s32 w, s32 h) {
+void InterfacePlaceQuad(EGSPolyF4 *poly, DVECTOR pos, s32 w, s32 h) {
     s32 left, right;
 
     if (poly->node == 0) {
@@ -246,9 +218,6 @@ void InterfacePlaceQuad(EGSPolyF4 *poly, IfacePoint pos, s32 w, s32 h) {
     poly->xy[2] = left | ((pos.vy + h) << 16);
     poly->xy[3] = right | ((pos.vy + h) << 16);
 }
-
-
-
 
 /* A colour word with byte access (r, g, b, code). */
 typedef union IfaceColor {
@@ -278,17 +247,7 @@ typedef struct IfaceSnifferLine {
     /* 0x14 */ s16 x1, y1;
 } IfaceSnifferLine;
 
-
-void InterfaceTargetCursorDrawLarge(VECTOR *screen, s32 fresh);
-void InterfaceTargetCursorDrawSmall(VECTOR *screen, s32 fresh);
-void InterfaceTargetGetAimPoint(VECTOR *out);
-void InterfaceTargetCursorClampMove(VECTOR *pos);
-
 #define XY(x, y) ((u16)(x) | ((u16)(y) << 16))
-
-void InterfaceWeaponSelectDestroyIcons(void);
-void InterfaceWeaponSelectScroll(s32 weapon, s32 dir);
-
 
 #include "onevector.h"
 
@@ -303,7 +262,7 @@ static const IfaceIconDef mWeaponIconDefs[24] = {
 static const s32 mMeterColors[4] = { 0x00FF9696, 0x006464FF, 0x0064FF64, 0x006464FF }; /* meter colours */
 
 /* meter origins */
-static const IfacePoint mMeterOrigins[5] = { { -0xAE, -0x5E }, { -0xAE, -0x5E }, { -0xAE, -0x40 }, { -0xAE, -0x4F }, { 0, 0 } };
+static const DVECTOR mMeterOrigins[5] = { { -0xAE, -0x5E }, { -0xAE, -0x5E }, { -0xAE, -0x40 }, { -0xAE, -0x4F }, { 0, 0 } };
 
 /* Per-mode animation steps, called every tick while a mode change is in progress. */
 static u8 (*const mModeAnimateFuncs[])(u8) = {
@@ -528,7 +487,7 @@ void InterfaceSetup(void) {
     mTargetString = 0xFFFF;
     mDangerString = 0xFFFF;
     for (i = 0; i < 4; i++) {
-        const IfacePoint *o = &mMeterOrigins[i];
+        const DVECTOR *o = &mMeterOrigins[i];
         s32 top = (u16)o->vx | (o->vy << 16);
         s32 bottom = (u16)o->vx | ((o->vy + 4) << 16);
 
@@ -718,7 +677,6 @@ typedef struct IfaceT3 {
 
 static const IfaceT3 mRadarScaleTrans = { { 0, 0, 0 } };
 
-
 /* Radar blip for NPC slot at radar-space pos (vx, vy): corner box, target box, threat arrow. */
 void InterfaceRadarPlaceNPC(s32 slot, VECTOR *pos) {
     s32 w;
@@ -805,7 +763,7 @@ void InterfaceRadarPlaceNPC(s32 slot, VECTOR *pos) {
         }
     }
     if (mRadarNPCThreat[slot] >= 0xE66) {
-        IfacePoint p[3];
+        DVECTOR p[3];
         s32 angle;
         s32 a;
         s32 s;
@@ -1049,7 +1007,7 @@ void InterfaceRadarUpdateBombPointer(VECTOR *pos) {
             {
                 u8 unused[8]; /* frame is 0x28: 8 bytes beyond pt/center (cf. iRadarXY) */
             }
-            /* passed as the word-aligned union (one lw from the stack); with the IfacePoint
+            /* passed as the word-aligned union (one lw from the stack); with the DVECTOR
              * prototype the struct goes in as two halves. menu.c declares the parameter s32. */
             ((void (*)(EGSPolyF4 *, IfacePointW, s32, s32))InterfacePlaceQuad)(&mBombPoly, pt, f >> 1, f >> 1);
             SET_SEMI_TRANS(&mBombPoly.tag);
@@ -1081,9 +1039,6 @@ void InterfaceAddNPC(s32 id) {
 typedef struct IfaceRows {
     IfaceSV3 r[3];
 } IfaceRows;
-
-void InterfaceRadarUpdatePlayerArrow(MATRIX *m);
-void InterfaceRadarPulseThreatArrows(void);
 
 /* The radar's scale matrix (x by mRadarScaleX, z by mRadarScaleZ). */
 static inline void iRadarScale(MATRIX *out) {
@@ -1258,7 +1213,7 @@ void InterfaceRadarUpdate(void) {
  * uses a base pointer and mMeterBrackets[idx] for the last store; (u16)(v + (w - 3)) with v = pt->vx in
  * a local keeps the w - 3 add (an & 0xFFFF lets fold reassociate the constant). */
 s32 InterfaceMeterBracketResize(s32 idx, u8 grow) {
-    const IfacePoint *pt = &mMeterOrigins[1 + idx];
+    const DVECTOR *pt = &mMeterOrigins[1 + idx];
     s32 w;
     s32 x;
     s32 done;
@@ -1305,15 +1260,14 @@ s32 InterfaceMeterBracketResize(s32 idx, u8 grow) {
     }
 }
 
-
 /* Moves a meter quad's left or right edge (xy[0]/xy[2] or xy[1]/xy[3]). */
-static inline void iMeterEdge(IfacePoint *xy, s16 top, s16 bottom) {
+static inline void iMeterEdge(DVECTOR *xy, s16 top, s16 bottom) {
     xy[0].vx = top;
     xy[2].vx = bottom;
 }
 
 /* a meter quad's corners as screen points */
-#define METER_XY(k) ((IfacePoint *)mMeters[k].xy)
+#define METER_XY(k) ((DVECTOR *)mMeters[k].xy)
 
 #define MAX(a, b) ((a) < (b) ? (b) : (a))
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
@@ -1326,44 +1280,11 @@ void TextRemoveString();
 
 #ifdef NON_MATCHING
 
-/* (r6F, 105 -> 85) armor/health read through block temps (a s16 field in s32 armor kept the raw
- * value in s2). Left: the orig's meter edges use a base reg (lui a1 = &mMeters[k].xy[0], stores
- * at 0x24(a1)/8(a0)) and lhu (HImode adds): cse1 makes those (plus P k) addresses from
- * use_related_value, but cse2's find_best_addr folds (plus P k) back to constants whenever P's
- * constant is known in its extended block (a do-while(0) macro keeps only REG addresses); so the
- * orig's base was probably not cse-known (set before an if/else join?). Also health s0/s1 swap and
- * the danger clamp branch layout. Armor edge: base/dst pointers set before IFACE_STEP keep reg addresses.
- * (r7I) a function-scope P = mMeters[0].xy (set at the top or after InterfaceMeterBracketResize) with
- * a/b = &P[9]/&P[1] and iMeterEdge(&P[10], ...) only gets 85 -> 80: the orig re-materialises
- * lui/addiu P in each edge block (P is a per-block constant, a/b separate regs, top stores folded
- * to 0x24(P)/0x28(P), bottom stores through a/b +8).
- * (r13AG) target edge alone, tried: inline iMeterStep(xy, n) { iMeterEdge(&xy[1], xy[0].vx+n,
- * xy[2].vx+n); } on mMeters[2].xy (const arg is substituted by integrate.c -> absolute);
- * a pointer tp = mMeters[2].xy set early: before `str =` cse1 relates the color/shown
- * accesses to it (lh 0(tp)); after `shown =` same; before `level = -1` (separate EBB) tp gets
- * s3 and all edge accesses use it (0x4/0xC(tp)). The orig's per-block lui/addiu at the edge
- * label + a2 = P+4 + `8(a2)` looks like a pseudo that cse never saw as constant (update_equiv_regs
- * single-use replacement after cse2, or a reload rematerialisation), not yet reproduced.
- * (r14AJ) iMeterEdge takes s16 top/bottom: the orig loads the edges with lhu (HImode add).
- * Tried for the edges: block/inline `e = &xy[1]; e[0].vx = xy[0].vx + n` (absolute as before).
- * iBlendColor's `addiu v0,sp,0x20; addu v1,v0` (mix base pseudo + giv copy) not reproduced by
- * *(mix+i), p = mix, IfaceColor mix / m = &mix (105).
- * (r15 85 -> 9) The edge blocks now match via empty `"=r"(P) : "0"(P)` asm on the base and edge
- * pointers (cse never sees them as constants, so 8(e) stays a reg store) plus `register ... __asm__("$5"/"$6"/"$4")`
- * pins; the danger clamp is `if (>= 3) { if (> 50) } else`. Left (9): the two iBlendColor
- * `addiu v0,sp,0x20; addu v1,v0` copies (asm-hidden p, *p++, pointer-param iBlendInto all fail), the
- * target `shown` lh xy[0] scheduled late (after the lbu) with subu in the bne delay slot, and the
- * danger IFACE_STEP temp ($3 in the orig, $4 here).
- * (r16, 11/4 -> 9/3) the FAKE twice-set asm on `str` is no longer needed (str gets s0 with the pins) so
- * `lhu s0,0x280(gp)` is direct. Tried without effect: iBlendColor via `u8 *p = mix` (folded unless p lives
- * after the loop, then it keeps a reg and the read goes through it), asm-hidden p before/inside the loop,
- * IfaceColor mix, pointer-increment loops; target `shown` statement permutations and volatile-asm barriers
- * for the late lh xy[0]; danger temp pinned/asm'd/hand-expanded.
- * (r17, 9 -> 3 diff lines) iBlendColor: loop writes mix[i] (so cse folds the bound to sp+0x23) and
- * `p = mix; asm("" : : "r"(p))` before it keeps a pseudo holding sp+0x20 that cse2 turns into the giv
- * `addu` copy. IFACE_STEP in the target/danger blocks is expanded with `register s32 hi` pinned to
- * $4 / $3 (p409 prefers a0 otherwise). Left (3): target block `lh xy[0]` is hoisted above the `sw`
- * (orig: in the lbu delay slot); 60 + 240 statement-order permutations of A/B/str/xy1/xy0/sub: none. */
+/* Not matching yet (3 diff lines; the INCLUDE_ASM below is the build source): in the target
+ * block the original loads xy[0] (lh) in the lbu delay slot, ours hoists it above the sw; no
+ * statement order tried reproduces it. The empty asm on the edge base pointers (so cse never
+ * sees them as constants), the register pins and the iBlendColor pointer asm reproduce the
+ * original's addressing and allocation elsewhere. */
 /* Status meters: armor/health, target health and danger, each with its caption. The bars
  * move at most 5 pixels a frame toward their value; an empty armor bar or a full danger
  * bar pulses. */
@@ -1432,9 +1353,9 @@ void InterfaceMetersUpdate(void) {
         s32 n;
         s16 top;
         s16 bottom;
-        register IfacePoint *xy __asm__("$5");
-        register IfacePoint *a __asm__("$4");
-        register IfacePoint *b __asm__("$6");
+        register DVECTOR *xy __asm__("$5");
+        register DVECTOR *a __asm__("$4");
+        register DVECTOR *b __asm__("$6");
 
         IFACE_STEP(n, armor, armorShown);
         xy = METER_XY(0);
@@ -1456,8 +1377,8 @@ void InterfaceMetersUpdate(void) {
     if (health != healthShown) {
         IFACE_STEP(health, health, healthShown);
         {
-            register IfacePoint *P __asm__("$5") = METER_XY(0);
-            register IfacePoint *e __asm__("$6");
+            register DVECTOR *P __asm__("$5") = METER_XY(0);
+            register DVECTOR *e __asm__("$6");
             s16 top;
             s16 bottom;
             __asm__("" : "=r"(P) : "0"(P));
@@ -1507,8 +1428,8 @@ void InterfaceMetersUpdate(void) {
         hi = shown + 5;
         level = MIN(level, hi);
         {
-            register IfacePoint *P __asm__("$5") = METER_XY(2);
-            register IfacePoint *e __asm__("$6");
+            register DVECTOR *P __asm__("$5") = METER_XY(2);
+            register DVECTOR *e __asm__("$6");
             s16 top;
             s16 bottom;
             __asm__("" : "=r"(P) : "0"(P));
@@ -1560,8 +1481,8 @@ void InterfaceMetersUpdate(void) {
         hi = shown + 5;
         level = MIN(level, hi);
         {
-            register IfacePoint *P __asm__("$5") = METER_XY(3);
-            register IfacePoint *e __asm__("$6");
+            register DVECTOR *P __asm__("$5") = METER_XY(3);
+            register DVECTOR *e __asm__("$6");
             s16 top;
             s16 bottom;
             __asm__("" : "=r"(P) : "0"(P));
@@ -2461,7 +2382,6 @@ EGSLineF *InterfaceShowLines(EGSLineF *lines, s32 count, s32 color, s32 trans) {
     return lines;
 }
 
-
 /* n * lvl / 12; inlined, so a constant n stays a mult. */
 static inline s32 iLevelScale(s32 n, s32 lvl) {
     return n * lvl / 12;
@@ -2568,11 +2488,7 @@ u8 InterfaceModeNormalAnimate(u8 active) {
     return 1;
 }
 
-
 /* Sniper view frame: POLY_F4s (mScopePolys) and POLY_F3s (mScopeArrows). */
-#define mSniperPolys mScopePolys
-#define mSniperArrows mScopeArrows
-#define mSniperBars (&mScopePolys[8])
 #define XY32(x, y) (((x) & 0xFFFF) | ((y) << 16))
 #define XYB(x, y) (((y) << 16) | ((x) & 0xFFFF))
 
@@ -2611,14 +2527,14 @@ u8 InterfaceModeScopeAnimate(u8 active) {
         if (lvl < 0) {
             iDestroyDirectionSprites();
             for (i = 0; i < 2; i++) {
-                EGSDisplayDeletePoly(gInterfaceWindow, &mSniperArrows[i]);
+                EGSDisplayDeletePoly(gInterfaceWindow, &mScopeArrows[i]);
             }
             EGSDisplayDeleteSprite(gInterfaceWindow, SpriteGet(0x2D));
             for (i = 0; i < 26; i++) {
                 EGSDisplayDeletePoly(gInterfaceWindow, &mCursorLines[i]);
             }
             for (i = 0; i < 14; i++) {
-                EGSDisplayDeletePoly(gInterfaceWindow, &mSniperPolys[i]);
+                EGSDisplayDeletePoly(gInterfaceWindow, &mScopePolys[i]);
             }
             return 0;
         }
@@ -2639,16 +2555,16 @@ u8 InterfaceModeScopeAnimate(u8 active) {
             spr->node = EGSListAdd(&((EGSCamera *)gInterfaceWindow)->sprites, spr);
             InterfaceShowLines(mCursorLines, 26, 0x40FF40, 1);
             for (i = 0; i < 14; i++) {
-                mSniperPolys[i].color = 0x2840FF40;
+                mScopePolys[i].color = 0x2840FF40;
                 if (i >= 8) {
-                    SET_SEMI_TRANS(&mSniperPolys[i].tag);
+                    SET_SEMI_TRANS(&mScopePolys[i].tag);
                 } else {
-                    CLEAR_SEMI_TRANS(&mSniperPolys[i].tag);
+                    CLEAR_SEMI_TRANS(&mScopePolys[i].tag);
                 }
-                EGSDisplayAddPoly(gInterfaceWindow, &mSniperPolys[i]);
+                EGSDisplayAddPoly(gInterfaceWindow, &mScopePolys[i]);
             }
             for (i = 0; i < 2; i++) {
-                EGSDisplayAddPoly(gInterfaceWindow, &mSniperArrows[i]);
+                EGSDisplayAddPoly(gInterfaceWindow, &mScopeArrows[i]);
             }
             iSetupDirectionSprites(mRequestedMode);
         }
@@ -2721,7 +2637,7 @@ u8 InterfaceModeScopeAnimate(u8 active) {
                 y3 = 0;
             }
         }
-        p = &mSniperPolys[i * 2];
+        p = &mScopePolys[i * 2];
         p[0].xy[0] = p[1].xy[0] = XY32(x, y);
         p[0].xy[1] = p[1].xy[2] = XY32(x3, y3);
         p[1].xy[3] = XYB(x2, y3);
@@ -2734,30 +2650,30 @@ u8 InterfaceModeScopeAnimate(u8 active) {
         s32 top = mSniperViewTop + mSniperViewHeight;
         s32 m = mSniperViewMax;
 
-        mSniperBars[0].xy[0] = XY32(cx, top + 15);
-        mSniperBars[0].xy[1] = XY32(cx + w + 1, top + 15);
-        mSniperBars[0].xy[2] = XY32(cx, top + 16);
-        mSniperBars[0].xy[3] = XY32(cx + w + 1, top + 16);
-        mSniperBars[1].xy[0] = XY32(cx, top + 9);
-        mSniperBars[1].xy[1] = XY32(cx + 2, top + 9);
-        mSniperBars[1].xy[2] = XY32(cx, top + 15);
-        mSniperBars[1].xy[3] = XY32(cx + 2, top + 15);
-        mSniperBars[2].xy[0] = XY32(cx + w - 1, top + 9);
-        mSniperBars[2].xy[1] = XY32(cx + w + 1, top + 9);
-        mSniperBars[2].xy[2] = XY32(cx + w - 1, top + 15);
-        mSniperBars[2].xy[3] = XY32(cx + w + 1, top + 15);
-        mSniperBars[3].xy[0] = XY32(m - 19, cy);
-        mSniperBars[3].xy[1] = XY32(m - 17, cy);
-        mSniperBars[3].xy[2] = XY32(m - 19, cy + h + 1);
-        mSniperBars[3].xy[3] = XY32(m - 17, cy + h + 1);
-        mSniperBars[4].xy[0] = XY32(m - 17, cy);
-        mSniperBars[4].xy[1] = XY32(m - 10, cy);
-        mSniperBars[4].xy[2] = XY32(m - 17, cy + 1);
-        mSniperBars[4].xy[3] = XY32(m - 10, cy + 1);
-        mSniperBars[5].xy[0] = XY32(m - 17, cy + h);
-        mSniperBars[5].xy[1] = XY32(m - 10, cy + h);
-        mSniperBars[5].xy[2] = XY32(m - 17, cy + h + 1);
-        mSniperBars[5].xy[3] = XY32(m - 10, cy + h + 1);
+        mScopePolys[8].xy[0] = XY32(cx, top + 15);
+        mScopePolys[8].xy[1] = XY32(cx + w + 1, top + 15);
+        mScopePolys[8].xy[2] = XY32(cx, top + 16);
+        mScopePolys[8].xy[3] = XY32(cx + w + 1, top + 16);
+        mScopePolys[9].xy[0] = XY32(cx, top + 9);
+        mScopePolys[9].xy[1] = XY32(cx + 2, top + 9);
+        mScopePolys[9].xy[2] = XY32(cx, top + 15);
+        mScopePolys[9].xy[3] = XY32(cx + 2, top + 15);
+        mScopePolys[10].xy[0] = XY32(cx + w - 1, top + 9);
+        mScopePolys[10].xy[1] = XY32(cx + w + 1, top + 9);
+        mScopePolys[10].xy[2] = XY32(cx + w - 1, top + 15);
+        mScopePolys[10].xy[3] = XY32(cx + w + 1, top + 15);
+        mScopePolys[11].xy[0] = XY32(m - 19, cy);
+        mScopePolys[11].xy[1] = XY32(m - 17, cy);
+        mScopePolys[11].xy[2] = XY32(m - 19, cy + h + 1);
+        mScopePolys[11].xy[3] = XY32(m - 17, cy + h + 1);
+        mScopePolys[12].xy[0] = XY32(m - 17, cy);
+        mScopePolys[12].xy[1] = XY32(m - 10, cy);
+        mScopePolys[12].xy[2] = XY32(m - 17, cy + 1);
+        mScopePolys[12].xy[3] = XY32(m - 10, cy + 1);
+        mScopePolys[13].xy[0] = XY32(m - 17, cy + h);
+        mScopePolys[13].xy[1] = XY32(m - 10, cy + h);
+        mScopePolys[13].xy[2] = XY32(m - 17, cy + h + 1);
+        mScopePolys[13].xy[3] = XY32(m - 10, cy + h + 1);
     }
 
     /* cross hairs: long arms when the view is big enough, jittering otherwise */
@@ -2819,15 +2735,15 @@ u8 InterfaceModeScopeAnimate(u8 active) {
         s32 ax;
         s32 ay;
 
-        mSniperArrows[0].xy0 = XY32(mSniperViewMax - 17, 0);
-        mSniperArrows[1].xy0 = (top + 15) << 16;
+        mScopeArrows[0].xy0 = XY32(mSniperViewMax - 17, 0);
+        mScopeArrows[1].xy0 = (top + 15) << 16;
         ax = lvl * 9 / 12 - 17;
         ax += mSniperViewMax;
-        mSniperArrows[0].xy1 = XY32(ax, 3);
-        mSniperArrows[0].xy2 = XY32(ax, -3);
+        mScopeArrows[0].xy1 = XY32(ax, 3);
+        mScopeArrows[0].xy2 = XY32(ax, -3);
         ay = top - (lvl * 7 / 12 - 15);
-        mSniperArrows[1].xy1 = XY32(4, ay);
-        mSniperArrows[1].xy2 = XY32(-4, ay);
+        mScopeArrows[1].xy1 = XY32(4, ay);
+        mScopeArrows[1].xy2 = XY32(-4, ay);
     }
 
     iAnimateDirectionSprites(lvl);
@@ -2877,15 +2793,11 @@ INCLUDE_ASM("asm/main/nonmatchings/interface", InterfaceModeScopeAnimate);
 #endif
 
 #ifdef NON_MATCHING
-/* (r8T, 156 -> 136) busy returns written in place (loop.c moves the in-loop return block to the
- * last outer BARRIER, inside the inlined iSetupDirectionSprites), EGSDisplayInfraredOff takes one
- * arg, spr[2].mx = ((w3 >> 1) - 1) + w2. Left: before the goggle-frame loop the original schedules
- * the scale mult first (ours last) and allocates the hoisted lvl*50/lvl*31 quotients differently
- * (orig uses fp, spills one sign word at 0x20); the rangefinder/zoom-bar code after it also differs.
- * (r14AJ, 136 -> 126) scale as one chained assignment `spr[1].scalex = ... = (lvl << 12) / 12`
- * puts its mult first, as in the orig. Left: the 8 hoisted lvl*50 / lvl*31 quotient halves (hi>>1
- * and sign for +-A, +-B) are allocated in a different order: orig sign(lvl*31) -> fp and
- * sign(-(lvl*31)) spilled to 0x20 (s7 reload reg); ours spills sign(lvl*31), never uses fp. */
+/* Not matching yet (about 126 diff lines; the INCLUDE_ASM below is the build source): the eight
+ * hoisted lvl*50 / lvl*31 quotient halves before the goggle-frame loop are allocated in a
+ * different order (the original keeps the sign of lvl*31 in $fp and spills the sign of -(lvl*31)
+ * to 0x20; ours spills the first and never uses $fp), and the rangefinder/zoom-bar code after it
+ * differs as a result. */
 /* Infrared view (mode 3): one zoom step of the goggle frame, rangefinder and sprites. */
 u8 InterfaceModeNightvisionAnimate(u8 active) {
     EGSSprite *spr = SpriteGet(0x2E); /* goggle frame, 5 sprites */
@@ -2904,7 +2816,7 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
         {
             EGSPolyF3 *f3;
 
-            for (i = 0, f3 = mSniperArrows; i < 2; i++, f3++) {
+            for (i = 0, f3 = mScopeArrows; i < 2; i++, f3++) {
                 if (f3->node != 0) {
                     return mRequestedMode == IFACE_MODE_NIGHTVISION;
                 }
@@ -2922,7 +2834,7 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
         {
             EGSPolyF4 *q;
 
-            for (i = 0, q = mSniperPolys; i < 16; i++, q++) {
+            for (i = 0, q = mScopePolys; i < 16; i++, q++) {
                 if (q->node != 0) {
                     return mRequestedMode == IFACE_MODE_NIGHTVISION;
                 }
@@ -2938,13 +2850,13 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
         {
             iDestroyDirectionSprites();
             for (i = 0; i < 2; i++) {
-                EGSDisplayDeletePoly(gInterfaceWindow, &mSniperArrows[i]);
+                EGSDisplayDeletePoly(gInterfaceWindow, &mScopeArrows[i]);
             }
             for (i = 0; i < 18; i++) {
                 EGSDisplayDeletePoly(gInterfaceWindow, &mCursorLines[i]);
             }
             for (i = 0; i < 16; i++) {
-                EGSDisplayDeletePoly(gInterfaceWindow, &mSniperPolys[i]);
+                EGSDisplayDeletePoly(gInterfaceWindow, &mScopePolys[i]);
             }
             for (i = 0; i < 5; i++) {
                 EGSDisplayDeleteSprite(gInterfaceWindow, &spr[i]);
@@ -2983,14 +2895,14 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
             spr[i].node = EGSListAdd(&((EGSCamera *)gInterfaceWindow)->sprites, &spr[i]);
         }
         for (i = 0; i < 16; i++) {
-            mSniperPolys[i].color = 0x28106010;
-            SET_SEMI_TRANS(&mSniperPolys[i].tag);
-            EGSDisplayAddPoly(gInterfaceWindow, &mSniperPolys[i]);
+            mScopePolys[i].color = 0x28106010;
+            SET_SEMI_TRANS(&mScopePolys[i].tag);
+            EGSDisplayAddPoly(gInterfaceWindow, &mScopePolys[i]);
         }
         InterfaceShowLines(mCursorLines, 18, 0x106010, 1);
         for (i = 0; i < 2; i++) {
-            SET_SEMI_TRANS(&mSniperArrows[i].tag);
-            EGSDisplayAddPoly(gInterfaceWindow, &mSniperArrows[i]);
+            SET_SEMI_TRANS(&mScopeArrows[i].tag);
+            EGSDisplayAddPoly(gInterfaceWindow, &mScopeArrows[i]);
         }
         EGSDisplayInfraredOn(gCamera->display, 0);
         SysStatePush(6);
@@ -3027,7 +2939,7 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
         dx = i ? -1 : 1;
         ty = i ? lvl * 31 / 12 : -(lvl * 31) / 12;
         ty2 = i ? lvl * 50 / 12 : -(lvl * 50) / 12;
-        p = &mSniperPolys[i * 4];
+        p = &mScopePolys[i * 4];
         p[0].xy[0] = XY32(i ? -1 : 1, y);
         p[0].xy[1] = p[1].xy[3] = XY32(x0, y);
         p[0].xy[2] = XY32(i ? -1 : 1, y2);
@@ -3071,7 +2983,7 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
     register s32 zy __asm__("$6");
 
     zy = 52;
-    for (i = 0, p = &mSniperPolys[8]; i < 8; i++, p++) {
+    for (i = 0, p = &mScopePolys[8]; i < 8; i++, p++) {
         __asm__("" : "=r"(i) : "0"(i));
         h = i * 2 + 4;
         zy -= h + 2;
@@ -3082,12 +2994,12 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
     }
     }
 
-    mSniperArrows[0].xy0 = XY32(140 - lvl / 4, 0);
-    mSniperArrows[0].xy1 = XY32(140 - lvl, 3);
-    mSniperArrows[0].xy2 = XY32(140 - lvl, -3);
-    mSniperArrows[1].xy0 = XY32(-70, -(lvl * 50) / 12);
-    mSniperArrows[1].xy1 = XY32(-66, lvl * -43 / 12);
-    mSniperArrows[1].xy2 = XY32(-74, lvl * -43 / 12);
+    mScopeArrows[0].xy0 = XY32(140 - lvl / 4, 0);
+    mScopeArrows[0].xy1 = XY32(140 - lvl, 3);
+    mScopeArrows[0].xy2 = XY32(140 - lvl, -3);
+    mScopeArrows[1].xy0 = XY32(-70, -(lvl * 50) / 12);
+    mScopeArrows[1].xy1 = XY32(-66, lvl * -43 / 12);
+    mScopeArrows[1].xy2 = XY32(-74, lvl * -43 / 12);
 
     iAnimateDirectionSprites(lvl);
     return 1;
@@ -3505,7 +3417,6 @@ u8 InterfaceModeMenuAnimate(u8 active) {
     }
     return 1;
 }
-
 
 static inline s32 iMax(s32 a, s32 b) {
     return a < b ? b : a;
@@ -3964,4 +3875,3 @@ void iInterfaceDoSniffer(void) {
         SNIFFER_LINES[9].x1 -= dist;
     }
 }
-

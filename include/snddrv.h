@@ -3,6 +3,22 @@
 
 #include "common.h"
 
+/* A pending sound event (0x1C bytes) */
+typedef struct SoundEvent {
+    /* 0x00 */ s16 kind; /* SND_EV_* */
+    /* 0x02 */ s16 id;   /* sound, -1: unused */
+    /* 0x04 */ struct SoundBlock *block;
+    /* 0x08 */ u16 interval; /* ticks between steps (when delayed) */
+    /* 0x0A */ s16 step;
+    /* 0x0C */ u16 countdown;
+    /* 0x0E */ s16 delayed;   /* 1: step once every interval ticks, 0: every tick */
+    /* 0x10 */ s16 value;     /* target */
+    /* 0x12 */ s16 panLeft;   /* pan fades: the change still to go, negated */
+    /* 0x14 */ s16 stopAfter; /* stop the underscore when the fade ends */
+    /* 0x16 */ s16 pad16;
+    /* 0x18 */ struct SoundEvent *next;
+} SoundEvent;
+
 /* One sound in a bank (0x18 bytes) */
 typedef struct SoundEntry {
     /* 0x00 */ u16 flags; /* low 5 bits: SND_TYPE_* */
@@ -84,5 +100,38 @@ SoundBlock *SoundRegisterVAB(SoundBlock *vh, u8 *vb);
 XABlock *SoundRegisterXA(XABlock *xa);
 void StopAllSoundsInBlock(SoundBlock *block);
 void StopSound(SoundBlock *block, s16 snd);
+
+SoundBlock *FindSoundBlockByID(s32 id);
+SoundBlock *SoundRegisterVABPartly(SoundBlock *vh, u8 *vb, s32 size);
+void ReleaseAllSoundBlocks(void);
+void ClearMIDIMuteStatus(void);
+s32 SoundSeqCallback(s16 acc, s16 seq, s16 data);
+CdlLOC *CDLongToPos(u32 pos, CdlLOC *loc);
+s16 AddPan(s16 pan, s16 add);
+s32 GetXAPos(void);
+MIDIDesc *FindMIDIDesc(s32 id);
+SoundBlock *FindSoundBlockByNum(s32 num);
+void ReverbSet(s16 type, s16 depth);
+void SetLoopingVolume(SoundEntry *s, s16 vol, s16 pan);
+s16 GetPanChange(s16 flags, s16 from, s16 to);
+void ResetMIDICallback(void);
+void PlayXA(s32 pos, s32 chan, s32 force, s32 arg3);
+void PrepareXA(void);
+void AdjustRunningMusicVol(void);
+s32 FindMIDIByID(s16 id);
+s32 NextFreeMIDI(void);
+void GetVolumesFromPan(s16 vol, s16 pan, s16 *left, s16 *right, s16 which);
+void SetMIDIVolPan(s16 vol, s16 pan);
+XABlock *FindXAByID(s32 id);
+s32 NextFreeXA(void);
+void KillAllEventsForSound(SoundBlock *block, s16 snd);
+void GetVoiceVolume(SoundBlock *block, s16 prog, s16 tone, s16 vol, s16 pan, s16 *left, s16 *right);
+s16 GetVoiceFromField(s32 field, s16 n);
+
+SoundEvent *GetUnusedEvent(void);
+SoundEvent *FindSoundEvent(s16 kind, SoundBlock *block, s16 id);
+SoundEvent *NewSoundEvent(s16 kind, SoundBlock *block, s16 id);
+SoundEvent *RemoveSoundEvent(SoundEvent *ev);
+void PlayMusicUnderscoreVolPan(SoundBlock *block, s16 snd, s16 vol, s16 pan);
 
 #endif /* SNDDRV_H */

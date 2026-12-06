@@ -269,4 +269,6 @@ s32 SysLoadData(char *name, void **buf, s32 size);
 
 extern u8 gInEOLState;
 
+void SysExeTickUpdate(void);
+
 #endif /* SYSTEM_H */

@@ -86,4 +86,8 @@ int EGSFrameNodeUpdate(EGSFrame *frame);
 /* Hand-written GTE code (asm/main/egsgte.s) */
 void EGSFrameUpdateHierarchy(EGSFrame *frame);
 
+int EGSFrameTransformSegment(EGSSegment *in, EGSFrame *frame, EGSFrame *ref, EGSSegment *out);
+int EGSFrameTransformLine(EGSSegment *in, EGSFrame *frame, EGSFrame *ref, EGSSegment *out);
+int EGSFrameTransformRay(EGSSegment *in, EGSFrame *frame, EGSFrame *ref, EGSSegment *out);
+
 #endif /* EGSFRAME_H */

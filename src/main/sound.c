@@ -81,16 +81,12 @@ extern s32 npcList[6];
 
 /* system.h's SysInfo (system.h's sound prototypes disagree with this file) */
 
-void iSndXACB(void);
-void iSndExciteShootCB(void);
 static void SysSoundPeriodicSongCB(void);
-void SoundSetupFootsteps(void);
 
 /* The bank file names; the .VB name is copied over the .VH one in place. */
 typedef struct SoundFileName {
     char s[20];
 } SoundFileName;
-void iSndCalcVolPan(s32 type, s32 song, GameObjectRuntime *src, VECTOR *pos, s16 *volOut, s16 *panOut);
 
 /* .data */
 s32 xaLevelStartIndex[20] = { 118, 118, 118, 83, 83, 52, 52, 34, 34, 34, 34, 20, 20, 0, 157, 166, 8, 8, 111, 118 };
@@ -363,7 +359,6 @@ void iSndCalcVolPan(s32 type, s32 song, GameObjectRuntime *src, VECTOR *pos, s16
 }
 
 s32 PlaySoundVolPan(s32 block, s16 id, s16 vol, s16 pan);
-void PlayMusicUnderscoreVolPan(s32 block, s16 id, s32 vol, s32 pan);
 s16 SysPlaySong(s32 type, s32 song, s32 arg2, s32 arg3) {
     s32 handle = -1;
     s16 vol;
@@ -758,4 +753,3 @@ void SysSoundPlayPeriodicSong(s32 song, s32 arg1) {
     mPeriodicSongPlaying = 0;
     SysExeTickQueueTimer(SysSoundPeriodicSongCB, 60, 0);
 }
-

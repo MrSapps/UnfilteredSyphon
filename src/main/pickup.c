@@ -84,34 +84,19 @@ s32 gLevelKeycards;
 s32 gLevelKeycardsTaken;
 u32 gNextTickAllowMsgLongText;
 
-
-
-void iPickupObjectTakenMsg(char *msg, s32 idx);
-void iElevatorUpdate(Gobj *door, s32 type);
 void PICKUPObjInit(Gobj *obj, SysMsg *msg); /* init.ovl */
 void SWITCHObjInit(Gobj *obj, s16 type); /* init.ovl */
 void BOMBObjInit(Gobj *obj); /* init.ovl */
 void DOORObjInit(Gobj *obj, s32 type); /* init.ovl */
-void iDoorUpdate(Gobj *door, s32 type);
-void PickUpInventory(s16 objId);
-void iDoorPlayOpenSound(Gobj *obj);
-void iDoorUpdateOpenerSide(Gobj *obj, s32 openerId);
 void ELEVATORObjInit(Gobj *obj, s32 type); /* init.ovl */
 void SiloMissileAction(Gobj *obj); /* cave.ovl (silo level) */
 void INTERACTObjInit(Gobj *obj, s16 type); /* init.ovl */
 void AUTOPICKUPObjInit(Gobj *obj); /* init.ovl */
-void iKeyRestore(Gobj *obj);
 
 typedef struct SVECTOR16 {
     s16 vx, vy, vz;
 } SVECTOR16;
 void COMPUTERObjInit(Gobj *obj, s16 type); /* init.ovl */
-
-void iSwitchReactivate(Gobj *obj);
-
-
-
-
 
 /* flags1 bits 0-6: countdown timer */
 #define GOBJ_TIMER(obj) ((obj)->flags1 & 0x7F)
@@ -1220,7 +1205,6 @@ void COMPUTERObjDispatch(SysMsg *msg) {
     }
 }
 
-u8 PathHandleEx(Gobj *gobj, s32 scale, s32 orient, u8 pingPong, s16 first, s16 last, u8 *reachedEnd);
 
 /* Per-tick door movement: sliding/path doors, lifts, and the swinging panel (type 0x3E). */
 void iDoorUpdate(Gobj *door, s32 type) {
@@ -1567,9 +1551,9 @@ void iElevatorUpdate(Gobj *door, s32 type) {
 
     if (door->flags0 & GOBJ_FLAG0_MOVING) {
         if (type != 0x40) {
-            ok = PathHandleEx(door, (s32)&gObjPathScaleVector, 1, 1, -1, -1, &done);
+            ok = PathHandleEx(door, &gObjPathScaleVector, 1, 1, -1, -1, &done);
         } else {
-            ok = PathHandleEx(door, (s32)&gObjPathScaleVector, 1, 1, 0,
+            ok = PathHandleEx(door, &gObjPathScaleVector, 1, 1, 0,
                               (door->flags0 & GOBJ_FLAG0_DEAD) ? (door->flags1 & 0x7F) - 1 : 1, &done);
         }
 #line 2510
@@ -2183,4 +2167,3 @@ void SWITCHObjDispatch(SysMsg *msg) {
         break;
     }
 }
-

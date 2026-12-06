@@ -4,6 +4,14 @@
 #include "common.h"
 #include "gobj.h"
 
+/* MovementGobjReset request. */
+typedef struct MovementResetInfo {
+    /* 0x0 */ u32 type; /* 0: matrix, 1: position + rotation matrix, 2: position + YXZ angles, 3: teleport */
+    /* 0x4 */ VECTOR *pos;
+    /* 0x8 */ VECTOR *dir;
+    /* 0xC */ s32 roll; /* type 3: EGSFrameSetOrientation roll around dir */
+} MovementResetInfo;
+
 /* A face edge found around a character (FriendlyGobjGetFoundEdge). */
 typedef struct CharacterEdge {
     /* 0x00 */ VECTOR pt;     /* first end */
@@ -60,5 +68,21 @@ s32 MovementRemoveGobj(Gobj *gobj);
 s32 MovementUpdateAfterDisplay(void);
 s32 MovementUpdateBeforeDisplay(void);
 void SYSMovementInit(void);
+
+s32 MovementGobjLookAtFrame(Gobj *gobj, EGSFrame *target, s32 roll);
+s32 MovementCharacterUpdateBounds(Gobj *gobj);
+s32 MovementCharacterRelative(s16 id, s32 arg1);
+s32 MovementWorldRelative(s16 id, s32 arg1);
+void MovementCharacterTurn(Gobj *gobj, VECTOR *out);
+void MovementGobjUpdateBounds(Gobj *gobj);
+s32 MovementCharacterEdgeActions(Gobj *gobj);
+void iMovementUpdate7(void);
+void iMovementUpdate1(void);
+void iMovementUpdate1_2(void);
+void iMovementUpdate3(void);
+void iMovementUpdate4(void);
+void MovementGobjBank(Gobj *gobj);
+
+void MovementGobjReset(Gobj *gobj, MovementResetInfo *info);
 
 #endif /* MOVEMENT_H */

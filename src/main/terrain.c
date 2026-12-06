@@ -37,12 +37,6 @@ typedef struct SectorMapEntry {
 
 #define VRAM_PAGES_PER_BANK 32
 
-/* Objects/generators placed in a sector (objActivationList[], generatorActivationList[]). */
-typedef struct ActivationList {
-    /* 0x00 */ s32 count;
-    /* 0x04 */ GameObjectInfo **infos;
-} ActivationList;
-
 /* One block of the terrain stream cache (gTerrainCache[], 0x14 bytes each). */
 typedef struct TerrainCacheEntry {
     /* 0x00 */ void *data;
@@ -73,7 +67,6 @@ typedef struct VramMapEntry {
 
 #define VRAM_MAP_PAGES 33
 
-
 typedef struct Vec3 {
     s32 x, y, z;
 } Vec3;
@@ -97,8 +90,6 @@ TerrSector *gTerrSector; /* per sector */
 s32 gSectorsPerBlock;
 HogHeader *gTerrainDirectory;
 u8 *gCache;
-extern ActivationList *objActivationList;
-extern ActivationList *generatorActivationList;
 extern u8 mFaceCollisionSectors[];
 extern SHRequest gSHArray[];
 extern SectorMapEntry *gSectorMap;
@@ -106,15 +97,6 @@ extern s16 gGabeSector;
 extern VramMapEntry gVRAMMap[2][33];
 extern char gVramFileName[];
 void EGSDisplayGetSectorBox(EMDHeader *emd, EGSMasterAnim *master);
-void SectorActivated(s32 sector);
-
-void SHReq(s32 id, u8 activate);
-u8 FindSectorInNewMap(s16 sector, u8 *map, u8 includeFar);
-void DeactivateSector(s32 sector);
-void ActivateSector(s32 sector, u8 arg1);
-void FlushSectorFromCache(s32 sector);
-void DeactivateCurrentTerrain(void);
-void TerrainMoveToSector(s32 sector);
 
 void VramSwap(StreamReq *req) {
     RECT rect = mTexturePageRect;
@@ -214,7 +196,6 @@ void InitStreaming(void) {
 
 extern char gTerrainFileName[];
 extern s32 gActivationDistance;
-void TerrainStreamCallback(StreamReq *req);
 
 /* Build the sector map from the level's WLDEMD.HOG and set up the stream cache. */
 void SetupTerrain(s32 sectorsPerBlock, u8 preload) {
@@ -609,11 +590,6 @@ u8 FindSectorInNewMap(s16 sector, u8 *map, u8 includeFar) {
         map++;
     }
 }
-
-
-
-
-
 
 /* s32 return: the u8 `in` is then extended once into the return value, and the caller's u8
  * in1/in2 are re-extended at each use (a u8 return let CSE reuse in2's extension at its def) */

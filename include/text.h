@@ -32,6 +32,37 @@ typedef struct TextChar {
     /* 0x28 */ EGSListNode *node; /* camera sprite list node, NULL while not displayed */
 } TextChar; /* size 0x2C */
 
+/* A string shown in a text window (0x1C bytes); ids are (serial << 8) | index. */
+typedef struct TextString {
+    /* 0x00 */ TextChar *chars;
+    /* 0x04 */ u32 startTick;
+    /* 0x08 */ u32 endTick; /* -1: forever */
+    /* 0x0C */ u16 length;
+    /* 0x0E */ u16 xOffset;
+    /* 0x10 */ u8 r;
+    /* 0x11 */ u8 g;
+    /* 0x12 */ u8 b;
+    /* 0x13 */ u8 lines;
+    /* 0x14 */ u8 flags; /* TEXT_STR_* */
+    /* 0x15 */ u8 serial;
+    /* 0x16 */ u16 speed; /* reveal speed (chars << 12 per tick); markers: the object id */
+    /* 0x18 */ struct TextString *next; /* continuation (multi-line) */
+} TextString;
+
+/* A text window (0x14 bytes). */
+typedef struct TextWindow {
+    /* 0x00 */ u32 flags; /* TEXT_WIN_* */
+    /* 0x04 */ u8 r;
+    /* 0x05 */ u8 g;
+    /* 0x06 */ u8 b;
+    /* 0x07 */ s8 yAdjust;
+    /* 0x08 */ s16 x;
+    /* 0x0A */ s16 y;
+    /* 0x0C */ s16 w;
+    /* 0x0E */ s16 h;
+    /* 0x10 */ EGSListNode *strings;
+} TextWindow;
+
 /* Defined in text.c */
 extern EGSCamera *gTextCamera;
 void TextInitialize(s32 createCamera);
@@ -50,5 +81,18 @@ void TextSetWindowMini(u8 id, u8 on);
 void TextSpriteInitialize(TextChar *sprites, s32 count);
 u16 TextStatusMessage(char *msg, s32 ticks);
 RECT *TextStringRect(u16 id, s32 all);
+
+void iTextScheduleUpdate(void);
+u16 iTextLayout();
+void iTextMove();
+u8 iTextSetGlyph(u8 c, TextChar *ch, u8 mini);
+
+void iTextJustify(TextString *s);
+u32 iTextUpdateList(TextWindow *w);
+void iTextGetWindowOffsets(TextWindow *w, s16 *x, s16 *y);
+void iTextExpire(TextString *s); /* also called from hotbox.c */
+s32 iTextReveal(TextString *s);
+void iTextPlaceMarker(TextString *s, s32 index);
+u8 iTextRemoveWindow(TextWindow *w);
 
 #endif /* TEXT_H */

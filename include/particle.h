@@ -75,4 +75,43 @@ void ParticleTaserSetTarget(s32 arg0, s32 target);
 void ParticleTracer(GameObjectRuntime *gobj, VECTOR *target, s32 unused);
 ParticleGroup *ParticleWood(s32 arg0, VECTOR *pos, VECTOR *normal, s32 color);
 
+void ParticleUpdateFragmentMeterFrictionFloor(ParticleGroup *g);
+void ParticleUpdateExplosion(ParticleGroup *g);
+void ParticleDisplayRain(ParticleGroup *g);
+void ParticleUpdateSnow(ParticleGroup *g);
+void ParticleUpdateGlass(ParticleGroup *g);
+void ParticleUpdateTracer(ParticleGroup *g);
+void ParticleUpdateTaser(ParticleGroup *g);
+void ParticleUpdateShell(ParticleGroup *g);
+void ParticleUpdateLineMeter(ParticleGroup *g);
+void ParticleUpdateGrenadeLauncher(ParticleGroup *g);
+void ParticleDisplayPolyFlat(ParticleGroup *g);
+void ParticleDisplayPolyWorld(ParticleGroup *g);
+void ParticleDisplayPolyFlat4(ParticleGroup *g);
+void ParticleGroupFree(ParticleGroup *g);
+ParticleGroup *ParticleFindGroup(s32 id);
+ParticleGroup *ParticlePoolAllocate(s32 count, ParticleGroup *g);
+s32 ParticleFindFloor(s32 y);
+void ParticleInitLifeColorFade(s32 life, s32 color);
+void ParticleInitEmitterPoint(VECTOR *pos);
+void ParticleInitEmitterMask(VECTOR *pos, VECTOR *mask);
+void ParticleInitDirection(VECTOR *dir, s32 range, s32 speed);
+void ParticleInitNegativeDirection(VECTOR *dir, s32 range, s32 speed);
+void particleGroupDelete(ParticleGroup *g);
+void particleGroupAdd(ParticleGroup *g);
+void ParticleGroupUpdateWind(ParticleGroup *g);
+void ParticleInitLifeColorNoInfrared(s32 life, s32 color);
+void ParticleInitLifeColor(s32 life, s32 color);
+ParticleGroup *iParticleExplosion();
+s32 ParticleRangeMask(s32 x);
+void ParticleInitEmitterXZPlane(VECTOR *min, VECTOR *max, VECTOR *size);
+void ParticleUpdateGrenadeLauncher(ParticleGroup *g);
+void ssUpdateAndDisplay(ParticleGroup *g);
+void ParticleUpdateFireLight(void);
+
+struct Particle; /* particle.c */
+void ParticleFree(ParticleGroup *g, struct Particle *p, s32 prev, s32 index);
+void ParticleStart(ParticleGroup *g, s32 count);
+void ParticleInitAngle(s32 a, s32 b, s32 c);
+
 #endif /* PARTICLE_H */

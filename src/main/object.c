@@ -54,18 +54,7 @@ extern MovieInfo gObjectMovieInfo;
 
 void GENObjInit(Gobj *gobj);
 
-typedef struct ActivationList {
-    /* 0x00 */ s32 count;
-    /* 0x04 */ GameObjectInfo **infos;
-} ActivationList;
-
-
 void ROTATINGObjInit(Gobj *gobj);
-void ObjectSetLightState(Gobj *gobj, s32 state);
-
-
-
-
 
 void EFFECTS2ObjInit(Gobj *gobj, SysMsg *msg);
 
@@ -76,8 +65,6 @@ extern u8 gPlayerOnFireFlag;
 void FIREObjInit(Gobj *gobj, s16 type);
 
 void GLASSObjInit(Gobj *gobj, s16 type);
-
-void ObjectUpdateAmbientSndObjectSetting(s32 id, s32 type);
 
 static inline u8 ObjectIsInactive(s32 id) {
     Gobj *gobj = gameObjectsInfo[(s16)id].runtime;
@@ -92,14 +79,11 @@ static inline u8 ObjectIsInactive(s32 id) {
 /* Gobj.typeData as unsigned (damage state of multi-part objects) */
 #define GOBJ_STATE(g) (*(u32 *)&(g)->typeData)
 
-
 void EFFECTSObjInit(Gobj *gobj);
-
 
 s32 EGSDisplayGetSectorLightArray(s32 sector);
 
 extern s16 gGabeSector;
-extern ActivationList *objActivationList;
 
 void ObjectTextureAnimationsHack(void) {
 }
@@ -1147,8 +1131,6 @@ void GLASSObjDispatch(SysMsg *msg) {
     }
 }
 
-u8 PathHandleEx(Gobj *gobj, s32 scale, s32 orient, u8 pingPong, s16 first, s16 last, u8 *reachedEnd);
-
 /* Laser tripwire: moves along its path and hurts the player on contact (message 26). */
 void LASERObjDispatch(SysMsg *msg) {
     Gobj *gobj = gameObjectsInfo[msg->to].runtime;
@@ -1157,7 +1139,7 @@ void LASERObjDispatch(SysMsg *msg) {
     switch (msg->id) {
     case MSG_UPDATE:
         if (gobj->move != NULL && (gobj->flags0 & GOBJ_FLAG0_ACTIVE)) {
-            if (PathHandleEx(gobj, (s32)&gObjPathScaleVector, 1, 1, -1, -1, &done) != 1) {
+            if (PathHandleEx(gobj, &gObjPathScaleVector, 1, 1, -1, -1, &done) != 1) {
                 EGSDebugAssert(1, 0, mObjectFileName, 0x8BD);
             }
             SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);

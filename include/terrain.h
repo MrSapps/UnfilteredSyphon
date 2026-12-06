@@ -41,4 +41,14 @@ void TerrainZoom(VECTOR *pos, s32 sector);
 void TerrainZoomAndOrient(VECTOR *pos, VECTOR *dir, s32 sector);
 void VramSwap(StreamReq *req);
 
+void SectorActivated(s32 sector);
+void SHReq(s32 id, u8 activate);
+u8 FindSectorInNewMap(s16 sector, u8 *map, u8 includeFar);
+void DeactivateSector(s32 sector);
+void ActivateSector(s32 sector, u8 arg1);
+void FlushSectorFromCache(s32 sector);
+void DeactivateCurrentTerrain(void);
+void TerrainMoveToSector(s32 sector);
+void TerrainStreamCallback(StreamReq *req);
+
 #endif /* TERRAIN_H */

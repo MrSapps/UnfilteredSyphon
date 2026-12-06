@@ -12,4 +12,6 @@ void iMuseumInit(void);
 extern Briefing museum2Briefings;
 extern Briefing museumBriefings;
 
+void PlaneFallSetup(Gobj *m, s16 id);
+
 #endif /* MUSEUM_H */

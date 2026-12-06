@@ -12,4 +12,13 @@ s32 MovieSetDoubleDecodeBuffers(u8 on);
 s32 MovieSetLoopFlag(u8 loop);
 s32 MovieSetStreamBufferNumSectors(s32 sectors);
 
+s32 MovieStreamRewind();
+s32 MovieStreamStart(void);
+void MovieSliceDoneCallback(void);
+s32 MovieDecodeFrame();
+s32 MovieStartSlices();
+s32 MovieWaitTillFinishDrawFrame(void);
+s32 MovieRewind(void);
+s32 MoviePause(void);
+
 #endif /* MOVIE_H */

@@ -20,22 +20,6 @@
 #define SND_TYPE_GROUP 0xB
 #define SND_TYPE_VOICED 0xE
 
-/* A pending sound event (0x1C bytes) */
-typedef struct SoundEvent {
-    /* 0x00 */ s16 kind; /* SND_EV_* */
-    /* 0x02 */ s16 id;   /* sound, -1: unused */
-    /* 0x04 */ struct SoundBlock *block;
-    /* 0x08 */ u16 interval; /* ticks between steps (when delayed) */
-    /* 0x0A */ s16 step;
-    /* 0x0C */ u16 countdown;
-    /* 0x0E */ s16 delayed;   /* 1: step once every interval ticks, 0: every tick */
-    /* 0x10 */ s16 value;     /* target */
-    /* 0x12 */ s16 panLeft;   /* pan fades: the change still to go, negated */
-    /* 0x14 */ s16 stopAfter; /* stop the underscore when the fade ends */
-    /* 0x16 */ s16 pad16;
-    /* 0x18 */ struct SoundEvent *next;
-} SoundEvent;
-
 /* SoundEvent.kind */
 #define SND_EV_NOTE 0        /* note slide */
 #define SND_EV_NONE 1
@@ -73,43 +57,6 @@ typedef struct XAQueue {
     /* 0x04 */ s32 chan;
     /* 0x08 */ s32 arg;
 } XAQueue;
-
-/* libsnd VAB header; a SoundBlock overlays its first 0x10 bytes */
-typedef struct VabHdr {
-    /* 0x00 */ s32 form;
-    /* 0x04 */ u32 ver;
-    /* 0x08 */ u32 id;
-    /* 0x0C */ u32 fsize;
-    /* 0x10 */ u16 reserved0;
-    /* 0x12 */ u16 ps;
-    /* 0x14 */ u16 ts;
-    /* 0x16 */ u16 vs;
-    /* 0x18 */ u8 mvol;
-    /* 0x19 */ u8 pan;
-    /* 0x1A */ u8 attr1;
-    /* 0x1B */ u8 attr2;
-    /* 0x1C */ u32 reserved1;
-} VabHdr;
-
-typedef struct ProgAtr {
-    /* 0x00 */ u8 tones;
-    /* 0x01 */ u8 mvol;
-    /* 0x02 */ u8 prior;
-    /* 0x03 */ u8 mode;
-    /* 0x04 */ u8 mpan;
-    /* 0x05 */ s8 reserved0;
-    /* 0x06 */ s16 attr;
-    /* 0x08 */ u32 reserved1; /* index of the program's tone block */
-    /* 0x0C */ u32 reserved2;
-} ProgAtr;
-
-typedef struct VagAtr {
-    /* 0x00 */ u8 prior;
-    /* 0x01 */ u8 mode;
-    /* 0x02 */ u8 vol;
-    /* 0x03 */ u8 pan;
-    /* 0x04 */ u8 pad[0x1C];
-} VagAtr;
 
 extern SoundBlock *gVabBlock[16];
 extern XABlock *gXABlock[6];
@@ -186,43 +133,16 @@ static u8 mMarkOperand[32] = { 0 };  /* per-SEQ mark state: operand */
 
 /* libsnd / libspu / libcd / libapi */
 
-SoundBlock *FindSoundBlockByID(s32 id);
-SoundBlock *SoundRegisterVABPartly(SoundBlock *vh, u8 *vb, s32 size);
-void ReleaseAllSoundBlocks(void);
-void ClearMIDIMuteStatus(void);
-s32 SoundSeqCallback(s16 acc, s16 seq, s16 data);
 static void iXAQueueClear(void);
 static void iXASeek(s32 com, s32 pos);
-CdlLOC *CDLongToPos(u32 pos, CdlLOC *loc);
 static void iXACdReadyCB(s32 status);
 extern u8 gSeqTable[];
-s16 AddPan(s16 pan, s16 add);
-s32 GetXAPos(void);
-MIDIDesc *FindMIDIDesc(s32 id);
-SoundBlock *FindSoundBlockByNum(s32 num);
-void ReverbSet(s16 type, s16 depth);
-void SetLoopingVolume(SoundEntry *s, s16 vol, s16 pan);
-s16 GetPanChange(s16 flags, s16 from, s16 to);
-SoundEvent *GetUnusedEvent(void);
-void ResetMIDICallback(void);
 extern u8 gMusicPID[]; /* SEPs paused by PauseMusicUnderscore */
-void PlayXA(s32 pos, s32 chan, s32 force, s32 arg3);
-void PrepareXA(void);
-void AdjustRunningMusicVol(void);
-s32 FindMIDIByID(s16 id);
-s32 NextFreeMIDI(void);
-void GetVolumesFromPan(s16 vol, s16 pan, s16 *left, s16 *right, s16 which);
-void SetMIDIVolPan(s16 vol, s16 pan);
-XABlock *FindXAByID(s32 id);
-s32 NextFreeXA(void);
-void KillAllEventsForSound(SoundBlock *block, s16 snd);
-SoundEvent *FindSoundEvent(s16 kind, SoundBlock *block, s16 id);
-SoundEvent *NewSoundEvent(s16 kind, SoundBlock *block, s16 id);
-SoundEvent *RemoveSoundEvent(SoundEvent *ev);
-void GetVoiceVolume(SoundBlock *block, s16 prog, s16 tone, s16 vol, s16 pan, s16 *left, s16 *right);
-s16 GetVoiceFromField(s32 field, s16 n);
 
+/* Not in snddrv.h: sound.c calls this and PlaySoundVolPan with int arguments (no s16
+ * truncation at its call sites), so it must not see these prototypes. */
 void SetStereoMode(s16 mode);
+
 s32 SetupSound(s32 hasCD) {
     s16 i;
 
@@ -608,7 +528,6 @@ void ShutdownSound(void) {
     SsQuit();
 }
 
-s16 PlaySoundVolPan(SoundBlock *block, s16 snd, s16 vol, s16 pan);
 s16 PlaySoundVolPan(SoundBlock *block, s16 snd, s16 vol, s16 pan) {
     SoundEntry *sounds = block->sounds;
     s16 left, right;
@@ -812,7 +731,6 @@ s32 PlayXADirectByIDwCB(s32 id, s16 vol, s16 pan, s16 a3, s16 arg4, s32 arg5, vo
     return 0;
 }
 
-void PlayMusicUnderscoreVolPan(SoundBlock *block, s16 snd, s16 vol, s16 pan);
 void PlayMusicUnderscoreVolPan(SoundBlock *block, s16 snd, s16 vol, s16 pan) {
     SoundEntry *sounds;
 
@@ -2178,8 +2096,6 @@ void KillAllEventsForSound(SoundBlock *block, s16 snd) {
     }
 }
 
-#define D_801101E0NoGp mMIDIRegs
-
 /*
  * SEP mark callback: the marks embedded in the MIDI underscores form a small
  * per-sequence script (conditions on the excite level / registers, channel
@@ -2261,7 +2177,7 @@ s32 SoundSeqCallback(s16 acc, s16 seq, s16 data) {
             break;
         case 1:
             if (mMarkSkip[seq] == 0) {
-                D_801101E0NoGp[mMarkOperand[seq]] = data;
+                mMIDIRegs[mMarkOperand[seq]] = data;
             } else if (mMarkSkip[seq] == 1) {
                 mMarkSkip[seq] = 0;
             }
@@ -2887,4 +2803,3 @@ static void iXASeek(s32 com, s32 pos) {
     mXAPaused = 0;
     mXAPlaying = 1;
 }
-

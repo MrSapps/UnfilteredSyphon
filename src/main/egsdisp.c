@@ -18,61 +18,7 @@
 
 /* egsdisp.c's data is defined before the first function */
 
-typedef struct TILE {
-    /* 0x00 */ u8 addr[3];
-    /* 0x03 */ u8 len;
-    /* 0x04 */ u8 r0, g0, b0, code;
-    /* 0x08 */ s16 x0, y0;
-    /* 0x0C */ s16 w, h;
-} TILE;
-
 /* libgs/libgpu calls on psyq.h's drawing primitives */
-
-#define POLY_W(p, o) (*(s32 *)((p) + (o)))
-#define POLY_H(p, o) (*(u16 *)((p) + (o)))
-
-/* POLY_FT4 behind the EGS prim header */
-typedef struct PrimFT4 {
-    /* 0x00 */ EGSListNode *node;
-    /* 0x04 */ u32 pri; /* OT depth */
-    /* 0x08 */ u32 tag;
-    /* 0x0C */ u32 code;
-    /* 0x10 */ u32 xy0;
-    /* 0x14 */ u8 u0, v0;
-    /* 0x16 */ u16 clut;
-    /* 0x18 */ u32 xy1;
-    /* 0x1C */ u8 u1, v1;
-    /* 0x1E */ u16 tpage;
-    /* 0x20 */ u32 xy2;
-    /* 0x24 */ u8 u2, v2;
-    /* 0x26 */ u16 pad1;
-    /* 0x28 */ u32 xy3;
-    /* 0x2C */ u8 u3, v3;
-    /* 0x2E */ u16 pad2;
-} PrimFT4;
-
-/* POLY_GT4 behind the EGS prim header */
-typedef struct PrimGT4 {
-    /* 0x00 */ EGSListNode *node;
-    /* 0x04 */ u32 pri; /* OT depth */
-    /* 0x08 */ u32 tag;
-    /* 0x0C */ u32 code;
-    /* 0x10 */ u32 xy0;
-    /* 0x14 */ u8 u0, v0;
-    /* 0x16 */ u16 clut;
-    /* 0x18 */ u32 c1;
-    /* 0x1C */ u32 xy1;
-    /* 0x20 */ u8 u1, v1;
-    /* 0x22 */ u16 tpage;
-    /* 0x24 */ u32 c2;
-    /* 0x28 */ u32 xy2;
-    /* 0x2C */ u8 u2, v2;
-    /* 0x2E */ u16 pad1;
-    /* 0x30 */ u32 c3;
-    /* 0x34 */ u32 xy3;
-    /* 0x38 */ u8 u3, v3;
-    /* 0x3A */ u16 pad2;
-} PrimGT4;
 
 /* signed halving that rounds toward zero */
 #define HALF(x) ((x) < 0 ? -(-(x) >> 1) : (x) >> 1)
@@ -157,29 +103,8 @@ extern s32 gFlashlightIntensity;
 extern s32 gFlashlightShift;
 extern s32 gEmergencyRA;
 
-s32 EGSDisplayClear();
-void iEGSDisplayFromLetterbox(void (*done)());
-void iEGSDisplayToLetterbox(void (*done)());
-void EGSFaceListInit(EGSFaceNode *faces, s16 count);
 void EGSDisplaySetupGTE();
-void EGSHAnimationInit(void);
 void EGSDisplayOnScreen();
-void EndFlash(EGSAnim *anim);
-void EGSDisplayCheckInterruptQueue(u8 vsync);
-void EGSDisplayRunTextureAnimations(void);
-void DCallback(void);
-void EGSDisplaySortFade(GsOT *ot);
-void EGSDisplaySortFogScrim(GsOT *ot);
-s32 iEGSDisplaySort(EGSCamera *camera, u8 sortHMDs, s32 tick);
-void InitPointSources(void *anim);
-void FinalizePointSources(void);
-s32 EGSFrameLinkParent(EGSFrame *frame, EGSFrame *parent);
-void EGSFastInitFaceList(void);
-void a_prim(u32 *ot, void *prim);
-HAnimation *FindFreeHAnimation(void);
-void EGSDisplayFlushCamera(EGSCamera *camera);
-void InitGabeDamage(void);
-void InitDamagePolys(void);
 u16 *EGSDisplayGetSectorLightArray(s32 info);
 
 extern EGSFaceNode gFaceList[EGS_FACE_POOL_SIZE]; /* face cache */
@@ -247,7 +172,6 @@ static DR_AREA mOTDrawAreas[10]; /* per OT draw areas */
 
 /* .data */
 VECTOR gFoo = { 0, -0xFFF, 0, 0 };
-
 
 #ifdef NON_MATCHING
 /* Hand-written debug trap: `break 0`, then return to the caller with $ra replaced by gEmergencyRA
@@ -423,7 +347,7 @@ void EGSDisplayBuildPoly4FTrans(EGSPrim *p, u32 color, u32 v0, u32 v1, u32 v2, u
     }
 }
 
-void EGSDisplayBuildPoly4FT(PrimFT4 *p, u32 xy0, u32 xy1, u32 xy2, u32 xy3, u32 color, EGSTexture *tex, s32 abr) {
+void EGSDisplayBuildPoly4FT(EGSPolyFT4 *p, u32 xy0, u32 xy1, u32 xy2, u32 xy3, u32 color, EGSTexture *tex, s32 abr) {
     s32 mode;
     s32 shift;
     s32 tpage;
@@ -510,7 +434,7 @@ void EGSDisplayBuildPoly4GTrans(EGSPrim *p, u32 c0, u32 v0, u32 v1, u32 v2, u32 
     }
 }
 
-void EGSDisplayBuildPoly4GT(PrimGT4 *p, u32 xy0, u32 xy1, u32 xy2, u32 xy3, u32 c0, u32 c1, u32 c2, u32 c3, EGSTexture *tex, s32 abr) {
+void EGSDisplayBuildPoly4GT(EGSPolyGT4 *p, u32 xy0, u32 xy1, u32 xy2, u32 xy3, u32 c0, u32 c1, u32 c2, u32 c3, EGSTexture *tex, s32 abr) {
     s32 mode;
     s32 shift;
     s32 tpage;
@@ -686,7 +610,7 @@ void EGSDisplayRunTextureAnimations(void) {
     EGSListNode *node;
     EGSTexAnim *ta;
     RECT rect;
-    s16 *xy;
+    DVECTOR *xy;
 
     for (node = gTextureAnimationList; node != NULL; node = node->next) {
         ta = node->data;
@@ -696,27 +620,21 @@ void EGSDisplayRunTextureAnimations(void) {
             return;
         }
         ta->lastTick = dTicks;
-        xy = ta->frames[(s16)ta->frame++];
-        rect.x = xy[0];
-        rect.y = xy[1];
-        MoveImage(&rect, ta->dest[0], ta->dest[1]);
+        xy = &ta->frames[(s16)ta->frame++];
+        rect.x = xy->vx;
+        rect.y = xy->vy;
+        MoveImage(&rect, ta->dest->vx, ta->dest->vy);
         if ((s16)ta->frame == ta->numFrames) {
             ta->frame = 0;
         }
     }
 }
 
-/* libgpu P_TAG-style ordering-table tag: 24-bit next pointer + 8-bit word count */
-typedef struct {
-    unsigned addr : 24;
-    unsigned len : 8;
-} OTTag;
-
 /* addPrim: link prim in front of the OT entry. The volatile OT access keeps reorg from
  * putting the final store in the jr delay slot (resource_conflicts_p). */
 void a_prim(u32 *ot, void *prim) {
-    ((OTTag *)prim)->addr = ((volatile OTTag *)ot)->addr;
-    ((volatile OTTag *)ot)->addr = (u32)prim;
+    ((P_TAG *)prim)->addr = ((volatile P_TAG *)ot)->addr;
+    ((volatile P_TAG *)ot)->addr = (u32)prim;
 }
 
 /* mVideoBorderBox (the video-mode border box) */
@@ -973,7 +891,7 @@ void EGSDisplaySortFade(GsOT *ot) {
         for (i = 0; i < 2; i++) {
             m = &mFadeModes[i];
             t = &mFadeTiles[i];
-            t->len = 3;
+            setlen(t, 3);
             t->code = 0x60;
             t->x0 = -0xD0;
             t->y0 = -0x88;
@@ -1005,7 +923,7 @@ void EGSDisplaySortFade(GsOT *ot) {
     tile->r0 = c;
     tile->g0 = c;
     tile->b0 = c;
-    *(u32 *)tile = (*(u32 *)tile & 0xFF000000) | (*otp & 0xFFFFFF);
+    tile->tag = (tile->tag & 0xFF000000) | (*otp & 0xFFFFFF);
     *otp = (*otp & 0xFF000000) | ((u32)tile & 0xFFFFFF);
     *(u32 *)mode = (*(u32 *)mode & 0xFF000000) | (*otp & 0xFFFFFF);
     *otp = (*otp & 0xFF000000) | ((u32)mode & 0xFFFFFF);
@@ -1044,7 +962,7 @@ void EGSDisplaySortFogScrim(GsOT *ot) {
     a_prim(ot->org, pkt);
     pkt += 0x20;
     if (gFogInfo->abr != 4) {
-        tile.len = 3;
+        setlen(&tile, 3);
         tile.code = 0x60;
         tile.x0 = -0xC0;
         tile.y0 = -0x78;
@@ -1596,35 +1514,13 @@ void EGSDisplayPacketAreaFree(void) {
 }
 
 #ifdef NON_MATCHING
-/* 7 diff lines (r7K, was 8). The do {} while (0) (sched barrier) keeps sched1 from sinking the
- * birthing-boosted param copies down to the EGSFrameCreate call, so their live lengths grow and
- * pos/dist/region/priority/otShift get s2-s6 as in the original. r7K: `s32 id; u16 index = id;`
- * (a mode-changing copy survives cse; a same-mode u16/s16 copy is merged by cse2) plus an
- * s32-param inline doing the (s16) cast gives the original's plain move into s0. Left: the (s16)
- * extension lands in v1 (original a1, so v0/v1/a0 were all busy there at local-alloc; the la of
- * gCameraArray is pinned after the chain by the loop-note barrier) and parent's a0 copy is
- * scheduled later than in the original. r8Q: original sll v0/sra a1 means the sra dest was NOT tied to the
- * sll temp (local-alloc combine_regs refuses when the dest already has a qty or dies twice); reusing `id`/`err`
- * as the extension dest unties it (sll v0; sra v1) but costs 15-21 lines elsewhere. a1 also needs v1/a0 busy.
- * r9W: the a0/a1 param copies are a never-scheduled leading run in sched1 (sched.c skips reg-source SETs
- * up to the first note), so a0 can't stay live; moving gCameraID's increment after GetCam (v1 live) is 22.
- * r10AA: loading gCameraArray into a local before the index math (`EGSCamera *b = gCameraArray; b + (s16)i`)
- * keeps the base live across the chain (gets a0) and pushes the extension to v1 (10): a1 needs one more busy reg.
- * r14AI: prototypes match (EGSFrameCreate/Get/SetPosition, GsInitCoordinate2). `void *parentArg` + copy
- * to break the leading param-copy run is merged by cse (no change).
- * r15AO: la.sh: the sext dest is q2 (tied with the sll temp, life 24-34), overlapping only the chain
- * qty (v0); the gCameraID load (q0) dies at 22, so X gets v1. Base local + `gCameraID = id + 1` after
- * the index math: 20-26; `s16 i = index` / `id = (s16)index` / `err = (s16)index` dests: 15-21.
- * r16: 7 -> 2 diff lines. The sext lands in a1 (exact bytes) with an asm that does the pair itself and
- * clobbers v0/v1/a0 so local-alloc has only a1 left:
- *   { s32 x; __asm__("sll $2,%1,16\n\tsra %0,$2,16" : "=r"(x) : "r"(index) : "$2", "$3", "$4");
- *     camera = &gCameraArray[x]; }   (replaces GetCam(index); the a0 clobber is what frees a1: v1 only = 6)
- * Left: the a0 copy `addu s7,a0` + `sw s7` sit after the lbu s6 pair; the original puts them first (before
- * `sw s8; lw s8`). sched2 ready lists: the stack-arg loads are blocked 1 cycle after each store, so the
- * independent a0 copy (class 3, lowest LUID) fills the gap right after `sw s2`; in the original the loads
- * win there, i.e. insn 4 must not be ready (some successor still unscheduled). No effect: asm("" ::
- * "r"(parent)) (perturbs alloc: 15-26), $4 clobbers at every statement, asm `addu %0,$4,$0` as the parent
- * copy (moves it LATER), volatile/do-while barriers around id = gCameraID++ (13-18), parent pinned at $23. */
+/* Creates camera gCameraID (EGSCamera slot, frame under `parent`, GsCOORDINATE2 view) at pos,
+ * looking dist ahead, and links it into the camera list by priority.
+ * Not matching yet (2 diff lines; the INCLUDE_ASM below is the build source): the copy of the
+ * parent argument (`addu s7,a0` and its `sw`) is scheduled after the lbu pair instead of first.
+ * The asm in the body forces the original's a1 for the (s16) index extension; the do {} while (0)
+ * keeps sched1 from sinking the argument copies, which gives pos/dist/region/priority/otShift
+ * the original's s2-s6. */
 static inline EGSCamera *GetCam(s32 i) { return &gCameraArray[(s16)i]; }
 s32 EGSCameraCreate(EGSFrame *parent, VECTOR *pos, u16 dist, void *region, u16 priority, u8 otShift, s32 unused, EGSCamera **out) {
     s32 id;
@@ -2266,7 +2162,7 @@ void EGSDisplayFlashEffect(s32 effect, s32 intensity) {
 void EGSDisplayRedFlashEffect(void) {
 }
 
-EGSTexAnim *EGSDisplayInitTextureAnimation(s16 *dest, s16 (*frames)[2], s32 numFrames, s32 delay, s32 frame) {
+EGSTexAnim *EGSDisplayInitTextureAnimation(DVECTOR *dest, DVECTOR *frames, s32 numFrames, s32 delay, s32 frame) {
     EGSTexAnim *ta = EGSMemMalloc(sizeof(EGSTexAnim));
 
     ta->w = 0x10;
@@ -2808,7 +2704,7 @@ void EGSDisplayFlushCamera(EGSCamera *camera) {
     EGSListFlush(&camera->polys);
 }
 
-void EGSDisplayRegisterFogScrim(void *info) {
+void EGSDisplayRegisterFogScrim(EGSFogInfo *info) {
     gFogInfo = info;
     gFogScrimFlag = 1;
 }

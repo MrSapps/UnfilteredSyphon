@@ -9,18 +9,6 @@
 #include "level.h"
 #include "egsdebug.h"
 
-typedef struct PathPoint {
-    s16 x, y, z, pad;
-} PathPoint;
-
-typedef struct PathData {
-    /* 0x00 */ s32 numPoints;
-    /* 0x04 */ PathPoint *points; /* fixed up to point at data[] */
-    /* 0x08 */ PathPoint data[1];
-} PathData;
-
-
-
 #define ABS_DIFF(a, b) ({ s32 _d = (b) > (a) ? (b) - (a) : (a) - (b); _d; })
 
 u8 LevelGetPathInfo(s32 id, s32 *velocity, PathData **path);
@@ -78,9 +66,9 @@ void PathGetPoint(Gobj *gobj, s32 index, VECTOR *out) {
 
 #line 328
     ASSERT(LevelGetPathInfo(gobj->id, &velocity, &path) == 1);
-    out->vx = path->points[index].x;
-    out->vy = path->points[index].y;
-    out->vz = path->points[index].z;
+    out->vx = path->points[index].vx;
+    out->vy = path->points[index].vy;
+    out->vz = path->points[index].vz;
 }
 
 void PathSetPositionToPoint(Gobj *gobj, s32 index) {
@@ -132,8 +120,7 @@ u8 PathObjectIsAtClosestPoint(Gobj *gobj, Gobj *target, s16 indexA, s16 indexB, 
     return (distA < distB) == (targetDistA < targetDistB);
 }
 
-u8 PathHandleEx(Gobj *gobj, s32 unused, s32 orient, u8 pingPong, s16 first, s16 last, u8 *reachedEnd);
-u8 PathHandleEx(Gobj *gobj, s32 unused, s32 orient, u8 pingPong, s16 first, s16 last, u8 *reachedEnd) {
+u8 PathHandleEx(Gobj *gobj, VECTOR *scale, s32 orient, u8 pingPong, s16 first, s16 last, u8 *reachedEnd) {
     VECTOR cur;
     VECTOR target;
     VECTOR dir;
@@ -156,9 +143,9 @@ u8 PathHandleEx(Gobj *gobj, s32 unused, s32 orient, u8 pingPong, s16 first, s16 
     if (EGSFrameGetPosition(frame, 0, &cur) != 0) {
         return 0;
     }
-    target.vx = path->points[move->pathPoint].x;
-    target.vy = path->points[move->pathPoint].y;
-    target.vz = path->points[move->pathPoint].z;
+    target.vx = path->points[move->pathPoint].vx;
+    target.vy = path->points[move->pathPoint].vy;
+    target.vz = path->points[move->pathPoint].vz;
     EGSGeometryINT_GetDistancePointToPoint(&cur, &target, &dist);
     lo = (first != -1) ? first : 0;
     *reachedEnd = 0;
@@ -230,8 +217,8 @@ u8 PathHandleEx(Gobj *gobj, s32 unused, s32 orient, u8 pingPong, s16 first, s16 
 }
 
 /* Register allocation only: the original gives done/reachedEnd $s2/$s3 and
- * arg1/orient $s4/$s5. */
-u8 PathHandleOneWay(Gobj *gobj, s32 arg1, s32 orient, u8 *done, u8 *reachedEnd) {
+ * scale/orient $s4/$s5. */
+u8 PathHandleOneWay(Gobj *gobj, VECTOR *scale, s32 orient, u8 *done, u8 *reachedEnd) {
     MoveInfo *move;
     u8 ret;
 
@@ -239,7 +226,7 @@ u8 PathHandleOneWay(Gobj *gobj, s32 arg1, s32 orient, u8 *done, u8 *reachedEnd) 
         if (move->pathPoint == PathGetNumPoints(gobj) - 1 && move->pathReverse == 1) {
             ret = 1;
         } else {
-            ret = PathHandleEx(gobj, arg1, orient, 1, -1, -1, reachedEnd);
+            ret = PathHandleEx(gobj, scale, orient, 1, -1, -1, reachedEnd);
             *done = *reachedEnd;
             goto end;
         }

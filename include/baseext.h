@@ -15,4 +15,8 @@ extern Briefing baseext2Briefings;
 extern Briefing baseextBriefings;
 extern Briefing bunkerBriefings;
 
+void iBaseextDetonateExplosives(GameObjectRuntime *rt);
+void iBaseextExplosivesDeath(s16 reason);
+void BaseextAlert(void);
+
 #endif /* BASEEXT_H */

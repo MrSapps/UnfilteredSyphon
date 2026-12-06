@@ -31,14 +31,6 @@
 /* SPAD_LEAVE followed by a use of $sp: the assembler put a load-delay nop there. */
 #define SPAD_LEAVE_NOP() __asm__ volatile("lui $29, 0x1F80\n\tlw $29, 0($29)\n\tnop")
 
-/* A collision polygon handed to the friendly-collision code: up to 4 vertices + normal. */
-typedef struct FriendlyPoly {
-    /* 0x00 */ s32 count;
-    /* 0x04 */ VECTOR v[4];
-    /* 0x44 */ s32 nx, ny, nz;
-    /* 0x50 */ s32 pad50; /* nx, ny, nz are a VECTOR */
-} FriendlyPoly;
-
 /* Temporary faces (CollisionGobjAddFakeFace), cleared after every collision update. */
 typedef struct FakeFacePool {
     /* 0x000 */ s32 count;
@@ -51,9 +43,6 @@ extern FakeFacePool mCollisionFakeFacePool;
 static s32 mFriendlyUnusedHead = 0;       /* .sdata: unreferenced; between text.c's and friendly.c's */
 static s32 mNegatedVertexCount = 0;      /* .sdata: number of vertices in mNegatedVertices */
 static SVECTOR *mNegatedVertices[400]; /* .bss: vertices whose y is currently negated */
-
-void CollisionInitFakeFaces(void);
-void CollisionClearFakeFaces(void);
 
 /* The camera's anim block, wrapped in a temporary gobj to reuse the face-list code. */
 extern EGSAnim gCameraAnim;
@@ -102,7 +91,6 @@ typedef struct FaceCollect {
 } FaceCollect;
 
 static void iFriendlyFaceGroupFindBest(Gobj *gobj, struct FaceCollect *c, struct FaceGroup *g);
-void CollisionGobjAddFakeFace(Gobj *gobj, FriendlyPoly *poly, u8 flags);
 
 /* .data: the face groups' parameters are initialised, the rest is zero */
 static FaceCollect mFaceCollect = {
@@ -121,9 +109,6 @@ static s32 iFriendlyGobjFindGroundFace(Gobj *gobj, u8 *found, struct CollisionFa
 static void iFriendlyGobjUpdateGround(Gobj *gobj);
 static void iFriendlyGobjCollectEdges(Gobj *gobj);
 static void iFriendlyGobjSortFoundFaces(Gobj *gobj);
-void FriendlyGobjNegateFaceListYs(Gobj *gobj);
-void FriendlyGobjUnNegateFaceListYs(Gobj *gobj);
-void FriendlyGobjCollectGameObjectBoxFaces(Gobj *gobj);
 
 extern u16 gGabeSector;
 void CobjHandleHotBoxXZ();

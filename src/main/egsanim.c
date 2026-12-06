@@ -12,7 +12,6 @@
  * Keep the line count: ASSERT bakes __LINE__ into .text.
  */
 
-
 static s16 mMaxMasterAnims = 200; /* max number of master anims */
 s16 masterAnimCount = -1;
 static void **mMasterAnimModels; /* model of each master anim */
@@ -23,7 +22,6 @@ VECTOR hmdMax = { 48, 100, 128, 0 };
 void EGSDisplayGetSectorBox(void *model, EGSMasterAnim *master);
 void EGSDisplaySetupGTE(EGSFrame *frame);
 s32 EGSFastCalculateZ(s32 x, s32 y, s32 z);
-s32 EGSAnimInitBox(EGSMasterAnim *master, GMDHeader *model);
 
 EGSMasterAnim *FindMasterAnim(void *model, EGSAnim *anim, u32 flags) {
     s32 idx;

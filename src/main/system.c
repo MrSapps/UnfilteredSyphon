@@ -117,7 +117,6 @@ u8 gStallLoaded;
 
 extern s16 gGabeSector;
 extern char **gSectorMap; /* 0x10 bytes per sector, name first */
-void SysExeTickUpdate(void);
 static void SysSortMsgQueue(SysMsgQueue *src, SysMsgQueue *dst);
 
 /* Functions missing from siphon.map were static in system.c. */
@@ -876,4 +875,3 @@ void SysExeTickUpdate(void) {
         }
     }
 }
-

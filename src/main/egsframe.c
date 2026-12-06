@@ -6,11 +6,6 @@
 #include "egsgeom.h"
 #include "egsmem.h"
 
-/* Not in egsframe.h while other TUs declare them returning void */
-int EGSFrameTransformSegment(EGSSegment *in, EGSFrame *frame, EGSFrame *ref, EGSSegment *out);
-int EGSFrameTransformLine(EGSSegment *in, EGSFrame *frame, EGSFrame *ref, EGSSegment *out);
-int EGSFrameTransformRay(EGSSegment *in, EGSFrame *frame, EGSFrame *ref, EGSSegment *out);
-
 static inline void CopyRotation(MATRIX *dst, MATRIX *src)
 {
     dst->m[0][0] = src->m[0][0];
@@ -56,7 +51,6 @@ static inline int FlipY(MATRIX *mat)
     mat->t[1] = -mat->t[1];
     return 0;
 }
-
 
 /* .data: the last game data before the libraries' (egsmath.c, linked just before, has none
  * in .data, so which of the two defined it is a guess; egsframe is its main user) */

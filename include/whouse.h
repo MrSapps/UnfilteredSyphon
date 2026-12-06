@@ -11,4 +11,6 @@ void iWhouseInit(void);
 extern Briefing inwhouseBriefings;
 extern Briefing whouseBriefings;
 
+void InwhouseTimerEndCallback(void);
+
 #endif /* WHOUSE_H */

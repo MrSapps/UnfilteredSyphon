@@ -56,4 +56,14 @@ void TargetSetCAS(s16 id, s32 action);
 s32 TargetShoot(GameObjectRuntime *rt, u8 canHit, s32 unused);
 s32 TargetViewConeCheck(s32 id, VECTOR *from, VECTOR *dir, s32 range, s32 fov, VECTOR *to);
 
+void TargetScoreRange(GameObjectRuntime *rt);
+void TargetScorePose(GameObjectRuntime *rt);
+void TargetScoreEngage(GameObjectRuntime *rt);
+void TargetScoreHoldStance(GameObjectRuntime *rt);
+void TargetScoreAngle(GameObjectRuntime *rt);
+void TargetScoreAim(GameObjectRuntime *rt);
+u8 TargetCanSee(GameObjectRuntime *rt, s32 targetId, u8 wide);
+int TargetFindNext(GameObjectRuntime *rt);
+void TargetResetScores(TargetInfo *target);
+
 #endif /* TARGET_H */

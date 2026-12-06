@@ -5,6 +5,14 @@
 #include "gobj.h"
 #include "system.h"
 
+/* Path point (LevelGetPathInfo), 0xC bytes. */
+typedef struct NPCPathPoint {
+    /* 0x0 */ s16 x, y, z;
+    /* 0x6 */ u16 flags; /* bits 8-11: point action kind */
+    /* 0x8 */ s8 links[3]; /* neighbouring points, -1 for none */
+    /* 0xB */ u8 pad;
+} NPCPathPoint;
+
 /* NPC state hanging off GameObjectRuntime.npc. */
 typedef struct NPC {
     /* 0x00 */ VECTOR dir; /* direction of travel along the path */
@@ -73,6 +81,13 @@ typedef struct NPCGenerator {
 } NPCGenerator; /* size 0x10 */
 
 /* NPC generator table, set up by init.c from the world file */
+/* Generators to try per terrain sector (generatorActivationList[sector]) */
+typedef struct NPCGenActivation {
+    /* 0x0 */ s32 count;
+    /* 0x4 */ u8 *gens;
+} NPCGenActivation;
+
+extern NPCGenActivation *generatorActivationList;
 extern NPCGenerator *generatorInfo;
 
 /* Defined in npc.c */
@@ -130,5 +145,61 @@ void NPCShootHostage(s32 id);
 void NPCSoundGobj(s32 kind, s32 id, VECTOR *pos, s32 radius);
 void npcGrenadeLanded(s32 which);
 void npcSetLevelAlert(void);
+
+s32 npcRequestKneel(Gobj *obj);
+s32 npcRequestKneelRelease(Gobj *obj);
+void doShootingLogic(Gobj *obj, s32 arg1);
+void NPCInitSlot(Gobj *obj, s32 slot);
+void *NPCSetInteractEnteredRangeCallback(void (*cb)());
+void *NPCSetInteractExitedRangeCallback(void (*cb)());
+void *NPCSetInteractOtherCallback(void (*cb)());
+void NPCSoundFromPC(s32 kind, s32 radius);
+void NPCSound(s32 kind, VECTOR *pos, s32 radius, s32 id);
+void NPCKneel(Gobj *obj);
+void NPCStand(Gobj *obj);
+void NPCNavigateActionPath(Gobj *obj);
+s32 NPCGetGrenadeLink(Gobj *obj);
+void NPCHazmatKill(s32 id, s32 by);
+u8 NPCGetMoveMode(Gobj *obj);
+void NPCShoot(Gobj *obj);
+void NPCSwitch(Gobj *obj);
+void NPCOpenDoor(Gobj *obj);
+void NPCOpenDoorMessage(Gobj *obj);
+void NPCHazmatDone(Gobj *obj);
+void NPCThrowGrenade(Gobj *obj);
+void NPCRollTowardPath(Gobj *obj);
+void NPCRollAwayFromPath(Gobj *obj);
+void NPCWalkToPoint(Gobj *obj);
+void NPCStrafeTowardPath(Gobj *obj);
+void NPCStrafeAwayFromPath(Gobj *obj);
+void doPointAction(Gobj *obj, s32 kind);
+void NPCIQ(Gobj *obj);
+void NPCDeadContactTheLiving(Gobj *dead);
+s32 NPCViewConeCheck(Gobj *obj);
+void NPCRestore(s32 id, u8 awareness, s32 flags, u8 point);
+s32 NPCPickHostageTarget(s32 id, s32 release);
+void NPCListAdd(Gobj *obj);
+s32 NPCGenerate(s32 genIdx);
+void NPCPutFireOnNPCHide(s32 id);
+s32 NPCCreateGenerator(NPCGenerator *gen, s32 id, s32 path, u32 variant);
+s32 NPCFindGobjIDForGenerator(void);
+s32 NPCFindGeneratorPath(s32 idx);
+void NPCSetLOSFirstSeen(Gobj *obj, s32 seen, s32 unused);
+void NPCListDelete(Gobj *obj);
+void npcHostageSetActivation(Gobj *obj, s32 activate);
+void NPCGetNumActive(void);
+void NPCIQEveryFrame(Gobj *obj);
+void NPCAimAll(Gobj *obj);
+void NPCInteractRangeCheck(Gobj *obj);
+void NPCDeactivateGenerated(Gobj *obj);
+void NPCRecordPlayerSighting(Gobj *obj);
+void NPCPlayRandXA(Gobj *obj, s32 kind);
+void NPCTryToDeactivate(s32 force, s32 unused1, s32 unused2);
+void NPCDamaged(s32 id, s32 by);
+void NPCTakeShot(Gobj *obj, s32 arg1);
+void NPCLosUpdateOtherStuff(s32 id);
+
+void NPCPathDeltaToAction(NPCPathPoint *path, Gobj *obj, VECTOR *target, VECTOR *out);
+s32 getPointActionLink(NPCPathPoint *points, Gobj *obj);
 
 #endif /* NPC_H */

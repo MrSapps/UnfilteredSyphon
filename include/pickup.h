@@ -43,4 +43,13 @@ extern s32 gLevelKeycards;
 extern s32 gLevelKeycardsTaken;
 extern u8 gDeviceDetonated;
 
+void iPickupObjectTakenMsg(char *msg, s32 idx);
+void iElevatorUpdate(Gobj *door, s32 type);
+void iDoorUpdate(Gobj *door, s32 type);
+void PickUpInventory(s16 objId);
+void iDoorPlayOpenSound(Gobj *obj);
+void iDoorUpdateOpenerSide(Gobj *obj, s32 openerId);
+void iKeyRestore(Gobj *obj);
+void iSwitchReactivate(Gobj *obj);
+
 #endif /* PICKUP_H */

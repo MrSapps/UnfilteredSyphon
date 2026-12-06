@@ -183,4 +183,9 @@ extern u32 losSortedCount;
 extern LOSHit *losHitsSorted[LOS_HIT_MAX]; /* losHitArray entries, nearest first */
 extern Gobj *losWindowArray[];             /* the windows the last line of sight went through */
 
+s32 CobjListAdd(CobjInfo *node, CobjInfo **list);
+s32 CobjListAddCopy(CobjInfo *src, CobjInfo **list);
+s32 CobjListRemoveGobj(Gobj *gobj, CobjInfo **list);
+s32 iCollisionPhysicsGetKineticFrictionForce(VECTOR *v, s32 force, VECTOR *out);
+
 #endif /* COBJ_H */

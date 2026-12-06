@@ -24,6 +24,7 @@ static const char mEmptyString[] = "";
 #include "npc.h"
 #include "pickup.h"
 #include "save.h"
+#include "whouse.h"
 
 /* Object types */
 #define TYPE_VIRAL_CACHE 0x59  /* crate of viral carriers: tag it (UseSetLevSpecObjCallback) */
@@ -44,8 +45,6 @@ enum {
 #define WHOUSE_PARAM_ERIKSON 0   /* do not kill Erikson */
 #define INWHOUSE_PARAM_ESCAPE 0  /* out before the building collapses */
 
-
-
 #define LEVEL_MODE_RESTART 3 /* iXxxInit(mode): restarted, no intro movie */
 #define USE_KIND_INTERACT 3  /* SetUseStringCallback kinds */
 #define USE_KIND_SWITCH 4
@@ -56,11 +55,6 @@ enum {
 #define DMGFX_FIRE 20
 #define DAMAGE_KIND_FIRE 0x11
 #define INWHOUSE_SECONDS 900
-
-/* VRAM position of a texture animation frame */
-typedef struct VramXY {
-    s16 x, y;
-} VramXY;
 
 /* First .rdata word of every level overlay; being 0 it doubles as "". */
 
@@ -96,13 +90,13 @@ static char *mCachesObjectiveFmt = "Locate and tag %d%s viral cache%s";
 static char *mCachesLeftFmt = "Viral carrier tagged. %d remaining";
 static char *mEriksonStr = "Erikson";
 /* inwhouse fire texture animations: destination and the 8 source frames */
-static VramXY mFireTexAnim1Dst[1] = {{0x2C0, 0x100}};
-static VramXY mFireTexAnim1Frames[8] = {
+static DVECTOR mFireTexAnim1Dst[1] = {{0x2C0, 0x100}};
+static DVECTOR mFireTexAnim1Frames[8] = {
     {0x2D0, 0x100}, {0x2E0, 0x100}, {0x2F0, 0x100}, {0x2C0, 0x140},
     {0x2D0, 0x140}, {0x2E0, 0x140}, {0x2F0, 0x140}, {0x2C0, 0x180},
 };
-static VramXY mFireTexAnim2Dst[1] = {{0x2C0, 0x000}};
-static VramXY mFireTexAnim2Frames[8] = {
+static DVECTOR mFireTexAnim2Dst[1] = {{0x2C0, 0x000}};
+static DVECTOR mFireTexAnim2Frames[8] = {
     {0x2D0, 0x000}, {0x2E0, 0x000}, {0x2F0, 0x000}, {0x2D0, 0x040},
     {0x2E0, 0x040}, {0x2F0, 0x040}, {0x2D0, 0x080}, {0x2E0, 0x080},
 };
@@ -119,7 +113,6 @@ static u8 mEriksonHitReported;
 /* main.exe */
 extern u8 gElectricFenceFlag;
 
-void InwhouseTimerEndCallback(void);
 static void InwhouseStartMusic(void);
 static void WhouseUpdateCachesText(void);
 static void WhouseDamagedCallback(s16 id, s16 by);
@@ -383,7 +376,6 @@ void iWhouseInit(void) {
  * movement.c's MoveInfo.
  */
 #define MOVE(gobj) ((MoveInfo *)(gobj)->move)
-
 
 /* Platform state: GameObjectRuntime.flags1 bits 0-2, flags0 counts the shake ticks. */
 enum {

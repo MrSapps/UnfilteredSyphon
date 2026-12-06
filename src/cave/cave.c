@@ -60,7 +60,6 @@ static const char mEmptyString[] = "";
 
 /* Object message ids (SysMsg.id), shared by every dispatcher */
 
-
 #define SND_RUMBLE 0x18 /* SysPlaySong: falling rocks, missile launch */
 #define DAMAGE_EXPLOSION 0x11
 #define DAMAGE_CRUSHED 0xF
@@ -69,24 +68,6 @@ static const char mEmptyString[] = "";
 #define LAUNCH_DELAY_TICKS 0x4B0  /* from entering the silo to the launch warning */
 #define COMPUTER_COUNTDOWN 180    /* seconds to reach the command computer after the launch */
 #define FALLING_CHAIN_DELAY 10    /* ticks between falling objects without a path speed */
-
-/* GameObjectRuntime as seen by the falling objects, the silo missile and Rhoemer. */
-typedef struct CaveRuntime {
-    /* 0x00 */ u8 flags0;
-    /* 0x01 */ u8 flags1; /* falling objects: low 3 bits state, 0x80 has a path */
-    /* 0x02 */ s16 id;
-    /* 0x04 */ s32 typeData; /* falling object: tick it starts to fall; missile: top of its path */
-    /* 0x08 */ EGSAnim *anim;
-    /* 0x0C */ MoveInfo *move;
-    /* 0x10 */ struct CASState *cas;
-    /* 0x14 */ struct TargetInfo *target;
-    /* 0x18 */ GameObjectHealth *healthInfo;
-    /* 0x1C */ NPC *npc;
-    /* 0x20 */ u8 flags20;
-    /* 0x21 */ u8 activationRange; /* in 32 unit steps, 0: gActivationDistance */
-    /* 0x22 */ u8 kind;
-    /* 0x23 */ u8 flags23;
-} CaveRuntime;
 
 /* flags1 of the falling objects */
 #define FALLING_HAS_PATH 0x80
@@ -179,8 +160,8 @@ extern void (*gGameCamScriptEndCallback)(void);
 /* cave passes no movement vector ($a3 is left unset) */
 
 /* Start a chain of falling objects, each one later than the previous. */
-static void FallingStartChain(CaveRuntime *rt) {
-    CaveRuntime *first;
+static void FallingStartChain(Gobj *rt) {
+    Gobj *first;
     s32 next;
     s32 tick;
     s32 delay;
@@ -191,7 +172,7 @@ static void FallingStartChain(CaveRuntime *rt) {
     SysPostMessage(MSG_UPDATE, 4, rt->id, rt->id, 0, 0, 0, 0);
     first = rt;
     while ((next = gameObjectsInfo[rt->id].refId) != -1) {
-        rt = (CaveRuntime *)gameObjectsInfo[next].runtime;
+        rt = (Gobj *)gameObjectsInfo[next].runtime;
         if (rt->flags1 & FALLING_HAS_PATH) {
             delay = PathGetVelocity(rt);
         } else {
@@ -397,10 +378,10 @@ static void SiloFadeEffects(s32 unused) {
 }
 
 void SiloMissileStart(s16 id) {
-    CaveRuntime *rt;
+    Gobj *rt;
     VECTOR pos;
 
-    rt = (CaveRuntime *)gameObjectsInfo[id].runtime;
+    rt = (Gobj *)gameObjectsInfo[id].runtime;
     rt->flags0 |= GOBJ_FLAG0_MOVING;
     MovementAddGobj(rt);
     PathGetPoint(rt, PathGetNumPoints(rt) - 1, &pos);
@@ -412,7 +393,7 @@ void SiloMissileStart(s16 id) {
 
 static const VECTOR missileClimbVel = { 0, 0x100, 0, 0 }; /* missile climb per tick */
 
-void SiloMissileAction(CaveRuntime *rt) {
+void SiloMissileAction(Gobj *rt) {
     VECTOR pos;
 
     pos.vx = rt->anim->frame->matrix.t[0];
@@ -449,7 +430,7 @@ static void SiloMissileLaunch(void) {
         pos = gObjPlayer->move->translation.cur.pos;
         burned = pos.vy < exhaustKillHeight;
         if (burned) {
-            health = ((CaveRuntime *)gObjPlayer)->healthInfo;
+            health = ((Gobj *)gObjPlayer)->healthInfo;
             DamageGOBJ(-1, gPlayerOffset, gPlayerOffset, health->armor + health->health, DAMAGE_EXPLOSION);
             ParticleFireWaveDeath();
         }
@@ -515,7 +496,7 @@ static void SiloDestroyedCallback(s16 id) {
         LevelMissionFailed(PARAM_DONT_SHOOT_MISSILE, LEVEL_XA_NONE, FAILED_PARAM);
         ParticleFireWaveDeath();
         ObjectBigExplosionFX(id, &pos, 0x1000, 5, 10);
-        health = ((CaveRuntime *)gObjPlayer)->healthInfo;
+        health = ((Gobj *)gObjPlayer)->healthInfo;
         DamageGOBJ(-1, gPlayerOffset, gPlayerOffset, health->armor + health->health, DAMAGE_EXPLOSION);
         if (SysSoundIsXAPlaying()) {
             SysStopXA();
@@ -626,8 +607,8 @@ void iSiloInit(void) {
     s32 timer;
     GameObjectInfo *silo;
     GameObjectInfo *info;
-    CaveRuntime *rt;
-    CaveRuntime *npc;
+    Gobj *rt;
+    Gobj *npc;
     int i;
     int type;
     s32 ref;
@@ -677,7 +658,7 @@ void iSiloInit(void) {
                         info = &gameObjectsInfo[launchTriggerId];
                         info->flags24 |= GOBJ_INFO_USED;
                     }
-                    rt = (CaveRuntime *)gameObjectsInfo[ref].runtime;
+                    rt = (Gobj *)gameObjectsInfo[ref].runtime;
                     siloMissileId = ref;
                     rt->anim->flags2 |= EGS_ANIM2_FAR_VISIBLE;
                     rt->anim->master->flags |= EGS_MASTER_BXV_WIDE;
@@ -700,7 +681,7 @@ void iSiloInit(void) {
         } else if (type == CAVE_TYPE_SILO_LIFT) {
             VECTOR pos;
 
-            rt = (CaveRuntime *)gameObjectsInfo[i].runtime;
+            rt = (Gobj *)gameObjectsInfo[i].runtime;
             PathGetPoint(rt, PathGetNumPoints(rt) - 1, &pos);
             exhaustKillHeight = pos.vy;
         } else if (type == CAVE_TYPE_LAUNCH_FIRE || (type == CAVE_TYPE_LAUNCH_SMOKE && missileLaunched)) {
@@ -708,7 +689,7 @@ void iSiloInit(void) {
         }
     }
     if (gLevelSpecificNpcID != -1) {
-        npc = (CaveRuntime *)gameObjectsInfo[gLevelSpecificNpcID].runtime;
+        npc = (Gobj *)gameObjectsInfo[gLevelSpecificNpcID].runtime;
         if (npc->kind == GOBJ_KIND_NPC) {
             gLevelSpecificNpcName = gRhoemerMsg;
             npc->healthInfo->health = 0x7FFF;
@@ -716,7 +697,7 @@ void iSiloInit(void) {
         }
     }
     if (gLevelSpecificNpcID2 != -1) {
-        npc = (CaveRuntime *)gameObjectsInfo[gLevelSpecificNpcID2].runtime;
+        npc = (Gobj *)gameObjectsInfo[gLevelSpecificNpcID2].runtime;
         if (npc->kind == GOBJ_KIND_NPC) {
             gLevelSpecificNpc2Name = gRhoemerMsg;
             if (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_ACCESS_COMPUTER))) {
@@ -756,8 +737,8 @@ static inline u8 FallingLanded(MoveInfo *move) {
 void FALLINGObjDispatch(SysMsg *msg) {
     VECTOR pt;
     VECTOR pos;
-    CaveRuntime *rt;
-    CaveRuntime *other;
+    Gobj *rt;
+    Gobj *other;
     MoveInfo *move;
     GameObjectHealth *health;
     s32 ref;
@@ -765,7 +746,7 @@ void FALLINGObjDispatch(SysMsg *msg) {
     u8 done;
     u8 landed;
 
-    rt = (CaveRuntime *)gameObjectsInfo[msg->to].runtime;
+    rt = (Gobj *)gameObjectsInfo[msg->to].runtime;
     switch (msg->id) {
     case MSG_UPDATE:
         move = rt->move;
@@ -821,7 +802,7 @@ void FALLINGObjDispatch(SysMsg *msg) {
             ref = gameObjectsInfo[rt->id].refId;
             if (ref != -1) {
                 do {
-                    other = (CaveRuntime *)gameObjectsInfo[ref].runtime;
+                    other = (Gobj *)gameObjectsInfo[ref].runtime;
                     other->healthInfo->health = -1;
                     ref = gameObjectsInfo[other->id].refId;
                 } while (ref != -1);
@@ -832,7 +813,7 @@ void FALLINGObjDispatch(SysMsg *msg) {
         break;
     case MSG_TOUCH:
         if (FALLING_STATE(rt) == FALLING_DROPPING) {
-            health = ((CaveRuntime *)gObjPlayer)->healthInfo;
+            health = ((Gobj *)gObjPlayer)->healthInfo;
             hp = health->health;
             if (hp > 0) {
                 DamageGOBJ(-1, rt->id, gPlayerOffset, health->armor + hp, DAMAGE_CRUSHED);

@@ -10,10 +10,6 @@
 #define CALLBACK_FREE 0xCACACACA
 #define CALLBACK_COUNT 5
 
-typedef struct EGSPoint {
-    s16 x, y;
-} EGSPoint;
-
 /* SPRT used by the crash screen */
 typedef struct EmergencySprite {
     /* 0x00 */ u32 tag;
@@ -76,16 +72,10 @@ static EmergencySprite mCrashSprite = { /* hex digit sprite */
 
 /* commons and other TUs' data */
 extern Callback gCallbackArray[CALLBACK_COUNT];
-extern s32 GsDRAWENV;
+extern DRAWENV GsDRAWENV;
 
-void ServiceCallbacks(void);
 static void EGSDeviceControllerDecode(Controller *c, u8 *buf, s32 port);
-Callback *FindFreeCallback(void);
-s32 EGSDeviceGraphicsClearScreen(u8 *rgb);
 static void EGSDeviceControllerVibrateStop(s32 motor);
-
-s32 EGSDeviceGraphicsReInit(s32 w, s32 h, u32 mode);
-
 
 /* Hand out a free periodic-callback slot (marked with CALLBACK_FREE). */
 Callback *FindFreeCallback(void) {
@@ -229,7 +219,6 @@ s32 EGSDeviceControllerInit(void) {
     mVibrationEnabled = 1;
     return 0;
 }
-
 
 #define PAD_ABS(x) ((x) >= 0 ? (x) : -(x))
 
@@ -456,7 +445,6 @@ typedef struct EGSThreadContext {
 /* Current thread's context, kept by the BIOS at 0x110 */
 #define CURRENT_THREAD_CONTEXT (*(EGSThreadContext **)0x110)
 
-
 /*
  * VSync IRQ handler: counts the system tick and runs the periodic callbacks. If the
  * main loop stops sorting frames for too long it shows a crash screen, and Select or
@@ -650,7 +638,7 @@ s32 EGSDeviceGetFrameCounter(s32 *out) {
     return 0;
 }
 
-s32 EGSDeviceGraphicsGetDrawingEnvironment(void **out) {
+s32 EGSDeviceGraphicsGetDrawingEnvironment(DRAWENV **out) {
     *out = &GsDRAWENV;
     return 0;
 }

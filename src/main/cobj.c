@@ -41,17 +41,12 @@ static inline s32 LOSIsCameraBlocker(s32 type, s32 kind) {
     return ret;
 }
 
-
 u32 losHitCount; /* common */
 u32 losSortedCount; /* common */
 
 #define COBJ_NODE_MAX 150
 
 static CobjInfo mCobjNodePool[COBJ_NODE_MAX]; /* entry 0 is unused */
-
-s32 CobjListAdd(CobjInfo *node, CobjInfo **list);
-s32 CobjListAddCopy(CobjInfo *src, CobjInfo **list);
-s32 CobjListRemoveGobj(Gobj *gobj, CobjInfo **list);
 
 s32 iCollisionPhysicsFaceGetFrictionForceValue(CollisionContact *contact, s32 *out) {
     s32 modulus;
@@ -118,8 +113,6 @@ void iCollisionPhysicsAddFloorPush(CollisionDetector *phys, CollisionContact **c
         }
     }
 }
-
-s32 iCollisionPhysicsGetKineticFrictionForce(VECTOR *v, s32 force, VECTOR *out);
 
 #define COBJ_COEF(hit, a, b)                \
     if ((a) == 0x1000) {                    \
@@ -415,18 +408,7 @@ s32 CobjInit(s32 unused) {
 }
 
 /* Hot box shapes (CobjInfo.type): 1 a sector rotated box, 2 a game object, 3 an animated model */
-typedef struct CobjRotBox {
-    /* 0x00 */ u32 flags;
-    /* 0x04 */ VECTOR center;
-    /* 0x14 */ MATRIX mtx;
-    /* 0x34 */ VECTOR size;
-} CobjRotBox;
-
-
-
-
-
-#define HB_ROT(node) ((CobjRotBox *)(node)->gobj)
+#define HB_ROT(node) ((Hotbox *)(node)->gobj)
 #define HB_GOBJ(node) ((node)->gobj->anim)
 #define HB_MODEL(node) ((EGSAnim *)(node)->gobj)
 #define HALVE(x) ((x) >= 0 ? (x) >> 1 : -(-(x) >> 1))
@@ -797,8 +779,6 @@ s32 CobjHandleHotBox(CobjInfo *node, CobjFilter *q, u8 *hit) {
     return 1;
 }
 
-
-
 /* The box scan is written as gotos: the hit blocks sit between the entry test and the loop body
  * (loop.c moves exit blocks to the barrier after the entry jump), and count is reloaded on each pass
  * because those blocks store through the node pointer. The entry test is duplicated by hand so the
@@ -967,9 +947,6 @@ s32 CobjLoop(CobjQuery *q) {
     }
 }
 
-
-
-
 /* Terrain face hit by the sector pass */
 typedef struct LOSSectorHit {
     /* 0x00 */ LOSTerrFace *face;
@@ -978,7 +955,6 @@ typedef struct LOSSectorHit {
 
 extern LOSSectorHit losSectorHitArray[];
 u32 losSectorHitCount; /* common */
-
 
 extern CollisionFace losAnimFace; /* the face being tested */
 LOSHit *losBlocker; /* common */
@@ -1251,7 +1227,6 @@ void GTELOSFinish(CobjQuery *query, u8 windows, u8 forcedOnly) {
     LOSVerifyHits(query);
 }
 
-
 /* Sector visibility state for EGSDisplayLOSSectorPolys */
 extern VECTOR losEndPoint;
 extern u8 losFrame[];
@@ -1353,4 +1328,3 @@ void GTELOSLoop(CobjQuery *query, u8 windows, u8 arg2) {
     /* load delay slot after restoring $sp; the shared exit starts with it */
     __asm__ volatile("nop");
 }
-

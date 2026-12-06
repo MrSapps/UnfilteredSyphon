@@ -43,4 +43,7 @@ Gobj *iObjectFindNearbyLight(Gobj *gobj, s32 type);
 extern VECTOR gExploDir;
 extern VECTOR gObjPathScaleVector;
 
+void ObjectSetLightState(Gobj *gobj, s32 state);
+void ObjectUpdateAmbientSndObjectSetting(s32 id, s32 type);
+
 #endif /* OBJECT_H */

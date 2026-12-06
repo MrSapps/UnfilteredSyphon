@@ -122,12 +122,17 @@ s32 EGSDeviceCounterInitSystemClock(void);
 s32 EGSDeviceCounterSetPeriodicCallback(void (*func)(Callback *), s32 period, Callback **out);
 s32 EGSDeviceCounterUnsetPeriodicCallback(Callback *cb);
 s32 EGSDeviceGraphicsGetColorMode(s32 *out);
-s32 EGSDeviceGraphicsGetDrawingEnvironment(void **out);
+s32 EGSDeviceGraphicsGetDrawingEnvironment(DRAWENV **out);
 s32 EGSDeviceGraphicsGetResolution(u16 *w, u16 *h);
 s32 EGSDeviceGraphicsInit(s32 w, s32 h, s32 mode);
 void EGSDeviceGraphicsSetColorMode(s32 mode);
 void EGSDeviceGraphicsSetResolution(s32 w, s32 h);
 void EGSDeviceRender(void);
 void EGSDeviceSetVideoType(s16 mode);
+
+void ServiceCallbacks(void);
+Callback *FindFreeCallback(void);
+s32 EGSDeviceGraphicsClearScreen(u8 *rgb);
+s32 EGSDeviceGraphicsReInit(s32 w, s32 h, u32 mode);
 
 #endif /* EGSDEV_H */

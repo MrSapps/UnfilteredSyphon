@@ -7,7 +7,6 @@
 
 /* Defined in player.c */
 extern s32 gPlayerNumConsecutiveHits;
-extern Gobj *mGrenadeGobj[]; /* player.c must not see this unsized declaration (it would leave $gp) */
 void PlayerConfirmOrders(void);
 void PlayerFailMission(void);
 void PlayerReinit(void);
@@ -28,5 +27,15 @@ void PlayerReloadCAS(s16 id);
 void PlayerRightFootCASAnimCB(s16 id, s32 arg1, s32 arg2);
 void PlayerShootCASAnimCB(s16 id, s32 action, s32 frame);
 void PlayerUseCAS(s16 id, s32 action);
+
+s32 PlayerCollisionInit(Gobj *gobj);
+void iWeaponShootCB(void);
+void PlayerFootCB(s16 id, s32 arg1, s32 arg2, u8 right);
+void PlayerJumpFeet(Gobj *gobj, u32 action);
+void WeaponThrowGrenade(Gobj *gobj, Gobj *target, s32 power, VECTOR *aim);
+void iWeaponGrenadeCB(Gobj *grenade);
+void PlayerFlashlightSet(u8 on);
+void PlayerCreate(Gobj *gobj, struct EGSFrame **frameOut, MoveInfo *move);
+void iPlayerShoot(Gobj *gobj, s32 action);
 
 #endif /* PLAYER_H */

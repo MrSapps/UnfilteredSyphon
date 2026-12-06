@@ -117,4 +117,6 @@ void WeaponSubRound(Gobj *gobj);
 void WeaponTaser(Gobj *gobj, u8 fire);
 extern u32 gWeaponsAvailable[1];
 
+EGSAnim *iWeaponAllocateAnim(s32 owner, s32 *slotOut);
+
 #endif /* WEAPON_H */

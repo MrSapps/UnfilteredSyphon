@@ -39,10 +39,6 @@ StreamReq gStreamReqs[STREAM_REQ_MAX];
 /* commons defined (and $gp-addressed) elsewhere */
 extern u8 cdResult[];
 
-void DataStreamCallback(StreamReq *req);
-void DataStream(void *addr, s32 sector, s32 numSectors, s32 arg, void (*done)(s32));
-void FlushStreamReqList(EGSListNode **list);
-
 /* the active request list depends on whether the game is running */
 #define STREAM_LIST() (gSystemState == SYS_STATE_GAME ? &gStreamReqListRun : &gStreamReqListPause)
 #define STREAM_LIST_HEAD() (gSystemState != SYS_STATE_GAME ? gStreamReqListPause : gStreamReqListRun)
