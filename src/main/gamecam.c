@@ -14,18 +14,15 @@
 #include "path.h"
 #include "terrain.h"
 #include "egsdisp.h"
-
-/* Camera shake (GameCameraShakeStart), 0x44 bytes, five slots.
- * cave.c still has its own copy, so it is not in gamecam.h yet. */
-typedef struct GameCamShake {
-    /* 0x00 */ u8 active;
-    /* 0x04 */ s32 magnitude; /* <0: until stopped */
-    /* 0x08 */ s32 rate;
-    /* 0x0C */ VECTOR axis;
-    /* 0x1C */ EGSFrame *frame; /* source: points at ownFrame, or a caller's frame */
-    /* 0x20 */ EGSFrame ownFrame;
-    /* 0x44 */
-} GameCamShake;
+#include "sound.h"
+#include "egsanim.h"
+#include "egsframe.h"
+#include "egsgeom.h"
+#include "egsmath.h"
+#include "joystick.h"
+#include "cas.h"
+#include "egsdev.h"
+#include "egsmem.h"
 
 #define GAMECAM_SHAKE_MAX 5
 
@@ -104,49 +101,6 @@ typedef struct GameCamPMI {
 
 #define GAMECAM_PMI_COUNT 13
 
-/* Random XA pick list (sound.c's XARandTable with room for 32 tracks). */
-typedef struct GameCamXATable {
-    /* 0x00 */ u32 used;
-    /* 0x04 */ s16 tracks[32]; /* -1 terminated */
-} GameCamXATable;
-
-/* A collision polygon (friendly.c's CollisionFace, collision.c's CollPoly). */
-typedef struct GameCamPoly {
-    /* 0x00 */ s32 count; /* vertices */
-    /* 0x04 */ u8 *flags;
-    /* 0x08 */ SVECTOR *normal;
-    /* 0x0C */ s16 normalStore[3];
-    /* 0x12 */ u16 info; /* bits 4-13: gameObjectsInfo index + 1, 0 for none */
-    /* 0x14 */ SVECTOR *verts[4];
-} GameCamPoly;
-
-/* Collision face list node (gCameraAnim/EGSAnim face lists, friendly.c's FakeFace). */
-typedef struct GameCamFace {
-    /* 0x00 */ struct GameCamFace *prev;
-    /* 0x04 */ struct GameCamFace *next;
-    /* 0x08 */ GameCamPoly poly;
-} GameCamFace;
-
-/* A sphere moving against one polygon (collision.c's CollisionProbe). */
-typedef struct GameCamProbe {
-    /* 0x00 */ VECTOR pos;
-    /* 0x10 */ s32 radius;
-    /* 0x14 */ VECTOR vel; /* 20.12 */
-    /* 0x24 */ GameCamPoly *poly;
-    /* 0x28 */ s32 frontTolerance;
-    /* 0x2C */ s32 backTolerance;
-    /* 0x30 */ s32 edgeTolerance;
-    /* 0x34 */ s32 slideLimit; /* approach at or below this slides, faster stops */
-    /* 0x38 */ u8 hit;
-    /* 0x39 */ u8 pad39[3];
-    /* 0x3C */ s32 dist;     /* signed distance of pos from the poly, << 12 */
-    /* 0x40 */ s32 approach; /* -(vel . normal) */
-    /* 0x44 */ VECTOR contact;
-    /* 0x54 */ VECTOR correction; /* velocity change the hit causes */
-    /* 0x64 */ VECTOR correctionNormal;
-    /* 0x74 */ VECTOR correctionSlide;
-} GameCamProbe;
-
 /* A polygon flattened onto its dominant plane (x/z hold the two kept axes). */
 typedef struct GameCamPoly2D {
     /* 0x00 */ s32 count;
@@ -178,37 +132,14 @@ typedef struct GameCamPathState {
 
 /* A move's goal, or its current value (only .vx when the move is scalar). */
 /* externals */
-s32 GameSysJoystickSetMode(s32 mode);
-void SysExeTickQueueTimer(void (*fn)(), s32 ticks, void *arg);
-void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR *pos);
-void EGSDisplayDeletePoly(void *display, void *poly);
-void EGSDisplayAddPoly(void *display, void *poly);
-extern LevelData *gLevData;
 extern GameCamPMI mPMI[GAMECAM_PMI_COUNT];
 extern GameCamRect mPMIRect[GAMECAM_PMI_COUNT];
 void SetDrawMove(void *p, GameCamRect *rect, int x, int y);
-void LevelGetModel(char *name, void *model);
-void EGSFrameCreate(EGSFrame **frame);
-void EGSAnimSimpleCreate(void *model, EGSFrame *frame, s32 flags, void *anim);
-void FixupEMDGameObject(void *model, void *anim);
-s32 FriendlyGobjGetReferenceY(Gobj *gobj, u8 useMove);
-void EGSGeometry_VectorRotateYXZ(VECTOR *in, VECTOR *angle, VECTOR *out);
-u8 EGSListFind(EGSListNode **list, s32 arg1, void *data);
-int EGSMathFIXMul(int a, int b);
-int EGSMathFIXDiv(int a, int b);
-void EGSGeometryINT_VectorGetAngleFromXZPlane(VECTOR *dir, VECTOR *angle);
-void EGSGeometryFIX_VectorGetAngleFromXZPlane(VECTOR *v, s32 *out);
-void EGSGeometry_AngleToVectorYX(VECTOR *angle, VECTOR *out);
 int rcos(int a);
 int rand(void);
 int rsin(int a);
 int SquareRoot0(int a);
 void *memset(void *p, int c, int n);
-void EGSCameraSetProjectionAngle(void *camera, s32 angle);
-void EGSFrameSetOrientation(EGSFrame *frame, s32 arg1, VECTOR *dir, s32 arg3);
-void EGSMath_VectorModulus(VECTOR *v, s32 *out);
-void GTEMath_VectorNormal(VECTOR *in, VECTOR *out);
-void FriendlyPreparePlayerAndCameraFaceListsBeforeUse(u8 collect);
 /* The camera's anim block (egsdisp.c); its face list sits where EGSAnim keeps one. */
 extern EGSAnim gCameraAnim;
 extern s32 gCASJoystickGobjID;
@@ -229,9 +160,9 @@ u8 GameCameraSlotRemove(s32 mode, VECTOR *pos, GameCamSlot *slot);
 s32 GameCameraSetModeDefault(u8 on, Gobj *primary, u8 cut);
 void GameCameraModeGetDefaultLeadOffset(s32 mode, VECTOR *out);
 void GameCameraModeGetDefaultWatchOffset(s32 mode, VECTOR *out);
-void GameCamProbeHitPlane(GameCamProbe *probe);
-u8 GameCamPointInPoly(VECTOR *pos, GameCamPoly *poly, s32 tolerance);
-void GameCamProbeRespond(GameCamProbe *probe);
+void GameCamProbeHitPlane(CollisionProbe *probe);
+u8 GameCamPointInPoly(VECTOR *pos, CollisionFace *poly, s32 tolerance);
+void GameCamProbeRespond(CollisionProbe *probe);
 u8 GameCamCollide(VECTOR *cur, VECTOR *d, VECTOR *dir, VECTOR *pos);
 u8 GameCameraModeInit(Camera *cam);
 s32 GameCameraModePreUpdate(Camera *cam);
@@ -414,7 +345,7 @@ static s32 mGameCamPitchModes[GAMECAM_MODE_COUNT] = { /* modes with a default pi
     0, 1, 2, 3, 4, 6, 7, 9, 11, 14, 15,
     -1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 };
-GameCamXATable mQuipDeaths = { 0, { 0xBD, 0xBE, 0xBF, 0xC0, -1 } }; /* player death quips */
+XARandTable mQuipDeaths = { 0, { 0xBD, 0xBE, 0xBF, 0xC0, -1 } }; /* player death quips */
 
 /* Cheap |(x, z)| (octagonal approximation). */
 static inline s32 iApproxLength(s32 x, s32 z) {
@@ -963,7 +894,7 @@ void GameCameraSetAction(s32 action) {
     mGameCam.action = action;
 }
 
-s32 GameCameraCheckJoystickMode(s32 mode) {
+u8 GameCameraCheckJoystickMode(s32 mode) {
     return mGameCam.joystickMode == mode;
 }
 
@@ -2191,7 +2122,7 @@ void GameCameraDisplay(u8 on) {
     CameraDisplay(gCamera, on);
 }
 
-void GameCameraActivateAndDisplay(u8 on) {
+void GameCameraActivateAndDisplay(u8 on, GameObjectRuntime *unused) {
     GameCameraActivate(on);
     GameCameraDisplay(on);
 }
@@ -2221,7 +2152,7 @@ s32 GameCameraToggleCollision(void) {
 
 /* t = radius << 12 as its own statement loads radius before b's mflo; the q.vx store through a
  * pointer (a scalar store) slips into the next call's delay slot. */
-void GameCamProbeHitPlane(GameCamProbe *probe) {
+void GameCamProbeHitPlane(CollisionProbe *probe) {
     VECTOR n;
     VECTOR v;
     VECTOR d;
@@ -2236,9 +2167,9 @@ void GameCamProbeHitPlane(GameCamProbe *probe) {
     n.vx = probe->poly->normal->vx;
     n.vy = probe->poly->normal->vy;
     n.vz = probe->poly->normal->vz;
-    v.vx = FIX12(probe->vel.vx);
-    v.vy = FIX12(probe->vel.vy);
-    v.vz = FIX12(probe->vel.vz);
+    v.vx = FIX12(probe->move.vx);
+    v.vy = FIX12(probe->move.vy);
+    v.vz = FIX12(probe->move.vz);
     iDot3(&v, &n, &a);
     a = -a;
     if (a < -0x54C0) {
@@ -2257,22 +2188,22 @@ void GameCamProbeHitPlane(GameCamProbe *probe) {
     }
     probe->hit = 1;
     probe->dist = b;
-    probe->approach = a;
+    probe->planeDist = a;
     if (probe->slideLimit >= a) {
         m.vx = EGSMathFIXMul(n.vx, a - b);
         m.vy = EGSMathFIXMul(n.vy, a - b);
         m.vz = EGSMathFIXMul(n.vz, a - b);
-        q.vx = probe->vel.vx + m.vx;
-        q.vy = probe->vel.vy + m.vy;
-        q.vz = probe->vel.vz + m.vz;
+        q.vx = probe->move.vx + m.vx;
+        q.vy = probe->move.vy + m.vy;
+        q.vz = probe->move.vz + m.vz;
     } else {
         iFixDiv(b, a, &c);
         {
             s32 *qp = &q.vx;
-            *qp = EGSMathFIXMul(probe->vel.vx, c);
+            *qp = EGSMathFIXMul(probe->move.vx, c);
         }
-        q.vy = EGSMathFIXMul(probe->vel.vy, c);
-        q.vz = EGSMathFIXMul(probe->vel.vz, c);
+        q.vy = EGSMathFIXMul(probe->move.vy, c);
+        q.vz = EGSMathFIXMul(probe->move.vz, c);
     }
     probe->contact.vx = d.vx + q.vx;
     probe->contact.vy = d.vy + q.vy;
@@ -2306,7 +2237,7 @@ u8 GameCamPointInPoly2D(VECTOR *pos, GameCamPoly2D *outline, s32 radius) {
     return 1;
 }
 
-u8 GameCamPointInPoly(VECTOR *pos, GameCamPoly *poly, s32 radius) {
+u8 GameCamPointInPoly(VECTOR *pos, CollisionFace *poly, s32 radius) {
     VECTOR p;
     GameCamPoly2D o;
     s32 ax;
@@ -2382,38 +2313,38 @@ u8 GameCamPointInPoly(VECTOR *pos, GameCamPoly *poly, s32 radius) {
     return GameCamPointInPoly2D(&p, &o, radius);
 }
 
-static inline void iTrackStop(GameCamProbe *probe, s32 dist, s32 d, s32 r) {
+static inline void iTrackStop(CollisionProbe *probe, s32 dist, s32 d, s32 r) {
     VECTOR q;
     VECTOR p;
 
     {
         s32 *pp = &p.vx;
-        *pp = EGSMathFIXDiv(probe->vel.vx, dist);
+        *pp = EGSMathFIXDiv(probe->move.vx, dist);
     }
-    p.vy = EGSMathFIXDiv(probe->vel.vy, dist);
-    p.vz = EGSMathFIXDiv(probe->vel.vz, dist);
+    p.vy = EGSMathFIXDiv(probe->move.vy, dist);
+    p.vz = EGSMathFIXDiv(probe->move.vz, dist);
     d = d - r;
     q.vx = EGSMathFIXMul(p.vx, d);
     q.vy = EGSMathFIXMul(p.vy, d);
     q.vz = EGSMathFIXMul(p.vz, d);
-    probe->correction.vx = q.vx - probe->vel.vx;
-    probe->correction.vy = q.vy - probe->vel.vy;
-    probe->correction.vz = q.vz - probe->vel.vz;
-    probe->correctionNormal = probe->correction;
-    probe->correctionSlide.vx = 0;
-    probe->correctionSlide.vy = 0;
-    probe->correctionSlide.vz = 0;
+    probe->response.vx = q.vx - probe->move.vx;
+    probe->response.vy = q.vy - probe->move.vy;
+    probe->response.vz = q.vz - probe->move.vz;
+    probe->moveCorrection = probe->response;
+    probe->depenetration.vx = 0;
+    probe->depenetration.vy = 0;
+    probe->depenetration.vz = 0;
 }
 
 /* r0/r copy (r0 in a1 for the then-branch, the copy r in s3 for the inline): make_regs_eqv keeps
  * a user copy made in the first block as canonical when it lives past it. A separate e for
  * dist - d keeps d set once, so sched1 boosts its load (birthing insn) after the plane load. */
-void GameCamProbeRespond(GameCamProbe *probe) {
+void GameCamProbeRespond(CollisionProbe *probe) {
     VECTOR n;
     s32 r0 = probe->radius << 12;
     s32 r = r0;
     s32 e;
-    s32 dist = probe->approach;
+    s32 dist = probe->planeDist;
     SVECTOR *normal = probe->poly->normal;
     s32 d = probe->dist;
 
@@ -2423,21 +2354,21 @@ void GameCamProbeRespond(GameCamProbe *probe) {
         n.vz = normal->vz;
         e = dist - d;
         e += r;
-        probe->correction.vx = EGSMathFIXMul(n.vx, e);
-        probe->correction.vy = EGSMathFIXMul(n.vy, e);
-        probe->correction.vz = EGSMathFIXMul(n.vz, e);
-        probe->correctionNormal.vx = EGSMathFIXMul(n.vx, dist);
-        probe->correctionNormal.vy = EGSMathFIXMul(n.vy, dist);
-        probe->correctionNormal.vz = EGSMathFIXMul(n.vz, dist);
-        probe->correctionSlide.vx = probe->correction.vx - probe->correctionNormal.vx;
-        probe->correctionSlide.vy = probe->correction.vy - probe->correctionNormal.vy;
-        probe->correctionSlide.vz = probe->correction.vz - probe->correctionNormal.vz;
+        probe->response.vx = EGSMathFIXMul(n.vx, e);
+        probe->response.vy = EGSMathFIXMul(n.vy, e);
+        probe->response.vz = EGSMathFIXMul(n.vz, e);
+        probe->moveCorrection.vx = EGSMathFIXMul(n.vx, dist);
+        probe->moveCorrection.vy = EGSMathFIXMul(n.vy, dist);
+        probe->moveCorrection.vz = EGSMathFIXMul(n.vz, dist);
+        probe->depenetration.vx = probe->response.vx - probe->moveCorrection.vx;
+        probe->depenetration.vy = probe->response.vy - probe->moveCorrection.vy;
+        probe->depenetration.vz = probe->response.vz - probe->moveCorrection.vz;
     } else {
         iTrackStop(probe, dist, d, r);
     }
 }
 
-void GameCamProbePoly(GameCamProbe *probe) {
+void GameCamProbePoly(CollisionProbe *probe) {
     GameCamProbeHitPlane(probe);
     if (probe->hit) {
         probe->hit = GameCamPointInPoly(&probe->contact, probe->poly, probe->edgeTolerance);
@@ -2456,7 +2387,7 @@ void GameCamSweepBox(VECTOR *pos, s32 radius, s32 yLow, s32 yHigh, VECTOR *delta
     box->max.vz = pos->vz + FIX12(MAX(delta->vz, 0) + rxz) + radius;
 }
 
-u8 GameCamBoxTouchesPoly(EGSBox *box, GameCamPoly *poly) {
+u8 GameCamBoxTouchesPoly(EGSBox *box, CollisionFace *poly) {
     SVECTOR *a = poly->verts[0];
     SVECTOR *b = poly->verts[1];
     SVECTOR *c = poly->verts[2];
@@ -2508,7 +2439,7 @@ u8 GameCamBoxTouchesPoly(EGSBox *box, GameCamPoly *poly) {
 }
 
 /* Rough length of a face edge (vertex j - vertex i): the largest axis plus a quarter of the other two. */
-static inline s32 iEdgeLength(GameCamPoly *poly, s32 i, s32 j, VECTOR *d, VECTOR *a) {
+static inline s32 iEdgeLength(CollisionFace *poly, s32 i, s32 j, VECTOR *d, VECTOR *a) {
     s32 t;
 
     d->vx = poly->verts[j]->vx - poly->verts[i]->vx;
@@ -2541,7 +2472,7 @@ static inline void iDotSV(SVECTOR *a, VECTOR *b, s32 *out) {
  * Returns whether anything was hit. */
 u8 GameCamCollide(VECTOR *cur, VECTOR *d, VECTOR *dir, VECTOR *pos) {
     VECTOR ndir;
-    GameCamProbe probe;
+    CollisionProbe probe;
     EGSBox box;
     VECTOR push;
     s32 dot;
@@ -2549,7 +2480,7 @@ u8 GameCamCollide(VECTOR *cur, VECTOR *d, VECTOR *dir, VECTOR *pos) {
     u32 pass;
     u32 list;
     s32 count;
-    GameCamFace *face;
+    EGSFaceNode *face;
     s32 r;
 
     hit = 0;
@@ -2563,9 +2494,9 @@ u8 GameCamCollide(VECTOR *cur, VECTOR *d, VECTOR *dir, VECTOR *pos) {
         if (pass == 0) {
             probe.pos = *cur;
             probe.radius = 0;
-            probe.vel.vx = d->vx << 12;
-            probe.vel.vy = d->vy << 12;
-            probe.vel.vz = d->vz << 12;
+            probe.move.vx = d->vx << 12;
+            probe.move.vy = d->vy << 12;
+            probe.move.vz = d->vz << 12;
             probe.frontTolerance = 0;
             probe.backTolerance = 0;
             probe.edgeTolerance = 0x10000;
@@ -2575,19 +2506,19 @@ u8 GameCamCollide(VECTOR *cur, VECTOR *d, VECTOR *dir, VECTOR *pos) {
             pos->vz = cur->vz + d->vz;
             r = MAX(abs(probe.frontTolerance), MAX(abs(probe.backTolerance), abs(probe.edgeTolerance)));
             GameCamSweepBox(&probe.pos, probe.radius, probe.pos.vy - probe.radius, probe.pos.vy + probe.radius,
-                          &probe.vel, r, r, &box);
+                          &probe.move, r, r, &box);
         } else {
             probe.pos = *pos;
             probe.radius = 0x50;
             probe.frontTolerance = 0x8000;
             probe.backTolerance = 0x20000;
             probe.edgeTolerance = 0x10000;
-            probe.vel.vx = 0;
-            probe.vel.vy = 0;
-            probe.vel.vz = 0;
+            probe.move.vx = 0;
+            probe.move.vy = 0;
+            probe.move.vz = 0;
             probe.slideLimit = 0;
             r = MAX(abs(probe.frontTolerance), MAX(abs(probe.backTolerance), abs(probe.edgeTolerance)));
-            GameCamSweepBox(&probe.pos, probe.radius, probe.pos.vy - probe.radius, probe.pos.vy + probe.radius, &probe.vel,
+            GameCamSweepBox(&probe.pos, probe.radius, probe.pos.vy - probe.radius, probe.pos.vy + probe.radius, &probe.move,
                           r, r, &box);
         }
         for (list = 0; list < 2; list++) {
@@ -2609,7 +2540,7 @@ u8 GameCamCollide(VECTOR *cur, VECTOR *d, VECTOR *dir, VECTOR *pos) {
             for (; face != NULL; face = face->next) {
                 s32 idx;
 
-                probe.poly = &face->poly;
+                probe.poly = (CollisionFace *)&face->poly; /* EGSCollPoly and CollisionFace are one layout */
                 idx = FACE_GOBJ(&face->poly) - 1;
                 if (!(idx < 0 || (u32)(gameObjectsInfo[idx].runtime->kind - 1) >= 2 ||
                       (mGameCam.mode == GAMECAM_MODE_DEATH && mGameCam.scriptType == GAMECAM_SCRIPT_FIXED))) {
@@ -2632,7 +2563,7 @@ u8 GameCamCollide(VECTOR *cur, VECTOR *d, VECTOR *dir, VECTOR *pos) {
                     VECTOR edge;
                     VECTOR a;
                     s32 i;
-                    GameCamPoly *poly;
+                    CollisionFace *poly;
 
                     for (i = 0; i < (poly = probe.poly)->count; i++) {
                         s32 next;
@@ -2652,18 +2583,18 @@ u8 GameCamCollide(VECTOR *cur, VECTOR *d, VECTOR *dir, VECTOR *pos) {
                 if (probe.hit) {
                     hit = 1;
                     if (pass == 0) {
-                        probe.vel.vx += probe.correction.vx;
-                        probe.vel.vy += probe.correction.vy;
-                        probe.vel.vz += probe.correction.vz;
+                        probe.move.vx += probe.response.vx;
+                        probe.move.vy += probe.response.vy;
+                        probe.move.vz += probe.response.vz;
                     } else {
                         count++;
                     }
-                    probe.correction.vx = FIX12(probe.correction.vx);
-                    probe.correction.vy = FIX12(probe.correction.vy);
-                    probe.correction.vz = FIX12(probe.correction.vz);
-                    push.vx += probe.correction.vx;
-                    push.vy += probe.correction.vy;
-                    push.vz += probe.correction.vz;
+                    probe.response.vx = FIX12(probe.response.vx);
+                    probe.response.vy = FIX12(probe.response.vy);
+                    probe.response.vz = FIX12(probe.response.vz);
+                    push.vx += probe.response.vx;
+                    push.vy += probe.response.vy;
+                    push.vz += probe.response.vz;
                 }
             }
         }
@@ -2916,19 +2847,9 @@ u8 GameCameraSlotRemove(s32 mode, VECTOR *pos, GameCamSlot *slot) {
     return 1;
 }
 
-s32 LevelGetPathInfo(s32 id, s32 *start, GameCamPath **path);
-s32 EGSFrameTransformVector(VECTOR *in, EGSFrame *frame, EGSFrame *ref, VECTOR *out);
-s32 PathGetNumPoints(Gobj *obj);
-void PathGetPoint(Gobj *obj, s32 index, VECTOR *out);
-void EGSGeometryINT_GetDistancePointToPoint(VECTOR *a, VECTOR *b, s32 *dist);
-void GameSysRequestMove(Gobj *gobj);
-void SysSoundQueueXA(s32 level, s32 probe);
-void PathSetupEX(Gobj *gobj, s32 arg1);
 extern void (*gGameCamScriptEndCallback)(void);
 void GameCameraSetModeScripted(u8 on, Gobj *primary, Gobj *target, u8 cut);
-void EGSFrameSetMatrix(EGSFrame *frame, s32 arg1, MATRIX *m);
 
-void SysSoundPlayRandXA(void *table);
 
 /* Moves the last point of a path to pos. */
 static inline void iSetPathEnd(GameCamPath *path, VECTOR *pos) {
@@ -2958,6 +2879,8 @@ static inline void iAngleMatrix(VECTOR *angle, MATRIX *m) {
     m->m[1][2] = -m->m[1][2];
     m->m[2][1] = -m->m[2][1];
 }
+
+s32 LevelGetPathInfo(s32 id, s32 *start, GameCamPath **path);
 
 /* Points a script camera's path (and its linked watch object's path) at the player's default
  * view: the path ends where the default camera would be. */

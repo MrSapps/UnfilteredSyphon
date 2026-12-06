@@ -13,6 +13,12 @@
 #include "camera.h"
 #include "gamecam.h"
 #include "sound.h"
+#include "egshog.h"
+#include "joystick.h"
+#include "object.h"
+#include "save.h"
+#include "terrain.h"
+#include "egsdebug.h"
 
 
 /* .sdata */
@@ -49,28 +55,11 @@ s32 mLastTickAddedObjectives;
 u32 mNextTickAllowMsgIncompleteObjectives;
 u32 mNextTickAllowMsgMissionFailed;
 LevelLoadHeader *levelLoadHeader; /* common, $gp */
-extern LevelData *gLevData;
-extern s32 gExeTick;
 
-s32 EGSHogGetBlockByName(s32 hog, s32 name, void *out);
-void EGSDisplayFogOn(void *camera);
-void EGSDisplaySetFogColor(void *camera, void *color);
-void InterfaceSetChasePointerTarget(void *pos);
 int strlen(const char *);
-u8 TextAddWindow(s32 x, s32 y, s32 w, s32 h);
-u16 TextAddString(u8 window, char *str, s32 arg2, s32 arg3);
-void TextSetStringIntensity(u16 str, s32 r, s32 g, s32 b);
-void TerrainZoom(s32 *point, s32 sector);
-void StringObjectiveMsg(char *buf, s16 objective, u8 state, s32 arg3);
-void SysExeTickQueueTimer(void (*cb)(s32), s32 ticks, s32 arg);
-void StringReplaceContactMeiXingMsg(void *msg);
-s32 LevelGetGameObjectStartPosition(s32 id, s32 *pos);
 void LevelDoEOLMovie(s32 unused);
 static void LevelGameOverNow(s32 how);
 static void LevelEOLFadeDone(void);
-void SavePlayerPreserve(void);
-void JoystickDeactivateMenu(s32);
-u16 ObjectDoQuip(s16 id);
 
 s32 LevelGetGameObjectMatrix(s32 id, MATRIX *out) {
     if (id >= gLevelGameObjCount || id < 0) {
@@ -126,7 +115,7 @@ void LevelGetModel(s32 name, void **out) {
     }
 }
 
-s32 LevelGameObjectIsInvisibleClass(s16 id) {
+u8 LevelGameObjectIsInvisibleClass(s16 id) {
     switch (GOBJ_TYPE(id)) {
     case 0x0E:
     case 0x18:
@@ -141,7 +130,7 @@ s32 LevelGameObjectIsInvisibleClass(s16 id) {
     return 0;
 }
 
-s32 LevelGameObjectHasModel(s32 id) {
+u8 LevelGameObjectHasModel(s32 id) {
     return *gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].model != 0;
 }
 
@@ -215,6 +204,8 @@ void LevelDoEOLMovie(s32 unused) {
     SysPlayMovie(&info);
 }
 
+void TextSetStringIntensity(u16 str, s32 r, s32 g, s32 b);
+
 /* Centred mission message; returns how long it stays up. */
 s32 LevelMissionCtrMsg(char *msg, s32 extraTicks) {
     s32 lead;
@@ -277,7 +268,7 @@ void LevelDoRestart(void) {
 }
 
 static void LevelZoom2(s32 *point) {
-    TerrainZoom(point, point[3]);
+    TerrainZoom((VECTOR *)point, point[3]);
 }
 
 s32 LevelZoom(s32 n) {
@@ -405,6 +396,7 @@ void LevelObjectiveAddedMsgAfterRadio(void) {
     LevelAddingObjectiveInstruction();
 }
 
+u16 ObjectDoQuip(s16 id);
 void LevelObjectiveAdd(s32 objective, s32 quipFrom) {
     u32 added;
     s32 bit;

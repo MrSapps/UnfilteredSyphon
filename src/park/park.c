@@ -14,6 +14,12 @@ static const char mEmptyString[] = "";
 #include "strings.h"
 #include "camera.h"
 #include "gamecam.h"
+#include "object.h"
+#include "pickup.h"
+#include "cas.h"
+#include "damage.h"
+#include "save.h"
+#include "text.h"
 
 /* Object types */
 #define TYPE_TERRORIST 0x01   /* enemy NPC; one holds a CBDC agent hostage */
@@ -213,21 +219,12 @@ static u8 mHostageLost;
 
 extern void *gHitNPCCallback;
 
-void LevelSetDirectionPointerFlag(s32 flag);
-void ObjectDetonateBomb(GameObjectRuntime *rt);
-void NPCCombatModeCallback(void (*cb)());
-void NPCShootHostage(s16 id);
-void SysSoundQueueXA(s32 level, s32 track);
-void StringContactMeiXingMsg(void);
-void InterfaceStartCountdownAfterGameCam(s16 seconds, s32 arg1, void (*done)());
-GameObjectRuntime *ObjectMatchToRefIDByCatID(s16 id, s32 cat);
+
 
 /* Written as separate tests so cc1 doesn't merge the bit checks into one mask. */
 #define OBJECTIVE_DONE(n) (gObjectives != NULL && (gObjectives->completed & OBJ_BIT(n)))
 #define PARAM_FAILED(n) (gObjectives != NULL ? (gObjectives->parametersFailed & OBJ_BIT(n)) : 0)
 
-/* ObjectBombDeath really takes three arguments (level.h has a fourth, unused one; $a3 is left unset here). */
-#define ObjectBombDeath3 ((void (*)(s32, s32, s32))ObjectBombDeath)
 
 static void ParkUpdateBombsText(void);
 static void ParkPointToExit(void);
@@ -236,8 +233,9 @@ static void ParkStartMusic(void);
 
 /* Rebuild the "N bombs remaining" objective text. */
 static void ParkUpdateBombsText(void) {
+    /* the (void *) cast keeps the original branch order (its prototype took void * here) */
     StringObjectiveObjectsRemaining2(mBombsObjectiveText, mBombsObjectiveFmt, gRemainingMsg,
-                                     mBombsDefused == mBombCount - 1 ? mItStr : mThemStr, mBombsDefused,
+                                     (void *)(mBombsDefused == mBombCount - 1 ? mItStr : mThemStr), mBombsDefused,
                                      mBombCount);
 }
 
@@ -275,7 +273,7 @@ static void ParkCountdownEndCallback(void) {
                 }
             }
         }
-        ObjectBombDeath3(PARAM_BOMB_TIMER, XA_BOMBS_DETONATED, FAILED_PARAM);
+        ObjectBombDeath(PARAM_BOMB_TIMER, XA_BOMBS_DETONATED, FAILED_PARAM);
     }
 }
 
@@ -344,7 +342,7 @@ static void ParkDestroyedCallback(s16 id, s16 by) {
         if (!PARAM_FAILED(PARAM_BOMBS_UNDAMAGED) && !PARAM_FAILED(PARAM_BOMB_TIMER) &&
             !(gameObjectsInfo[(s16)id].runtime->flags1 & GOBJ_FLAG1_DEFUSED)) {
             InterfaceCountdownReset(0);
-            ObjectBombDeath3(PARAM_BOMBS_UNDAMAGED, XA_BOMB_DETONATED, FAILED_PARAM);
+            ObjectBombDeath(PARAM_BOMBS_UNDAMAGED, XA_BOMB_DETONATED, FAILED_PARAM);
         }
     } else if (type == TYPE_COMM_ARRAY) {
         if (gObjectives == NULL || (!(gObjectives->completed & OBJ_BIT(OBJ_SECURE_COMM_ARRAY)) &&

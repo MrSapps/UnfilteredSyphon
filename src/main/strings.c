@@ -7,6 +7,8 @@
 #define STRINGS_C
 #include "strings.h"
 #include "weapon.h"
+#include "egsdisp.h"
+#include "level.h"
 
 #define TEXT_STRING_NONE 0xFFFF
 
@@ -131,11 +133,6 @@ extern char gEliminateRhoemerMsg[];
 extern SubObjectiveInfo mStringSubObjectiveInfo[STRING_SUB_OBJECTIVE_MAX];
 
 int sprintf(char *, const char *, ...);
-void TextRemoveString(u16 handle);
-u16 TextStatusMessage(char *msg, s32 ticks);
-void LevelObjectivesIncomplete(char *msg);
-void LevelRemoveContactMeiXingMsgForAddingObjectiveMsg(void);
-void EGSDisplayQueueInterrupt(void (*fn)(void), s32 arg1, s32 arg2);
 
 char *StringSetUseMsg(s16 id) {
     char *msg = gUseMsgs[id];
@@ -196,6 +193,7 @@ void StringMissionFailedMsg(void) {
     LevelObjectivesIncomplete(buf);
 }
 
+void TextRemoveString(u16 handle);
 void StringInteractObjectsRemaining(char *fmt, s32 left) {
     char buf[0x80];
     s32 i;

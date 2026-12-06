@@ -7,6 +7,8 @@
 #include "scratch.h"
 #include "egsdisp.h"
 #include "egshmd.h"
+#include "egsmem.h"
+#include "egsdebug.h"
 
 #define ABS(x) ((x) >= 0 ? (x) : -(x))
 
@@ -14,7 +16,6 @@
 
 
 extern GsOT hmdOtbl[24];
-extern HMDCacheList gGabeCache;
 
 /* .data */
 VECTOR gNPCGouraudLight = { 0x960, 0, 0x960, 0 };
@@ -59,16 +60,8 @@ static char mIRErrorString[7] = "IR ERR"; /* SortHMDs (asm) still refers to it b
 s32 gInfraredColor;
 
 void EGSFrameUpdateHierarchy(EGSFrame *frame);
-s32 EGSDisplaySortHMD(EGSHMDModel *hmd, s32 arg1, s32 arg2, EGSAnim *anim);
-s32 EGSDisplaySortSmallHMD(EGSHMDModel *hmd, s32 arg1, s32 arg2, EGSAnim *anim);
 
-void *EGSMemMalloc(u32 size);
-void *EGSDisplayPacketAreaMalloc(s32 size);
-void EGSDisplayPacketAreaFree(void);
-void EGSDisplayHAnimate(EGSAnim *anim, HAnimation *ha, u8 apply);
 s32 Fooble(s32 a, s32 b);
-void EGSRotMatYXZ(SVECTOR *rot, MATRIX *mat);
-s32 EGSDisplayHAStop(EGSAnim *anim, s32 id);
 
 s32 HMDInitOT(void)
 {
@@ -108,6 +101,7 @@ void EGSDisplayInfraredOff(EGSCamera *camera)
     EGSDisplayPacketAreaFree();
 }
 
+extern HMDCacheList gGabeCache;
 void egsDisplaySetupDamage(EGSHMDModel *hmd, EGSAnim *anim)
 {
     s32 *dst = (s32 *)0x1F8000C0;
@@ -201,7 +195,6 @@ extern VECTOR gPCGouraudLight;
 
 void EGSDisplaySetupGTE(EGSFrame *frame);
 s32 EGSDisplayOnScreen(s32 dist, s32 arg1);
-void EGSDisplayAnimateHMD(EGSAnim *anim);
 
 /* GTE far (back) colour: RBK, GBK, BBK */
 #define gte_SetBackColor(r, g, b) \

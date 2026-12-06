@@ -5,16 +5,11 @@
 #include "egstex.h"
 #include "sprite.h"
 #include "egsdisp.h"
+#include "egshog.h"
 
 typedef struct {
     u8 r, g, b, pad;
 } SpriteColor;
-
-/* A group of sprites moved/shown together. */
-typedef struct {
-    /* 0x00 */ s16 x, y;
-    /* 0x04 */ EGSListNode *sprites;
-} SpriteMulti;
 
 typedef struct {
     s16 x, y;
@@ -86,9 +81,7 @@ static char *mFootFxTextureNames[2] = { "SNOPRTR.TIM", "SNOPRTL.TIM" }; /* foot 
 static SpriteColor mSpriteWhite = { 0xFF, 0xFF, 0xFF, 0 };
 static s32 mSpriteUnused = 0; /* unreferenced */
 
-s32 EGSHogGetBlockByName(void *hog, char *name, EGSTexture *tex);
 void InterfaceHealthMeterTexture(EGSTexture *tex);
-s32 EGSDisplayDeleteSprite(EGSCamera *camera, EGSSprite *sprite);
 
 u8 SpriteInitTextureRam(void *hog, char *name, EGSTexture *tex)
 {

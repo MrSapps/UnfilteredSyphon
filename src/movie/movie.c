@@ -2,6 +2,9 @@
 #include "system.h"
 #include "game.h"
 #include "movie.h"
+#include "egsdev.h"
+#include "egsfile.h"
+#include "egsdebug.h"
 
 /* EGS streaming movie player (MDEC via libpress, CD streaming via libcd's St* calls). */
 
@@ -79,11 +82,6 @@ static MovieRect mMovieSliceRect;   /* slice being uploaded */
 u32 *gHuffmanTable;                 /* a common: laid out after the libraries' .bss */
 extern s32 StCdIntrFlag;
 
-s32 EGSFileRewind(s32 file);
-void EGSFileStreamPlay(s32 file, s32 arg1, s32 arg2);
-void EGSFileStreamPause(s32 on);
-void EGSDeviceGraphicsGetDrawingEnvironment(DrawEnv **out);
-void EGSDeviceGraphicsGetColorMode(s32 *mode);
 void StSetMask(s32 mask, s32 start, s32 end);
 void StClearRing(void);
 void StUnSetRing(void);

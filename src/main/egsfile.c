@@ -3,6 +3,9 @@
 #include "game.h"
 #include "egsmem.h"
 #include "egsfile.h"
+#include "egsdev.h"
+#include "egsmisc.h"
+#include "egsdebug.h"
 
 int CdControl(u8 com, u8 *param, u8 *result);
 int CdPosToInt(CdlLOC *p);
@@ -15,8 +18,6 @@ char *strchr(const char *, int);
 char *strrchr(const char *, int);
 int strcmp(const char *, const char *);
 
-void *EGSMemMalloc(u32 size);
-void EGSMiscMemcpy(void *dst, void *src, s32 words);
 
 #define EGS_FILE_MAX 5
 #define FOG_ENTRY_MAX 16
@@ -52,16 +53,10 @@ static u8 mFilesInitialised = 0;
 extern FogHeader fogHeader; /* common */
 static EGSFile mFiles[EGS_FILE_MAX];
 
-int EGSFileClose(EGSFile **file);
-int EGSFileStreamPause(u8 stop);
 static void EGSFileStreamTick(void);
 static void EGSFileStreamCheckEnd(void);
 int CdSync(int mode, u8 *result);
 int CdRead2(long mode);
-int EGSDeviceCounterSetPeriodicCallback(void (*func)(void), int period, s32 *handle);
-void EGSDeviceCounterUnsetPeriodicCallback(s32 handle);
-int EGSFileOpen(char *name, EGSFile **out);
-int EGSFileRead(EGSFile *file, void *buf, u32 size, u32 *nread);
 static void EGSFileError(int err);
 static int EGSFileSeek(EGSFile *file);
 EGSFile *FindFreeFile(void);

@@ -14,38 +14,14 @@
 #include "egsdisp.h"
 #include "camera.h"
 #include "gamecam.h"
+#include "egsframe.h"
+#include "egsgeom.h"
+#include "egsmath.h"
+#include "egsdebug.h"
+#include "egsmem.h"
+#include "sound.h"
 
 #line 46
-
-/* A group of particles sharing an emitter (0x34 bytes, group[] has mNumGroups of them). */
-typedef struct ParticleGroup {
-    /* 0x00 */ u32 fade; /* 0x80000000 | fade steps when fading out */
-    /* 0x04 */ u32 flags;
-    /* 0x08 */ s16 x; /* emitter position */
-    /* 0x0A */ s16 y;
-    /* 0x0C */ s16 z;
-    /* 0x0E */ s16 dx; /* group drift velocity */
-    /* 0x10 */ s16 dy;
-    /* 0x12 */ s16 dz;
-    /* 0x14 */ s16 gobjId; /* object the particles stick to */
-    /* 0x16 */ s16 detonate; /* nonzero: explode (DamageExplosion) once the group is over */
-    /* 0x18 */ s16 owner; /* object id of the shooter */
-    /* 0x1A */ s16 wind;
-    /* 0x1C */ s16 aux; /* floor height, or the texture set of sprite groups */
-    /* 0x1E */ s16 head; /* first particle index, -1 when the group is free */
-    /* 0x20 */ s16 id;
-    /* 0x22 */ u8 halfLife;
-    /* 0x23 */ u8 size;
-    /* 0x24 */ u8 maxSize;
-    /* 0x25 */ u8 subType; /* glass: shard plane (3: xy, 6: zy); sprites (drawType 4): sprites are in the display */
-    /* 0x26 */ s8 depthBias; /* OT depth bias + 16 */
-    /* 0x27 */ u8 count;
-    /* 0x28 */ u8 index; /* own index in group[] */
-    /* 0x29 */ u8 slot; /* index in groupUpdateList */
-    /* 0x2A */ u8 pad2A[2];
-    /* 0x2C */ s32 updateType; /* index into updateFunc[] */
-    /* 0x30 */ s32 drawType; /* index into drawFunc[] */
-} ParticleGroup; /* size 0x34 */
 
 /* One particle of the pool (0x68 bytes, PARTICLE_MAX of them). */
 typedef struct Particle {
@@ -225,7 +201,8 @@ static VECTOR mWireDir; /* wire direction */
 static VECTOR mWind; /* wind (x, z used) */
 #line 171
 
-extern GameObjectRuntime *gObjPlayer;
+
+
 
 int rand(void);
 int rsin(int);
@@ -234,8 +211,6 @@ void ParticleGroupFree(ParticleGroup *g);
 ParticleGroup *ParticleFindGroup(s32 id);
 ParticleGroup *ParticlePoolAllocate(s32 count, ParticleGroup *g);
 void ParticleStart(ParticleGroup *g, s32 count);
-ParticleGroup *ParticleSparkShower(VECTOR *pos, s32 size, s32 color);
-ParticleGroup *ParticleHitWall(s32 arg0, VECTOR *pos, VECTOR *normal, s32 color);
 s32 ParticleFindFloor(s32 y);
 void ParticleInitLifeColorFade(s32 life, s32 color);
 void ParticleInitEmitterPoint(VECTOR *pos);
@@ -245,31 +220,20 @@ void ParticleInitDirection(VECTOR *dir, s32 range, s32 speed);
 void ParticleInitNegativeDirection(VECTOR *dir, s32 range, s32 speed);
 void particleGroupDelete(ParticleGroup *g);
 void particleGroupAdd(ParticleGroup *g);
-void EGSDisplayDeleteSprite(void *display, void *prim);
-void EGSDisplayDeletePoly(void *display, void *prim);
-void GTEMath_VectorNormal(VECTOR *in, VECTOR *out);
 int rcos(int);
-ParticleGroup *ParticleHitSnow(s32 id, VECTOR *pos, s32 unused);
 void ParticleGroupUpdateWind(ParticleGroup *g);
 void ParticleInitLifeColorNoInfrared(s32 life, s32 color);
 void ParticleInitLifeColor(s32 life, s32 color);
 ParticleGroup *iParticleExplosion();
-VECTOR *SniperGetTarget(s16 *buf);
 void EGSDisplayTransformWorldToScreen(VECTOR *world, VECTOR *screen);
-void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR *pos);
-void EGSDisplayPointSourceOff(EGSPointSource *source);
-void EGSDisplayPointSourceOn(EGSPointSource *source);
 s32 ParticleRangeMask(s32 x);
-void EGSDisplayPointSourceInit(EGSPointSource *source);
-void EGSDisplayPointSourceFrame(EGSPointSource *source, EGSFrame *frame);
-void EGSDisplayPointSourceParams(EGSPointSource *source, s32 radius, s32 color);
-void EGSFrameCreate(EGSFrame **frame);
 
 void debug(void) {
 }
 
 INCLUDE_RODATA("asm/main/nonmatchings/particle", D_80011FE0);
 
+void EGSDisplayPointSourceParams(void *source, s32 radius, s32 color);
 void ParticleInit(void) {
     s32 i;
 
@@ -559,11 +523,6 @@ void ParticleInitNegativeDirection(VECTOR *dir, s32 range, s32 speed) {
     mDirSpeed = speed;
     mDirBase.vz = -dir->vz - half;
 }
-void EGSDisplayBuildPoly3F(void *prim, s32 color, s32 xy0, s32 xy1, s32 xy2);
-void EGSDisplayBuildPoly3FT(void *prim, s32 color, s32 xy0, s32 uv0, s32 xy1, s32 uv1, s32 xy2, s32 uv2);
-void EGSDisplayBuildLineF(void *prim, s32 color, s32 xy0, s32 xy1);
-void EGSDisplayBuildLineG(void *prim, s32 color0, s32 xy0, s32 xy1, s32 color1);
-void EGSDisplayAddPoly(void *display, void *prim);
 
 /* Random velocity component: base + random spread, scaled by the direction speed.
  * (The sign test and the value each draw their own random number.) */
@@ -731,9 +690,6 @@ void ParticleBreath(s32 id) {
     }
 }
 
-void WeaponGetTip(GameObjectRuntime *gobj, VECTOR *tip);
-s32 EGSMathFIXMul(s32 a, s32 b);
-void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
 
 #define GOBJ_WEAPON_IS(g, w)                                                                         \
     ((g)->id != gPlayerOffset ? (GOBJ_INFO_WEAPON(&gameObjectsInfo[(g)->id]) != 0 &&                   \
@@ -819,8 +775,6 @@ void ParticleTaserGetDestination(GameObjectRuntime *target, VECTOR *out) {
     }
 }
 
-void WeaponGetTip(GameObjectRuntime *gobj, VECTOR *tip);
-void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
 
 /* Fires the taser wire from the player's gun at the taser target (or at pos when there is none). */
 void ParticleTaser(VECTOR *pos) {
@@ -898,7 +852,6 @@ typedef struct EGSLineG2 {
     /* 0x18 */ s32 xy1;
 } EGSLineG2;
 
-void NPCSoundGobj(s32 arg0, s32 from, void *pos, s32 arg3);
 
 /* `next` is block-local to the while body so its pseudo is numbered after the function-level ones, which puts
  * its spill slot at 0xC8 (the original skips 0xC0). Locals are declared in the original's spill-slot order. */
@@ -1156,7 +1109,7 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
  * `pa = p->prim` in $4 pins the a0 arg move: sched1 boosts a single-set birthing insn (the prim
  * addiu) to max priority, which put it after `sra c`; the original has addiu, move a0, sra. */
 /* A tracer line from gobj's gun to target (every few NPC shots), and an ejected shell for the player. */
-void ParticleTracer(GameObjectRuntime *gobj, VECTOR *target) {
+void ParticleTracer(GameObjectRuntime *gobj, VECTOR *target, s32 unused) {
     void *display;
     s32 dist;
     s32 id;
@@ -1798,8 +1751,8 @@ typedef struct PathData {
     /* 0x04 */ PathPoint *points;
 } PathData;
 
-u8 LevelGetPathInfo(s32 id, s32 *velocity, PathData **path);
 
+u8 LevelGetPathInfo(s32 id, s32 *velocity, PathData **path);
 void ParticleFireShow(s16 id, VECTOR *pos, s32 size, s32 type) {
     s32 velocity;
     PathData *path = NULL;
@@ -1964,7 +1917,7 @@ void ParticleNPCFireFade(s32 id) {
     }
 }
 
-s32 ParticleNPCFireMove(u16 id, VECTOR *pos) {
+s32 ParticleNPCFireMove(u16 id, VECTOR *pos, s32 unused) {
     s32 notFound = 0;
     ParticleGroup *g;
     s32 i;
@@ -2006,8 +1959,6 @@ s32 ParticleNPCFireMove(u16 id, VECTOR *pos) {
     return notFound;
 }
 
-void WeaponGetTip(GameObjectRuntime *gobj, VECTOR *tip);
-void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
 
 void ParticleGrenadeLauncher(s32 id, VECTOR *target) {
     VECTOR dir;
@@ -2080,7 +2031,6 @@ void ParticleUpdateGrenadeLauncher(ParticleGroup *g) {
     EGSFrameSetPosition(mPointLights[0].frame, 0, &v);
 }
 
-void EGSDisplaySetFlashTime(s32 ticks);
 
 #ifdef NON_MATCHING
 /* Fire wave death, once until ParticleInit clears particleFireWaveFlag: three fire bursts side by
@@ -2238,7 +2188,7 @@ ParticleGroup *ParticleHitSnow(s32 id, VECTOR *pos, s32 unused) {
     return g;
 }
 
-void ParticleHitWallChopper(s32 id, VECTOR *pos) {
+void ParticleHitWallChopper(s32 id, VECTOR *pos, VECTOR *normal, s32 color) {
     ParticleHitSnow(id, pos, 0);
 }
 
@@ -2383,7 +2333,7 @@ ParticleGroup *ParticleWood(s32 arg0, VECTOR *pos, VECTOR *normal, s32 color) {
     return g;
 }
 
-void ParticleSparkFence(VECTOR *pos) {
+void ParticleSparkFence(VECTOR *pos, s32 color) {
     VECTOR dir;
     VECTOR target;
     s32 kind;
@@ -2442,7 +2392,7 @@ ParticleGroup *ParticleElectricalSpark(s32 arg0, VECTOR *pos, s32 color) {
     return g;
 }
 
-void ParticleGunFlash(void) {
+void ParticleGunFlash(s32 id, VECTOR *pos) {
 }
 
 INCLUDE_RODATA("asm/main/nonmatchings/particle", mSmallMask);
@@ -3416,7 +3366,6 @@ typedef struct ParticleSprite {
 } ParticleSprite;
 
 
-void EGSDisplayAddSprite(void *display, void *prim);
 
 #define CAMERA_MATRIX (&gCamera->display->frame->matrix)
 #define SPRITE(p) ((ParticleSprite *)(p)->prim)
@@ -4534,12 +4483,7 @@ void ParticleUpdateFireLight(void) {
 
 #include "scratch.h"
 
-extern s32 gPlayerOffset;
 
-void ParticleBreath(s32 gobj);
-void DamageExplosion(s32 id, VECTOR *pos, s32 arg2);
-void WeaponGetTip(GameObjectRuntime *gobj, VECTOR *tip);
-void EGSDisplaySetupTransformWorldToScreen(EGSFrame **display);
 void ParticleUpdateGrenadeLauncher(ParticleGroup *g);
 void ssUpdateAndDisplay(ParticleGroup *g);
 void ParticleUpdateFireLight(void);

@@ -14,6 +14,10 @@
 #include "game.h"
 #include "main.h"
 #include "egsdev.h"
+#include "egsdisp.h"
+#include "egsframe.h"
+#include "egsdebug.h"
+#include "egsmem.h"
 
 static void GameSysTerrainActivate(SysMsg *msg);
 static void GameSysLevelStart(SysMsg *msg);
@@ -50,17 +54,9 @@ static s32 mUnused8010F650 = 0;  /* unreferenced */
 static Gobj mGobjPool[GOBJ_POOL_SIZE]; /* gobj pool */
 static Gobj *mMoveRequests[GOBJ_MOVE_REQUEST_MAX];
 
-extern s32 gExeTick;
 
 int ratan2(int y, int x);
-void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR *pos, VECTOR *move);
-void SysChangeLevel(u32 level);
-void EGSDisplayFromLetterbox(void (*done)(void));
-void EGSDisplayToLetterbox(void (*done)(void));
 static void GameSysLetterboxDone(void);
-u8 SaveIsPlayerVirginal(void);
-void SaveRestoreContinue(void);
-void SavePlayerRestore(void);
 
 void SYSGameInit(void) {
     gMoveRequestCount = 0;
@@ -146,7 +142,7 @@ static void GameSysLevelStart(SysMsg *msg) {
     if (SaveIsPlayerVirginal()) {
         SaveObjectivesNTimersClear();
         PlayerReinit();
-    } else if (gContinueLevel[0]) {
+    } else if (gContinueLevel) {
         SaveRestoreContinue();
     } else {
         SaveObjectivesNTimersClear();
@@ -203,7 +199,7 @@ static void GameSysApplyPendingMove(Gobj *gobj) {
         pos.vx += pending->vx;
         pos.vy += pending->vy;
         pos.vz += pending->vz;
-        EGSFrameSetPosition(frame, 0, &pos, pending);
+        EGSFrameSetPosition(frame, NULL, &pos);
     }
 }
 

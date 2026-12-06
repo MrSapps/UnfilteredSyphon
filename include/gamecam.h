@@ -2,6 +2,7 @@
 #define GAMECAM_H
 
 #include "common.h"
+#include "system.h"
 
 /* Game camera modes (GameCameraSetMode*, GameCameraCheckMode); the active mode with
  * the highest number wins. */
@@ -49,6 +50,17 @@ typedef struct GameCamSlot {
 
 #define GAMECAM_SLOT_MAX 4
 
+/* Camera shake (GameCameraShakeStart), 0x44 bytes, five slots. */
+typedef struct GameCamShake {
+    /* 0x00 */ u8 active;
+    /* 0x04 */ s32 magnitude; /* <0: until stopped */
+    /* 0x08 */ s32 rate;
+    /* 0x0C */ VECTOR axis;
+    /* 0x1C */ EGSFrame *frame; /* source: points at ownFrame, or a caller's frame */
+    /* 0x20 */ EGSFrame ownFrame;
+    /* 0x44 */
+} GameCamShake;
+
 /* Defined in gamecam.c */
 extern struct Camera *gCamera; /* the game camera */
 u8 GameCameraCheckMode(s32 mode);
@@ -61,5 +73,25 @@ void GameCameraScrimInit(void);
 void GameCameraSetAction(s32 action);
 void GameCameraSetDefaultPitchAngle(s32 pitch);
 void GameCameraUpdateLeadAndWatchOffsets(void);
+void CAMERAObjDispatch(SysMsg *msg);
+void GameCamCheckScriptCamDoneCallback(void (*done)());
+void GameCamDeathViewCASAnimCB(s16 id, u32 anim);
+void GameCameraActivateAndDisplay(u8 on, GameObjectRuntime *unused);
+u8 GameCameraCheckJoystickMode(s32 mode);
+Gobj *GameCameraGetPrimaryGobj(void);
+void GameCameraRequestCutToBehind(void);
+s32 GameCameraSetModeAim(u8 on, Gobj *primary, u8 cutRequest);
+void GameCameraSetModeDeath(u8 on, s32 scriptType, Gobj *primary, Gobj *target, VECTOR *lead, VECTOR *watch, GameCamSlot *slot, u8 cut);
+s32 GameCameraSetModeElevator(u8 on, Gobj *primary, u8 cutRequest);
+s32 GameCameraSetModeFixed(u8 on, Gobj *primary, VECTOR *pos, GameCamSlot *slot, u8 cutRequest);
+s32 GameCameraSetModeGrenade(u8 on, Gobj *primary, u8 cutRequest);
+s32 GameCameraSetModeHang(u8 on, Gobj *primary, u8 cutRequest);
+void GameCameraSetModeInteraction(u8 on, Gobj *primary, VECTOR *pos, GameCamSlot *slot, u8 cutRequest);
+s32 GameCameraSetModeSniper(u8 on, Gobj *primary, u8 cutRequest);
+s32 GameCameraSetModeTarget(u8 on, Gobj *primary, Gobj *target, u8 cutRequest);
+void GameCameraSetScrimOnFlag(u8 on);
+void GameCameraShakeModifyMagnitude(GameCamShake *shake, VECTOR *axis);
+void GameCameraShakeStart(GameCamShake *shake, s32 magnitude, s32 rate, VECTOR *axis, EGSFrame *frame, VECTOR *pos);
+void GameCameraShakeStop(GameCamShake *shake);
 
 #endif /* GAMECAM_H */

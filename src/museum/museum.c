@@ -11,7 +11,22 @@ static const char mEmptyString[] = "";
 #include "npc.h"
 #include "strings.h"
 #include "sound.h"
+#include "cobj.h"
+#include "collision.h"
+#include "damage.h"
 #include "egsdisp.h"
+#include "egsframe.h"
+#include "egsgeom.h"
+#include "init.h"
+#include "movement.h"
+#include "object.h"
+#include "particle.h"
+#include "path.h"
+#include "physics.h"
+#include "target.h"
+#include "gamecam.h"
+#include "pickup.h"
+#include "save.h"
 
 /*
  * museum.ovl holds the level code for MUSEUM and MUSEUM2 (iMuseumInit, iMuseum2Init),
@@ -39,8 +54,6 @@ static const char mEmptyString[] = "";
 
 /* Object message ids (SysMsg.id), shared by every dispatcher */
 
-/* PathState.collFlags */
-#define COLL_ON_STEEP 0x100000
 
 /* falling plane states (MOVER_STATE) */
 #define PLANE_HANGING 0
@@ -122,47 +135,6 @@ static u8 phaganShot;
 
 extern void *gHitNPCCallback;
 
-/* Path/physics state hanging off GameObjectRuntime+0x0C */
-typedef struct PathState {
-    /* 0x000 */ VECTOR cur; /* cur.vy is the progress along the path */
-    /* 0x010 */ u8 unk010[0x10];
-    /* 0x020 */ s32 velX;
-    /* 0x024 */ s32 velY;
-    /* 0x028 */ s32 velZ;
-    /* 0x02C */ u8 unk02C[0xC4];
-    /* 0x0F0 */ VECTOR push; /* angular, applied by the movement update */
-    /* 0x100 */ u8 frozen;
-    /* 0x101 */ u8 gravity;
-    /* 0x102 */ u8 unk102[6];
-    /* 0x108 */ u8 moved;
-    /* 0x109 */ u8 unk109[0x23];
-    /* 0x12C */ s32 endProgress;
-    /* 0x130 */ u8 unk130[0x44];
-    /* 0x174 */ s32 point;
-    /* 0x178 */ u8 unk178[4];
-    /* 0x17C */ s32 active;
-    /* 0x180 */ u8 unk180[0x24];
-    /* 0x1A4 */ u32 collFlags;
-} PathState;
-
-/* GameObjectRuntime as seen by the moving objects of this level */
-typedef struct MuseumMover {
-    /* 0x00 */ u8 flags0;
-    /* 0x01 */ u8 flags1; /* low 3 bits: state */
-    /* 0x02 */ s16 id;
-    /* 0x04 */ s32 sector;
-    /* 0x08 */ EGSAnim *anim;
-    /* 0x0C */ PathState *path;
-    /* 0x10 */ void *cas;
-    /* 0x14 */ u8 unk14[4];
-    /* 0x18 */ GameObjectHealth *healthInfo;
-    /* 0x1C */ struct NPCInfo *npc;
-    /* 0x20 */ u8 flags20;
-    /* 0x21 */ u8 drawRange;
-    /* 0x22 */ u8 kind;
-    /* 0x23 */ u8 flags23;
-} MuseumMover;
-
 /* Objects per display sector */
 typedef struct ActivationList {
     /* 0x00 */ s32 count;
@@ -173,54 +145,19 @@ typedef struct ActivationList {
 #define MOVER_SET_STATE(m, s) ((m)->flags1 = ((m)->flags1 & 0xF8) | (s))
 #define IN_RANGE(x) ((u32)((x) + 0x2000) <= 0x4000)
 
-static inline u8 PathIsStopped(PathState *path) {
-    if (((path->moved && (path->collFlags & COLL_ON_STEEP)) || !path->gravity) && IN_RANGE(path->velX) &&
-        IN_RANGE(path->velY) && IN_RANGE(path->velZ)) {
+static inline u8 PathIsStopped(MoveInfo *path) {
+    if (((path->moved && (path->edgeFlags & MOVE_EDGE_FLOOR)) || !path->gravity) && IN_RANGE(path->translation.cur.vel.vx) &&
+        IN_RANGE(path->translation.cur.vel.vy) && IN_RANGE(path->translation.cur.vel.vz)) {
         return 1;
     }
     return 0;
 }
 
 extern ActivationList *objActivationList;
-extern VECTOR gExploDir;
 
-s32 PathGetNumPoints(MuseumMover *m);
-void PathSetPositionToPoint(MuseumMover *m, s32 point);
-void ObjectSetAmbientSndIdxCallback(s32 (*cb)());
-EGSTexAnim *EGSDisplayInitTextureAnimation(void *a, void *b, s32 c, s32 d, s32 e);
-void NPCCombatModeCallback(void (*cb)());
-void NPCSetAwarenessLevel(GameObjectRuntime *rt, s32 level, s32 arg2, s32 arg3);
-void SysSoundQueueXA(s32 arg0, s32 track);
-void NPCShootHostage(s16 id);
-void NPCDropGun(s16 id);
-void SndSysCheckXADoneCallback(s32 arg);
-void MovementAddGobj(MuseumMover *m);
-s32 EGSDisplayGetAnimSector(EGSAnim *anim);
-void CobjAddBulletCollisionBoxGobj(MuseumMover *m, s32 a, s32 b, s32 c);
-void CobjAddCollisionBoxGobj(MuseumMover *m, s32 a, s32 b, s32 c, s32 d);
-void CobjRemoveBulletCollisionBoxGobj(MuseumMover *m);
-void CobjRemoveCollisionBoxGobj(MuseumMover *m);
-void PathGetPoint(MuseumMover *m, s32 arg1, VECTOR *out);
-void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
-void DamageGOBJ(s32 arg0, s16 from, s16 to, s32 amount, s32 type);
-void ParticleSmoke(s32 arg0, VECTOR *pos, VECTOR *dir, s32 arg3, s32 arg4);
-void MovementRemoveGobj(MuseumMover *m);
-void MovementGobjInit(MuseumMover *m, s32 a, s32 b, s32 c, s32 d);
-void PhysicsGobjBasicInit(MuseumMover *m, s32 a, s32 b);
-void CollisionGobjBasicInit(MuseumMover *m, s32 a, s32 b, s32 c, s32 d, s32 e);
-void TargetInitGobj(MuseumMover *m, void *info, s32 a, s32 b);
-void LevelCreateGOBJ(s16 id, s32 hmd); /* init.ovl */
 /* museum passes no movement vector ($a3 is left unset) */
-void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR *pos);
-void PlaneFallSetup(MuseumMover *m, s16 id);
-void PathHandleEx(MuseumMover *m, VECTOR *scale, s32 a, s32 b, s32 c, s32 d, s32 *out);
-void CobjAddWindowGobj(MuseumMover *m, s32 a, s32 b, s32 c);
-void CobjRemoveWindowGobj(MuseumMover *m);
-void ObjectMakeMinimumBox(MuseumMover *m, s32 w, s32 h, s32 d); /* init.ovl */
-extern VECTOR gObjPathScaleVector;
-void WeaponDrop(GameObjectRuntime *rt, s32 arg1);
-void WeaponSetTaserHitNpcCallback(void (*cb)());
-void SysExeTickQueueTimer(void (*cb)(s32), s32 ticks, s32 arg);
+void PlaneFallSetup(Gobj *m, s16 id);
+void ObjectMakeMinimumBox(Gobj *m, s32 w, s32 h, s32 d); /* init.ovl */
 
 #define START_TEX_ANIM(n) \
     (EGSDisplayInitTextureAnimation(texAnimTargets[n], texAnimFrames[n], TEX_ANIM_FRAMES, 0x3C, n)->h = 0x20)
@@ -414,7 +351,7 @@ void iMuseumInit(void) {
     s32 bit;
     s32 count;
     s32 point;
-    MuseumMover *mover;
+    Gobj *mover;
 
     stealthMoverId = -1;
     lockHintPlayed = 0;
@@ -452,21 +389,21 @@ void iMuseumInit(void) {
         type = GOBJ_TYPE(i);
         if (type == MUSEUM_TYPE_PATH_SWITCH) {
             ref = gameObjectsInfo[i].refId;
-            if (ref != -1 && GOBJ_TYPE(ref) != MUSEUM_TYPE_CAMERA && (mover = (MuseumMover *)gameObjectsInfo[ref].runtime) != NULL &&
+            if (ref != -1 && GOBJ_TYPE(ref) != MUSEUM_TYPE_CAMERA && (mover = gameObjectsInfo[ref].runtime) != NULL &&
                 mover->kind == GOBJ_KIND_DOOR) {
                 if (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_SHADOW_PHAGAN))) {
                     mover->flags0 |= 5;
                     point = PathGetNumPoints(mover) - 1;
-                    if (mover->path != NULL) {
-                        mover->path->active = 1;
-                        mover->path->point = point;
+                    if (mover->move != NULL) {
+                        mover->move->pathReverse = 1;
+                        mover->move->pathPoint = point;
                     }
                     PathSetPositionToPoint(mover, point);
                 } else {
                     mover->flags0 &= ~5;
-                    if (mover->path != NULL) {
-                        mover->path->active = 0;
-                        mover->path->point = 0;
+                    if (mover->move != NULL) {
+                        mover->move->pathReverse = 0;
+                        mover->move->pathPoint = 0;
                     }
                     PathSetPositionToPoint(mover, 0);
                 }
@@ -749,8 +686,10 @@ void iMuseum2Init(void) {
 
 #define HALF(x) ((x) >= 0 ? (x) >> 1 : -(-(x) >> 1))
 
+s32 EGSDisplayGetAnimSector(EGSAnim *anim);
+
 /* Start the plane falling: it drops at the midpoint of the two anchor objects on either side. */
-void PlaneFallSetup(MuseumMover *m, s16 id) {
+void PlaneFallSetup(Gobj *m, s16 id) {
     VECTOR vel;
     VECTOR pos;
     s16 ends[2] = {-1, -1};
@@ -803,17 +742,17 @@ void PlaneFallSetup(MuseumMover *m, s16 id) {
     }
     SysPlaySong(0, SND_RUMBLE, 0, (s32)&pos);
     MovementAddGobj(m);
-    m->path->push.vx += vel.vx;
-    m->path->push.vy += vel.vy;
-    m->path->push.vz += vel.vz;
-    m->sector = EGSDisplayGetAnimSector(m->anim);
+    m->move->rotation.next.accel.vx += vel.vx;
+    m->move->rotation.next.accel.vy += vel.vy;
+    m->move->rotation.next.accel.vz += vel.vz;
+    m->typeData = EGSDisplayGetAnimSector(m->anim); /* typeData: the display sector */
 }
 
 /* Message handler of the falling plane. */
 void TGTMUSEUMObjDispatch(SysMsg *msg) {
-    MuseumMover *m;
-    MuseumMover *other;
-    PathState *path;
+    Gobj *m;
+    Gobj *other;
+    MoveInfo *path;
     ActivationList *list;
     VECTOR v;
     VECTOR cur;
@@ -823,7 +762,7 @@ void TGTMUSEUMObjDispatch(SysMsg *msg) {
     s32 i;
     u8 done;
 
-    m = (MuseumMover *)gameObjectsInfo[msg->to].runtime;
+    m = gameObjectsInfo[msg->to].runtime;
     switch (msg->id) {
     case MSG_ACTIVATE:
         CobjAddBulletCollisionBoxGobj(m, 1, 0, 0);
@@ -834,7 +773,7 @@ void TGTMUSEUMObjDispatch(SysMsg *msg) {
         CobjRemoveCollisionBoxGobj(m);
         break;
     case MSG_UPDATE:
-        path = m->path;
+        path = m->move;
         if (path == NULL) {
             break;
         }
@@ -842,13 +781,13 @@ void TGTMUSEUMObjDispatch(SysMsg *msg) {
         if (MOVER_STATE(m) == PLANE_RELEASED) {
             MOVER_SET_STATE(m, PLANE_FALLING);
             PathGetPoint(m, 1, &v);
-            m->path->endProgress = v.vy;
+            m->move->height = v.vy;
             PlaneFallSetup(m, msg->from);
         } else if (MOVER_STATE(m) == PLANE_FALLING) {
-            cur = path->cur;
-            list = &objActivationList[m->sector];
+            cur = path->translation.cur.pos;
+            list = &objActivationList[m->typeData];
             for (i = 0; i < list->count; i++) {
-                other = (MuseumMover *)list->infos[i]->runtime;
+                other = list->infos[i]->runtime;
                 if (((GameObjectRuntime *)other)->healthInfo->health > 0) {
                     t.vx = other->anim->frame->matrix.t[0];
                     t.vy = other->anim->frame->matrix.t[1];
@@ -860,7 +799,7 @@ void TGTMUSEUMObjDispatch(SysMsg *msg) {
                     }
                 }
             }
-        } else if (PathIsStopped(m->path)) {
+        } else if (PathIsStopped(m->move)) {
             p.vx = m->anim->frame->matrix.t[0];
             p.vy = m->anim->frame->matrix.t[1];
             p.vz = m->anim->frame->matrix.t[2];
@@ -899,20 +838,22 @@ void TGTMUSEUMObjDispatch(SysMsg *msg) {
         m->flags1 &= 0xF8;
         MovementGobjInit(m, 0, 0, 0, 0);
         PhysicsGobjBasicInit(m, 0x10000, 1);
-        CollisionGobjBasicInit(m, m->path->cur.vy, 0x666, 0x1000, 0x800, 0xC00);
+        CollisionGobjBasicInit(m, m->move->translation.cur.pos.vy, 0x666, 0x1000, 0x800, 0xC00);
         break;
     }
 }
 
+void PathHandleEx(Gobj *m, VECTOR *scale, s32 a, s32 b, s32 c, s32 d, s32 *out);
+
 /* Message handler of the breakable windows. */
 void TGTMUSEUM2ObjDispatch(SysMsg *msg) {
-    MuseumMover *m;
+    Gobj *m;
     s32 out;
 
-    m = (MuseumMover *)gameObjectsInfo[msg->to].runtime;
+    m = gameObjectsInfo[msg->to].runtime;
     switch (msg->id) {
     case MSG_UPDATE:
-        if (m->path != NULL && (m->flags0 & GOBJ_FLAG0_ACTIVE)) {
+        if (m->move != NULL && (m->flags0 & GOBJ_FLAG0_ACTIVE)) {
             PathHandleEx(m, &gObjPathScaleVector, 1, 1, -1, -1, &out);
             SysPostMessage(MSG_UPDATE, 4, m->id, m->id, 0, 0, 0, 0);
         }
@@ -920,7 +861,7 @@ void TGTMUSEUM2ObjDispatch(SysMsg *msg) {
     case MSG_ACTIVATE:
         m->flags0 |= GOBJ_FLAG0_ACTIVE;
         CobjAddWindowGobj(m, 1, 0, 0);
-        if (m->path != NULL) {
+        if (m->move != NULL) {
             SysPostMessage(MSG_UPDATE, 4, m->id, m->id, 0, 0, 0, 0);
         }
         break;

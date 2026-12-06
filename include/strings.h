@@ -66,5 +66,28 @@ char *StringSetUseMsg(s16 id);
 void StringTakeAmmoMsg(char *buf, s16 count, s16 weapon, u8 named, u8 notShell);
 void StringTakeObjectMsg(char *buf, s32 count, s16 id);
 void StringUndamagedFlakJacket(char *buf);
+u16 StringContactMeiXingMsg(void);
+void StringInteractObjectsRemaining(char *fmt, s32 left);
+void StringMissionFailedMsg(void);
+void StringObjectiveMsg(char *buf, s16 objective, u8 isObjective, u8 complete);
+void StringObjectiveObjectsRemaining2(char *buf, char *fmt, char *what, char *arg3, s32 done, s32 total);
+void StringReplaceContactMeiXingMsg(char *msg);
+extern char *gArmorMsg;
+extern char *gBodyMsg;
+extern char *gCheckpointMsg;
+extern char *gDangerMsg;
+extern char *gElectronicallyLockedMsg;
+extern char *gHandMsg;
+extern char *gHeadMsg;
+extern char *gHealthMsg;
+extern char *gLevelAlertedMsg;
+extern char *gLimbMsg;
+extern char *gLockCodeRequiredMsg;
+extern char *gMeiXingMsg;
+extern char *gObjectivesIncompleteMsg;
+extern char *gPhaganMsg;
+extern char *gRemainingMsg;
+extern char *gTargetMsg;
+extern char *gWeaponMsg;
 
 #endif /* STRINGS_H */

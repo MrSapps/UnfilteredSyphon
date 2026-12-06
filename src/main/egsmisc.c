@@ -3,6 +3,8 @@
 #include "egsanim.h"
 #include "egsgeom.h"
 #include "game.h"
+#include "egsframe.h"
+#include "egsdebug.h"
 
 /* This TU's data is defined below in original order (docs/data_layout.md):
  * .sdata mListFreeNodes, mListNodesUsed; .bss mListNodePool.
@@ -14,7 +16,6 @@ static EGSListNode mListNodePool[EGS_LIST_POOL_SIZE]; /* node pool */
 static EGSListNode *mListFreeNodes = NULL; /* free-node list */
 static u16 mListNodesUsed = 0; /* nodes in use */
 
-int EGSFrameGetMatrix(EGSFrame *frame, EGSFrame *ref, MATRIX *out); /* egsframe.c */
 
 void EGSListInit(void) {
     s32 i;
@@ -36,7 +37,7 @@ void EGSListInit(void) {
     mListFreeNodes = mListNodePool;
 }
 
-s32 EGSListFind(EGSListNode **list, EGSListNode *node, void *data) {
+u8 EGSListFind(EGSListNode **list, EGSListNode *node, void *data) {
     EGSListNode *cur;
 
     for (cur = *list; cur != NULL; cur = cur->next) {

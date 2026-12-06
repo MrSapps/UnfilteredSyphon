@@ -15,12 +15,20 @@
 #include "weapon.h"
 #include "egsdisp.h"
 #include "camera.h"
-#include "cobj.h"
+#include "animate.h"
+#include "cas.h"
+#include "damage.h"
+#include "egsanim.h"
+#include "egsgeom.h"
+#include "egshog.h"
+#include "level.h"
+#include "sound.h"
+#include "terrain.h"
+#include "text.h"
+#include "egsdebug.h"
 
 /* weapon.c's data, defined in original order (docs/data_layout.md). */
 
-typedef void (*WeaponCallback)();
-typedef void (*WeaponFiredCallback)(s16 id, s16 weapon);
 
 /* Per-weapon ammo (gWeaponState[]). */
 typedef struct WeaponState {
@@ -82,10 +90,6 @@ static u8 mTaserReady;
 static EGSMasterAnim *mVestMasterAnim; /* body armour (VEST.GMD) */
 
 extern WeaponState gWeaponState[];
-extern s32 gPermHogFile;
-s32 EGSHogGetBlockByName(s32 hog, char *name, void **out);
-void LevelGetModel(char *name, void **out);
-EGSMasterAnim *EGSAnimCreateMasterAnim(void *model, s32 flags);
 int rand(void);
 
 /* Bit-string access that tolerates an unaligned base. */
@@ -101,7 +105,6 @@ int rand(void);
         }                                          \
     }
 
-extern s32 gPlayerOffset;
 
 /* Weapon an object holds (no player special case); a single expression, so the
  * compiler folds scaling/conversion into each arm. */
@@ -141,40 +144,16 @@ static EGSFrame mWeaponFrames[WEAPON_ANIM_MAX];
 static s32 mWeaponAnimOwner[WEAPON_ANIM_MAX + 2]; /* owner per slot: -1 free, negative = dropped */
 #define WEAPON_FIRST_SELECTOR WEAPON_ANIM_MAX /* mWeaponAnimOwner[]: first object to select a weapon, -1 until then */
 
-/* Saved dropped weapon (8 bytes). */
-typedef struct WeaponSaveInfo {
-    /* 0x00 */ s16 x, y, z;
-    /* 0x06 */ u16 info; /* anim byte 0x16 | owner << 8, 0 when owned by an object */
-} WeaponSaveInfo;
-
-void WeaponDrop(Gobj *gobj, u8 keep);
 EGSAnim *iWeaponAllocateAnim(s32 owner, s32 *slotOut);
 
 /* Weapons that don't use ammo (clip size 0) */
 
 
-s32 WeaponGetPreviousID(s32 weapon);
-u8 WeaponReload(s32 weapon);
-void CASRequestAction(s32 id, s32 action);
 
-u16 TextReplaceString(u16 id, char *str, s32 arg2, s32 arg3);
-s32 SysPlaySong(s32 arg0, s32 song, void *arg2, s32 arg3);
-s32 WeaponAddAmmo(s32 weapon, s32 rounds);
-s32 WeaponGetNextID(s32 weapon);
-void WeaponSelect(Gobj *gobj, s32 weapon, s32 arg2);
-void SysPlayWpnSnd(s32 arg0, s32 snd, Gobj *gobj, s32 arg3);
-void NPCSoundGobj(s32 arg0, s32 id, void *arg2, s32 snd);
 
-void EGSDisplayAddAnim(void *display, void *anim);
-void EGSDisplayDeleteAnim(void *display, void *anim);
-void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, void *b, s32 *dist);
 
-void PickupObjectSet(); /* (s16 objId, u8 armor, u8 weapon, s16 amount, u8 showMsg), called unprototyped */
 void MatrixNormal_0(void *in, void *out);
 
-EGSAnim *EGSDisplayGetPointSector(s32 *pos); /* the terrain sector anim at pos */
-
-void EGSAnimSimpleCreate(void *model, s32 arg1, s32 flags, EGSAnim **out);
 
 void WeaponInit(void) {
     char name[16];
@@ -217,6 +196,8 @@ void WeaponInit(void) {
     gTaserGobjID = -1;
     mTaserReady = 1;
 }
+
+void PickupObjectSet(); /* (s16 objId, u8 armor, u8 weapon, s16 amount, u8 showMsg), called unprototyped */
 
 /* Dropped weapons: show them while their sector is visible, and let the player walk over them. */
 void WeaponUpdate(void) {
@@ -756,16 +737,6 @@ WeaponCallback WeaponSetTaserHitNpcCallback(WeaponCallback cb) {
     return old;
 }
 
-VECTOR *SniperGetTarget(s32 *outId);
-void ParticleTaserSetTarget(Gobj *target, s32 bone);
-void DamageShowFlakJacketMsg(s32 id);
-void DamageGOBJ(s16 from, s16 by, s16 to, s16 amount, s16 type);
-void GameCameraSetModeInteraction(s32 on, Gobj *primary, VECTOR *pos, GameCamSlot *slot, s32 arg4);
-void SysStopSong(s32 arg0, s32 song);
-void AnimateGobjElectrocute(Gobj *gobj);
-void EGSGeometry_VectorRotateYXZ(VECTOR *in, VECTOR *angle, VECTOR *out);
-void NPCPutFireOnNPCShow(s32 id);
-extern Gobj *sWindowArray[];
 
 
 /* Taser trigger: fire (shoot the darts, then keep shocking) or release. */
@@ -1056,7 +1027,7 @@ u16 WeaponMakeRoundsString(u16 textId, s32 weapon) {
     char *p;
 
     if (weapon != 0x18 && WEAPON_NO_AMMO(weapon)) {
-        return TextReplaceString(textId, mRoundsSeparator, loaded, reserve);
+        return TextReplaceString(textId, mRoundsSeparator);
     }
     if (loaded >= 100) {
         loaded = 99;
@@ -1078,5 +1049,5 @@ u16 WeaponMakeRoundsString(u16 textId, s32 weapon) {
     } else {
         buf[2] = '\0';
     }
-    return TextReplaceString(textId, buf, loaded, reserve);
+    return TextReplaceString(textId, buf);
 }

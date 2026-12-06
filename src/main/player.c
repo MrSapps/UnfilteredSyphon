@@ -20,6 +20,24 @@
 #include "camera.h"
 #include "weapon.h"
 #include "target.h"
+#include "sound.h"
+#include "animate.h"
+#include "cas.h"
+#include "cobj.h"
+#include "damage.h"
+#include "egsanim.h"
+#include "egsframe.h"
+#include "egsgeom.h"
+#include "egshmd.h"
+#include "level.h"
+#include "los.h"
+#include "physics.h"
+#include "playcas.h"
+#include "save.h"
+#include "sprite.h"
+#include "text.h"
+#include "egsdebug.h"
+#include "egsmem.h"
 
 #define abs(x) __builtin_abs(x)
 
@@ -31,8 +49,6 @@ struct {
     u16 msgId; /* message to post when the use animation is done, 0 for none */
     s16 objId; /* object it targets, -1 for none */
 } mUseInfo;
-extern s32 gPlayerOffset;
-extern EGSFlashlight gPlayerFlashlight; /* node: non-NULL while on */
 extern EGSPointSource mPlayerFlashlightPS;
 
 /* .bss (0x80113D88..0x80115638) */
@@ -49,15 +65,6 @@ CollisionDetector *mPlayerFeetCollisionDetector_Right;
 
 s32 PlayerCollisionInit(Gobj *gobj);
 
-/* Level data header: flashlight colour */
-typedef struct PlayerLevData {
-    /* 0x00 */ u8 unk00[8];
-    /* 0x08 */ u8 flashlightR;
-    /* 0x09 */ u8 flashlightG;
-    /* 0x0A */ u8 flashlightB;
-} PlayerLevData;
-
-extern PlayerLevData *gLevData;
 void *mGabeAnim;      /* common, $gp */
 Gobj *mGrenadeGobj[2]; /* common, $gp */
 extern struct EGSFrame *mGrenadeFrame[2];
@@ -71,35 +78,12 @@ extern PlayerShootState mShootInfo;
 s32 gPlayerNumConsecutiveHits; /* common, $gp */
 extern u8 gPlayerOnFireFlag;
 
-void LevelGetHMDModel(char *name, void **out);
-void LevelGetModel(char *name, void **out);
-void LevelGetGameObjectMatrix(s16 id, MATRIX *m);
-s32 EGSAnimHMDCreate(void *model, void *anims, s32 unused, u8 shaded, EGSAnim **out, s32 arg5);
-void EGSAnimSetReferenceAnim(EGSAnim *anim);
-void EGSAnimSimpleCreate(void *model, struct EGSFrame *frame, s32 flags, EGSAnim **out);
-void EGSDisplayAddAnim(void *display, void *anim);
-void CobjAddBulletCollisionBoxGobj(Gobj *gobj, s32 arg1, s32 arg2, s32 arg3);
-void EGSDisplayPointSourceInit(EGSPointSource *ps);
-void EGSDisplayPointSourceFrame(EGSPointSource *ps, struct EGSFrame *frame);
-void EGSDisplayPointSourceParams(EGSPointSource *ps, s32 radius, s32 color);
-void EGSDisplayFlashlightInit(EGSFlashlight *light);
-void EGSDisplayFlashlightFrame(EGSFlashlight *light, struct EGSFrame *frame, s32 arg2);
-void EGSDisplayFlashlightParams(EGSFlashlight *light, u8 r, u8 g, u8 b);
-void MovementGobjInit(Gobj *gobj, MATRIX *m, s32 arg2, s32 arg3, s32 arg4);
-void MovementGobjInitCAS(Gobj *gobj, s32 a1, s32 a2, s32 a3, s32 a4, s32 a5, s32 a6);
-void PhysicsGobjBasicInit(Gobj *gobj, s32 arg1, s32 arg2);
-void CollisionGobjBasicInit(Gobj *gobj, s32 a, s32 b, s32 c, s32 d, s32 e);
-void EGSFrameCreate(struct EGSFrame **out);
 
 extern u8 gSoundFootstep[];
 s32 mFootFx; /* common, $gp */
 
-s32 SpriteFootFxTextureGet(s32 foot);
-void EGSDisplayRegisterFootprint(struct EGSFrame *frame, s32 tex, VECTOR *normal);
-void SysPlaySong(s32 arg0, s32 song, void *arg2, s32 arg3);
 
 u8 mShootReqFlag; /* (common, $gp) 1: shot requested, 2: shot queued, 3: shot queued unrequested */
-extern s32 gCurrentWeapon;
 extern u8 iAnimationArray[];
 
 
@@ -133,100 +117,16 @@ static inline s32 WeaponOfGobj(Gobj *gobj) {
 
 extern s32 gCASJoystickGobjID;
 
-void GameCameraSetModeHang(s32 hang, s32 arg1, s32 arg2);
-u8 WeaponReload(s32 weapon);
-void CASRequestAction(s32 id, s32 action);
-void WeaponAdd(s32 weapon, s32 rounds);
-void PlayerCASInit(Gobj *gobj, s32 arg1);
-void WeaponSelect(Gobj *gobj, s32 weapon, s32 arg2);
-void WeaponReplace(Gobj *gobj);
-void SavePlayerPreserve(void);
-void LevelLoadHMD(char **files, void *anims, s32 arg2);
-void EGSGeometryFIX_VectorGetAngleFromXZPlane(VECTOR *v, void *out);
 int ratan2(int y, int x);
-void CollisionGobjReleaseModeGrabCAS(s16 id, s32 arg1);
 void iWeaponShootCB(void);
-void SysSoundPlayRandXA(void *list);
 void PlayerFootCB(s16 id, s32 arg1, s32 arg2, u8 right);
-void ParticleFootSplash(u8 right);
 void PlayerJumpFeet(Gobj *gobj, u32 action);
-void WeaponTaser(Gobj *gobj, s32 arg1);
-void InterfaceWeaponSelect(s32 arg0, s32 arg1);
-void EGSDisplayFlashlightOn(EGSFlashlight *light);
-void EGSDisplayFlashlightOff(EGSFlashlight *light);
-void EGSDisplayPointSourceOn(EGSPointSource *ps);
-void EGSDisplayPointSourceOff(EGSPointSource *ps);
-void GameCameraSetModeFixed(s32 on, s32 arg1, void *pos, GameCamSlot *slot, s32 arg4);
-u8 SysSoundIsXAQueued(void);
-void LevelRemoveContactMeiXingMsgForRadio(void);
-u8 PickupObjectIsNotMaxed(s32 objId);
-void ObjectTeleportPlayer(s16 id, s32 sector);
-s32 ObjectInvisibleMatchToRefID(s16 id, s16 type);
 static GameCamSlot mUseCameraSlot; /* camera slot used while operating an object (.bss) */
-void MovementGobjTeleport_ByXZLookAtPoint(Gobj *gobj, VECTOR *pos, VECTOR *lookAt, s32 arg3);
-VECTOR *SniperGetTarget(s32 *outId);
 void WeaponThrowGrenade(Gobj *gobj, Gobj *target, s32 power, VECTOR *aim);
 
 void iWeaponGrenadeCB(Gobj *grenade);
-void EGSDisplayDeleteAnim(void *display, EGSAnim *anim);
-void DamageExplosion(s32 id, VECTOR *pos, u8 grenade);
-void DamageGasCloud(s32 id, VECTOR *pos, s8 active);
-void MovementRemoveGobj(Gobj *gobj);
-void npcGrenadeLanded(u8 npc);
 
-/* Line of sight request (see los.c) */
-typedef struct LOSRequest {
-    /* 0x00 */ VECTOR *from;
-    /* 0x04 */ VECTOR *to;
-    /* 0x08 */ Gobj *fromObj;
-    /* 0x0C */ Gobj *toObj;
-    /* 0x10 */ VECTOR *dir;
-    /* 0x14 */ void *angles;
-    /* 0x18 */ s32 distance;
-    /* 0x1C */ u8 *noHit;
-    /* 0x20 */ VECTOR *hitPos;
-    /* 0x24 */ VECTOR *hitNormal;
-    /* 0x28 */ void *hitInfo;
-    /* 0x2C */ u8 *windowHit;
-    /* 0x30 */ void *windowInfo;
-} LOSRequest;
 
-/* Owner of a line of sight hit face (cobj.c LOSHitOwner) */
-typedef struct LOSHitOwner {
-    /* 0x00 */ u8 unk00[0x14];
-    /* 0x14 */ u16 id; /* gameObjectsInfo index in the low 10 bits */
-} LOSHitOwner;
-
-/* Line of sight hit (cobj.c LOSHit, same as npc.c's) */
-typedef struct LOSHit {
-    /* 0x00 */ s32 unk00;
-    /* 0x04 */ u32 z;
-    /* 0x08 */ s32 type; /* 0: terrain, 1: game object, 2: window */
-    /* 0x0C */ void *box;
-    /* 0x10 */ VECTOR normal;
-    /* 0x20 */ VECTOR point;
-    /* 0x30 */ u8 unk30[0x18];
-    /* 0x48 */ LOSHitOwner *owner;
-    /* 0x4C */ s32 *face; /* bits 16-21: surface damage fx */
-} LOSHit; /* size 0x50 */
-
-u8 _LOSPoint2PointCollide(LOSRequest *req);
-extern s32 losWindowCount;
-extern Gobj *losWindowArray[];
-extern LOSHit *losHitsSorted[];
-void MovementAddGobj(Gobj *gobj);
-void SysExeTickQueueTimer(void (*fn)(), s32 ticks, void *arg);
-void EGSMath_VectorModulus(VECTOR *v, s32 *out);
-
-void WeaponGetRounds(s32 weapon, s32 *rounds, s32 *clips);
-void WeaponSubRound(Gobj *gobj);
-s16 WeaponGetDeathAction(s32 weapon);
-void WeaponDoFiredCallback(s32 id, s32 weapon);
-s32 TargetShoot(Gobj *gobj, s32 arg1, s32 arg2);
-void EGSAnimGunFlash2(EGSAnim *anim, s32 time, u32 color);
-u8 GameSysIsTime(s32 since, u32 ticks);
-void DamageGOBJ(s16 from, s16 by, s16 to, s16 amount, s16 type);
-void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
 void PlayerFlashlightSet(u8 on);
 extern void (*gHitNPCCallback)(s16 id, s32 bones);
 
@@ -292,80 +192,41 @@ char *gAddlLevelAnimFiles[20][8] = {
 static u8 mInHazard = 0; /* set while the player stands in a hazard (0x40000 movement flag) */
 static CollisionAxes mJumpFeetState = { 1, 1, 1, 0 }; /* feet state set on jump */
 
-/* Collision probe used while hanging on an edge, one per animation frame */
-typedef struct EdgeGrabProbe {
-    /* 0x00 */ s32 unk00[0x12];
-} EdgeGrabProbe;
-
-static EdgeGrabProbe mEdgeGrabProbes[4] = { /* grab */
-    { { 0xE, 0, 0, 0, 0, -1, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 1 } },
-    { { 2, 0, 0, 0, 0, -1, 0, 0, 0,
-        0, 0, 0, 0, 3, -3, 0, 1, 0 } },
-    { { 7, 0, 0, 0, 0, -1, 0, 0, 0,
-        0, 0, 0, 0, 0xC, 0, 0, 1, 0 } },
-    { { 1, 0, 0, 0, 0, -1, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0 } },
+static CollisionEdgeGrab mEdgeGrabProbes[4] = { /* grab */
+    { { 0xE, { 0, 0, 0, 0 }, -1, 0, { 0 }, { 0, 0, 0, 0 }, 0 }, 0, 0, 0, 0, 0, { 0 }, 1 },
+    { { 2, { 0, 0, 0, 0 }, -1, 0, { 0 }, { 0, 0, 0, 0 }, 0 }, 0, 3, -3, 0, 1, { 0 }, 0 },
+    { { 7, { 0, 0, 0, 0 }, -1, 0, { 0 }, { 0, 0, 0, 0 }, 0 }, 0, 12, 0, 0, 1, { 0 }, 0 },
+    { { 1, { 0, 0, 0, 0 }, -1, 0, { 0 }, { 0, 0, 0, 0 }, 0 }, 0, 0, 0, 0, 0, { 0 }, 0 },
 };
-static EdgeGrabProbe mEdgeProbesAction1A[2] = {
-    { { 0xE, 0, 0, 0, 0, -1, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 1 } },
-    { { 2, 0, 0, 0, 0, -1, 0, 0, 0,
-        0, 0, 0, 0, -4, -3, 0, 1, 0 } },
+static CollisionEdgeGrab mEdgeProbesAction1A[2] = {
+    { { 0xE, { 0, 0, 0, 0 }, -1, 0, { 0 }, { 0, 0, 0, 0 }, 0 }, 0, 0, 0, 0, 0, { 0 }, 1 },
+    { { 2, { 0, 0, 0, 0 }, -1, 0, { 0 }, { 0, 0, 0, 0 }, 0 }, 0, -4, -3, 0, 1, { 0 }, 0 },
 };
-static EdgeGrabProbe mEdgeProbesAction1B[4] = {
-    { { 0xA, 0, 0, 0, 0, -1, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 2 } },
-    { { 4, 0, 0, 0, 0, -1, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0 } },
-    { { 7, 0, 0, 0, 0, -1, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0 } },
-    { { 2, 0, 0, 0, 0, -1, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 1, 0 } },
+static CollisionEdgeGrab mEdgeProbesAction1B[4] = {
+    { { 0xA, { 0, 0, 0, 0 }, -1, 0, { 0 }, { 0, 0, 0, 0 }, 0 }, 0, 0, 0, 0, 0, { 0 }, 2 },
+    { { 4, { 0, 0, 0, 0 }, -1, 0, { 0 }, { 0, 0, 0, 0 }, 0 }, 0, 0, 0, 0, 0, { 0 }, 0 },
+    { { 7, { 0, 0, 0, 0 }, -1, 0, { 0 }, { 0, 0, 0, 0 }, 0 }, 0, 0, 0, 0, 0, { 0 }, 0 },
+    { { 2, { 0, 0, 0, 0 }, -1, 0, { 0 }, { 0, 0, 0, 0 }, 0 }, 0, 0, 0, 0, 1, { 0 }, 0 },
 };
-static EdgeGrabProbe mEdgeProbesAction1D[2] = {
-    { { 2, 0, 0, 0, 0, -1, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0 } },
-    { { 8, 0, 0, 0, 0, -1, 0, 0, 0,
-        0, 0, 0, 0, -4, 6, 0, 1, 1 } },
+static CollisionEdgeGrab mEdgeProbesAction1D[2] = {
+    { { 2, { 0, 0, 0, 0 }, -1, 0, { 0 }, { 0, 0, 0, 0 }, 0 }, 0, 0, 0, 0, 0, { 0 }, 0 },
+    { { 8, { 0, 0, 0, 0 }, -1, 0, { 0 }, { 0, 0, 0, 0 }, 0 }, 0, -4, 6, 0, 1, { 0 }, 1 },
 };
-static EdgeGrabProbe mEdgeProbesAction1E[2] = {
-    { { 8, 0, 0, 0, 0, -1, 0, 0, 0,
-        0, 0, 0, 0, -4, 6, 0, 1, 1 } },
-    { { 2, 0, 0, 0, 0, -1, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0 } },
+static CollisionEdgeGrab mEdgeProbesAction1E[2] = {
+    { { 8, { 0, 0, 0, 0 }, -1, 0, { 0 }, { 0, 0, 0, 0 }, 0 }, 0, -4, 6, 0, 1, { 0 }, 1 },
+    { { 2, { 0, 0, 0, 0 }, -1, 0, { 0 }, { 0, 0, 0, 0 }, 0 }, 0, 0, 0, 0, 0, { 0 }, 0 },
 };
-static EdgeGrabProbe mEdgeHangProbes[1] = {
-    { { 2, 0, 0, 0, 0, -1, 0, 0, 0,
-        0, 0, 0, 0, -4, 6, 0, 1, 1 } },
+static CollisionEdgeGrab mEdgeHangProbes[1] = {
+    { { 2, { 0, 0, 0, 0 }, -1, 0, { 0 }, { 0, 0, 0, 0 }, 0 }, 0, -4, 6, 0, 1, { 0 }, 1 },
 };
-static s16 mOrdersConfirmedXA[0x22] = { /* "orders confirmed" XA list */
-    0, 0, 0xCE, 0xCF, 0xD0, 0xD1, 0xD2, 0xD3, 0xD4, 0xD5, 0xD6, 0xD7, 0xD8, -1, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-};
-static s16 mMissionFailedXA[0x22] = { /* "mission failed" XA list */
-    0, 0, 0xE3, 0xE4, 0xE5, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-};
+static XARandTable mOrdersConfirmedXA = { 0, { 0xCE, 0xCF, 0xD0, 0xD1, 0xD2, 0xD3, 0xD4, 0xD5, 0xD6, 0xD7, 0xD8, -1 } };
+static XARandTable mMissionFailedXA = { 0, { 0xE3, 0xE4, 0xE5, -1 } };
 
 void PlayerCreate(Gobj *gobj, struct EGSFrame **frameOut, MoveInfo *move);
-void TargetInitGobj(Gobj *gobj, TargetInfo *target, s32 kind, u8 level);
-void SniperSetupCamera(void);
-u16 TextAddMarker(u16 id, char *str, s32 ticks, void *sprites);
-void SoundProcessThreat(Gobj *player);
-void EGSDisplayAnimateHMD(void *anim);
-void AnimateGobj(Gobj *gobj, u8 active, u8 mode);
-void GameCameraSetModeTarget(s32 on, Gobj *primary, Gobj *target, s32 arg3);
-void GameCameraSetModeElevator(s32 on, Gobj *primary, s32 arg2);
-void GameCameraSetModeDeath(s32 on, s32 arg1, Gobj *gobj, s32 arg3, VECTOR *lead, VECTOR *watch,
-                            GameCamSlot *slot, s32 flag);
-Gobj *GameCameraGetPrimaryGobj(void);
-void LevelGameOver(s32 arg0);
-void NPCPutFireOnNPCShow(s32 id);
-s32 SysSoundPlayQueuedXA(s32 msg, s32 id);
 void iPlayerShoot(Gobj *gobj, s32 action);
 extern u8 gTargetModeFlag;
 
+u16 TextAddMarker(u16 id, char *str, s32 ticks, void *sprites);
 void PLAYERObjDispatch(SysMsg *msg) {
     Gobj *gobj = gameObjectsInfo[msg->to].runtime;
     struct EGSFrame *frame = NULL;
@@ -580,6 +441,8 @@ void LoadPlayerAnimations(u8 gabe) {
     }
 }
 
+void EGSDisplayPointSourceParams(void *ps, s32 radius, s32 color);
+
 /* gCamera->display read as a struct field: a struct access at a varying address is independent of the
  * scalar gObjPlayer store for sched, so that store sinks below the AddAnim argument loads */
 /* Create the player object: Gabe's model, collision, flashlight and the two grenade objects. */
@@ -647,7 +510,7 @@ void PlayerCreate(Gobj *gobj, struct EGSFrame **frameOut, MoveInfo *move) {
     gobj->kind = GOBJ_KIND_PLAYER;
     EGSDisplayFlashlightInit(&gPlayerFlashlight);
     EGSDisplayFlashlightFrame(&gPlayerFlashlight, gobj->anim->data.frames[0], 1);
-    EGSDisplayFlashlightParams(&gPlayerFlashlight, gLevData->flashlightR, gLevData->flashlightG, gLevData->flashlightB);
+    EGSDisplayFlashlightParams(&gPlayerFlashlight, gLevData->flashlightColor[0], gLevData->flashlightColor[1], gLevData->flashlightColor[2]);
     mShootInfo.released = 1;
     mShootInfo.lastTick = 0;
     mShootInfo.burst = 0;
@@ -913,7 +776,6 @@ void PlayerJumpCASAnimCB(s16 id, u32 action) {
     PlayerJumpFeet(gameObjectsInfo[id].runtime, action);
 }
 
-void CollisionGobjSetModeEdgeGrab(Gobj *gobj, EdgeGrabProbe *probe);
 
 void PlayerEdgeGrabCASAnimCB(s16 id, s32 action, s32 frame) {
     Gobj *gobj = gameObjectsInfo[id].runtime;
@@ -960,7 +822,7 @@ void PlayerClimbDownCAS(s16 id, s32 arg1) {
     EGSGeometryFIX_VectorGetAngleFromXZPlane(&dir, &gobj->move->rotation.next.pos.vx);
     gobj->move->rotation.next.pos.vy = ratan2(dir.vx, dir.vz);
     gobj->move->rotation.next.pos.vz = 0;
-    CollisionGobjReleaseModeGrabCAS(id, arg1);
+    ((void (*)())CollisionGobjReleaseModeGrabCAS)(id, arg1); /* the original passes an extra argument here (only matches that way) */
     CASRequestAction(id, 0x20);
 }
 
@@ -1008,6 +870,10 @@ void PlayerUseStart(Gobj *gobj, Gobj *used, GameCamSlot *slot, s32 camera) {
         MovementGobjTeleport_ByXZLookAtPoint(gobj, NULL, &pos, 0);
     }
 }
+
+u8 SysSoundIsXAQueued(void);
+
+u8 PickupObjectIsNotMaxed(s32 objId);
 
 /* Use action CAS callback: pick the use animation for mUseInfo.msgId, then post the use message. */
 void PlayerUseCAS(s16 id, s32 action) {
@@ -1249,6 +1115,10 @@ void PlayerShootCASAnimCB(s16 id, s32 action, s32 frame) {
 }
 
 #define WEAPON_IS_GRENADE(w) ((u32)((w) - 0x13) < 2)
+
+void WeaponDoFiredCallback(s32 id, s32 weapon);
+
+u8 GameSysIsTime(s32 since, u32 ticks);
 
 /* Player fire button: action 7 pressed, 8 released. */
 void iPlayerShoot(Gobj *gobj, s32 action) {
@@ -1541,7 +1411,7 @@ void iWeaponGrenadeCB(Gobj *grenade) {
     } else if (!noHit) {
         los = losHitsSorted[0];
         hit = NULL;
-        id = los != NULL && los->type == 1 ? los->owner->id & 0x3FF : -1;
+        id = los != NULL && los->type == 1 ? los->owner->owner & EGS_ANIM_OWNER_INDEX : -1;
         if (id >= 0) {
             hit = gameObjectsInfo[id].runtime;
         }
@@ -1761,12 +1631,12 @@ void PlayerReinit(void) {
 
 void PlayerConfirmOrders(void) {
     SysStopXA();
-    SysSoundPlayRandXA(mOrdersConfirmedXA);
+    SysSoundPlayRandXA(&mOrdersConfirmedXA);
     if (gPlayerRadioFlag) {
         SysPostMessage(MSG_RADIO_DONE, 4, gPlayerOffset, gPlayerOffset, 0, 0, 0, 0);
     }
 }
 
 void PlayerFailMission(void) {
-    SysSoundPlayRandXA(mMissionFailedXA);
+    SysSoundPlayRandXA(&mMissionFailedXA);
 }

@@ -2,6 +2,9 @@
 #include "game.h"
 #include "system.h"
 #include "egsanim.h"
+#include "egsdisp.h"
+#include "egsdebug.h"
+#include "egsmem.h"
 
 /*
  * This TU's data is defined below in original order (docs/data_layout.md):
@@ -23,11 +26,9 @@ static EGSMasterAnim **mMasterAnims;
 VECTOR hmdMin = { -48, -100, -32, 0 };
 VECTOR hmdMax = { 48, 100, 128, 0 };
 
-void EGSDisplayRegisterHMD(void *model);
 void EGSDisplayGetSectorBox(void *model, EGSMasterAnim *master);
 void EGSDisplaySetupGTE(EGSFrame *frame);
 s32 EGSFastCalculateZ(s32 x, s32 y, s32 z);
-void EGSAnimHMDLink(EGSAnim *anim, void *model, void *anims, s32 copies);
 s32 EGSAnimInitBox(EGSMasterAnim *master, EGSModelHeader *model);
 
 EGSMasterAnim *FindMasterAnim(void *model, EGSAnim *anim, u32 flags) {

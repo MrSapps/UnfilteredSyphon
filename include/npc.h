@@ -3,6 +3,7 @@
 
 #include "common.h"
 #include "gobj.h"
+#include "system.h"
 
 /* NPC state hanging off GameObjectRuntime.npc. */
 typedef struct NPC {
@@ -102,5 +103,32 @@ void NPCPutAllOnRadar(s32 on);
 void NPCPutFireOnNPCMove(s32 id);
 void NPCRemoveDead(void);
 void NPCSetShooting(s32 on);
+void NPCActivate(s32 id);
+void *NPCCombatModeCallback(void (*cb)());
+void NPCCopDamagedCallback(s16 id, s16 by);
+void NPCCopDeactivateWashingtonCallback(s16 id);
+void NPCCopKilledWashington(s16 id, s16 by, s32 refId, s32 objective, s32 objective2);
+void NPCDoAction(Gobj *obj);
+void NPCDoDamage(Gobj *obj);
+s32 NPCDoNoDamage(void);
+void NPCDropGun(s32 id);
+void NPCDropPickupStuff(s32 id);
+void NPCEnableGenerator(s32 id);
+void NPCGenDispatch(SysMsg *msg);
+void NPCGobjInit(Gobj *obj);
+void NPCHazmatStart(s32 id);
+void NPCInitHotBoxGenerator(s32 id);
+void NPCObjDispatch(SysMsg *msg);
+void NPCPickAimer(s32 id, s32 dist);
+s32 NPCPickNPCTarget(s32 self);
+void NPCPutFireOnNPCShow(s32 id);
+void NPCRegPCSound(s16 id);
+void NPCSetAwarenessLevel(Gobj *obj, s32 level, s32 unused, s32 notify);
+void NPCSetChaseStopFlag(s32 id, s32 stop);
+void *NPCSetCopDeactivateCallback(void (*cb)());
+void NPCShootHostage(s32 id);
+void NPCSoundGobj(s32 kind, s32 id, VECTOR *pos, s32 radius);
+void npcGrenadeLanded(s32 which);
+void npcSetLevelAlert(void);
 
 #endif /* NPC_H */

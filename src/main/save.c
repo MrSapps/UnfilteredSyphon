@@ -11,38 +11,20 @@
 #include "level.h"
 #include "egsdev.h"
 #include "main.h"
+#include "egsdisp.h"
+#include "friendly.h"
+#include "gamecam.h"
+#include "npc.h"
+#include "playcas.h"
+#include "sound.h"
+#include "system.h"
+#include "terrain.h"
+#include "egsdebug.h"
 
 /* .sdata */
 static u8 mUnused8010FD1C = 0; /* unreferenced (save.c's because the next byte is) */
 u8 gContinueLevel = 0;         /* nonzero once a continue point has been stored */
 
-/* Per-weapon inventory entry; slot 0 is not written to the memory card */
-typedef struct WeaponSlot {
-    /* 0x00 */ u8 data[4];
-} WeaponSlot;
-
-
-/* Memory card save block (gSaveData) */
-typedef struct SaveData {
-    /* 0x00 */ u16 health;
-    /* 0x02 */ u16 armor;
-    /* 0x04 */ u8 level : 8;
-    /* 0x05 */ u8 weapon : 8;
-    /* 0x06 */ u8 radar : 1;
-    u8 flightControls : 1;
-    u8 highestLevel : 5;
-    /* 0x07 */ u8 ambient;
-    /* 0x08 */ u8 volume[3];
-    /* 0x0B */ u8 joyMap[8];
-    /* 0x13 */ u8 unk13;
-    /* 0x14 */ u32 weaponsAvailable;
-    /* 0x18 */ WeaponSlot weapons[WEAPON_COUNT - 1];
-    /* 0x7C */ u16 screenX; /* POSITION: the screen adjust option */
-    /* 0x7E */ u16 screenY;
-    /* 0x80 */ u8 unk80[0x78];
-    /* 0xF8 */ u32 xorSum;
-    /* 0xFC */ u32 sum;
-} SaveData; /* size 0x100 */
 
 /* Per-object state stored with a continue point */
 typedef struct ContinueObject {
@@ -104,19 +86,8 @@ static SaveData mSaveData;     /* gSaveData */
 static ContinueData mContinueData; /* gContinueData */
 extern PlayerSave mSOLState;
 extern WeaponSlot gWeaponState[WEAPON_COUNT];
-extern GameObjectRuntime *gObjPlayer;
-extern u32 gWeaponsAvailable[];
-extern s32 gPlayerOffset;
 extern s32 gAmbientLight;
 
-void InterfaceCountdownAbort(void);
-void EGSDisplayQueueInterrupt(void (*fn)(void), s32 arg1, s32 arg2);
-void WeaponSelect(GameObjectRuntime *obj, s32 weapon, s32 arg2);
-void WeaponReplace(GameObjectRuntime *obj);
-void PlayerCASInit(GameObjectRuntime *obj, s32 cas);
-void JoystickSetFlightControls(s32 on);
-void SysSoundSetMasterVolume(s32 channel, s32 vol);
-void SysChangeLevel(u32 level);
 
 void SaveObjectivesNTimersClear(void) {
     mContinueData.objectives[0] = 0;
@@ -219,19 +190,10 @@ s32 SavePlayerRestore(void) {
 #define SAVE_GENERATOR_MAX 100
 
 
-extern u8 gMissionFailed;
 extern s16 gGabeSector;
-extern LevelData *gLevData;
 extern s32 gNPCGeneratorCount;
-extern u16 *generatorInfo; /* 0x10-byte records, id first */
 extern s32 gSaveLevelData[1];
-extern s32 gExeTick;
 
-s32 FriendlyGobjGetReferenceY(GameObjectRuntime *obj, s32 arg1);
-void WeaponGetSaveInfo(u8 *out);
-void TerrainZoomAndOrient(s32 *pos, s32 *orient, s32 sector);
-void GameCameraRequestCutToBehind(void);
-void WeaponRestoreSaveInfo(u8 *in);
 
 void SaveStoreContinue(void);
 
@@ -300,7 +262,7 @@ void SaveStoreContinue(void) {
         mContinueData.objects[i].id = -1;
     }
     for (i = 0; i < gNPCGeneratorCount; i++) {
-        mContinueData.generators[i] = generatorInfo[i * 8];
+        mContinueData.generators[i] = generatorInfo[i].flags;
     }
     WeaponGetSaveInfo(mContinueData.weaponInfo);
     mContinueData.savedObjCount = saved;
@@ -350,7 +312,7 @@ s32 SaveRestoreContinue(void) {
         }
     }
     for (i = 0; i < gNPCGeneratorCount; i++) {
-        generatorInfo[i * 8] = mContinueData.generators[i];
+        generatorInfo[i].flags = mContinueData.generators[i];
     }
     for (i = 0; i <= 0; i++) {
         gSaveLevelData[i] = mContinueData.levelData[i];
@@ -443,7 +405,7 @@ s32 SaveGetHighestLevel(void) {
     return mSaveData.highestLevel;
 }
 
-s32 SaveIsPlayerVirginal(void) {
+u8 SaveIsPlayerVirginal(void) {
     return mContinueData.weapon == 0;
 }
 

@@ -14,6 +14,7 @@
 #include "terrain.h"
 #include "egstex.h"
 #include "egsgeom.h"
+#include "egsdebug.h"
 
 /* egsdisp.c's data is defined before the first function */
 
@@ -105,7 +106,6 @@ extern void *gFlashlightFrame;
 extern u8 gFlashlightHeadFlag;
 extern u8 gRearViewFlag;
 s16 gHMDVertTriplets; /* common, $gp */
-extern MATRIX gEGSIdentityMatrix;
 extern MATRIX GsIDMATRIX2;
 extern u8 *GsOUT_PACKET_P;
 extern u8 gGabeInCamera;
@@ -141,7 +141,6 @@ extern MATRIX gGabeWSMatrix;
 extern s32 dTicks;
 extern GsOT gammaOT[2];
 extern s16 gDisplayBuffer;
-extern void *gInitHeap;
 s16 gMaxPackets; /* common, $gp */
 extern void *gSortInfo;
 extern HAnimation gHAnimationArray[HANIM_MAX];
@@ -163,7 +162,6 @@ extern void (*gFadeCallback)();
 s32 gGabeCache; /* common, $gp */
 extern HMDCacheEntry *D_8011045C; /* ((HMDCacheList *)&gGabeCache)->entries */
 extern HMDCacheEntry gGabeCacheEntry;
-extern void *gDLA_npc_gun_flash[];
 static const char mEGSDisplaySourceFile[12]; /* __FILE__, defined below where cc1 emitted it */
 extern const GsBOXF mVideoBorderBox; /* video-mode border box */
 extern u16 gCameraID;
@@ -191,41 +189,23 @@ extern s32 gFlashlightIntensity;
 extern s32 gFlashlightShift;
 extern s32 gEmergencyRA;
 
-EGSListNode *EGSListAdd(EGSListNode **list, void *data);
-void EGSListRemove(EGSListNode **list, EGSListNode *node);
-void *EGSMemMalloc(u32 size);
 void DrawSync(s32 mode);
 s32 VSync(s32 mode);
 void DrawSyncCallback(void (*func)());
 void ResetGraph(s32 mode);
 s32 EGSDisplayClear();
-s32 EGSDisplayFlush(void);
-void EGSDisplayQueueInterrupt(void (*func)(), s32 delay, s32 arg);
 EGSAnim *EGSDisplayGetHMDSector(EGSAnim *anim);
-EGSAnim *EGSDisplayGetPointSector(s32 *point);
-HAnimation *EGSDisplayHAStart3(EGSAnim *anim, s32 animId, s32 loop, s32 type, s32 speed);
 void iEGSDisplayFromLetterbox(void (*done)());
 void iEGSDisplayToLetterbox(void (*done)());
 void EGSFaceListInit(EGSFaceNode *faces, s16 count);
-HAnimation *EGSDisplayGetHA(EGSAnim *anim, s32 id);
-s32 EGSDisplayHAStop(EGSAnim *anim, s32 id);
-s32 EGSDisplayProjectionAngleToDistance(s32 angle, s32 *dist);
-void EGSDeviceGraphicsGetResolution(u16 *w, u16 *h);
 void ClearImage(RECT *rect, u8 r, u8 g, u8 b);
 void GsSetProjection(u16 h);
 void EGSDisplaySetupGTE();
 void GsSetView2(void *view);
-void EGSDisplayRegisterDamage();
-int EGSFrameGetMatrix(EGSFrame *frame, EGSFrame *ref, MATRIX *out);
 void MoveImage(RECT *rect, s32 x, s32 y);
-void EGSListInit(void);
-void EGSDeviceRender(void);
 void EGSHAnimationInit(void);
-void EGSDisplaySetupTransformLocalToScreen(EGSCamera *camera, MATRIX *m);
 void EGSDisplayOnScreen();
-void EGSListFlush(EGSListNode **list);
 void EndFlash(EGSAnim *anim);
-void EGSDisplaySetGTEAmbient(s32 r, s32 g, s32 b);
 void EGSDisplayCheckInterruptQueue(u8 vsync);
 void EGSDisplayRunTextureAnimations(void);
 void DCallback(void);
@@ -237,33 +217,18 @@ void GsSortSprite(EGSSprite *sp, GsOT *ot, u16 pri);
 void GsSortGLine(void *line, GsOT *ot, u16 pri);
 void InitPointSources(void *anim);
 void FinalizePointSources(void);
-void SortHMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer);
-void SortEMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer);
 void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer);
 void GetDispEnv(DISPENV *env);
 void AddPrim(void *ot, void *p);
-u32 EGSDisplayFindAnimBoneVertexNearAndFacing(EGSAnim *anim, s32 bone, VECTOR *in, VECTOR *out);
-u32 EGSDisplayFindHMDBoneNormalFacing(EGSHMDModel *hmd, s32 bone, VECTOR *in, EGSAnim *anim);
-int EGSFrameCreateWithNode(EGSFrame **out, EGSFrame *parent);
 s32 EGSFrameLinkParent(EGSFrame *frame, EGSFrame *parent);
 void EGSFastInitFaceList(void);
-void EGSMiscMemcpy(void *dst, void *src, s32 words);
-void EGSDisplaySortFog(struct EGSFogInfo *info, u32 *ot);
 void a_prim(u32 *ot, void *prim);
-void EGSDisplayPointColor(EGSSectorModel *sector, EGSPointSource *acc);
-int EGSFrameCreate(EGSFrame **out);
-int EGSFrameGetPosition(EGSFrame *frame, EGSFrame *ref, VECTOR *out);
-int EGSFrameSetPosition(EGSFrame *frame, EGSFrame *ref, VECTOR *pos);
 void GsInitCoordinate2(GsCOORDINATE2 *super, GsCOORDINATE2 *base);
-void EGSDisplayHAnimate(EGSAnim *anim, HAnimation *ha, s32 arg2);
 HAnimation *FindFreeHAnimation(void);
-s32 EGSDisplayHASetCurrentFrame(EGSAnim *anim, s32 id, s32 frame);
 int GetTPage(int tp, int abr, int x, int y);
 void EGSDisplayFlushCamera(EGSCamera *camera);
-void EGSDisplayFadeOff(void);
 void InitGabeDamage(void);
 void InitDamagePolys(void);
-int EGSMathFIXDiv(int a, int b);
 u16 *EGSDisplayGetSectorLightArray(s32 info);
 
 extern EGSFaceNode gFaceList[EGS_FACE_POOL_SIZE]; /* face cache */
@@ -3020,10 +2985,7 @@ extern s32 dTicksNoGp2[] __asm__("dTicks+0+0");
 void EGSDisplayTMDSetupGTE(EGSFrame *frame);
 s32 EGSDisplayTMDOnScreen(s32 dist, s32 size);
 void EGSDisplaySortGMD(void *tmd, u8 flags, u32 *ot, s8 attr);
-s32 DoSortHMD(EGSHMDModel *hmd, s32 flags, u32 *ot, EGSAnim *anim);
-void EGSDisplayAnimateHMD(EGSAnim *anim);
 void EGSFrameUpdateHierarchy(EGSFrame *frame);
-void EGSFrameSetRotationMatrix(EGSFrame *frame, EGSFrame *parent, MATRIX *m);
 s32 EGSDisplayCalculateHMDTerrainLighting(EGSListNode *node, EGSAnim *anim, SVECTOR *out);
 void BillboardAnimate(EGSAnim *anim);
 

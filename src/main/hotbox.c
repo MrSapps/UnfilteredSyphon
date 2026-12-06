@@ -4,26 +4,13 @@
 #include "gameobj.h"
 #include "gobj.h"
 #include "level.h"
-
-/* Hot box (trigger box): a rotated box of a display sector (0x48 bytes). Cobj calls
- * HotboxCallback each time the player enters or leaves one. */
-typedef struct Hotbox {
-    /* 0x00 */ union {
-        u8 type;   /* HOTBOX_* */
-        u32 flags; /* low byte: type; HOTBOX_FLAG_INSIDE */
-    } hdr;
-    /* 0x04 */ u8 box[0x40]; /* box geometry, read by cobj.c (CobjHotBox*) */
-    /* 0x44 */ s32 data; /* per type, see below */
-} Hotbox;
-
-/* Hot box types and what data holds */
-#define HOTBOX_NPC_TRIGGER 0x10 /* object id to message, or NPC generator id | 0x80000000 */
-#define HOTBOX_CLIMB 0x11
-#define HOTBOX_CAMERA 0x12      /* self-relative offset of the fixed camera, made absolute by HotboxInit */
-#define HOTBOX_FENCE 0x14       /* electric fence: damage per hit */
-#define HOTBOX_CLIMB_UP 0x18    /* climb without the way down */
-
-#define HOTBOX_FLAG_INSIDE 0x200 /* the player is inside */
+#include "hotbox.h"
+#include "damage.h"
+#include "egsdisp.h"
+#include "gamecam.h"
+#include "npc.h"
+#include "particle.h"
+#include "cas.h"
 
 /* CAS actions requested on the climbing boxes */
 #define CAS_ACTION_CLIMB_START 0x35
@@ -36,14 +23,8 @@ typedef struct Hotbox {
 
 extern u8 gElectricFenceFlag;
 extern u8 gPlayerOnFireFlag;
-void ParticleSparkFence(VECTOR *pos, s32 color);
-void DamageGOBJ(s32 a, s32 b, s32 id, u8 damage, s32 type);
-void GameCameraSetModeFixed(s32 on, s32 arg1, s32 camera, s32 arg3, s32 arg4);
-void NPCEnableGenerator(s32 id);
 void printf();
 int rand(void);
-void EGSDisplayGetSectorRotBoxList(void *sector, u32 *count, Hotbox **boxes);
-void NPCInitHotBoxGenerator(s32 id);
 
 void HotboxInit(void *sector) {
     u32 count;
@@ -109,7 +90,7 @@ s32 HotboxCallback(Hotbox **event) {
             pos.vy = -pos.vy;
             ParticleSparkFence(&pos, SPARK_FENCE_COLOR);
         }
-        DamageGOBJ(-1, -1, player->id, box->data, DAMAGE_TYPE_ELECTRIC);
+        DamageGOBJ(-1, -1, player->id, (u8)box->data, DAMAGE_TYPE_ELECTRIC); /* the damage is data's low byte */
         return 1;
     }
     if (type == HOTBOX_CLIMB || type == HOTBOX_CLIMB_UP) {

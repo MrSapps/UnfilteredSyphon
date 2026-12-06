@@ -15,6 +15,15 @@
 #include "egsdisp.h"
 #include "camera.h"
 #include "weapon.h"
+#include "animate.h"
+#include "damage.h"
+#include "egsframe.h"
+#include "egsgeom.h"
+#include "game.h"
+#include "sprite.h"
+#include "cas.h"
+#include "egsdebug.h"
+#include "egsmem.h"
 
 /* the original was built with gcc's builtin abs() */
 #define abs(x) __builtin_abs(x)
@@ -65,11 +74,8 @@ typedef struct TargetTimer {
     s32 tick;
 } TargetTimer;
 extern TargetTimer mTargetTimerList[8];
-extern LevelData *gLevData;
 
 
-extern s32 gCurrentWeapon;
-extern s16 gTaserGobjID;
 
 /* Weapon a gobj carries: its placement's weapon, else a grenade kind, the player's current one */
 #define GOBJ_WEAPON(id)                                                                         \
@@ -83,31 +89,15 @@ extern s16 gTaserGobjID;
                               : 0)))                                                            \
          : gCurrentWeapon)
 
-void EGSGeometry_GetFuzzyDistancePoint2Point(void *a, void *b, s32 *dist);
-void EGSGeometryINT_VectorGetAngleFromXZPlane(void *v, s32 *angle);
-void EGSGeometry_VectorGetXZAngleFromZAxis(VECTOR *v, s32 *angle);
-s32 GameSysFuzzyMathXZDistance(VECTOR *a, VECTOR *b);
-void EGSFrameGetOrientation(struct EGSFrame *frame, s32 arg1, VECTOR *out);
 
 extern s32 gCASJoystickGobjID;
-void AnimateGobjRequestAim(GameObjectRuntime *rt, VECTOR *target, u8 arg2, u8 mode);
-GameObjectRuntime *GameCameraGetPrimaryGobj();
 
-extern s16 gDefaultLevelDmgFX;
-void AnimateGobjRequestShotRecoil(GameObjectRuntime *rt, s32 player);
-void DamageGOBJ(s16 from, s16 by, s16 target, s16 damage, s16 action);
-void DamageTerrain(s32 id, VECTOR *pos, VECTOR *normal, VECTOR *dir, s16 fx);
-s32 BulletTextureGet(s16 fx);
-void EGSDisplayRegisterDamage(VECTOR *pos, VECTOR *normal, VECTOR *dir, s32 tex, s32 arg4);
-s16 WeaponGetDeathAction(s16 weapon);
-s32 NPCDoNoDamage();
 
 #define CAMERA_DISPLAY gCamera->display
 int ratan2(int y, int x);
 
 extern u16 gActivationDistance;
 extern s32 npcList[6];
-int NPCPickNPCTarget(s16 id);
 
 #define NPC_FLAG_GUARDS_REF 0x20000000 /* shoots at what its gameObjectsInfo refId attacks */
 
@@ -130,20 +120,14 @@ typedef struct TargetPolyNode {
 
 #define GOBJ_POLYS(rt) ((TargetPolyNode *)(rt)->anim->faceList)
 
-void GameCameraSetModeTarget(s32 on, s32 arg1, GameObjectRuntime *target, s32 arg3);
-void TextChangeStringDuration(u16 str, s32 ticks);
-void TextRemoveString(u16 str);
-extern s32 gExeTick;
 void TargetScoreRange(GameObjectRuntime *rt);
 void TargetScorePose(GameObjectRuntime *rt);
 void TargetScoreEngage(GameObjectRuntime *rt);
 void TargetScoreHoldStance(GameObjectRuntime *rt);
 void TargetScoreAngle(GameObjectRuntime *rt);
 void TargetScoreAim(GameObjectRuntime *rt);
-void TargetAcquire(GameObjectRuntime *rt, s32 mode);
 int TargetFindNearest();
 u8 TargetCanSee(GameObjectRuntime *rt, s32 targetId, u8 wide);
-s32 TargetViewConeCheck(s32 id, VECTOR *from, VECTOR *dir, s32 range, s32 fov, VECTOR *to);
 int TargetFindNext(GameObjectRuntime *rt);
 void TargetResetScores(TargetInfo *target);
 static u8 TargetRandomPointOnGobj(GameObjectRuntime *rt, VECTOR *eye, VECTOR *point, VECTOR *normal);
@@ -153,9 +137,6 @@ static u8 TargetRandomPointOnGobj(GameObjectRuntime *rt, VECTOR *eye, VECTOR *po
  * They follow sniper.c's code, but target.c's .sbss starts with mPlayerHoldState,
  * which TargetScoreHoldStance uses, and psylink starts every .sbss contribution 8-aligned.
  */
-extern u8 gPlayerRadioFlag;
-void NPCPickAimer(s16 id, s32 angle);
-void EGSGeometry_GetFuzzyXZDistancePoint2Point(void *a, void *b, s32 *dist);
 
 void TargetScoreRange(GameObjectRuntime *rt) {
     TargetInfo *target = rt->target;
@@ -390,7 +371,7 @@ void TargetCalcProb(s32 id) {
     light = gameObjectsInfo[target->targetId].runtime->anim->light;
     if (light->r + light->g + light->b < 0x400) {
         if (rt->id == gPlayerOffset) {
-            if (!gPlayerFlashlight) {
+            if (gPlayerFlashlight.node == NULL) {
                 penalty = -20;
             }
         } else {
@@ -648,7 +629,7 @@ void TargetInit(void) {
     mTargetProfiles[1].engageStep = (u16)gLevData->engageStep;
 }
 
-void TargetInitGobj(GameObjectRuntime *rt, TargetInfo *target, s32 kind, u8 level) {
+void TargetInitGobj(Gobj *rt, TargetInfo *target, s32 kind, u8 level) {
     int i;
 
     if (target == NULL) {
@@ -778,6 +759,8 @@ static void TargetReleaseDeferred(void) {
     mReleasePending = 0;
 }
 
+void TextChangeStringDuration(u16 str, s32 ticks);
+void TextRemoveString(u16 str);
 void TargetAcquireCAS(s16 id, s32 action) {
     GameObjectRuntime *rt;
     u8 wasTargeting;
@@ -841,7 +824,7 @@ void TargetAimCAS(s16 id) {
     rt = gameObjectsInfo[id].runtime;
     t = NULL;
     if (((rt->target->targetId >= 0
-          && (t = gameObjectsInfo[rt->target->targetId].runtime, !(rt->cas->flags & 0x200)) && !gPlayerFlashlight)
+          && (t = gameObjectsInfo[rt->target->targetId].runtime, !(rt->cas->flags & 0x200)) && gPlayerFlashlight.node == NULL)
          || (gTargetModeFlag && rt->target->targetId >= 0 && (rt->target->flags & TARGET_FLAG_IN_SIGHT)))
         && (!(t->kind == GOBJ_KIND_PLAYER || t->kind == GOBJ_KIND_NPC)
             || ((t->anim->master->flags & EGS_MASTER_HMD) && !(t->anim->flags & EGS_ANIM_UNPOSED) && t->move != NULL))
@@ -904,7 +887,7 @@ void TargetSetCAS(s16 id, s32 action) {
             } else if (action == CAS_ACTION_TARGET_OFF) {
                 mTargetTimerList[i].id = -1;
             } else if (action == CAS_ACTION_TARGET_LOST && (u32)(gExeTick - mTargetTimerList[i].tick) >= 61 &&
-                       (id != gPlayerOffset || !gPlayerFlashlight)) {
+                       (id != gPlayerOffset || gPlayerFlashlight.node == NULL)) {
                 CASRequestAction(id, CAS_ACTION_TARGET_OFF);
             }
             found = 1;
@@ -958,7 +941,7 @@ void TargetAcquire(GameObjectRuntime *rt, s32 mode) {
             target->targetId = -1;
             gTargetModeFlag = 0;
         }
-        if (!(rt->cas->flags & 0x02000000) && !gPlayerFlashlight) {
+        if (!(rt->cas->flags & 0x02000000) && gPlayerFlashlight.node == NULL) {
             if (rt->target->targetId >= 0) {
                 CASRequestAction(rt->id, CAS_ACTION_TARGET_ON);
             } else {
@@ -990,7 +973,7 @@ void TargetClear(GameObjectRuntime *rt) {
 }
 
 /* Fire rt's weapon at its target. Returns the hit chance on a hit, 0 on a miss. */
-s32 TargetShoot(GameObjectRuntime *rt, u8 canHit) {
+s32 TargetShoot(GameObjectRuntime *rt, u8 canHit, s32 unused) {
     VECTOR muzzle;
     VECTOR me;
     VECTOR tpos;
@@ -1105,7 +1088,7 @@ s32 TargetShoot(GameObjectRuntime *rt, u8 canHit) {
         }
     }
     if (rt->kind == GOBJ_KIND_NPC) {
-        if (t->id == gPlayerOffset && NPCDoNoDamage(rt->id)) {
+        if (t->id == gPlayerOffset && ((s32 (*)())NPCDoNoDamage)(rt->id)) { /* the original passes an extra argument here (only matches that way) */
             value = 0;
         }
         if (value >= 120) {

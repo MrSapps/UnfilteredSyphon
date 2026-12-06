@@ -5,6 +5,11 @@
 #include "terrain.h"
 #include "egsfile.h"
 #include "main.h"
+#include "stream.h"
+#include "egshog.h"
+#include "egsmisc.h"
+#include "egsdebug.h"
+#include "sound.h"
 
 #define STREAM_NOT_INITIALISED ((EGSListNode *)0xCACACACA) /* gCurrentStreamReq before InitStreamRequests */
 
@@ -20,19 +25,6 @@ static s32 mLastSystemState = SYS_STATE_HALTED;
 
 /* .data */
 char cdError[20] = { 0 }; /* status text shown while streaming */
-
-typedef struct StreamReq {
-    /* 0x00 */ void *addr;       /* destination buffer */
-    /* 0x04 */ s32 sector;       /* absolute CD sector */
-    /* 0x08 */ s32 numSectors;
-    /* 0x0C */ u8 sync;          /* keep the CD busy / chain requests */
-    /* 0x0D */ u8 unk0D[3];
-    /* 0x10 */ void (*callback)(struct StreamReq *req);
-    /* 0x14 */ void (*doneCallback)(s32 arg);
-    /* 0x18 */ s32 arg;          /* tag passed to doneCallback */
-    /* 0x1C */ s32 free;         /* nonzero when the slot is unused */
-    /* 0x20 */ s32 index;
-} StreamReq; /* size 0x24 */
 
 #define STREAM_REQ_MAX 30
 #define STREAM_TAG_OVERLAY 0xFF /* top byte of an overlay stream's tag; the low byte is its name's first char */
@@ -55,14 +47,6 @@ int CdReset(int mode);
 int CdPosToInt(CdlLOC *p);
 CdlLOC *CdIntToPos(int i, CdlLOC *p);
 int CdRead(int sectors, void *buf, int mode);
-void EGSListAddToEnd(EGSListNode **list, EGSListNode *after, void *data);
-u8 EGSHogGetBlockInfoFromHeader(void *header, s32 id, u32 *offset, u32 *size);
-void VramSwap(StreamReq *req);
-void AckVram(StreamReq *req);
-void FlushedStreamCallback(StreamReq *req);
-void CheckStreamRequests(u8 noStart);
-StreamReq *StreamRequest(void *addr, s32 sector, s32 numSectors, u8 sync,
-                         void (*callback)(StreamReq *), s32 arg);
 void DataStreamCallback(StreamReq *req);
 void DataStream(void *addr, s32 sector, s32 numSectors, s32 arg, void (*done)(s32));
 void FlushStreamReqList(EGSListNode **list);
@@ -83,6 +67,9 @@ void InitStreamRequests(void) {
         gStreamReqs[i].index = i;
     }
 }
+
+StreamReq *StreamRequest(void *addr, s32 sector, s32 numSectors, u8 sync,
+                         void (*callback)(StreamReq *), s32 arg);
 
 StreamReq *StreamRequest(void *addr, s32 sector, s32 numSectors, u8 sync,
                          void (*callback)(StreamReq *), s32 arg) {

@@ -9,6 +9,10 @@ static const char mEmptyString[] = "";
 #include "save.h"
 #include "strings.h"
 #include "text.h"
+#include "egsdev.h"
+#include "egsdisp.h"
+#include "egsdebug.h"
+#include "stream.h"
 #include "egsdisp.h"
 #include "egstex.h"
 
@@ -125,7 +129,6 @@ s32 MemCardGetDirentry(s32 chan, char *name, DIRENTRY *dir, s32 *files, s32 ofs,
 s32 MemCardSync(s32 mode, s32 *cmds, s32 *rslt);
 s32 MemCardCreateFile(s32 chan, char *file, s32 blocks);
 s32 MemCardFormat(s32 chan);
-void MovieSetLoopFlag(s32 flag);
 
 typedef struct TitleRGB {
     u8 r, g, b;
@@ -135,11 +138,12 @@ typedef struct TitleColor {
     u8 r, g, b, cd;
 } TitleColor;
 
-#define XY(x, y) (((x) & 0xFFFF) | ((y) << 16))
 
-typedef struct TitleRect {
-    s16 x, y, w, h;
-} TitleRect;
+
+
+
+
+#define XY(x, y) (((x) & 0xFFFF) | ((y) << 16))
 
 /* EGSDisplay primitive (0x28 bytes) */
 typedef struct TitleBackground {
@@ -179,29 +183,6 @@ typedef struct SyphonHeader {
 } SyphonHeader; /* size 0x80 */
 
 /* main.exe */
-void EGSDisplayBuildPoly4F(void *poly, u32 color, s32 xy0, s32 xy1, s32 xy2, s32 xy3);
-void EGSDisplayBuildLineF(void *line, u32 color, s32 xy0, s32 xy1);
-void EGSDisplayAddPoly(void *camera, void *poly);
-void EGSDisplayDeletePoly(void *camera, void *poly);
-void EGSDisplayAddSprite(void *camera, EGSSprite *sprite);
-void EGSDisplayDeleteSprite(void *camera, EGSSprite *sprite);
-void *EGSDisplayPacketAreaMalloc(s32 size);
-void EGSDisplayPacketAreaFree(void);
-void EGSDisplayTextOverMovies(s32 on);
-void EGSDeviceControllerRead(u8 **pad, s32 port);
-void SysLoadData(char *path, void *addr, s32 size);
-void SysChangeLevel(s32 level);
-void SaveGetDataBuffer(void **buf, s32 *size);
-void SaveMemoryCardLoaded(void);
-void InterfaceAnimate(void);
-u8 TextAddWindow(s32 x, s32 y, s32 w, s32 h);
-void TextRemoveWindowNow(u8 window);
-void TextSpriteInitialize(void *buf, s32 count);
-u16 TextAddString(u8 window, char *str, s32 ticks, EGSSprite *sprites);
-void TextAddStringMulti(u8 window, s32 count, char **strs, s32 ticks, EGSSprite *sprites, u16 *ids);
-void TextSetStringIntensity(u16 id, s32 r, s32 g, s32 b);
-TitleRect *TextStringRect(u16 id, s32 arg1);
-s32 TextStringLength(u16 id, s32 arg1);
 
 /* .bss */
 static s32 mCardOpQueue[10];             /* card op queue (ring) */
@@ -211,7 +192,7 @@ static EGSLineF mCardGrid[30];     /* memory card grid */
 static EGSPolyF4 mSelectionHighlight;         /* selection highlight */
 
 /* commons: psylink lays them out after the .bss */
-TitleRect mTitleSelection[3]; /* highlight: current, target, step (10.6 fixed point) */
+RECT mTitleSelection[3]; /* highlight: current, target, step (10.6 fixed point) */
 u8 mFileBuffer[0x200];
 u16 mTitleString[8];
 s32 mNewMenu;
@@ -1038,11 +1019,13 @@ static void TitleMainSelect(s32 item) {
     mCurItem = item;
 }
 
+void TextSetStringIntensity(u16 id, s32 r, s32 g, s32 b);
+
 static void TitleMenuSelect(s32 item) {
     TitleMenuEntry *menu;
     s32 count;
     u16 *ids;
-    TitleRect *rect;
+    RECT *rect;
 
     if (mTitleMode != TITLE_MODE_MESSAGE || mMessageType == DLG_NO_YES) {
         menu = mTitleMenuTable[mTitleMode];
@@ -1068,7 +1051,7 @@ static void TitleMenuSelect(s32 item) {
 
 static void TitleSlotsSelect(s32 item) {
     TitleMenuEntry *entry;
-    TitleRect *rect;
+    RECT *rect;
 
     if (item <= 0) {
         item = mTitleMenuLines[TITLE_MODE_SLOTS] - 1;
@@ -1209,6 +1192,10 @@ static void TitleMainUpdate(void) {
         SpritePutRGB(&mTitleScreenSprite[i], &c);
     }
 }
+
+void TextAddStringMulti(u8 window, s32 count, char **strs, s32 ticks, EGSSprite *sprites, u16 *ids);
+
+s32 TextStringLength(u16 id, s32 arg1);
 
 /* Builds the text of the current menu. */
 static void TitleBuildMenu(void) {

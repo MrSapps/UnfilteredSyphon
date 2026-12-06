@@ -12,6 +12,18 @@ static const char mEmptyString[] = "";
 #include "particle.h"
 #include "strings.h"
 #include "sound.h"
+#include "cobj.h"
+#include "collision.h"
+#include "damage.h"
+#include "gamecam.h"
+#include "init.h"
+#include "interface.h"
+#include "movement.h"
+#include "path.h"
+#include "physics.h"
+#include "npc.h"
+#include "pickup.h"
+#include "save.h"
 
 /* Object types */
 #define TYPE_VIRAL_CACHE 0x59  /* crate of viral carriers: tag it (UseSetLevSpecObjCallback) */
@@ -106,11 +118,6 @@ static u8 mEriksonHitReported;
 
 /* main.exe */
 extern u8 gElectricFenceFlag;
-void EGSDisplayInitTextureAnimation(VramXY *dst, VramXY *frames, s32 count, s32 ticks, s32 start);
-void InterfaceStartCountdownAfterGameCam(s32 seconds, s32 arg1, void (*done)());
-void GameCameraShakeStart(s32 a, s32 b, s32 c, void *vec, s32 e, s32 f);
-void DamageKillAllPeople(s32 by, s32 kind);
-void SysSoundQueueXA(s32 level, s32 track);
 
 void InwhouseTimerEndCallback(void);
 static void InwhouseStartMusic(void);
@@ -133,7 +140,7 @@ void InwhouseTimerEndCallback(void) {
         }
         SysPlayXA(XA_WAREHOUSE_COLLAPSE, 0, 1);
     }
-    GameCameraShakeStart(0, 5, 1, gExploShakeVector, 0, 0);
+    GameCameraShakeStart(0, 5, 1, &gExploShakeVector, 0, 0);
     EGSDisplaySetFlashTime(10);
     ParticleFireWaveDeath();
     DamageKillAllPeople(gPlayerOffset, DAMAGE_KIND_FIRE);
@@ -377,18 +384,7 @@ void iWhouseInit(void) {
  */
 #define MOVE(gobj) ((MoveInfo *)(gobj)->move)
 
-s32 PathGetVelocity(GameObjectRuntime *gobj);
-void PathGetPoint(GameObjectRuntime *gobj, s32 index, VECTOR *out);
-s32 PathSetupEX(GameObjectRuntime *gobj, u8 force);
 void MatrixNormal_0(EGSFrame *in, EGSFrame *out);
-s32 MovementRemoveGobj(GameObjectRuntime *gobj);
-s32 MovementAddGobj(GameObjectRuntime *gobj);
-void MovementGobjInit(GameObjectRuntime *gobj, s32 a, s32 b, s32 c, s32 d);
-void CobjAddCollisionBoxGobj(GameObjectRuntime *gobj, s32 a, s32 b, s32 c, s32 d);
-void CobjRemoveCollisionBoxGobj(GameObjectRuntime *gobj);
-void LevelCreateGOBJ(s16 id, s32 *hmdBlocks); /* init.ovl */
-void PhysicsGobjBasicInit(GameObjectRuntime *gobj, s32 a, s32 b);
-void CollisionGobjBasicInit(GameObjectRuntime *gobj, s32 a, s32 b, s32 c, s32 d, s32 e);
 
 /* Platform state: GameObjectRuntime.flags1 bits 0-2, flags0 counts the shake ticks. */
 enum {

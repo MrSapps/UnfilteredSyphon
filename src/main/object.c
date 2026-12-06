@@ -9,11 +9,22 @@
 #include "weapon.h"
 #include "camera.h"
 #include "gamecam.h"
+#include "object.h"
 #include "cobj.h"
+#include "egsanim.h"
+#include "egsframe.h"
+#include "egsgeom.h"
+#include "egsmath.h"
+#include "level.h"
+#include "movement.h"
+#include "particle.h"
+#include "path.h"
+#include "sound.h"
+#include "strings.h"
+#include "egsdebug.h"
+#include "interface.h"
 
 /* object.c's data, defined in original order (docs/data_layout.md). */
-
-typedef void (*ObjectCallback)();
 
 /* .sdata */
 static ObjectCallback mQuipObjectCallback = NULL; /* quip object callback */
@@ -40,88 +51,34 @@ VECTOR gExploShakeVector = { 6, 9, 6, 0 };
 VECTOR gExploDir = { 0, -0x1000, 0, 0 };
 
 extern MovieInfo gObjectMovieInfo;
-extern u8 gUsingSndBigFire;
 
-ObjectCallback ObjectSetMovieDoneCallback(ObjectCallback cb);
-ObjectCallback ObjectSetQuipObjectCallback(ObjectCallback cb);
-ObjectCallback ObjectSetSpecialObjectCallback(ObjectCallback cb);
-ObjectCallback ObjectSetSpecialAmbientCallback(ObjectCallback cb);
-ObjectCallback ObjectSetAmbientSndIdxCallback(ObjectCallback cb);
-void SysStopSong(s32 arg0, s32 song);
-s32 SysPlaySong(s32 arg0, s32 song, void *arg2, s32 arg3);
-void SysExeTickQueueTimer(void (*cb)(s32), s32 ticks, s32 arg);
-void ParticleSmoke(s32 id, VECTOR *pos, void *dir, s32 size, s32 arg4);
-void EGSAnimShowDetailDef(EGSAnim *anim);
-void EGSDisplayRemoveDamage();
-void ParticleFireHide(); /* (s16 id); unprototyped: EFFECTSObjDispatch passes extra args */
 void MatrixNormal_0(void *in, void *out);
-void SysSoundQueueXA(s16 level, s32 xa);
-void SysSoundPlayQueuedXA(s32 arg0, s32 arg1);
-u16 StringContactMeiXingMsg(void);
-void CobjAddBulletCollisionBoxGobj(Gobj *gobj, s32 arg1, s32 arg2, s32 arg3);
-void CobjAddCollisionBoxGobj(Gobj *gobj, s32 arg1, s32 arg2, s32 arg3, s32 arg4);
-void CobjRemoveBulletCollisionBoxGobj(Gobj *gobj);
-void CobjRemoveCollisionBoxGobj(Gobj *gobj);
 void GENObjInit(Gobj *gobj);
-s32 EGSMathFIXMul(s32 a, s32 b);
-void ParticleFireShow(s16 id, VECTOR *pos, s32 arg2, s32 arg3);
-s32 TerrainGetOriginalId(s32 sector);
 
 typedef struct ActivationList {
     /* 0x00 */ s32 count;
     /* 0x04 */ GameObjectInfo **infos;
 } ActivationList;
 
-typedef struct LevelSectorInfo {
-    /* 0x00 */ u8 unk00[0x14];
-    /* 0x14 */ u8 links[1][15]; /* per sector: linked sectors, 0xFF = self, 0xFE = none */
-} LevelSectorInfo;
 
-typedef struct LevelData {
-    /* 0x00 */ u8 unk00[0x6C];
-    /* 0x6C */ LevelSectorInfo sectors;
-} LevelData;
-
-extern s32 gPlayerOffset;
-
-void ParticleExplosion(s16 id, VECTOR *pos, void *dir, s32 size, s32 arg4);
-void GameCameraShakeStart(void *state, s32 ticks, s32 arg2, void *vec, s32 arg4, void *pos);
-void MovementAddGobj(Gobj *gobj);
-void MovementRemoveGobj(Gobj *gobj);
 void ROTATINGObjInit(Gobj *gobj);
 void ObjectSetLightState(Gobj *gobj, s32 state);
-GameObjectRuntime *ObjectMatchToRefIDByCatID(s16 id, s16 category);
-void EGSFrameTransformPoint(VECTOR *in, EGSFrame *frame, EGSFrame *ref, VECTOR *out);
-void TerrainZoomAndOrient(VECTOR *pos, VECTOR *dir, s32 sector, s32 arg3);
-void TerrainZoom(VECTOR *pos, s32 sector);
-void DamageExplosion(s32 from, VECTOR *pos, s32 arg2);
 int rand(void);
 
-void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
 
-void SysSetSongVolPan(s32 arg0, s32 song, Gobj *gobj, s32 vol, s32 pan);
-void ParticleSparkShower(VECTOR *pos, s32 count, s32 color);
+
+
+
 void EFFECTS2ObjInit(Gobj *gobj, SysMsg *msg);
 
-u8 PathHandleEx(Gobj *gobj, s32 scale, s32 orient, u8 pingPong, s16 first, s16 last, u8 *reachedEnd);
 void LASERObjInit(Gobj *gobj);
 static const char mObjectFileName[11]; /* "s/object.c", defined below */
 
 extern u8 gPlayerOnFireFlag;
 void FIREObjInit(Gobj *gobj, s16 type);
 
-void CobjAddWindowGobj(Gobj *gobj, s32 arg1, s32 arg2, s32 arg3);
-void CobjRemoveWindowGobj(Gobj *gobj);
-void DamageGasCloud(s32 from, VECTOR *pos, s32 arg2);
 void GLASSObjInit(Gobj *gobj, s16 type);
 
-extern u8 gAddingObjectiveViaQuip;
-u8 LevelDoEOL(u8 force);
-u8 LevelGetDirectionPointerFlag(void);
-void LevelSetPointer(s32 id);
-void GameCameraSetScrimOnFlag(u8 on);
-u16 ObjectDoQuip(s32 id);
-void ObjectUpdateAmbientObjectSetting(s32 id, s32 type);
 void ObjectUpdateAmbientSndObjectSetting(s32 id, s32 type);
 
 static inline u8 ObjectIsInactive(s32 id) {
@@ -138,18 +95,12 @@ static inline u8 ObjectIsInactive(s32 id) {
 #define GOBJ_STATE(g) (*(u32 *)&(g)->typeData)
 
 
-void GameCameraSetScrimScrollRate(u8 rate);
 void EFFECTSObjInit(Gobj *gobj);
-void DamageGOBJ(s32 arg0, s16 from, s16 to, s16 amount, s32 type);
+
 
 s32 EGSDisplayGetSectorLightArray(s32 sector);
-void EGSDisplaySectorLight(s32 sector, s32 id, u8 on);
-s32 EGSDisplayFindSectorWithLight(EGSAnim *anim, s32 id);
-void EGSAnimHideDetailDef(EGSAnim *anim);
-void EGSDisplayKillAnimatedLight(s32 sector, s32 id);
 
 extern s16 gGabeSector;
-extern LevelData *gLevData;
 extern ActivationList *objActivationList;
 
 void ObjectTextureAnimationsHack(void) {
@@ -203,16 +154,17 @@ ObjectCallback ObjectSetMovieDoneCallback(ObjectCallback cb) {
 void ObjectRemoveAndIgnoreBulletHoles(Gobj *gobj) {
     if (gobj->flags20 & GOBJ_FLAG20_BULLET_HOLES) {
         gobj->flags20 &= 0x7F;
-        EGSDisplayRemoveDamage();
+        EGSDisplayRemoveDamage(gobj);
     }
 }
 
+s32 TerrainGetOriginalId(s32 sector);
 void ObjectReplaceSector(Gobj *gobj) {
     s32 sector;
     s32 j;
     s32 i = 0;
     ActivationList *list;
-    LevelSectorInfo *sectors = &gLevData->sectors;
+    LevelSectors *sectors = &gLevData->sectors;
 
     do {
         sector = sectors->links[gGabeSector][i];
@@ -319,7 +271,7 @@ void ObjectTeleportPlayer(s16 id, s32 sector) {
         sector = gGabeSector;
     }
     if (orient) {
-        TerrainZoomAndOrient(&pos, &dir, sector, sector);
+        TerrainZoomAndOrient(&pos, &dir, sector);
     } else {
         TerrainZoom(&pos, sector);
     }
@@ -424,7 +376,7 @@ void ObjectSetLightState(Gobj *gobj, s32 on) {
     s32 i;
     u8 *p;
     TerrSector *ts;
-    EGSAnim *model; /* the sector's */
+    EGSAnim *anim;
     s16 type;
 
     if (on && (gobj->flags0 & GOBJ_FLAG0_ON)) {
@@ -456,13 +408,13 @@ void ObjectSetLightState(Gobj *gobj, s32 on) {
         if (ts == NULL) {
             break;
         }
-        model = ts->anim;
-        if (EGSDisplayFindSectorWithLight(model, ref) == 0) {
+        anim = ts->anim;
+        if (EGSDisplayFindSectorWithLight(anim, ref) == 0) {
             type = GOBJ_TYPE(gobj->id);
             if (type != 0x14 && type != 0x28 && type != 0x6D && type != 0x34) {
-                EGSDisplaySectorLight(model->master->model.addr, ref, on);
+                EGSDisplaySectorLight(anim->master->model.addr, ref, on);
             } else {
-                EGSDisplayKillAnimatedLight(model->master->model.addr, ref);
+                EGSDisplayKillAnimatedLight(anim->master->model.addr, ref);
             }
         }
     }
@@ -551,6 +503,7 @@ Gobj *iObjectFindNearbyLight(Gobj *gobj, s32 type) {
     return NULL;
 }
 
+u16 ObjectDoQuip(s32 id);
 u16 ObjectDoQuip(s32 id) {
     u16 msg = 0xFFFF;
     s32 xa = gameObjectsInfo[id].pathStart;
@@ -735,6 +688,7 @@ void iObjectUpdateBurning(Gobj *gobj) {
     }
 }
 
+void ParticleFireHide(); /* (s16 id); unprototyped: EFFECTSObjDispatch passes extra args */
 void iObjectStopBurning(Gobj *gobj) {
     if (!(gobj->flags1 & 0x7F)) {
         ParticleFireHide(gobj->id);
@@ -925,6 +879,7 @@ void iObjectClearTilt(Gobj *gobj) {
 void ANIMATEDObjDispatch(void) {
 }
 
+void GameCameraSetScrimScrollRate(u8 rate);
 void EFFECTSObjDispatch(SysMsg *msg) {
     Gobj *gobj = gameObjectsInfo[msg->to].runtime;
     s32 type = GOBJ_TYPE(gobj->id);
@@ -953,7 +908,7 @@ void EFFECTSObjDispatch(SysMsg *msg) {
     case MSG_DEACTIVATE:
         gobj->flags0 &= ~GOBJ_FLAG0_ACTIVE;
         if (type != 0x75) {
-            ParticleFireHide(gobj->id, type, gobj); /* extra args only match register use */
+            ((void (*)())ParticleFireHide)(gobj->id, type, gobj); /* the original passes an extra argument here (only matches that way) */
         } else if (--mScrimEffectCount <= 0) {
             GameCameraSetScrimScrollRate(0);
             mScrimEffectCount = 0;
@@ -1194,6 +1149,8 @@ void GLASSObjDispatch(SysMsg *msg) {
     }
 }
 
+u8 PathHandleEx(Gobj *gobj, s32 scale, s32 orient, u8 pingPong, s16 first, s16 last, u8 *reachedEnd);
+
 /* Laser tripwire: moves along its path and hurts the player on contact (message 26). */
 void LASERObjDispatch(SysMsg *msg) {
     Gobj *gobj = gameObjectsInfo[msg->to].runtime;
@@ -1255,12 +1212,6 @@ void LASERObjDispatch(SysMsg *msg) {
     }
 }
 
-void ParticleGlassPoint(s16 id, s16 gobjId, VECTOR *pos);
-void ParticleFire(s16 id, VECTOR *pos, s32 arg2, s32 color, s32 arg4, s32 arg5, s32 arg6);
-s32 DamageRadius(s16 id, VECTOR *pos, s32 damage, s32 inner, s32 outer, s32 kind, u8 self);
-s32 PathGetNumPoints(Gobj *gobj);
-void PathGetPoint(Gobj *gobj, s32 index, VECTOR *out);
-s32 EGSDisplayGetAnimSector(EGSAnim *anim);
 void LIGHTObjInit(Gobj *gobj, s16 type);
 
 static inline u8 LightHasLanded(MoveInfo *move) {
@@ -1278,6 +1229,8 @@ static inline u8 LightHasLanded(MoveInfo *move) {
     }
     return 1;
 }
+
+s32 EGSDisplayGetAnimSector(EGSAnim *anim);
 
 /* Lights: flickering lamps (0x6B, 0x6F), shootable lamps, falling lamps (0x6D). */
 void LIGHTObjDispatch(SysMsg *msg) {
@@ -1515,6 +1468,8 @@ void ROTATINGObjDispatch(SysMsg *msg) {
     }
 }
 
+u8 LevelDoEOL(u8 force);
+
 /* Special trigger objects (quips, ambient sounds, end of level, pointers...). Message 18: triggered. */
 void SPECIALObjDispatch(SysMsg *msg) {
     s32 id = msg->to;
@@ -1618,8 +1573,6 @@ void SPECIALObjDispatch(SysMsg *msg) {
 }
 
 void TGTObjInit(Gobj *gobj, s16 type);
-void EGSGeometry_GetFuzzyXZDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
-extern Gobj *gObjPlayer;
 
 static inline u8 TGTHasSettled(MoveInfo *move) {
     if (!((move->moved != 0 && (move->edgeFlags & 0x100000)) || move->gravity == 0)) {

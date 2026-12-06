@@ -18,5 +18,7 @@ void FriendlyGobjUpdateAfterCollision(Gobj *gobj);
 void FriendlyGobjUpdateBeforeCollision(Gobj *gobj);
 void FriendlyInit(void);
 void FriendlyRevertPlayerAndCameraFaceListsAfterUse(void);
+s32 FriendlyGobjGetReferenceY(Gobj *gobj, u8 useMove);
+void FriendlyPreparePlayerAndCameraFaceListsBeforeUse(u8 collect);
 
 #endif /* FRIENDLY_H */

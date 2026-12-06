@@ -9,6 +9,10 @@
 #include "egsdisp.h"
 #include "egsmisc.h"
 #include "gtegeo.h"
+#include "egsmath.h"
+#include "los.h"
+#include "egsdebug.h"
+#include "level.h"
 
 /* A 20.12 scalar the plane test keeps in memory (only vx is used) */
 typedef struct LOSFixed {
@@ -19,26 +23,11 @@ typedef struct LOSFixed {
 extern MATRIX losFrame;
 extern MATRIX losRevMatrix;
 extern CollisionFace losAnimFace; /* the face being tested */
-/* (sniper.c declares these with its own types; cobj.c defines all but losWindowArray) */
-extern LOSHit *losHitsSorted[LOS_HIT_MAX];
-extern u32 losSortedCount;
-extern LOSHit *losBlocker;
-extern Gobj *losWindowArray[];
-extern MATRIX gEGSIdentityMatrix;
 
-void GobjLOSLoop(CobjQuery *query, s32 type, u8 forcedOnly);
-void LOSSetupGTE(MATRIX *mtx);
-u32 LOSCalculateZ(s32 x, s32 y, s32 z);
-void LOSVerifyHits(CobjQuery *query);
-void InitBxv(EGSMasterAnim *master);
-s32 LOSOnScreen(s32 a, s32 b);
 s32 LOSRotBoxV(CobjBxv *box, s16 endZ, LOSHit *hit, LOSRay *ray);
 void OuterProduct0(VECTOR *a, VECTOR *b, VECTOR *out);
-void LOSVectorNormal(VECTOR *in, VECTOR *out);
 u8 iLOSGeometry_IsIntersectPoint2CoplanarAnimFace(VECTOR *point, CollisionFace *face, s32 tolerance);
-void PreSortHits(CobjQuery *query);
 void GsSetProjection(s32 h);
-void LOSSetupGTEBoth(MATRIX *m, MATRIX *rev);
 
 #ifndef ABS
 #define ABS(x) ((x) < 0 ? -(x) : (x))
@@ -130,7 +119,7 @@ void GobjLOSLoop(CobjQuery *query, s32 type, u8 forcedOnly) {
             losGCount++;
             hit->owner = gobj->anim;
             if (LOSRotBoxV(box, losEndPointZ, hit, &losRay)) {
-                hit->node = node;
+                hit->u.node = node;
                 hit->type = type;
                 hit->box = box;
                 if (++losHitCount == LOS_HIT_MAX) {
@@ -416,7 +405,7 @@ void LOSVerifyHits(CobjQuery *query) {
         first = losHitsSorted[0];
         query->nodeFilter.u.los.hit = 1;
         query->nodeFilter.u.los.nearestZ = first->z;
-        query->nodeFilter.u.los.hitInfo = *first->node;
+        query->nodeFilter.u.los.hitInfo = *first->u.node;
         query->nodeFilter.u.los.hitPos = first->point;
         query->nodeFilter.u.los.hitNormal = first->normal;
     }
@@ -427,7 +416,7 @@ void LOSVerifyHits(CobjQuery *query) {
             return;
         }
         if (hit->z < losEndPointZ + 20) {
-            losWindowArray[losWindowCount++] = hit->node->gobj;
+            losWindowArray[losWindowCount++] = hit->u.node->gobj;
         }
     }
 }

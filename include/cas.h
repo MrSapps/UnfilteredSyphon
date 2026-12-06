@@ -73,7 +73,17 @@ typedef struct CASAction {
     /* 0x1C */ CASEvent *events;
 } CASAction; /* size 0x20 */
 
+/* Per-frame hip offset of an animation. */
+typedef struct CASHipMotion {
+    s8 x, y, z, pad;
+} CASHipMotion;
+
 /* Defined in cas.c */
 void CASProcess(void);
+CASHipMotion *CASGetHipMotion(s32 id);
+void CASInit(s32 id, CASAnimSet *sets, CASAction *actions, s32 maxRequests);
+void CASRequestAction(s32 id, s32 action);
+void CASReset(s32 id);
+void SYSCasInit(void);
 
 #endif /* CAS_H */

@@ -6,6 +6,10 @@
 #include "camera.h"
 #include "egsdisp.h"
 #include "gamecam.h"
+#include "egsframe.h"
+#include "egsgeom.h"
+#include "egsmath.h"
+#include "egsmisc.h"
 
 /*
  * camera.c's data in original order (docs/data_layout.md). The main camera
@@ -81,31 +85,14 @@ void CameraUpdateLeadFrame(Camera *cam);
 void CameraUpdateWatchFrame(Camera *cam);
 void CameraMotionUpdate(CameraMotion *m, VECTOR *value, u8 full);
 
-void EGSMath_ValueModulus(s32 value, s32 mod, s32 *out);
-void EGSFrameTransformPoint(VECTOR *point, EGSFrame *frame, s32 arg2, VECTOR *out);
-void EGSFrameGetOrientation(EGSFrame *frame, s32 arg1, VECTOR *out);
 void *memset(void *dst, s32 c, u32 n);
-void EGSDisplayProjectionAngleToDistance(s32 angle, u16 *dist);
 void EGSCameraCreate(EGSFrame *parent, VECTOR *pos, u16 dist, void *region, u8 priority, s32 otShift, s32 unused, EGSCamera **out);
-void EGSFrameSetRotationYXZ(EGSFrame *frame, s32 arg1, VECTOR *angle);
 extern MATRIX gCameraOriginalMatrices[CAMERA_COUNT];
 extern s32 gCameraOriginalProjections[CAMERA_COUNT];
 
-void EGSFrameGetMatrix(EGSFrame *frame, s32 arg1, MATRIX *m);
-void EGSFrameSetMatrix(EGSFrame *frame, s32 arg1, MATRIX *m);
-void EGSFrameGetLocalAxes(EGSFrame *frame, s32 arg1, VECTOR *x, VECTOR *y, VECTOR *z);
-void EGSFrameSetLocalAxes(EGSFrame *frame, s32 arg1, VECTOR *x, VECTOR *y, VECTOR *z);
-void EGSFrameGetLocalY(EGSFrame *frame, s32 arg1, VECTOR *out);
-void EGSFrameGetLocalZ(EGSFrame *frame, s32 arg1, VECTOR *out);
-void EGSGeometryFIX_VectorGetAngleFromXZPlane(VECTOR *v, s32 *out);
-void EGSGeometry_VectorGetXZAngleFromZAxis(VECTOR *v, s32 *out);
-void EGSMath_VectorINTtoFIX(VECTOR *in, VECTOR *out);
-s32 EGSMathFIXMul(s32 a, s32 b);
 u8 CameraScaleForDisplay(Camera *cam);
 void CameraUpdate(Camera *cam);
 u8 CameraMoveStep(CameraMoveInfo *move);
-void EGSMiscMemcpy(void *dst, void *src, s32 size);
-void EGSGeometry_ReverseTransformVector(VECTOR *in, MATRIX *m, VECTOR *out);
 
 void SYSCameraInit(void) {
     mCameraNextId = 0;
@@ -1207,7 +1194,6 @@ void CameraSpringStep(CameraSpring *s) {
     }
 }
 
-void GTEMath_VectorNormal(VECTOR *in, VECTOR *out);
 
 /* 20.12 fixed point to integer, rounding away from zero. */
 static inline s32 CameraFixRound(s32 x) {

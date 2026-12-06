@@ -155,6 +155,25 @@ typedef struct CollisionInfo {
 #define COLL_MODE_GRAB 1    /* pulled by CollisionInfo.grab */
 #define COLL_MODE_PHYSICS 3 /* detectors against the face list */
 
+/* A moving sphere tested against one face. */
+typedef struct CollisionProbe {
+    /* 0x00 */ VECTOR pos;
+    /* 0x10 */ s32 radius;
+    /* 0x14 */ VECTOR move;
+    /* 0x24 */ CollisionFace *poly;
+    /* 0x28 */ s32 frontTolerance; /* hits faces up to this far (<< 12) beyond the sphere... */
+    /* 0x2C */ s32 backTolerance;  /* ...and with the center this far behind them */
+    /* 0x30 */ s32 edgeTolerance;  /* contact may be this far outside the face's edges (<< 12) */
+    /* 0x34 */ s32 slideLimit;     /* approach speed up to which the sphere is pushed out and slides */
+    /* 0x38 */ u8 hit;
+    /* 0x3C */ s32 dist;      /* signed distance of pos from the plane, << 12 */
+    /* 0x40 */ s32 planeDist; /* -(move . normal) */
+    /* 0x44 */ VECTOR contact;
+    /* 0x54 */ VECTOR response;       /* correction of the move: moveCorrection + depenetration */
+    /* 0x64 */ VECTOR moveCorrection; /* cancels the move into the face */
+    /* 0x74 */ VECTOR depenetration;  /* pushes the sphere out of the face */
+} CollisionProbe;
+
 /* Defined in collision.c */
 void CollisionGobjBasicUpdate_Human(Gobj *obj);
 void CollisionGobjBasicUpdate_NonHuman(Gobj *obj);
@@ -168,6 +187,11 @@ s32 CollisionGobjGetDriveMotion(Gobj *obj, CollisionDetector *det, VECTOR *vel, 
 s32 CollisionSolveContactPlanes(VECTOR *v, VECTOR *rest, VECTOR *axis, s32 *lenOut, CollisionContact **hits,
                                 s32 *count);
 void CollisionProjectOnContacts(VECTOR *v, CollisionContact **hit, s32 planes, VECTOR *axis, VECTOR *out, s32 *len);
+s32 CollisionGobjBasicInit(Gobj *obj, s32 height, s32 restitution, s32 friction, s32 angularRestitution, s32 angularFriction);
+void CollisionGobjReleaseModeGrabCAS(s16 id);
+s32 CollisionGobjSetModeEdgeGrab(Gobj *obj, CollisionEdgeGrab *eg);
+s32 CollisionGobjUpdate(Gobj *obj);
+s32 CollisionInit(void);
 
 /* Defined in cobj.c */
 s32 CollisionPhysicsGobj_DetectorMotion(Gobj *obj, Gobj *other, CollisionDetector *det, CollisionContact **hits,

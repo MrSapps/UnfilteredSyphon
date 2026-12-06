@@ -108,5 +108,11 @@ int EGSMathINT_Solve3LinearEquationsIn3Unknowns(s32 m[3][4], s32 *out);
 int EGSMathINT_SolveLinear2VectorEquationForParameters(VECTOR *v, s32 *out);
 int EGSMathINT_SolveLinear3VectorEquationForParameters(VECTOR *v, s32 *out);
 s32 EGSMath_VectorIsEqual(VECTOR *a, VECTOR *b);
+int EGSMathFIX_VectorScaleToLength(VECTOR *v, s32 length, VECTOR *out);
+int EGSMath_ValueModulus(s32 value, s32 modulus, s32 *out);
+int EGSMath_VectorINTtoFIX(VECTOR *in, VECTOR *out);
+int EGSMath_VectorModulus(VECTOR *v, s32 *out);
+int EGSMath_VectorNegate(VECTOR *in, VECTOR *out);
+int EGSMath_VectorScaleDownByPowerOf2(VECTOR *in, s32 shift, VECTOR *out);
 
 #endif /* EGSMATH_H */

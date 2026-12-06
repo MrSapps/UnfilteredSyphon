@@ -7,6 +7,11 @@
 #include "scratch.h"
 #include "animate.h"
 #include "weapon.h"
+#include "egsframe.h"
+#include "los.h"
+#include "system.h"
+#include "level.h"
+#include "movement.h"
 
 /* Per-object animation request slot */
 typedef struct AnimSlot {
@@ -46,22 +51,11 @@ static AnimSlot mAnimSlots[ANIM_SLOT_MAX];
 static const VECTOR sAnimZeroVector = { 0, 0, 0, 0 };
 
 /* egsframe.c (not in egsframe.h yet) */
-int EGSFrameSetRotationMatrix(EGSFrame *frame, EGSFrame *ref, MATRIX *m);
-int EGSFrameSetRotationParentYXZ(EGSFrame *frame, VECTOR *rot);
-int EGSFrameSetMatrix(EGSFrame *frame, EGSFrame *ref, MATRIX *m);
 void EGSFrameUpdateHierarchy(EGSFrame *frame);
 
-void LOSGetGobjLOSTestPoint(GameObjectRuntime *rt, VECTOR *out);
 void iAnimateAimTrack(struct AnimSlot *slot);
 void iAnimateAimPose(struct AnimSlot *slot);
 u8 iAnimateSlotSetAimType(struct AnimSlot *slot);
-
-/* Aim tracking part of movement.c's CharacterMovement (gobj->move->charMove) */
-typedef struct AnimAimState {
-    /* 0x00 */ u8 unk00[0xB4];
-    /* 0xB4 */ s32 tick[3];   /* gSystemTick of the last spine / head / arm update */
-    /* 0xC0 */ VECTOR ang[4]; /* smoothed spine, head, upper-arm and forearm angles */
-} AnimAimState;
 
 
 enum {
@@ -71,7 +65,6 @@ enum {
     AIM_FOREARM,
 };
 
-extern s32 gSystemTick;
 
 
 #define WRAP_ANGLE(a)          \
@@ -354,7 +347,7 @@ void iAnimateAimTrack(AnimSlot *slot) {
     u8 crouched;
     GameObjectRuntime *gobj;
     VECTOR *target;
-    AnimAimState *aim;
+    CharacterMovement *aim;
     MATRIX *root;
     EGSFrame *base;
     EGSFrame *spine;
@@ -378,7 +371,7 @@ void iAnimateAimTrack(AnimSlot *slot) {
     if (gobj == NULL || gobj->move == NULL || gobj->move->charMove == NULL) {
         return;
     }
-    aim = (AnimAimState *)gobj->move->charMove;
+    aim = gobj->move->charMove;
 
     EGSFrameUpdateHierarchy(gobj->anim->frame);
     root = gobj->anim->frame;
@@ -403,15 +396,15 @@ void iAnimateAimTrack(AnimSlot *slot) {
     AnimRotMatrix(&rest, &restM);
 
     /* restart the smoothing of anything not updated last frame */
-    if (gSystemTick != aim->tick[0] + 1) {
-        aim->ang[AIM_SPINE] = rootAng;
+    if (gSystemTick != aim->aimTick[0] + 1) {
+        aim->aimAngle[AIM_SPINE] = rootAng;
     }
-    if (gSystemTick != aim->tick[1] + 1) {
-        aim->ang[AIM_HEAD] = rootAng;
+    if (gSystemTick != aim->aimTick[1] + 1) {
+        aim->aimAngle[AIM_HEAD] = rootAng;
     }
-    if (gSystemTick != aim->tick[2] + 1) {
-        aim->ang[AIM_UPPER_ARM] = rootAng;
-        aim->ang[AIM_FOREARM] = rootAng;
+    if (gSystemTick != aim->aimTick[2] + 1) {
+        aim->aimAngle[AIM_UPPER_ARM] = rootAng;
+        aim->aimAngle[AIM_FOREARM] = rootAng;
     }
 
     /* always 0 as written; the original tests it in several places */
@@ -433,11 +426,11 @@ void iAnimateAimTrack(AnimSlot *slot) {
 
         AnimUse(&cur);
         AnimUse(&want);
-        aim->tick[0] = gSystemTick;
+        aim->aimTick[0] = gSystemTick;
         AnimMatrixAngles(&boneM, &spineAng);
         AIM_ANGLES(upperArm, bonePos, toTarget, targetAng, target);
         targetAng.vx = 0;
-        ANGLE_SUB(cur, aim->ang[AIM_SPINE], rootAng);
+        ANGLE_SUB(cur, aim->aimAngle[AIM_SPINE], rootAng);
         ANGLE_SUB(want, targetAng, rootAng);
         if (aiming == 1) {
             if (crouched) {
@@ -491,9 +484,9 @@ void iAnimateAimTrack(AnimSlot *slot) {
                 MATRIX hitM;
                 SVECTOR r;
                 s32 dot[2];
-            ang.vx = aim->ang[AIM_SPINE].vx + spineOfs.vx;
-            ang.vy = aim->ang[AIM_SPINE].vy + spineOfs.vy;
-            ang.vz = aim->ang[AIM_SPINE].vz + spineOfs.vz;
+            ang.vx = aim->aimAngle[AIM_SPINE].vx + spineOfs.vx;
+            ang.vy = aim->aimAngle[AIM_SPINE].vy + spineOfs.vy;
+            ang.vz = aim->aimAngle[AIM_SPINE].vz + spineOfs.vz;
             r.vx = -ang.vx;
             r.vy = ang.vy;
             r.vz = -ang.vz;
@@ -543,11 +536,11 @@ void iAnimateAimTrack(AnimSlot *slot) {
         cur.vx += step.vx;
         cur.vy += step.vy;
         cur.vz += step.vz;
-        aim->ang[AIM_SPINE].vx = cur.vx - spineOfs.vx;
-        aim->ang[AIM_SPINE].vy = cur.vy - spineOfs.vy;
-        aim->ang[AIM_SPINE].vz = cur.vz - spineOfs.vz;
-        ANGLE_ADD(aim->ang[AIM_SPINE], aim->ang[AIM_SPINE], rootAng);
-        aim->ang[AIM_SPINE].vz = 0;
+        aim->aimAngle[AIM_SPINE].vx = cur.vx - spineOfs.vx;
+        aim->aimAngle[AIM_SPINE].vy = cur.vy - spineOfs.vy;
+        aim->aimAngle[AIM_SPINE].vz = cur.vz - spineOfs.vz;
+        ANGLE_ADD(aim->aimAngle[AIM_SPINE], aim->aimAngle[AIM_SPINE], rootAng);
+        aim->aimAngle[AIM_SPINE].vz = 0;
         {
         MATRIX headRest;
 
@@ -576,7 +569,7 @@ void iAnimateAimTrack(AnimSlot *slot) {
         }
     } else {
         EGSFrameSetRotationMatrixParent(spine, &restM);
-        aim->ang[AIM_SPINE] = rootAng;
+        aim->aimAngle[AIM_SPINE] = rootAng;
     }
 
     EGSFrameUpdateNode(spine);
@@ -593,12 +586,12 @@ void iAnimateAimTrack(AnimSlot *slot) {
         AnimUse(&cur);
         AnimUse(&want);
         AnimUse(&ofs);
-        aim->tick[1] = gSystemTick;
+        aim->aimTick[1] = gSystemTick;
         EGSFrameUpdateNode(headBone);
         AIM_ANGLES(headBone, bonePos, toTarget, targetAng, target);
-        ANGLE_SUB(cur, aim->ang[AIM_HEAD], spineAng);
-        ANGLE_SUB(ofs, spineAng, aim->ang[AIM_SPINE]);
-        ANGLE_SUB(want, targetAng, aim->ang[AIM_SPINE]);
+        ANGLE_SUB(cur, aim->aimAngle[AIM_HEAD], spineAng);
+        ANGLE_SUB(ofs, spineAng, aim->aimAngle[AIM_SPINE]);
+        ANGLE_SUB(want, targetAng, aim->aimAngle[AIM_SPINE]);
         want.vx -= ofs.vx;
         want.vy -= ofs.vy;
         want.vz -= ofs.vz;
@@ -642,9 +635,9 @@ void iAnimateAimTrack(AnimSlot *slot) {
         cur.vx += step.vx;
         cur.vy += step.vy;
         cur.vz += step.vz;
-        ANGLE_ADD(aim->ang[AIM_HEAD], cur, spineAng);
-        aim->ang[AIM_HEAD].vz = 0;
-        AnimRotMatrix(&aim->ang[AIM_HEAD], &m);
+        ANGLE_ADD(aim->aimAngle[AIM_HEAD], cur, spineAng);
+        aim->aimAngle[AIM_HEAD].vz = 0;
+        AnimRotMatrix(&aim->aimAngle[AIM_HEAD], &m);
         {
             VECTOR x, y, z;
 
@@ -688,12 +681,12 @@ void iAnimateAimTrack(AnimSlot *slot) {
             toTarget.vy -= 0xC0;
             VECTOR_ANGLES(toTarget, targetAng);
             ANGLE_SUB(unused, targetAng, rootAng);
-            aim->tick[2] = gSystemTick;
+            aim->aimTick[2] = gSystemTick;
             EGSFrameUpdateNode(upperArm);
             AIM_ANGLES(upperArm, bonePos, toTarget, targetAng, target);
-            ANGLE_SUB(cur, aim->ang[AIM_UPPER_ARM], spineAng);
-            ANGLE_SUB(ofs, spineAng, aim->ang[AIM_SPINE]);
-            ANGLE_SUB(want, targetAng, aim->ang[AIM_SPINE]);
+            ANGLE_SUB(cur, aim->aimAngle[AIM_UPPER_ARM], spineAng);
+            ANGLE_SUB(ofs, spineAng, aim->aimAngle[AIM_SPINE]);
+            ANGLE_SUB(want, targetAng, aim->aimAngle[AIM_SPINE]);
             want.vx -= ofs.vx;
             want.vy -= ofs.vy;
             want.vz -= ofs.vz;
@@ -711,7 +704,7 @@ void iAnimateAimTrack(AnimSlot *slot) {
                     VECTOR padE1;
 
             VECTOR_ANGLES(elbowDir, elbowAng);
-            ANGLE_SUB(elbow, elbowAng, aim->ang[AIM_SPINE]);
+            ANGLE_SUB(elbow, elbowAng, aim->aimAngle[AIM_SPINE]);
                 }
             }
             {
@@ -755,9 +748,9 @@ void iAnimateAimTrack(AnimSlot *slot) {
             cur.vx += step.vx;
             cur.vy += step.vy;
             cur.vz += step.vz;
-            ANGLE_ADD(aim->ang[AIM_UPPER_ARM], cur, spineAng);
-            aim->ang[AIM_UPPER_ARM].vz = -0x155;
-            AnimRotMatrix(&aim->ang[AIM_UPPER_ARM], &m);
+            ANGLE_ADD(aim->aimAngle[AIM_UPPER_ARM], cur, spineAng);
+            aim->aimAngle[AIM_UPPER_ARM].vz = -0x155;
+            AnimRotMatrix(&aim->aimAngle[AIM_UPPER_ARM], &m);
             AnimMatrixToArm(&m);
             EGSFrameSetRotationMatrix(upperArm, NULL, &m);
             AnimMatrixFromArm(&m);
@@ -777,7 +770,7 @@ void iAnimateAimTrack(AnimSlot *slot) {
 
                 AnimUse(&cur);
                 AnimUse(&want);
-                ANGLE_SUB(cur, aim->ang[AIM_FOREARM], armAng);
+                ANGLE_SUB(cur, aim->aimAngle[AIM_FOREARM], armAng);
                 ANGLE_SUB(want, targetAng, armAng);
                 {
                 VECTOR pos;
@@ -805,9 +798,9 @@ void iAnimateAimTrack(AnimSlot *slot) {
                 cur.vx += step.vx;
                 cur.vy += step.vy;
                 cur.vz += step.vz;
-                ANGLE_ADD(aim->ang[AIM_FOREARM], cur, armAng);
-                aim->ang[AIM_FOREARM].vz = -0x2AA;
-                AnimRotMatrix(&aim->ang[AIM_FOREARM], &m);
+                ANGLE_ADD(aim->aimAngle[AIM_FOREARM], cur, armAng);
+                aim->aimAngle[AIM_FOREARM].vz = -0x2AA;
+                AnimRotMatrix(&aim->aimAngle[AIM_FOREARM], &m);
                 {
                     VECTOR x, y, z;
                     GET_COLUMNS(&m, x, y, z);
@@ -829,7 +822,7 @@ void iAnimateAimTrack(AnimSlot *slot) {
                 {
                     VECTOR handAng;
 
-                    handAng = aim->ang[AIM_FOREARM];
+                    handAng = aim->aimAngle[AIM_FOREARM];
                     handAng.vz = -0x400;
                     AnimRotMatrix(&handAng, &m);
                     {
@@ -856,10 +849,10 @@ void iAnimateAimTrack(AnimSlot *slot) {
             s32 dist;
 
             /* two-handed weapon: the hand bone leads, the wrist follows */
-            aim->tick[2] = gSystemTick;
+            aim->aimTick[2] = gSystemTick;
             EGSFrameUpdateNode(hand);
             AIM_ANGLES(hand, bonePos, toTarget, targetAng, target);
-            ANGLE_SUB(cur, aim->ang[AIM_UPPER_ARM], rootAng);
+            ANGLE_SUB(cur, aim->aimAngle[AIM_UPPER_ARM], rootAng);
             ANGLE_SUB(want, targetAng, rootAng);
             if (want.vy < 0 && spineAim.vy > 0x71) {
                 want.vy += 0x1000;
@@ -882,9 +875,9 @@ void iAnimateAimTrack(AnimSlot *slot) {
             cur.vx += step.vx;
             cur.vy += step.vy;
             cur.vz += step.vz;
-            ANGLE_ADD(aim->ang[AIM_UPPER_ARM], cur, rootAng);
-            aim->ang[AIM_UPPER_ARM].vz = -0x400;
-            AnimRotMatrix(&aim->ang[AIM_UPPER_ARM], &m);
+            ANGLE_ADD(aim->aimAngle[AIM_UPPER_ARM], cur, rootAng);
+            aim->aimAngle[AIM_UPPER_ARM].vz = -0x400;
+            AnimRotMatrix(&aim->aimAngle[AIM_UPPER_ARM], &m);
             {
                 VECTOR x, y, z;
                 GET_COLUMNS(&m, x, y, z);

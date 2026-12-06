@@ -9,7 +9,21 @@ static const char mEmptyString[] = "";
 #include "npc.h"
 #include "particle.h"
 #include "sound.h"
+#include "cobj.h"
+#include "damage.h"
+#include "egsanim.h"
 #include "egsdisp.h"
+#include "egsframe.h"
+#include "egsgeom.h"
+#include "egsmath.h"
+#include "init.h"
+#include "los.h"
+#include "movement.h"
+#include "sprite.h"
+#include "target.h"
+#include "pickup.h"
+#include "save.h"
+#include "object.h"
 
 /*
  * CHOPPER: Lian's escape is blocked until the radar tracking computer is disabled; after
@@ -103,39 +117,6 @@ typedef struct ChopperGobj {
 /* gameObjectsInfo[id], with the scaled index added first */
 #define OBJ_INFO_AT(id) ((GameObjectInfo *)((id) * sizeof(GameObjectInfo) + (u32)gameObjectsInfo))
 
-/* Line of sight request for _LOSPoint2Point (LOSRequest in los.c) */
-typedef struct LOSQuery {
-    /* 0x00 */ VECTOR *from;
-    /* 0x04 */ VECTOR *to;
-    /* 0x08 */ ChopperGobj *fromObj;
-    /* 0x0C */ ChopperGobj *toObj;
-    /* 0x10 */ VECTOR *dir;
-    /* 0x14 */ void *angles;
-    /* 0x18 */ s32 distance;
-    /* 0x1C */ u8 *noHit;
-    /* 0x20 */ VECTOR *hitPos;
-    /* 0x24 */ VECTOR *hitNormal;
-    /* 0x28 */ void *hitInfo;
-    /* 0x2C */ u8 *windowHit;
-    /* 0x30 */ void *windowInfo;
-} LOSQuery;
-
-/* What the last line of sight test hit (LOSHit in cobj.c) */
-typedef struct LOSBlockerObj {
-    /* 0x00 */ u8 unk00[0x14];
-    /* 0x14 */ u16 id; /* gameObjectsInfo index in the low 10 bits */
-} LOSBlockerObj;
-typedef struct LOSBlockerFace {
-    /* 0x00 */ s16 unk00;
-    /* 0x02 */ s16 material;
-} LOSBlockerFace;
-typedef struct LOSBlocker {
-    /* 0x00 */ u8 unk00[8];
-    /* 0x08 */ s32 type; /* 0: terrain, 1: game object, 2: window */
-    /* 0x0C */ u8 unk0C[0x3C];
-    /* 0x48 */ LOSBlockerObj *owner;
-    /* 0x4C */ LOSBlockerFace *face;
-} LOSBlocker;
 
 typedef struct SVec3 {
     s16 vx, vy, vz;
@@ -247,62 +228,17 @@ static s32 mUnused;              /* never referenced, but the original .bss has 
  * cse reuses a register holding &mSpotPos (ChopperFly) and the code changes; the original
  * shape of those two accesses is not found yet.
  */
-extern s32 mSpotPosX, mSpotPosY;
+extern s32 mSpotPosX;
+extern s32 mSpotPosY;
 VECTOR chopperPos; /* common: psylink lays it out after the .bss */
 
 /* main.exe */
-extern s32 gExeTick;
-extern VECTOR gExploDir;
 
-extern LOSBlocker *losBlocker;
 
 int rand(void);
-void MovementGobjLookAtPoint(ChopperGobj *gobj, VECTOR *point, s32 arg2);
-void GTEMath_VectorNormal(VECTOR *in, VECTOR *out);
-void EGSDisplayFlashlightInit(EGSFlashlight *light);
-void EGSDisplayFlashlightParams(EGSFlashlight *light, s32 range, s32 width, s32 shift);
-void EGSDisplayFlashlightFrame(EGSFlashlight *light, EGSFrame *frame, s32 headFlag);
-void EGSDisplayFlashlightOn(EGSFlashlight *light);
-void EGSDisplayFlashlightOff(EGSFlashlight *light);
-void EGSDisplayInitTextureAnimation(void *dest, void *frames, s32 count, s32 delay, s32 frame);
-void CobjAddBulletCollisionBoxGobj(ChopperGobj *gobj, s32 arg1, s32 arg2, s32 arg3);
-void CobjRemoveBulletCollisionBoxGobj(ChopperGobj *gobj);
-void SysExeTickQueueTimer(void (*callback)(s32), s32 ticks, s32 arg);
-void NPCEnableGenerator(s32 id);
-void LevelCreateGOBJ(s32 id, s32 hmd); /* init.ovl */
-void LevelGetPathInfo(s32 id, void *info, s32 *arg2);
-void TargetInitGobj(ChopperGobj *gobj, TargetInfo *target, s32 arg2, s32 arg3);
-void MovementGobjInit(ChopperGobj *gobj, s32 arg1, VECTOR *pos, VECTOR *dir, s32 arg4);
-void MovementAddGobj(ChopperGobj *gobj);
-void ParticleSmoke(s32 id, VECTOR *pos, VECTOR *dir, s32 scale, s32 arg4);
-void ParticleExplosion(s32 id, VECTOR *pos, VECTOR *dir, s32 scale, s32 arg4);
-void DamageGOBJ(s16 from, s16 by, s16 id, s16 amount, s16 type);
-void EGSGeometryINT_GetDistancePointToPoint(VECTOR *a, VECTOR *b, s32 *dist);
-void EGSGeometryFIX_VectorGetAngleFromXZPlane(VECTOR *dir, s32 *angles);
 s32 ratan2(s32 y, s32 x);
-s32 EGSMathFIXMul(s32 a, s32 b);
-void WeaponReplace(ChopperGobj *gobj);
 void EGSFrameUpdateHierarchy(EGSFrame *frame);
-void SysSetSongVolPan(s32 arg0, s32 song, ChopperGobj *gobj, s32 vol, s32 pan);
-void LevelDoEOL(s32 arg0);
 void *memset(void *, int, unsigned int);
-void EGSGeometry_IsIntersectXZPoint2UnrotBox(VECTOR *p, VECTOR *box, s32 arg2, u8 *inside);
-void EGSGeometryINT_GetXZDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
-void EGSGeometry_VectorRotateYXZ(VECTOR *in, VECTOR *angles, VECTOR *out);
-void EGSGeometry_AngleToVectorYX(VECTOR *angles, VECTOR *out);
-void _LOSPoint2Point(LOSQuery *q);
-void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
-void EGSGeometry_GetFuzzyXZDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
-void ParticleGunFlash(s32 id, VECTOR *pos);
-void EGSAnimGunFlash(EGSAnim *anim, s32 arg1);
-s32 WeaponGetDeathAction(s32 weapon);
-s32 BulletTextureGet(s32 weapon);
-void EGSDisplayRegisterDamage(VECTOR *pos, VECTOR *normal, VECTOR *dir, s32 tex, s32 arg4);
-void DamageTerrain(s32 id, VECTOR *pos, VECTOR *normal, VECTOR *dir, s32 weapon);
-void WeaponSubRound(ChopperGobj *gobj);
-void EGSFrameSetRotationParentYXZ(EGSFrame *frame, VECTOR *rot);
-void EGSMath_VectorScaleDownByPowerOf2(VECTOR *in, s32 shift, VECTOR *out);
-void EGSFrameLookAtPoint(EGSFrame *frame, s32 arg1, VECTOR *point, s32 arg3);
 
 /* gPlayerOffset read as a halfword */
 #define PLAYER_ID (*(s16 *)&gPlayerOffset)
@@ -406,6 +342,8 @@ static u8 ChopperSpotHasTroops(s32 id) {
     NPCDisableGenerator(refId);
     return ret;
 }
+
+void LevelGetPathInfo(s32 id, void *info, s32 *arg2);
 
 /* Chopper object init (message 2). */
 static void ChopperObjInit(s32 id) {
@@ -1148,7 +1086,7 @@ void ChopperTargeting(s32 *mode, u8 *active) {
     VECTOR aim;
     VECTOR hitPos;
     VECTOR playerPos;
-    LOSQuery los;
+    LOSRequest los;
     u8 clear;
     s32 distPlayer;
     s32 distTarget;
@@ -1190,7 +1128,7 @@ void ChopperTargeting(s32 *mode, u8 *active) {
         }
         los.from = &mGunPos;
         los.to = &aim;
-        los.fromObj = mChopper;
+        los.fromObj = (Gobj *)mChopper;
         los.toObj = 0;
         los.noHit = &clear;
         los.hitPos = &hitPos;
@@ -1200,18 +1138,18 @@ void ChopperTargeting(s32 *mode, u8 *active) {
         los.windowInfo = 0;
         _LOSPoint2Point(&los);
         {
-            LOSBlocker *blk = losBlocker;
+            LOSHit *blk = losBlocker;
 
             tgt->flags = (tgt->flags & ~2) | ((clear & 1) << 1);
             tgt->targetPos = hitPos;
             if (blk != NULL) {
                 if (blk->type == 1) {
-                    hitId = blk->owner->id & 0x3FF;
+                    hitId = blk->owner->owner & EGS_ANIM_OWNER_INDEX;
                 } else {
                     hitId = -1;
                 }
                 {
-                    s32 m = losBlocker->face->material;
+                    s32 m = losBlocker->u.face->hdr.half.material;
                     tgt->dmgFX = m & 0x3F;
                 }
             }
@@ -1445,6 +1383,8 @@ void iChopperLevelInit(void) {
     }
     gDefaultLevelDmgFX = 3;
 }
+
+void LevelDoEOL(s32 arg0);
 
 /* Message handler for the chopper object. */
 void CHOPPERObjDispatch(SysMsg *msg) {

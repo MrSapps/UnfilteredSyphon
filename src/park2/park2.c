@@ -14,6 +14,19 @@ static const char mEmptyString[] = "";
 #include "gamecam.h"
 #include "weapon.h"
 #include "sound.h"
+#include "animate.h"
+#include "cas.h"
+#include "damage.h"
+#include "egsgeom.h"
+#include "egshog.h"
+#include "init.h"
+#include "movement.h"
+#include "particle.h"
+#include "player.h"
+#include "egsdebug.h"
+#include "egsmem.h"
+#include "pickup.h"
+#include "save.h"
 #include "egstex.h"
 #include "sprite.h"
 
@@ -63,12 +76,6 @@ enum {
 /* The texture group the jet uses (gMultiTextures[]: the explosion frames) */
 #define TEX_GROUP_EXPLOSION 2
 
-/* SysSoundPlayRandXA table: plays a random track not yet used. */
-typedef struct XARandTable {
-    /* 0x00 */ u32 used; /* bit per track */
-    /* 0x04 */ s16 tracks[32]; /* -1 terminated */
-} XARandTable;
-
 #define MOVE(gobj) ((MoveInfo *)(gobj)->move)
 
 
@@ -110,43 +117,13 @@ typedef struct FlamePoly {
     /* 0x2E */ u16 pad3;
 } FlamePoly; /* size 0x30 */
 
-extern u8 gPlayerOnFireFlag;
-extern s32 gPlayerNumConsecutiveHits;
 
-void SysSoundPlayRandXA(XARandTable *table);
-s32 LevelDoEOL(s32 arg0);
-s32 EGSHogOpen(char *path, s32 arg1, s32 *hog);
-void EGSHogGetBlockByName(s32 hog, char *name, s32 *dst);
-void CASInit(s16 id, CASAnimSet *sets, CASAction *actions, s32 maxRequests);
-void CASReset(s16 id);
-void InitAnimStruct(CASAction *actions, s32 count); /* init.ovl */
-void LevelCreateGOBJ(s16 id, s32 *hmdBlocks);      /* init.ovl */
-void EGSDisplaySetupTransformWorldToScreen(s32 display);
+
+
+extern u8 gPlayerOnFireFlag;
+
 void EGSDisplayTransformWorldToScreen(VECTOR *in, VECTOR *out);
-void EGSGeometry_VectorReflectAboutUnitNormal(VECTOR *v, VECTOR *normal, VECTOR *out);
-void EGSGeometry_GetFuzzyXZDistancePoint2Point(void *a, VECTOR *b, s32 *dist);
-void EGSDisplayPointSourceParams(PointSource *ps, s32 radius, s32 color);
-void EGSDisplayAddPoly(s32 display, void *poly);
-void WeaponGetTip(GameObjectRuntime *obj, VECTOR *tip);
-void AnimateGobjRequestAim(GameObjectRuntime *obj, VECTOR *at, s32 arg2, s32 arg3);
 void EGSDisplayBuildPoly4FT(void *poly, s32 arg1, s32 arg2, s32 arg3, s32 arg4, s32 arg5, EGSTexture *tex, s32 arg7);
-void EGSDisplayDeletePoly(s32 display, void *poly);
-void EGSFrameCreate(EGSFrame **frame);
-void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR *pos);
-void EGSDisplayPointSourceInit(PointSource *ps);
-void EGSDisplayPointSourceFrame(PointSource *ps, EGSFrame *frame);
-void EGSDisplayPointSourceOn();
-void EGSDisplayPointSourceOff(PointSource *ps);
-void ParticleFireFade(s16 handle);
-void ParticleFireShow(s16 handle, VECTOR *pos, s32 arg2, s32 arg3);
-void NPCDoAction(GameObjectRuntime *rt);
-void NPCDoDamage(GameObjectRuntime *rt);
-void NPCActivate(u16 id);
-void NPCDeactivate(s32 id);
-void NPCGobjInit(GameObjectRuntime *rt);
-void EGSDisplayHMDCache(EGSAnim *anim, s32 arg1);
-void LevelGetGameObjectMatrix(s16 id, MATRIX *mat);
-void DamageDeathCAS(), DamageGobjCAS(), MovementGobjMoveCAS();
 
 static void Park2DamagedCallback(s16 id, s16 by);
 static s32 HansUpdateFlameBurst(void);
@@ -154,8 +131,8 @@ static void FlamethrowerInit(void);
 static void FlamethrowerUpdate(void);
 static s32 FlamethrowerFire(VECTOR *target);
 static void FlamethrowerJetLanded(s32 seg, VECTOR *pos, s32 display);
-static void Park2DestroyedCallback(s16 id, s16 by, s32 arg2, s32 arg3);
-static void Park2WeaponFiredCallback(s32 by, s16 weapon, s32 arg2, s32 arg3);
+static void Park2DestroyedCallback(s16 id, s16 by);
+static void Park2WeaponFiredCallback(s16 by, s16 weapon);
 static void HansAnimInit(void);
 
 /* First .rdata word of every level overlay; being 0 it doubles as "". */
@@ -327,8 +304,9 @@ static void Park2DamagedCallback(s16 id, s16 by) {
     }
 }
 
-/* arg3 is not passed by the caller: ObjectBombDeath gets $a3 unchanged. */
-static void Park2DestroyedCallback(s16 id, s16 by, s32 arg2, s32 arg3) {
+s32 LevelDoEOL(s32 arg0);
+
+static void Park2DestroyedCallback(s16 id, s16 by) {
     int type;
 
     if (id == gPlayerOffset) {
@@ -340,7 +318,7 @@ static void Park2DestroyedCallback(s16 id, s16 by, s32 arg2, s32 arg3) {
         if (type == GOBJ_TYPE_BOMB) {
             if (!gMissionFailed) {
                 mBombDestroyed = 1;
-                ObjectBombDeath(PARAM_NO_GRENADES, XA_BOMB_DETONATED, FAILED_PARAM, arg3);
+                ObjectBombDeath(PARAM_NO_GRENADES, XA_BOMB_DETONATED, FAILED_PARAM);
             }
         } else if (type == TYPE_HANS) {
             if (!gMissionFailed && SysSoundIsXAPlaying()) {
@@ -361,9 +339,9 @@ static void Park2DestroyedCallback(s16 id, s16 by, s32 arg2, s32 arg3) {
 }
 
 /* Any grenade fired blows the bomb. */
-static void Park2WeaponFiredCallback(s32 by, s16 weapon, s32 arg2, s32 arg3) {
+static void Park2WeaponFiredCallback(s16 by, s16 weapon) {
     if (!gMissionFailed && (weapon == WEAPON_GRENADE || weapon == WEAPON_M79)) {
-        ObjectBombDeath(PARAM_NO_GRENADES, XA_BOMB_DETONATED, FAILED_PARAM, arg3);
+        ObjectBombDeath(PARAM_NO_GRENADES, XA_BOMB_DETONATED, FAILED_PARAM);
     }
 }
 
@@ -385,7 +363,7 @@ void iPark2Init(void) {
         }
     }
     DamageSetDamagedCallback(Park2DamagedCallback);
-    DamageSetDestroyedCallback((void (*)(s16, s16))Park2DestroyedCallback);
+    DamageSetDestroyedCallback(Park2DestroyedCallback);
     WeaponSetWeaponFiredCallback(Park2WeaponFiredCallback);
     for (j = 0; j < gLevelGameObjCount; j++) {
         if (GOBJ_TYPE(j) == TYPE_42) {
@@ -635,6 +613,8 @@ static void FlamethrowerJetLanded(s32 seg, VECTOR *pos, s32 display) {
 
 /* 12-bit fixed point to integer, rounding toward zero */
 #define FIX12(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
+
+void EGSDisplayPointSourceParams(PointSource *ps, s32 radius, s32 color);
 
 /* Move the flamethrower jet segments, rebuild their polygons, set the player on fire. */
 static void FlamethrowerUpdate(void) {

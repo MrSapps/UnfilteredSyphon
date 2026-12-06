@@ -3,17 +3,12 @@
 #include "egsfile.h"
 #include "main.h"
 #include "egsdev.h"
+#include "egsdisp.h"
+#include "system.h"
+#include "egsdebug.h"
 
 #define CALLBACK_FREE 0xCACACACA
 #define CALLBACK_COUNT 5
-
-/* Periodic vsync callback, run from ServiceCallbacks (VSync IRQ). */
-typedef struct Callback {
-    /* 0x0 */ void (*func)(struct Callback *);
-    /* 0x4 */ s32 period; /* CALLBACK_FREE when the slot is unused */
-    /* 0x8 */ s32 counter;
-    /* 0xC */ struct Callback *next;
-} Callback;
 
 typedef struct EGSRect {
     s16 x, y, w, h;
@@ -86,8 +81,6 @@ static EmergencySprite mCrashSprite = { /* hex digit sprite */
 };
 
 /* commons and other TUs' data */
-extern int gSystemState;
-extern u8 gSysHaltState;
 extern Callback gCallbackArray[CALLBACK_COUNT];
 extern s32 GsDRAWENV;
 
@@ -102,7 +95,6 @@ void GsDefDispBuff(s32 x0, s32 y0, s32 x1, s32 y1);
 void GsInit3D(void);
 void VSync(s32 mode);
 void ClearImage(EGSRect *rect, u8 r, u8 g, u8 b);
-void EGSDisplayDraw(void);
 
 void DrawPrim(void *p);
 s32 EGSDeviceGraphicsReInit(s32 w, s32 h, u32 mode);

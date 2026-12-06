@@ -5,6 +5,14 @@
 #include "gobj.h"
 #include "cas.h"
 #include "playcas.h"
+#include "collision.h"
+#include "damage.h"
+#include "gamecam.h"
+#include "movement.h"
+#include "player.h"
+#include "sound.h"
+#include "target.h"
+#include "weapon.h"
 
 /*
  * playcas.c's .data (docs/data_layout.md): the player's CAS collision boxes,
@@ -12,15 +20,6 @@
  * CASAnimSet table) pointing at them.
  */
 void NPCActionDoneCAS(s16 id, s32 action);
-void CollisionGobjReleaseModeGrabCAS(), DamageDeathCAS(), DamageGobjCAS();
-void GameCamDeathViewCASAnimCB(), MovementGobjCrouchCAS(), MovementGobjJumpCAS();
-void MovementGobjMoveCAS(), NPCRegPCSound(), PlayerCameraModeCAS();
-void PlayerChangeSniperWpnCAS(), PlayerChangeWpnCAS(), PlayerClimbDownCAS();
-void PlayerEdgeGrabCASAnimCB(), PlayerFootCASAnimCB(), PlayerGrenadeCASAnimCB();
-void PlayerJumpCASAnimCB(), PlayerLandCASAnimCB(), PlayerLeftFootCASAnimCB();
-void PlayerOpenDoorCASAnimCB(), PlayerReloadCAS(), PlayerRightFootCASAnimCB();
-void PlayerShootCASAnimCB(), PlayerUseCAS(), SoundPlayXACASAnimCB(), TargetAcquireCAS();
-void TargetAcquireNoneCAS(), TargetAimCAS(), TargetSetCAS(), WeaponPlayReloadSndCASAnimCB();
 extern CASSequence seq_auto_target[];
 extern CASSequence seq_target_cycle[];
 extern CASSequence seq_stand[];
@@ -1276,8 +1275,6 @@ CASAnimSet gActionInfo[99] = {
 };
 
 extern u8 gCASAnimInfo[];
-void CASInit(s16 id, void *actions, void *anims, s32 count);
-void CASReset(s16 id);
 
 void PlayerCASInit(Gobj *gobj, s32 mode) {
     if (gobj->cas == NULL) {

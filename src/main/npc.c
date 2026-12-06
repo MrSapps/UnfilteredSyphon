@@ -18,6 +18,22 @@
 #include "egsdisp.h"
 #include "camera.h"
 #include "gamecam.h"
+#include "animate.h"
+#include "chopper.h"
+#include "cobj.h"
+#include "collision.h"
+#include "damage.h"
+#include "egsanim.h"
+#include "egsframe.h"
+#include "egsgeom.h"
+#include "egsmath.h"
+#include "init.h"
+#include "los.h"
+#include "physics.h"
+#include "playcas.h"
+#include "egsdebug.h"
+#include "egsmem.h"
+#include "object.h"
 
 /* Path point (LevelGetPathInfo), 0xC bytes. */
 typedef struct PathPoint {
@@ -44,24 +60,6 @@ typedef struct PointAction {
     /* 0x4 */ void (*func)(Gobj *obj);
     /* 0x8 */ s32 unused; /* always 0 */
 } PointAction;
-
-/* Line of sight hit (cobj.c LOSHit) */
-typedef struct LOSHitOwner {
-    /* 0x00 */ u8 unk00[0x14];
-    /* 0x14 */ u16 id; /* gameObjectsInfo index in the low 10 bits */
-} LOSHitOwner;
-
-typedef struct LOSHit {
-    /* 0x00 */ s32 unk00;
-    /* 0x04 */ u32 z;
-    /* 0x08 */ s32 type; /* 0: terrain, 1: game object, 2: window */
-    /* 0x0C */ void *box;
-    /* 0x10 */ VECTOR normal;
-    /* 0x20 */ VECTOR point;
-    /* 0x30 */ u8 unk30[0x18];
-    /* 0x48 */ LOSHitOwner *owner;
-    /* 0x4C */ s32 *face; /* bits 16-21: surface damage fx */
-} LOSHit;
 
 #define NPC_SLOTS 6
 
@@ -153,14 +151,12 @@ typedef struct NPCGenBits {
     u16 perm : 1;
 } NPCGenBits;
 
-extern void *gTerrSector; /* 0x3C bytes per sector */
 extern s16 gGabeSector;
 extern NPCGenActivation *generatorActivationList;
 
 static inline void *TerrGetSector(s32 id) {
     return (id < gTerrSectorCount && id >= 0) ? (u8 *)gTerrSector + id * 0x3C : NULL;
 }
-extern LevelData *gLevData;
 extern u8 gPlayerOnFireFlag;
 
 /* Point action script step, 0x14 bytes */
@@ -179,14 +175,12 @@ extern NPCScriptStep strafeOutStrafeBack[];
 extern NPCScriptStep grenade[];
 extern NPCScriptStep flipSwitch[];
 extern NPCScriptStep openDoor[];
-extern s32 gPlayerFlashlight;
 
 /* Weapon an NPC carries, 0 for none (GameObjectInfo+0x24); f is a scratch s32 */
 #define NPC_WEAPON(id, f)                                                              \
     (GOBJ_INFO_WEAPON(&gameObjectsInfo[id]) != 0                                          \
          ? GOBJ_INFO_WEAPON(&gameObjectsInfo[id])                                         \
          : ((f = GOBJ_INFO_WORD(&gameObjectsInfo[id]) & GOBJ_INFO_WEAPON_KIND) != GOBJ_INFO_GRENADES ? (f == GOBJ_INFO_GAS_GRENADES ? 20 : 0) : 19))
-extern VECTOR chopperPos; /* chopper.ovl common */
 
 /* What a generated NPC was made from (genData[id - first generator NPC]) */
 typedef struct NPCGenRecord {
@@ -197,8 +191,6 @@ typedef struct NPCGenRecord {
 extern NPCGenRecord genData[];
 
 extern u8 gNPCLevelAlertFlag;
-extern LOSHit *losHitsSorted[];
-extern u32 losSortedCount;
 
 extern s32 npcList[NPC_SLOTS]; /* object id per slot, -1 when free */
 extern VECTOR grenadePos;
@@ -209,15 +201,11 @@ s32 npcRequestKneel(Gobj *obj);
 s32 npcRequestKneelRelease(Gobj *obj);
 void doShootingLogic(Gobj *obj, s32 arg1);
 void NPCInitSlot(Gobj *obj, s32 slot);
-void *NPCCombatModeCallback(void (*cb)());
 void *NPCSetInteractEnteredRangeCallback(void (*cb)());
 void *NPCSetInteractExitedRangeCallback(void (*cb)());
 void *NPCSetInteractOtherCallback(void (*cb)());
-void GTEMath_VectorNormal(VECTOR *in, VECTOR *out);
-void NPCSetAwarenessLevel(Gobj *obj, s32 level, s32 arg2, s32 arg3);
 void NPCSoundFromPC(s32 kind, s32 radius);
 void NPCSound(s32 kind, VECTOR *pos, s32 radius, s32 id);
-void ParticleNPCFireHide(s16 id);
 s32 NPCPointIQ(); /* (Gobj *obj, PathPoint *path), some callers leave out the path */
 void NPCKneel(Gobj *obj);
 void NPCStand(Gobj *obj);
@@ -227,15 +215,8 @@ s32 getPointActionLink(PathPoint *points, Gobj *obj);
 s32 NPCGetGrenadeLink(Gobj *obj);
 s32 rcos(s32 a);
 s32 rsin(s32 a);
-void MovementGobjRegisterCharacterMovement(Gobj *obj, VECTOR *dir, s32 mode);
-void ParticleBreath(s16 id);
-void EGSGeometryFIX_VectorGetAngleFromXZPlane(VECTOR *dir, VECTOR *angles);
 s32 ratan2(s32 y, s32 x);
 int rand(void);
-void GSActivateGameObject(Gobj *obj, void *camera, s32 arg2);
-void GSDeactivateGameObject(Gobj *obj, void *display, void *sniperDisplay);
-void SysExeTickQueueTimer(void (*fn)(), s32 ticks, void *arg);
-void EGSGeometry_GetFuzzyXZDistancePoint2Point(VECTOR *a, VECTOR *b, u32 *dist);
 void NPCHazmatKill(s32 id, s32 by);
 u8 NPCGetMoveMode(Gobj *obj);
 
@@ -363,64 +344,24 @@ u8 bone[4][4] = { { 11, 9, 11, 13 }, { 5, 3, 5, 13 }, { 12, 10, 12, 14 }, { 6, 4
         }                                                                                  \
     }
 void doPointAction(Gobj *obj, s32 kind);
-u8 GameSysIsTime(s16 tick, s32 period);
-void WeaponSubRound(Gobj *obj);
-void WeaponDoFiredCallback(s16 id, s32 weapon);
-s32 TargetShoot(Gobj *obj, s32 arg1, s32 arg2);
-void EGSAnimGunFlash2(EGSAnim *anim, s32 arg1, s32 arg2);
-void DamageGOBJ(s16 by, s16 from, s16 id, s16 amount, s32 type);
 void NPCIQ(Gobj *obj);
 void NPCDeadContactTheLiving(Gobj *dead);
-void NPCDropPickupStuff(s32 id);
 s32 NPCViewConeCheck(Gobj *obj);
 extern s32 gActivationDistance;
-void LevelGetGameObjectMatrix(s16 id, MATRIX *m);
-void EGSFrameSetMatrix(EGSFrame *frame, s32 arg1, MATRIX *m);
-void NPCDoAction(Gobj *obj);
-void NPCDoDamage(Gobj *obj);
-void NPCActivate(s32 id);
 void NPCRestore(s32 id, u8 awareness, s32 flags, u8 point);
 extern void (*gObjectInteractionCallback)();
-void AnimateGobjRequestAim(Gobj *obj, VECTOR *pos, s32 arg2, s32 arg3);
 s32 NPCPickHostageTarget(s32 id, s32 release);
-void TargetInitGobj(Gobj *obj, TargetInfo *target, s32 kind, u8 level);
-void TargetAcquire(Gobj *obj, s32 arg1);
-s32 TargetViewConeCheck(s16 id, VECTOR *from, VECTOR *dir, s32 range, s32 cone, VECTOR *eye);
 void NPCListAdd(Gobj *obj);
-void MovementAddGobj(Gobj *obj);
-void CobjAddBulletCollisionBoxGobj(Gobj *obj, s32 arg1, s32 arg2, s32 arg3);
-void CobjAddCollisionBoxGobj(Gobj *obj, s32 arg1, s32 arg2, s32 arg3, s32 arg4);
-void WeaponReplace(Gobj *obj);
 s32 NPCGenerate(s32 genIdx);
-void EGSAnimHMDLinkModel(EGSAnim *anim, s32 model);
-void NPCGobjInit(Gobj *obj);
-void MovementGobjInit(Gobj *obj, s32 arg1, s32 arg2, s32 arg3, s32 arg4);
-void MovementGobjInitCAS(Gobj *obj, s32 arg1, s32 arg2, s32 arg3, s32 arg4, s32 arg5, s32 arg6);
-void PhysicsGobjBasicInit(Gobj *obj, s32 arg1, s32 arg2);
-void CollisionGobjBasicInit(Gobj *obj, u32 flags, s32 arg2, s32 arg3, s32 arg4, s32 arg5);
-u8 EGSDisplayHMDInActiveSector(EGSAnim *anim);
-void NPCSoundGobj(s32 kind, s32 id, VECTOR *pos, s32 radius);
-void NPCDropGun(s32 id);
-void NPCPutFireOnNPCShow(s32 id);
 void NPCPutFireOnNPCHide(s32 id);
-void ParticleNPCFireFade(s16 id);
-s32 ParticleNPCFireMove(s16 id, VECTOR *pos, s32 arg2);
 s32 NPCCreateGenerator(NPCGenerator *gen, s32 id, s32 path, u32 variant);
-s32 EGSDisplayGetFuzzyFoggedOutDistance();
-void EGSDisplayTransformWorldPointToScreen(VECTOR *in, void *camera, VECTOR *out);
 s32 NPCFindGobjIDForGenerator(void);
 s32 NPCFindGeneratorPath(s32 idx);
-void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR *pos);
 void EGSFrameUpdateHierarchy(EGSFrame *frame);
-void EGSDisplayHMDCache(EGSAnim *anim, s32 arg1);
-void MovementRemoveGobj(Gobj *obj);
-void CobjRemoveBulletCollisionBoxGobj(Gobj *obj);
-void CobjRemoveCollisionBoxGobj(Gobj *obj);
 void NPCSetLOSFirstSeen(Gobj *obj, s32 seen, s32 unused);
 void NPCListDelete(Gobj *obj);
 void npcHostageSetActivation(Gobj *obj, s32 activate);
 void NPCGetNumActive(void);
-void PickupAddUseMsg(s16 id, s32 arg1);
 void NPCIQEveryFrame(Gobj *obj);
 void NPCAimAll(Gobj *obj);
 void NPCInteractRangeCheck(Gobj *obj);
@@ -430,13 +371,6 @@ void NPCPlayRandXA(Gobj *obj, s32 kind);
 void NPCTryToDeactivate(s32 force, s32 unused1, s32 unused2);
 void NPCDamaged(s32 id, s32 by);
 void NPCTakeShot(Gobj *obj, s32 arg1);
-void ParticleNPCFireShow(s16 id, VECTOR *pos, s32 size);
-void InterfaceRemoveNPC(s16 id);
-void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
-void LevelCreateGOBJ(s16 id, void *anims); /* init.ovl */
-void PlayerCASInit(Gobj *obj, s32 arg1);
-void WeaponDrop(Gobj *obj, s32 arg1);
-s32 LevelGetPathInfo(s32 id, s32 *start, PathPoint **path);
 
 /*
  * Walk the active NPCs:
@@ -943,6 +877,7 @@ void NPCRegPCSound(s16 id) {
     }
 }
 
+s32 LevelGetPathInfo(s32 id, s32 *start, PathPoint **path);
 void NPCGobjInit(Gobj *obj) {
     NPC *npc = (obj)->npc;
     VECTOR pos;
@@ -1068,6 +1003,7 @@ void NPCGobjInit(Gobj *obj) {
     }
 }
 
+void ParticleNPCFireShow(s16 id, VECTOR *pos, s32 size);
 void NPCPutFireOnNPCShow(s32 id) {
     VECTOR pos;
     s32 size;
@@ -1093,6 +1029,7 @@ void NPCPutFireOnNPCShow(s32 id) {
     }
 }
 
+void ParticleNPCFireHide(s16 id);
 void NPCPutFireOnNPCHide(s32 id) {
     s32 i;
     Gobj *obj = gameObjectsInfo[id].runtime;
@@ -1105,6 +1042,8 @@ void NPCPutFireOnNPCHide(s32 id) {
     }
 }
 
+void ParticleNPCFireFade(s16 id);
+s32 ParticleNPCFireMove(s16 id, VECTOR *pos, s32 arg2);
 void NPCPutFireOnNPCMove(s32 id) {
     Gobj *obj = gameObjectsInfo[id].runtime;
     s32 done = 0;
@@ -1533,7 +1472,7 @@ s32 NPCViewConeCheck(Gobj *obj) {
     TargetAcquire(obj, 0);
     dist = npc->pcDist;
     if ((dist < npcVisibilityDistance - 0xA0 || ((npc->flags & 1) && obj->target->targetId != gPlayerOffset))
-        && (obj->target->targetId != gPlayerOffset || !gPlayerFlashlight || dist >= 0xA00
+        && (obj->target->targetId != gPlayerOffset || gPlayerFlashlight.node == NULL || dist >= 0xA00
             || (seen = 1, !(obj->target->flags & 2)))) {
         cone = 0x400;
         if (npc->awareness == NPC_AWARE_NONE) {
@@ -2299,6 +2238,7 @@ void initPointAction(PathPoint *path, Gobj *obj, s32 kind) {
     }
 }
 
+u8 EGSDisplayHMDInActiveSector(EGSAnim *anim);
 void NPCRandomActions(Gobj *obj) {
     NPC *npc = (obj)->npc;
     u8 count;
@@ -2879,7 +2819,7 @@ s32 NPCCreateGenerator(NPCGenerator *gen, s32 id, s32 path, u32 variant) {
     s32 flags;
     GameObjectHealth *health;
     u16 hp;
-    void *sniper;
+    EGSCamera *sniper;
 
     info->pathStart = 99;
     info->path = p;
@@ -2938,7 +2878,7 @@ s32 NPCCreateGenerator(NPCGenerator *gen, s32 id, s32 path, u32 variant) {
         sniper = gSniperCam.display;
     }
     obj->flags23 &= ~GOBJ_FLAG23_DISABLED;
-    GSActivateGameObject(obj, gCamera->display, (s32)sniper);
+    GSActivateGameObject(obj, gCamera->display, sniper);
     return 1;
 }
 
@@ -3099,8 +3039,8 @@ s32 NPCCheckGenerators(void) {
 }
 
 void NPCDeactivateGenerated(Gobj *obj) {
-    void *disp;
-    void *sniperDisp = NULL;
+    EGSCamera *disp;
+    EGSCamera *sniperDisp = NULL;
 
     CameraGetDisplay(gCamera, &disp);
     if (gSniperMode && (gCurrentWeapon == WEAPON_NIGHTVISION_RIFLE || gCurrentWeapon == WEAPON_SNIPER_RIFLE || gCurrentWeapon == WEAPON_VIRAL_SCANNER)) {
@@ -3121,7 +3061,7 @@ void NPCInitTerrainGenerator(s32 id) {
     npcNumGenerators++;
 }
 
-void NPCInitHotBoxGenerator(void) {
+void NPCInitHotBoxGenerator(s32 id) {
 }
 
 void NPCDisableGenerator(s32 id) {
@@ -3870,6 +3810,8 @@ void NPCLosUpdateOtherStuff(s32 id) {
     }
 }
 
+u8 GameSysIsTime(s16 tick, s32 period);
+void WeaponDoFiredCallback(s16 id, s32 weapon);
 void NPCTakeShot(Gobj *obj, s32 dist) {
     NPC *npc = (obj)->npc;
     s32 restore = -1;
@@ -3975,7 +3917,7 @@ static inline s32 LOSHitGobjId(LOSHit *hit) {
         return -1;
     }
     if (hit->type == 1) {
-        return hit->owner->id & 0x3FF;
+        return hit->owner->owner & EGS_ANIM_OWNER_INDEX;
     }
     return -1;
 }
@@ -4000,28 +3942,7 @@ s32 NPCLosToPCProcess(s32 self, s32 pc) {
     return seen;
 }
 
-/* Line of sight request (los.c; same as player.c's) */
-typedef struct LOSRequest {
-    /* 0x00 */ VECTOR *from;
-    /* 0x04 */ VECTOR *to;
-    /* 0x08 */ Gobj *fromObj;
-    /* 0x0C */ Gobj *toObj;
-    /* 0x10 */ VECTOR *dir;
-    /* 0x14 */ void *angles;
-    /* 0x18 */ s32 distance;
-    /* 0x1C */ u8 *noHit;
-    /* 0x20 */ VECTOR *hitPos;
-    /* 0x24 */ VECTOR *hitNormal;
-    /* 0x28 */ void *hitInfo;
-    /* 0x2C */ u8 *windowHit;
-    /* 0x30 */ void *windowInfo;
-} LOSRequest;
-
-void _LOSPoint2Point(LOSRequest *req);
-void _LOSPointAlongDirection(LOSRequest *req);
-s16 LOSGetSortOrder(void);
 s32 HMDLOSLoop(EGSAnim *anim);
-void ChopperTargeting(void *threat, u8 *inSight); /* chopper.ovl */
 void NPCLosUpdateOtherStuff(s32 id);
 
 /* TargetInfo.flags as bitfields (bit 4 is stored through store_bit_field: value first) */
@@ -4348,9 +4269,9 @@ void NPCLosCheck(void) {
                 if (last != NULL) {
                     target->losPos = last->point;
                     target->losNormal = last->normal;
-                    target->dmgFX = *last->face >> 16 & 0x3F;
+                    target->dmgFX = last->u.face->hdr.flags >> 16 & 0x3F;
                     if (last->type == 1) {
-                        target->losVictim = last->owner->id & 0x3FF;
+                        target->losVictim = last->owner->owner & EGS_ANIM_OWNER_INDEX;
                     } else {
                         target->losVictim = -1;
                     }

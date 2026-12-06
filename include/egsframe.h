@@ -59,6 +59,26 @@ int EGSFrameLookAt_WithReferenceUpDirection(EGSFrame *frame, EGSFrame *target, V
 int EGSFrameSetOrientation_WithReferenceUpDirection(EGSFrame *frame, EGSFrame *ref, VECTOR *dir, VECTOR *up, s32 roll);
 int EGSFrameLookAtPoint_WithReferenceUpDirection(EGSFrame *frame, EGSFrame *ref, VECTOR *point, VECTOR *up, s32 arg4);
 int EGSFrameScale(MATRIX *mat, VECTOR *scale);
+int EGSFrameCreate(EGSFrame **out);
+int EGSFrameCreateWithNode(EGSFrame **out, EGSFrame *parent);
+int EGSFrameGetLocalAxes(EGSFrame *frame, EGSFrame *ref, VECTOR *x, VECTOR *y, VECTOR *z);
+int EGSFrameGetLocalY(EGSFrame *frame, EGSFrame *ref, VECTOR *out);
+int EGSFrameGetLocalZ(EGSFrame *frame, EGSFrame *ref, VECTOR *out);
+int EGSFrameGetMatrix(EGSFrame *frame, EGSFrame *ref, MATRIX *out);
+int EGSFrameGetOrientation(EGSFrame *frame, EGSFrame *ref, VECTOR *out);
+int EGSFrameGetPosition(EGSFrame *frame, EGSFrame *ref, VECTOR *out);
+int EGSFrameLookAt(EGSFrame *frame, EGSFrame *target, s32 arg2);
+int EGSFrameLookAtPoint(EGSFrame *frame, EGSFrame *ref, VECTOR *point, s32 arg3);
+int EGSFrameRotateLocalYXZ(EGSFrame *frame, VECTOR *rot);
+int EGSFrameSetLocalAxes(EGSFrame *frame, EGSFrame *ref, VECTOR *x, VECTOR *y, VECTOR *z);
+int EGSFrameSetMatrix(EGSFrame *frame, EGSFrame *ref, MATRIX *m);
+int EGSFrameSetOrientation(EGSFrame *frame, EGSFrame *ref, VECTOR *dir, s32 roll);
+int EGSFrameSetPosition(EGSFrame *frame, EGSFrame *ref, VECTOR *pos);
+int EGSFrameSetRotationMatrix(EGSFrame *frame, EGSFrame *ref, MATRIX *m);
+int EGSFrameSetRotationParentYXZ(EGSFrame *frame, VECTOR *rot);
+int EGSFrameSetRotationYXZ(EGSFrame *frame, EGSFrame *ref, VECTOR *rot);
+int EGSFrameTransformPoint(VECTOR *in, EGSFrame *frame, EGSFrame *ref, VECTOR *out);
+int EGSFrameTransformVector(VECTOR *in, EGSFrame *frame, EGSFrame *ref, VECTOR *out);
 
 /* Defined in egsmath.c */
 int EGSFrameNodeUpdate(EGSFrame *frame);

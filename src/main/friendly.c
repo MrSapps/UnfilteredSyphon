@@ -8,6 +8,10 @@
 #include "movement.h"
 #include "cobj.h"
 #include "friendly.h"
+#include "egsgeom.h"
+#include "egsmath.h"
+#include "gtegeo.h"
+#include "shadow.h"
 
 /* friendly.c's data is defined in C (docs/data_layout.md) */
 
@@ -98,7 +102,6 @@ typedef struct FaceCollect {
 } FaceCollect;
 
 static void iFriendlyFaceGroupFindBest(Gobj *gobj, struct FaceCollect *c, struct FaceGroup *g);
-s32 EGSMathFIXMul(s32 a, s32 b);
 void CollisionGobjAddFakeFace(Gobj *gobj, FriendlyPoly *poly, u8 flags);
 
 /* .data: the face groups' parameters are initialised, the rest is zero */
@@ -112,13 +115,9 @@ static FaceCollect mFaceCollect = {
     },
 };
 static void iFriendlyFaceGroupFindBestSided(Gobj *gobj, FaceCollect *c, FaceGroup *g);
-s32 FriendlyGobjGetReferenceY(Gobj *gobj, u8 useMove);
-s32 GobjCollideLoop(Gobj *gobj);
 static void iFriendlyGobjNegateFaceListYs(Gobj *gobj, u8 unnegate);
 static s32 iFriendlyGobjCollideHotBoxes(Gobj *gobj);
 static s32 iFriendlyGobjFindGroundFace(Gobj *gobj, u8 *found, struct CollisionFace **face, s32 *floorY, s32 *dist);
-s32 EGSGeometryINT_PointProjectOnFacePlaneAlongY(VECTOR *p, FriendlyPoly *face, u8 *ok, s32 *y);
-u8 ShadowCalculateProjectionMatrix(VECTOR *normal, void *out);
 static void iFriendlyGobjUpdateGround(Gobj *gobj);
 static void iFriendlyGobjCollectEdges(Gobj *gobj);
 static void iFriendlyGobjSortFoundFaces(Gobj *gobj);
@@ -128,7 +127,6 @@ void FriendlyGobjCollectGameObjectBoxFaces(Gobj *gobj);
 
 extern u16 gGabeSector;
 void CobjHandleHotBoxXZ();
-void CobjHandleHotBox();
 
 /* Build the six faces (two per axis) of every collision box. */
 /* The vertex/face/flag tables are [box][x][y][z] / [box][axis][side] (as in gtegeo.c); flat
@@ -927,7 +925,6 @@ static void iFriendlyFindBestHighFace(Gobj *gobj, FaceCollect *c) {
 }
 
 #define FIX_TO_INT(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
-void GTEMath_VectorNormal(VECTOR *in, VECTOR *out);
 
 /* As iFriendlyGobjSortFoundFaces, everything goes through c = &mFaceCollect.  The edgeFlags choice is a real
  * if/else: its join label ends cse's path, so cf (&f->face) is opaque afterwards (count,

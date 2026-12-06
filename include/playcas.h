@@ -31,5 +31,6 @@ extern CASEvent iCallbackShimR[];
 extern CASEvent iCallbackSurrender[];
 extern CASEvent iCallbackWK[];
 extern CASEvent iCallbackWKLOB[];
+void PlayerCASInit(Gobj *gobj, s32 mode);
 
 #endif /* PLAYCAS_H */

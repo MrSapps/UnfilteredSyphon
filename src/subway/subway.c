@@ -15,6 +15,19 @@ static const char mEmptyString[] = "";
 #include "egsdisp.h"
 #include "camera.h"
 #include "gamecam.h"
+#include "cobj.h"
+#include "damage.h"
+#include "egsframe.h"
+#include "egsgeom.h"
+#include "egsmath.h"
+#include "game.h"
+#include "init.h"
+#include "object.h"
+#include "path.h"
+#include "text.h"
+#include "interface.h"
+#include "pickup.h"
+#include "save.h"
 
 /*
  * subway.ovl holds the level code for SUBWAY (iSubwayInit) and SUBWAY3 (iSubway3Init),
@@ -114,15 +127,7 @@ typedef struct ChaseFlags {
     u8 done : 1;        /* reached the end of the chase area (or dead) */
 } ChaseFlags;
 
-/* Camera shake (GameCamShake in gamecam.c) */
-typedef struct SubwayCamShake {
-    /* 0x00 */ u8 active;
-    /* 0x04 */ s32 magnitude;
-    /* 0x08 */ s32 rate;
-    /* 0x0C */ VECTOR axis;
-    /* 0x1C */ EGSFrame *frame;
-    /* 0x20 */ EGSFrame ownFrame;
-} SubwayCamShake; /* size 0x44 */
+
 
 typedef struct SubwayMove {
     /* 0x000 */ VECTOR pos;
@@ -212,7 +217,7 @@ static u8 mTexAnim0On;
 static u8 mTexAnim1On;
 static EGSFlashlight mHeadlight; /* train headlight */
 static VECTOR mPlatformNormal;    /* SUBWAY3 platform line normal */
-static SubwayCamShake mTrainShake;
+static GameCamShake mTrainShake;
 static VECTOR mCarStartPos[TRAIN_MAX][TRAIN_MAX_CARS];
 static EGSFrame *mHeadlightFrame;
 static SubwayRuntime *mAramov;
@@ -233,51 +238,8 @@ static TrainState mTrains;
 /* gExeTick is used unsigned here (system.h declares it s32) */
 #define gExeTickU ((u32)gExeTick)
 extern u8 gEliminateRhoemerMsg[];
-extern LevelData *gLevData;
-extern u8 gObjPathScaleVector[];
 
-void EGSDisplayStartTextureAnimation(EGSTexAnim *anim);
-void EGSDisplayStopTextureAnimation(EGSTexAnim *anim);
-EGSTexAnim *EGSDisplayInitTextureAnimation(void *dest, void *frames, s32 count, s32 delay, s32 frame);
-void EGSDisplayFlashlightInit(EGSFlashlight *light);
-void EGSDisplayFlashlightParams(EGSFlashlight *light, s32 range, s32 width, s32 shift);
-void EGSDisplayFlashlightFrame(EGSFlashlight *light, EGSFrame *frame, s32 headFlag);
-void EGSDisplayFlashlightOn(EGSFlashlight *light);
-void EGSDisplayFlashlightOff(EGSFlashlight *light);
-void EGSDisplaySetTerrainFog(s32 dist, s32 arg1);
-void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR *pos);
-s32 GameSysFuzzyMathXZDistance(VECTOR *a, VECTOR *b);
-void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
-void EGSGeometry_GetFuzzyXZDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
-void EGSGeometry_IsIntersectXZPoint2UnrotBox(VECTOR *pt, VECTOR *box, s32 arg2, u8 *out);
-void GameCameraShakeStart(SubwayCamShake *shake, s32 magnitude, s32 rate, VECTOR *axis, EGSFrame *frame, VECTOR *pos);
-void GameCameraShakeStop(SubwayCamShake *shake);
-void GameCameraSetScrimOnFlag(s32 on);
-void GameCameraSetScrimScrollRate(s32 rate);
-u16 TextAddMarker(u16 id, void *msg, s32 ticks, s32 arg3);
-void DamageGOBJ(s32 arg0, s16 by, s16 id, s16 amount, s32 kind);
-void DamageKillAllPeople(s32 by, s32 kind);
-void SysExeTickQueueTimer(void (*cb)(), s32 ticks, s32 arg);
-void GameCamCheckScriptCamDoneCallback(s32 arg);
-void LevelSetObjectiveInstructionsCallback(void *(*cb)(void));
-void NPCCopDeactivateWashingtonCallback();
-void ObjectSetSpecialAmbientCallback(void (*cb)());
-void ObjectUpdateAmbientObjectSetting(s32 id, s32 type);
-void ObjectDoQuip(s16 id, s32 type);
-void NPCSetChaseStopFlag(s16 id, s32 stop);
-void NPCSetAwarenessLevel(SubwayRuntime *rt, s32 a, s32 b, s32 c);
-void SysSoundSetChaseExciteLevel(s32 level);
-void GTEMath_VectorNormal(VECTOR *in, VECTOR *out);
-s32 LevelDoEOL(u8 force);
 int rand(void);
-void CobjAddBulletCollisionBoxGobj(SubwayRuntime *rt, s32 a, s32 b, s32 c);
-void CobjAddCollisionBoxGobj(SubwayRuntime *rt, s32 a, s32 b, s32 c, s32 d);
-void CobjRemoveBulletCollisionBoxGobj(SubwayRuntime *rt);
-void CobjRemoveCollisionBoxGobj(SubwayRuntime *rt);
-void PathHandleEx(SubwayRuntime *rt, void *scale, s32 a, s32 b, s32 c, s32 d, u8 *done);
-void PathSetupEX(SubwayRuntime *rt, s32 arg1);
-void LevelCreateGOBJ(s16 id, s32 hmd); /* init.ovl */
-void ObjectSetupCar(s16 id);           /* init.ovl */
 
 static void SubwayStartTexAnims(void);
 static void SubwayStopTexAnims(void);
@@ -291,7 +253,7 @@ static s32 TrainAtPlayerLevel(void);
 static s16 SubwayBombObjective(s32 id);
 static void SubwayDamagedCallback(s16 id, s16 by);
 static void SubwayShatterNearbyGlass(SubwayRuntime *rt, s16 by);
-static void SubwayDestroyedCallback(s16 id, s16 by, s32 arg2, s32 arg3);
+static void SubwayDestroyedCallback(s16 id, s16 by);
 static s32 SubwayEOLCallback(void);
 static void *SubwayObjectiveInstructionsCallback(void);
 static void SubwayBombCallback(s16 id);
@@ -515,6 +477,8 @@ static s16 SubwayBombObjective(s32 id) {
     return ret;
 }
 
+u16 TextAddMarker(u16 id, void *msg, s32 ticks, s32 arg3);
+
 static void SubwayDamagedCallback(s16 id, s16 by) {
     if (by == gPlayerOffset) {
         if (!mSubwayFlags.agentMarked && gSysInfo.level == LEVEL_SUBWAY && GOBJ_TYPE(id) == GOBJ_TYPE_COP) {
@@ -572,7 +536,7 @@ static void SubwayShatterNearbyGlass(SubwayRuntime *rt, s16 by) {
 /* GameObjectInfo.flags24 read as a word */
 #define INFO_FLAGS(info) (*(u32 *)&(info)->flags24)
 
-static void SubwayDestroyedCallback(s16 id, s16 by, s32 arg2, s32 arg3) {
+static void SubwayDestroyedCallback(s16 id, s16 by) {
     VECTOR pos;
     SubwayRuntime *rt;
     SubwayRuntime *attacker;
@@ -626,7 +590,7 @@ static void SubwayDestroyedCallback(s16 id, s16 by, s32 arg2, s32 arg3) {
         }
     } else if (type == GOBJ_TYPE_BOMB) {
         if (!(rt->flags1 & GOBJ_FLAG1_DEFUSED)) {
-            ObjectBombDeath(1, XA_BOMB_DETONATED, 0, arg3);
+            ObjectBombDeath(1, XA_BOMB_DETONATED, 0);
         }
     } else if (type == SUBWAY_TYPE_VIRUS) {
         gMissionFailed = 1;
@@ -735,6 +699,8 @@ static s32 SubwayQuipObjectCallback(s16 id) {
     return ret;
 }
 
+void ObjectDoQuip(s16 id, s32 type);
+
 static void SubwaySpecialObjectCallback(s16 id) {
     s32 ref;
     int type;
@@ -763,6 +729,8 @@ static void SubwaySpecialObjectCallback(s16 id) {
         ObjectDoQuip(id, type);
     }
 }
+
+void GameCameraSetScrimScrollRate(s32 rate);
 
 /* Tunnel fog ambient object: in or out of the tunnel. */
 static void SubwaySpecialAmbientCallback(s16 id, s32 type) {
@@ -886,7 +854,7 @@ void iSubwayInit(void) {
     mSubwayObjectives.objectiveTexts[OBJ_ELIMINATE_RHOEMER] = (char *)gEliminateRhoemerMsg;
     SysStopSong(0, SONG_TRAIN);
     DamageSetDamagedCallback(SubwayDamagedCallback);
-    DamageSetDestroyedCallback((void (*)(s16, s16))SubwayDestroyedCallback);
+    DamageSetDestroyedCallback(SubwayDestroyedCallback);
     LevelSetEOLCallback(SubwayEOLCallback);
     /* (the flags copy keeps cc1 from merging the two bit tests) */
     LevelSetObjectiveInstructionsCallback(
@@ -1245,6 +1213,8 @@ static void Subway3ChaseUpdate(void) {
     }
 }
 
+s32 LevelDoEOL(u8 force);
+
 static void Subway3DestroyedCallback(s16 id, s16 by) {
     if (!gMissionFailed && gLevelSpecificNpcID == id) {
         if (gObjectives != NULL) {
@@ -1332,6 +1302,7 @@ void iSubway3Init(s32 mode) {
      (v).vz = (frame)->matrix.t[2], \
      (v).vy = -(v).vy)
 
+void PathHandleEx(SubwayRuntime *rt, void *scale, s32 a, s32 b, s32 c, s32 d, u8 *done);
 void TRAINObjDispatch(SysMsg *msg) {
     VECTOR player;
     VECTOR car;
@@ -1437,7 +1408,7 @@ void TRAINObjDispatch(SysMsg *msg) {
                 }
             }
         }
-        PathHandleEx(rt, gObjPathScaleVector, 2, 0, -1, -1, &done);
+        PathHandleEx(rt, &gObjPathScaleVector, 2, 0, -1, -1, &done);
         if (gameObjectsInfo[rt->id].refId == -1) {
             if (type == SUBWAY_TYPE_TRAIN) {
                 if (done) {

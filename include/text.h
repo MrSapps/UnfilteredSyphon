@@ -3,6 +3,7 @@
 
 #include "common.h"
 #include "egsmisc.h"
+#include "egsdisp.h"
 
 struct EGSCamera;
 
@@ -32,10 +33,22 @@ typedef struct TextChar {
 } TextChar; /* size 0x2C */
 
 /* Defined in text.c */
-extern struct EGSCamera *gTextCamera;
+extern EGSCamera *gTextCamera;
 void TextInitialize(s32 createCamera);
 s32 TextIsStringShowing(u16 id);
 void TextSetWindowJustification(u8 id, s32 just);
 void TextUpdate(void);
+void TextActivateAllWindows(u8 active);
+u16 TextAddString(u8 window, char *str, s32 ticks, TextChar *sprites);
+u8 TextAddWindow(s16 x, s16 y, s16 w, s16 h);
+u8 TextComputeChecksum(u8 *str);
+s32 TextRemoveWindow(u8 id);
+s32 TextRemoveWindowNow(u8 id);
+u16 TextReplaceString(u16 id, char *str);
+void TextSetWindowColor(u8 id, u8 r, u8 g, u8 b);
+void TextSetWindowMini(u8 id, u8 on);
+void TextSpriteInitialize(TextChar *sprites, s32 count);
+u16 TextStatusMessage(char *msg, s32 ticks);
+RECT *TextStringRect(u16 id, s32 all);
 
 #endif /* TEXT_H */

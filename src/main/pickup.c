@@ -12,6 +12,20 @@
 #include "strings.h"
 #include "text.h"
 #include "weapon.h"
+#include "baseext.h"
+#include "cave.h"
+#include "cobj.h"
+#include "damage.h"
+#include "egsanim.h"
+#include "egsdisp.h"
+#include "egsframe.h"
+#include "egsgeom.h"
+#include "movement.h"
+#include "particle.h"
+#include "path.h"
+#include "player.h"
+#include "sound.h"
+#include "egsdebug.h"
 
 /* pickup.c's data is defined below its types */
 
@@ -70,81 +84,36 @@ s32 gLevelKeycards;
 s32 gLevelKeycardsTaken;
 u32 gNextTickAllowMsgLongText;
 
-void TextRemoveString();
-u8 TextComputeChecksum(char *str);
-void TextChangeStringDuration(u16 str, s32 ticks);
 s32 strlen(char *str);
-u8 LevelGameObjectHasModel(s32 id);
-void EGSDisplayRemoveDamage(Gobj *obj);
-void EGSAnimShowDetailDef(EGSAnim *anim);
-u16 TextAddMarker(u16 objId, char *str, s32 arg2, s32 arg3);
-void DamageKillAllPeople(s32 by, s32 type);
-void ParticleSmoke(s32 arg0, VECTOR *pos, void *dir, s32 arg3, s32 arg4);
 
-Gobj *ObjectMatchToRefID(s16 id, s32 type);
-void PlayerUseCAS();
-Gobj *iObjectFindNearbyLight(Gobj *obj, s32 type);
 
 void iPickupObjectTakenMsg(char *msg, s32 idx);
 void MatrixNormal_0(MATRIX *in, MATRIX *out);
-void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR *pos);
-s32 LevelDoEOL(u8 force);
 void iElevatorUpdate(Gobj *door, s32 type);
-void CobjAddBulletCollisionBoxGobj(Gobj *obj, s32 arg1, s32 arg2, s32 arg3);
-void CobjAddCollisionBoxGobj(Gobj *obj, s32 arg1, s32 arg2, s32 arg3, s32 arg4);
-void CobjRemoveBulletCollisionBoxGobj(Gobj *obj);
-void CobjRemoveCollisionBoxGobj(Gobj *obj);
 void PICKUPObjInit(Gobj *obj, SysMsg *msg); /* init.ovl */
 void SWITCHObjInit(Gobj *obj, s16 type); /* init.ovl */
 void BOMBObjInit(Gobj *obj); /* init.ovl */
 void DOORObjInit(Gobj *obj, s32 type); /* init.ovl */
 void iDoorUpdate(Gobj *door, s32 type);
 void PickUpInventory(s16 objId);
-s32 IsWideDoor(Gobj *obj);
-void EGSFrameRotateLocalYXZ(EGSFrame *frame, VECTOR *rot);
-void MovementRemoveGobj(Gobj *obj);
 void iDoorPlayOpenSound(Gobj *obj);
 void iDoorUpdateOpenerSide(Gobj *obj, s32 openerId);
-void MovementAddGobj(Gobj *obj);
-void PathSetPositionToPoint(Gobj *obj, s32 point);
-void EGSFrameSetRotationYXZ(EGSFrame *frame, s32 arg1, VECTOR *rot);
 void ELEVATORObjInit(Gobj *obj, s32 type); /* init.ovl */
-u8 PathObjectIsAtClosestPoint(Gobj *obj, Gobj *other, s32 arg2, s32 arg3, s32 arg4);
-void BunkerMissileAction(Gobj *obj); /* baseext.ovl */
 void SiloMissileAction(Gobj *obj); /* cave.ovl (silo level) */
-void SiloMissileStart(s16 id); /* cave.ovl (silo level) */
 void INTERACTObjInit(Gobj *obj, s16 type); /* init.ovl */
-s32 PathGetNumPoints(Gobj *obj);
-u8 PathObjectIsAtPoint(Gobj *obj, s32 point);
 void AUTOPICKUPObjInit(Gobj *obj); /* init.ovl */
-Gobj *ObjectMatchToRefIDByCatID(s16 id, s32 cat);
-void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
-void EGSFrameSetOrientation(EGSFrame *frame, s32 arg1, VECTOR *dir, s32 arg3);
 void iKeyRestore(Gobj *obj);
 
 typedef struct SVECTOR16 {
     s16 vx, vy, vz;
 } SVECTOR16;
 void COMPUTERObjInit(Gobj *obj, s16 type); /* init.ovl */
-void ObjectElectronicDestruction(Gobj *obj, s32 by);
 
-extern void (*gObjectMovieDoneCallback)();
-void InterfaceAddBomb(s16 id);
-void NPCEnableGenerator(s16 id);
-void ObjectDetonateBomb(Gobj *obj);
-void UseBeaconUpdate(Gobj *obj);
-void SysExeTickQueueTimer(void (*fn)(), s32 ticks, void *arg);
 void iSwitchReactivate(Gobj *obj);
 
-u8 PathHandleEx(Gobj *gobj, s32 scale, s32 orient, u8 pingPong, s16 first, s16 last, u8 *reachedEnd);
-void SysSetSongVolPan(s32 arg0, s32 song, Gobj *obj, s32 vol, s32 pan);
 
-extern VECTOR gObjPathScaleVector;
-u8 WeaponHasMaxAmmo(s32 weapon);
 
-extern s32 gExploDir;
 
-void PickupAddUseMsg(s16 objId, s16 msgId);
 
 /* flags1 bits 0-6: countdown timer */
 #define GOBJ_TIMER(obj) ((obj)->flags1 & 0x7F)
@@ -205,7 +174,7 @@ void *SetUseStringCallback(void (*cb)()) {
     return old;
 }
 
-s32 UseObjectAlreadyInList(s16 objId) {
+u8 UseObjectAlreadyInList(s16 objId) {
     s32 i;
 
     if (objId == -1) {
@@ -259,6 +228,7 @@ void iPickupPendingRemoveAt(s32 idx) {
     mPickupPending[mPickupPendingCount].showMsg = 0;
 }
 
+u16 TextAddMarker(u16 objId, char *str, s32 arg2, s32 arg3);
 void PickupAddUseMsg(s16 objId, s16 msgId) {
     char *str = NULL;
     s32 i;
@@ -279,7 +249,7 @@ void PickupAddUseMsg(s16 objId, s16 msgId) {
         state = obj->kind;
         if (state != 0xB) {
             if ((state != 0xD || (*(u32 *)obj & 0xA) != 0xA) &&
-                (gPlayerFlashlight ||
+                (gPlayerFlashlight.node != NULL ||
                  (type != 0x78 && type != 0x57 && type != 0x79 && type != 0x7A && type != 0x7B && type != 0x7C))) {
                 if (state != 9 || !(obj->flags0 & GOBJ_FLAG0_LOCKED)) {
                     if (mUseStringCallback != NULL) {
@@ -291,7 +261,7 @@ void PickupAddUseMsg(s16 objId, s16 msgId) {
             } else {
                 str = mEmptyUseString;
             }
-        } else if (!gPlayerFlashlight && type == 0x4F) {
+        } else if (gPlayerFlashlight.node == NULL && type == 0x4F) {
             str = mEmptyUseString;
         }
         if (str == NULL) {
@@ -302,6 +272,7 @@ void PickupAddUseMsg(s16 objId, s16 msgId) {
     }
 }
 
+void TextRemoveString();
 void PickupRemoveUseMsg(s16 objId) {
     s32 i;
     s16 type;
@@ -445,6 +416,7 @@ void PickupObjectSet(s16 objId, u8 armor, u8 weapon, s16 amount, u8 showMsg) {
     }
 }
 
+void TextChangeStringDuration(u16 str, s32 ticks);
 void iPickupObjectTakenMsg(char *msg, s32 idx) {
     u8 show;
 
@@ -465,6 +437,7 @@ void iPickupObjectTakenMsg(char *msg, s32 idx) {
     }
 }
 
+u8 WeaponHasMaxAmmo(s32 weapon);
 s32 PickupObjectIsNotMaxed(s32 objId) {
     char flakMsg[0x40];
     char ammoMsg[0x40];
@@ -729,7 +702,7 @@ void ObjectBombDamagedCallback(s16 id, s16 by) {
     }
 }
 
-void ObjectBombDeath(s32 reason, s32 xa, s32 secondary, s32 id) {
+void ObjectBombDeath(s32 reason, s32 xa, s32 secondary) {
     s32 track = xa;
     s32 r = reason;
     s32 sec = secondary;
@@ -780,7 +753,7 @@ void *UseSetComputerCallback(void (*cb)()) {
     return old;
 }
 
-s32 IsWideDoor(Gobj *obj) {
+u8 IsWideDoor(Gobj *obj) {
     EGSBox *box = &obj->anim->master->box;
     s32 wide = 0;
 
@@ -848,6 +821,8 @@ void iDoorStopMoveSound(Gobj *obj) {
         SysStopSong(0, 0x15);
     }
 }
+
+s32 LevelDoEOL(u8 force);
 
 /* Elevator: walk the linked objects for the next floor's object (type 0xE ends the level). */
 s32 iElevatorCheckLevelExit(Gobj *obj) {
@@ -923,7 +898,7 @@ s32 UseLevelSpecificObject(void) {
         if (mUseMsgs[i].msgId == 3) {
             type = GOBJ_TYPE(mUseMsgs[i].objId);
             if ((data == 0x19 && type == 0x5C) || (data == 0x18 && type == 0x58)) {
-                PlayerUseCAS((s16)gPlayerOffset, 0x22, data);
+                PlayerUseCAS((s16)gPlayerOffset, 0x22);
                 return 1;
             }
         }
@@ -1198,7 +1173,7 @@ void COMPUTERObjDispatch(SysMsg *msg) {
         if (pc->healthInfo->health <= 0) {
             if (!(pc->flags0 & GOBJ_FLAG0_DEAD)) {
                 pc->flags0 |= GOBJ_FLAG0_DEAD;
-                ObjectElectronicDestruction(pc, msg->from);
+                ((void (*)())ObjectElectronicDestruction)(pc, msg->from); /* the original passes an extra argument here (only matches that way) */
             } else if (pc->anim->flags2 & EGS_ANIM2_HAS_DETAIL) {
                 EGSAnimShowDetailDef(pc->anim);
             }
@@ -1246,6 +1221,8 @@ void COMPUTERObjDispatch(SysMsg *msg) {
         break;
     }
 }
+
+u8 PathHandleEx(Gobj *gobj, s32 scale, s32 orient, u8 pingPong, s16 first, s16 last, u8 *reachedEnd);
 
 /* Per-tick door movement: sliding/path doors, lifts, and the swinging panel (type 0x3E). */
 void iDoorUpdate(Gobj *door, s32 type) {

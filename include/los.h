@@ -33,4 +33,11 @@ u8 _LOSGobjAlongDirection(LOSRequest *req);
 u8 _LOSGobjAlongAngleDirectionYXZ(LOSRequest *req);
 u8 _LOSPoint2PointCollide(LOSRequest *req);
 
+/* Defined in losgte.s */
+u32 LOSCalculateZ(s32 x, s32 y, s32 z);
+s32 LOSOnScreen(s32 a, s32 b);
+void LOSSetupGTE(MATRIX *mtx);
+void LOSSetupGTEBoth(MATRIX *m, MATRIX *rev);
+void LOSVectorNormal(VECTOR *in, VECTOR *out);
+
 #endif /* LOS_H */

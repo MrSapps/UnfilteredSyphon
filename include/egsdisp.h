@@ -7,6 +7,10 @@
 #include "egsframe.h"
 #include "egsanim.h"
 
+struct EGSHMDModel;
+struct EGSSprite;
+struct EGSTexture;
+
 /* Display camera (gCameraArray, 0xF4 bytes). */
 typedef struct EGSCamera {
     /* 0x00 */ struct EGSFrame *frame;
@@ -276,6 +280,83 @@ void EGSDisplayRegisterFogScrim(void *info);
 void EGSDisplaySetAlternateViewpoint(MATRIX *m);
 void EGSDisplaySetCollideXZ(s32 xz, s32 fineXZ);
 void EGSDisplaySetFlashTime(s32 effect);
+void EGSAnimGunFlash(EGSAnim *anim, s32 time);
+void EGSAnimGunFlash2(EGSAnim *anim, s32 time, u32 color);
+void EGSAnimHMDLink(EGSAnim *anim, void *model, void *anims, s32 copies);
+void EGSAnimSetReferenceAnim(void *anim);
+s32 EGSCameraSetProjectionAngle(EGSCamera *camera, s32 angle);
+s32 EGSDisplayAddAnim(EGSCamera *camera, EGSAnim *anim);
+s32 EGSDisplayAddMovie(EGSCamera *camera);
+s32 EGSDisplayAddPoly(EGSCamera *camera, EGSPrim *poly);
+s32 EGSDisplayAddSprite(EGSCamera *camera, struct EGSSprite *sprite);
+void EGSDisplayBuildLineF(EGSLineF *p, u32 color, u32 v0, u32 v1);
+void EGSDisplayBuildLineG(EGSPrim *p, u32 c0, u32 v0, u32 v1, u32 c1);
+void EGSDisplayBuildPoly3F(EGSPrim *p, u32 color, u32 v0, u32 v1, u32 v2);
+void EGSDisplayBuildPoly3FT(EGSPrim *p, u32 color, u32 v0, u32 uv0, u32 v1, u32 uv1, u32 v2, u32 uv2);
+void EGSDisplayBuildPoly3G(EGSPrim *p, u32 c0, u32 v0, u32 v1, u32 v2, u32 c1, u32 c2);
+void EGSDisplayBuildPoly4F(EGSPrim *p, u32 color, u32 v0, u32 v1, u32 v2, u32 v3);
+void EGSDisplayBuildPoly4G(EGSPrim *p, u32 c0, u32 v0, u32 v1, u32 v2, u32 v3, u32 c1, u32 c2, u32 c3);
+s32 EGSDisplayDeleteAnim(EGSCamera *camera, EGSAnim *anim);
+s32 EGSDisplayDeleteMovie(EGSCamera *camera);
+s32 EGSDisplayDeletePoly(EGSCamera *camera, EGSPrim *poly);
+s32 EGSDisplayDeleteSprite(EGSCamera *camera, struct EGSSprite *sprite);
+s32 EGSDisplayDraw(void);
+s32 EGSDisplayFade(s32 dir, u32 speed, void (*done)());
+void EGSDisplayFadeFull(void);
+void EGSDisplayFadeOff(void);
+s32 EGSDisplayFindSectorWithLight(EGSAnim *anim, s32 light);
+void EGSDisplayFlashlightFrame(EGSFlashlight *fl, void *frame, u8 headFlag);
+void EGSDisplayFlashlightInit(EGSFlashlight *fl);
+s32 EGSDisplayFlashlightOff(EGSFlashlight *fl);
+s32 EGSDisplayFlashlightOn(EGSFlashlight *fl);
+void EGSDisplayFlashlightParams(EGSFlashlight *fl, s32 range, s32 width, s32 shift);
+s32 EGSDisplayFlush(void);
+s32 EGSDisplayFogOn(EGSCamera *camera);
+void EGSDisplayFromLetterbox(void (*done)());
+u32 EGSDisplayGetFuzzyFoggedOutDistance(void);
+HAnimation *EGSDisplayGetHA(EGSAnim *anim, s32 id);
+HAnimation *EGSDisplayGetHAWithType(EGSAnim *anim, s32 type);
+void EGSDisplayGetLoad(u16 *c, u16 *g, u16 *p, char **err);
+EGSAnim *EGSDisplayGetPointSector(s32 *point);
+void EGSDisplayGetSectorRotBoxList(EGSAnim *anim, s32 *count, void **boxes);
+s32 *EGSDisplayHAGetHipMotionArray(HAnimation *ha);
+s32 EGSDisplayHASetCurrentFrame(EGSAnim *anim, s32 id, s32 frame);
+HAnimation *EGSDisplayHAStart3(EGSAnim *anim, s32 animId, s32 loop, s32 type, s32 speed);
+void EGSDisplayHAStartUnique(EGSAnim *anim, s32 animId, u8 flags);
+s32 EGSDisplayHAStop(EGSAnim *anim, s32 id);
+void EGSDisplayHMDCache(EGSAnim *anim, s32 add);
+s32 EGSDisplayInit(void);
+EGSTexAnim *EGSDisplayInitTextureAnimation(s16 *dest, s16 (*frames)[2], s32 numFrames, s32 delay, s32 frame);
+s32 EGSDisplayMalloc(u32 size);
+s32 EGSDisplayMovieMalloc(u8 *buf, s32 size);
+void EGSDisplayPacketAreaFree(void);
+u32 *EGSDisplayPacketAreaMalloc(s32 size);
+void EGSDisplayPointSourceFrame(EGSPointSource *ps, void *frame);
+void EGSDisplayPointSourceInit(EGSPointSource *ps);
+s32 EGSDisplayPointSourceOff(EGSPointSource *ps);
+s32 EGSDisplayPointSourceOn(EGSPointSource *ps);
+s32 EGSDisplayProjectionAngleToDistance(s32 angle, s32 *dist);
+void EGSDisplayQueueInterrupt(void (*func)(), s32 delay, s32 arg);
+void EGSDisplayRegisterDamage(VECTOR *pos, VECTOR *dir, VECTOR *normal, struct EGSTexture *tex, s32 owner);
+void EGSDisplayRegisterFootprint(EGSFrame *frame, s32 kind, void *owner);
+void EGSDisplayRegisterHMD(struct EGSHMDModel *hmd);
+s32 EGSDisplayRegisterHMDDamage(EGSAnim *anim, s32 bone, VECTOR *in, VECTOR *out, u8 byVertex);
+void EGSDisplayRegisterSectorFaceCollisionArray(void *array);
+void EGSDisplayReinitCameras(void);
+void EGSDisplayRemoveDamage(void *owner);
+void EGSDisplayResetOTs(void);
+s32 EGSDisplaySetFogColor(EGSCamera *camera, u8 *rgb);
+void EGSDisplaySetTerrainFog(s16 start, s32 shift);
+void EGSDisplaySetupTransformLocalToScreen(EGSCamera *camera, MATRIX *m);
+void EGSDisplaySetupTransformWorldToScreen(EGSCamera *camera);
+s32 EGSDisplaySort(u8 run, s32 tick);
+s32 EGSDisplayStartTextureAnimation(EGSTexAnim *ta);
+void EGSDisplayStopLevel(void);
+s32 EGSDisplayStopTextureAnimation(EGSTexAnim *ta);
+void EGSDisplayTextOverMovies(u8 on);
+void EGSDisplayToLetterbox(void (*done)());
+s32 EGSDisplayTransformWorldPointToScreen(VECTOR *point, EGSCamera *camera, VECTOR *out);
+extern void *gInitHeap;
 
 /* Psy-Q libgs/libgte/libgpu calls of the display code (not in psyq.h) */
 extern MATRIX GsWSMATRIX;      /* world to screen */
@@ -294,5 +375,16 @@ void GsSwapDispBuff(void);
 void GsSortClear(u8 r, u8 g, u8 b, GsOT *ot);
 s32 GetVideoMode(void);
 void SetDispMask(s32 mask);
+
+/* Defined in egssort.s */
+u32 EGSDisplayFindAnimBoneVertexNearAndFacing(EGSAnim *anim, s32 bone, VECTOR *in, VECTOR *out);
+u32 EGSDisplayFindHMDBoneNormalFacing(struct EGSHMDModel *hmd, s32 bone, VECTOR *in, EGSAnim *anim);
+void EGSDisplayLOSSectorPolys(s32 sector, u8 steep, u8 arg2);
+void EGSDisplaySortFog(struct EGSFogInfo *info, u32 *ot);
+void SortEMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer);
+
+/* Defined in egsgte.s */
+void EGSDisplayKillAnimatedLight(s32 sector, s32 id);
+void EGSDisplaySectorLight(s32 sector, s32 id, u8 on);
 
 #endif /* EGSDISP_H */

@@ -13,6 +13,15 @@
 #include "egsdisp.h"
 #include "camera.h"
 #include "gamecam.h"
+#include "cobj.h"
+#include "egsanim.h"
+#include "egsframe.h"
+#include "egshog.h"
+#include "egsmath.h"
+#include "hotbox.h"
+#include "object.h"
+#include "egsdebug.h"
+#include "egsmem.h"
 
 /* Terrain sector table (gSectorMap[], 0x10 bytes each). */
 typedef struct SectorMapEntry {
@@ -26,20 +35,7 @@ typedef struct SectorMapEntry {
     /* 0x0E */ u8 unk0E[2];
 } SectorMapEntry;
 
-/* Completed stream request as passed to the callbacks. */
-typedef struct StreamReq {
-    /* 0x00 */ u8 unk00[0x18];
-    /* 0x18 */ s32 tag;
-    /* 0x1C */ u8 unk1C[8];
-} StreamReq; /* size 0x24, see stream.c */
-
 #define VRAM_PAGES_PER_BANK 32
-
-/* Per sector runtime state (gTerrSector[], 0x3C bytes each). */
-typedef struct TerrSector {
-    /* 0x00 */ EGSAnim *anim;
-    /* 0x04 */ void *parts[14]; /* cache block data per streamed part */
-} TerrSector;
 
 /* Objects/generators placed in a sector (objActivationList[], generatorActivationList[]). */
 typedef struct ActivationList {
@@ -76,17 +72,6 @@ typedef struct VramMapEntry {
 } VramMapEntry;
 
 #define VRAM_MAP_PAGES 33
-#define EMD_OFFSET_COUNT 33
-
-/* Sector/object model data as loaded (EMD). Offsets are segment:offset until fixed up. */
-typedef struct EMDHeader {
-    /* 0x00 */ u8 unk00[2];
-    /* 0x02 */ s16 fixed; /* -1 once the offsets are pointers */
-    /* 0x04 */ s32 offsets[EMD_OFFSET_COUNT]; /* segment in bits 14+, offset in the low 14 */
-    /* 0x88 */ u8 unk88[4];
-    /* 0x8C */ u8 *segments[4]; /* 64K each */
-    /* 0x9C */ s32 unk9C;        /* segment:offset like offsets[] */
-} EMDHeader;
 
 
 typedef struct Vec3 {
@@ -108,7 +93,7 @@ s32 gNumTerrainDataBlocks;
 TerrainCacheEntry *gTerrainCache;
 s32 gTerrainCacheFreeBlocks;
 s32 gTerrainCacheInactiveBlocks;
-TerrSector *gTerrSector;
+TerrSector *gTerrSector; /* per sector */
 s32 gSectorsPerBlock;
 struct TerrHogDir *gTerrainDirectory;
 u8 *gCache;
@@ -118,34 +103,25 @@ extern u8 mFaceCollisionSectors[];
 extern SHRequest gSHArray[];
 extern SectorMapEntry *gSectorMap;
 extern s16 gGabeSector;
-extern LevelData *gLevData;
 extern VramMapEntry gVRAMMap[2][33];
 extern char gVramFileName[];
-void HotboxInit(EGSAnim *anim);
-void InitBxv(EGSMasterAnim *model);
-void ObjectSetSectorLighting(s32 sector);
 void CdIntToPos(s32 sector, void *pos);
 void EGSDisplayGetSectorBox(EMDHeader *emd, EGSMasterAnim *master);
 void LoadImage(RECT *rect, void *pixels);
 void SectorActivated(s32 sector);
 
 s32 CdPosToInt(void *pos);
-void StreamRequest(void *cache, s32 pos, s32 size, s32 arg3, void (*done)(), s32 tag);
-void VramSwap();
 void SHReq(s32 id, u8 activate);
 u8 FindSectorInNewMap(s16 sector, u8 *map, u8 includeFar);
 void DeactivateSector(s32 sector);
 void ActivateSector(s32 sector, u8 arg1);
 void FlushSectorFromCache(s32 sector);
-void FlushStreamRequests(void);
 void DeactivateCurrentTerrain(void);
 void TerrainMoveToSector(s32 sector);
-void EGSDisplayAddAnim(void *camera, void *anim);
-void EGSDisplayDeleteAnim(void *camera, void *anim);
 
 void VramSwap(StreamReq *req) {
     RECT rect = mTexturePageRect;
-    s32 tag = req->tag;
+    s32 tag = req->arg;
     s32 page = tag & 0x1F;
     s32 bank = tag >> 5;
     s32 other;
@@ -254,11 +230,8 @@ typedef struct TerrCdlFILE {
     /* 0x08 */ char name[16];
 } TerrCdlFILE;
 
-extern LevelLoadHeader *levelLoadHeader;
 extern char gTerrainFileName[];
 extern s32 gActivationDistance;
-s32 EGSHogOpenDirectoryOnly(char *path, s32 unused, TerrHogDir **out);
-s32 EGSAnimSimpleCreate(void *model, EGSFrame *frame, u32 flags, EGSAnim **out);
 void TerrainStreamCallback(StreamReq *req);
 u32 strlen(const char *s);
 char *strchr(const char *s, int c);
@@ -396,7 +369,7 @@ void SetupTerrain(s32 sectorsPerBlock, u8 preload) {
             gTerrainCacheInactiveBlocks--;
             if (sector != last) {
                 if (last != 0xFE) {
-                    req.tag = last;
+                    req.arg = last;
                     TerrainStreamCallback(&req);
                 }
                 part = 0;
@@ -407,7 +380,7 @@ void SetupTerrain(s32 sectorsPerBlock, u8 preload) {
             }
             gTerrSector[sector].parts[part] = entry->data;
         }
-        req.tag = last;
+        req.arg = last;
         TerrainStreamCallback(&req);
     }
     SysLoadTextureCacheOverlay(0, 0);
@@ -531,6 +504,7 @@ s32 AllocateFromTerrainCache(EGSAnim *owner, SectorMapEntry *map, TerrainCacheEn
     return n;
 }
 
+void StreamRequest(void *cache, s32 pos, s32 size, s32 arg3, void (*done)(), s32 tag);
 void StreamVramPage(s32 page, s32 bank) {
     StreamRequest(gTextureCache, CdPosToInt(gVRAMMap[bank][page].pos), 0x10, 0, VramSwap, page + bank * 32);
     SysLoadTextureCacheOverlay(0, 0);
@@ -604,7 +578,7 @@ void FlushedStreamCallback(s32 *req) {
 }
 
 void TerrainStreamCallback(StreamReq *req) {
-    s32 sector = req->tag;
+    s32 sector = req->arg;
     TerrSector *ts = &gTerrSector[sector];
     EMDHeader *emd = ts->parts[0];
     EGSAnim *anim = ts->anim;
@@ -656,11 +630,9 @@ u8 FindSectorInNewMap(s16 sector, u8 *map, u8 includeFar) {
     }
 }
 
-void EGSDisplayRegisterSectorFaceCollisionArray(u8 *sectors);
-void CheckStreamRequests(s32 arg0);
-void GTEMath_VectorNormal(VECTOR *in, VECTOR *out);
 
-void EGSFrameSetRotationMatrix(EGSFrame *frame, s32 ref, MATRIX *m);
+
+
 
 
 /* s32 return: the u8 `in` is then extended once into the return value, and the caller's u8
@@ -1027,11 +999,11 @@ void SHReq(s32 id, u8 activate) {
     ASSERT(gSHCount != SH_REQUEST_MAX);
 }
 
-void GSActivateGameObject(Gobj *gobj) {
+void GSActivateGameObject(Gobj *gobj, EGSCamera *display, EGSCamera *sniperDisplay) {
     SHReq(gobj->id, 1);
 }
 
-void GSDeactivateGameObject(Gobj *gobj) {
+void GSDeactivateGameObject(Gobj *gobj, EGSCamera *display, EGSCamera *sniperDisplay) {
     if (!(gobj->flags23 & GOBJ_FLAG23_ALWAYS_ACTIVE)) {
         SHReq(gobj->id, 0);
     }
@@ -1162,7 +1134,7 @@ void DeactivateSector(s32 sector) {
             }
         }
     }
-    FlushStreamRequests();
+    ((void (*)())FlushStreamRequests)(); /* the original passes no tag (only matches that way) */
     model = anim->master;
     if ((model->model.addr >> 24) == -0x80) {
         model->model.addr &= 0x7FFFFFFF;
@@ -1246,13 +1218,13 @@ void TerrainMoveToSector(s32 sector) {
     UnpauseTerrainStream();
 }
 
-void TerrainZoom(s32 x, s32 sector) {
-    JoystickGobjTeleport(gObjPlayer, x, 0, 0);
+void TerrainZoom(VECTOR *pos, s32 sector) {
+    JoystickGobjTeleport(gObjPlayer, pos, NULL, 0);
     TerrainMoveToSector(sector);
 }
 
-void TerrainZoomAndOrient(s32 x, s32 y, s32 sector) {
-    JoystickGobjTeleport(gObjPlayer, x, y, 0);
+void TerrainZoomAndOrient(VECTOR *pos, VECTOR *dir, s32 sector) {
+    JoystickGobjTeleport(gObjPlayer, pos, dir, 0);
     TerrainMoveToSector(sector);
 }
 

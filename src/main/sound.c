@@ -13,12 +13,13 @@
 #include "egsdisp.h"
 #include "camera.h"
 #include "gamecam.h"
-
-/* Random XA pick list */
-typedef struct XARandTable {
-    /* 0x00 */ u32 used; /* bit n: tracks[n] already played */
-    /* 0x04 */ s16 tracks[1]; /* -1 terminated */
-} XARandTable;
+#include "egsframe.h"
+#include "egsgeom.h"
+#include "egshog.h"
+#include "level.h"
+#include "stream.h"
+#include "system.h"
+#include "egsdebug.h"
 
 #define SURFACE_COUNT 26 /* surface materials (gSoundFootstep) */
 
@@ -75,74 +76,32 @@ typedef struct SoundState {
 static SoundState mSound;
 
 s32 mXABlock; /* common, $gp */
-extern u8 gUsingSndBigFire;
 extern u8 gSoundFootstep[SURFACE_COUNT];
 extern s32 npcList[6];
 
 /* system.h's SysInfo (system.h's sound prototypes disagree with this file) */
-extern s32 gPlayerOffset;
 
-s32 CDPosToLong(CdlFILE *file);
 int printf(const char *fmt, ...);
-void SetStereoMode(s32 flag);
-void ReleaseMIDI(s32 *midi);
-void ReleaseXA(s32 block);
-void ReleaseOneSoundBlock(s32 block);
-void StopSound(s32 block, s16 id);
-void StopAllSoundsInBlock(s32 block);
-void PauseAllLoops(u8 pause);
-void UnpauseTerrainStream(void);
-void SetMIDIRegister(s32 reg, s32 value);
-void EGSDisplayQueueInterrupt(void (*fn)(), s32 arg1, s32 arg2);
-void SysExeTickQueueTimer(void (*fn)(), s32 ticks, s32 arg);
 void iSndXACB(void);
 void iSndExciteShootCB(void);
 static void SysSoundPeriodicSongCB(void);
-void SysLoadData(char *name, void **out, s32 arg2);
-void EGSMemSetHeap(void *heap);
-s32 SoundRegisterVAB(void *vh, void *vb);
-void SetupAllLoaded(s32 arg0, s32 arg1);
-void EGSHogOpen(s32 name, s32 arg1, void ***hog);
-s32 EGSHogGetBlockCount(void **hog);
-void EGSHogGetBlock(void **hog, s32 index, void **out);
-void EGSHogGetBlockName(void **hog, s32 index, char **out);
-void EGSHogGetBlockByName(s32 hog, char *name, void **out);
 char *strcpy(char *dst, const char *src);
 int strlen(const char *s);
 int strcmp(const char *a, const char *b);
-s32 SoundRegisterXA(void *xh);
-void SoundRegisterMIDI(s32 *midi);
 void SoundSetupFootsteps(void);
 
 /* The bank file names; the .VB name is copied over the .VH one in place. */
 typedef struct SoundFileName {
     char s[20];
 } SoundFileName;
-void SysPlayXA(s32 track, GameObjectRuntime *src, s32 arg2);
-void SysSoundPlayRandXA(XARandTable *table);
-u8 StreamLock(void);
-s32 PlayXADirect(s32 block, s16 track, s16 vol, s16 pan, s32 arg4, s32 arg5);
-s32 GetSoundNote(s32 block, s16 id, s32 arg2);
-void SetSoundNote(s32 block, s16 id, s16 note, s32 arg3, s32 arg4);
 int rand(void);
-s32 GetSoundVol(s32 block, s16 id, s32 arg2);
-void SetSoundPan(s32 block, s16 id, s16 pan, s32 arg3, s32 arg4);
-void SetSoundVol(s32 block, s16 id, s16 vol, s32 arg3, s32 arg4);
-s32 PlaySoundVolPan(s32 block, s16 id, s16 vol, s16 pan);
-void PlayMusicUnderscoreVolPan(s32 block, s16 id, s32 vol, s32 pan);
-void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
-void EGSFrameTransformPoint(VECTOR *in, s32 arg1, void *frame, VECTOR *out);
 int ratan2(int y, int x);
 void iSndCalcVolPan(s32 type, s32 song, GameObjectRuntime *src, VECTOR *pos, s16 *volOut, s16 *panOut);
 
 /* .data */
 s32 xaLevelStartIndex[20] = { 118, 118, 118, 83, 83, 52, 52, 34, 34, 34, 34, 20, 20, 0, 157, 166, 8, 8, 111, 118 };
-typedef struct XARandTable32 {
-    u32 used;
-    s16 tracks[32];
-} XARandTable32;
 #define CAS_EVENT_XA 0x55 /* CAS animation event that may play a random NPC voice-over */
-static XARandTable32 mCasAnimXATable = { 0, { 0x285, 0x286, 0x287, -1 } }; /* SoundPlayXACASAnimCB */
+static XARandTable mCasAnimXATable = { 0, { 0x285, 0x286, 0x287, -1 } }; /* SoundPlayXACASAnimCB */
 /* SoundProcessThreat tuning: a weight per nearest threatening NPC, then: */
 #define EXCITE_NEAREST_NPCS 4
 #define EXCITE_DIST_DIVISOR 4
@@ -236,9 +195,10 @@ void SoundSetupFootsteps(void) {
     }
 }
 
-void SysInitSound(s32 name, s32 arg1) {
+void SetStereoMode(s32 flag);
+void SysInitSound(char *path, s32 arg1, void *unused2, s32 unused3) {
     char buf[32];
-    void **hog;
+    EGSHog *hog;
     void *vb;
     char *blockName;
     void *vh;
@@ -247,11 +207,11 @@ void SysInitSound(s32 name, s32 arg1) {
     s32 i;
     s32 bank = 0;
 
-    if (name == 0) {
+    if (path == NULL) {
         return;
     }
-    EGSHogOpen(name, arg1, &hog);
-    mSoundHogData = (s32 *)*hog + *(s32 *)*hog;
+    EGSHogOpen(path, arg1, &hog);
+    mSoundHogData = (s32 *)hog->header + *(s32 *)hog->header;
     count = EGSHogGetBlockCount(hog);
     if (count >= 10) {
         EGSDebugAssert(1, 0, (char *)mSoundFile, 359);
@@ -408,6 +368,8 @@ void iSndCalcVolPan(s32 type, s32 song, GameObjectRuntime *src, VECTOR *pos, s16
     *panOut = pan;
 }
 
+s32 PlaySoundVolPan(s32 block, s16 id, s16 vol, s16 pan);
+void PlayMusicUnderscoreVolPan(s32 block, s16 id, s32 vol, s32 pan);
 s16 SysPlaySong(s32 type, s32 song, s32 arg2, s32 arg3) {
     s32 handle = -1;
     s16 vol;
@@ -598,7 +560,7 @@ void SoundPlayXACASAnimCB(s32 id, s32 event) {
         chance = rand() & 0x63;
         rt = gameObjectsInfo[(s16)id].runtime;
         if (chance < 10 && rt->npc != NULL && !rt->npc->voice) {
-            SysSoundPlayRandXA((XARandTable *)&mCasAnimXATable);
+            SysSoundPlayRandXA(&mCasAnimXATable);
         }
     }
 }

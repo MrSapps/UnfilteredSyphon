@@ -27,7 +27,11 @@ u8 JoystickGetFlightControls(void);
 u8 JoystickGobjIsInPureStrafe(Gobj *gobj);
 u8 JoystickGobjIsWalkKeyPressed(Gobj *gobj);
 u8 JoystickGobjShouldCollideWithEdges(Gobj *gobj);
-void JoystickGobjTeleport(Gobj *gobj, s32 x, s32 y, s32 z);
+void JoystickGobjTeleport(Gobj *gobj, VECTOR *pos, VECTOR *dir, s32 roll);
 void JoystickGobjTurn(VECTOR *out);
+s32 GameSysJoystickSetMode(s32 mode);
+void JoystickDeactivateMenu(u8 deactivate);
+u8 JoystickGobjIsInFullRetreat();
+void JoystickSetFlightControls(u8 enable);
 
 #endif /* JOYSTICK_H */

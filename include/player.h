@@ -3,12 +3,30 @@
 
 #include "common.h"
 #include "gobj.h"
+#include "system.h"
 
 /* Defined in player.c */
 extern s32 gPlayerNumConsecutiveHits;
-extern Gobj *mGrenadeGobj[];
+extern Gobj *mGrenadeGobj[]; /* player.c must not see this unsized declaration (it would leave $gp) */
 void PlayerConfirmOrders(void);
 void PlayerFailMission(void);
 void PlayerReinit(void);
+void LoadPlayerAnimations(u8 gabe);
+void PLAYERObjDispatch(SysMsg *msg);
+void PlayerCameraModeCAS(s16 id, s32 action);
+void PlayerChangeSniperWpnCAS(s16 id);
+void PlayerChangeWpnCAS(s16 id, s32 action);
+void PlayerClimbDownCAS(s16 id, s32 arg1);
+void PlayerEdgeGrabCASAnimCB(s16 id, s32 action, s32 frame);
+void PlayerFootCASAnimCB(s16 id);
+void PlayerGrenadeCASAnimCB(s16 id);
+void PlayerJumpCASAnimCB(s16 id, u32 action);
+void PlayerLandCASAnimCB(s16 id);
+void PlayerLeftFootCASAnimCB(s16 id, s32 arg1, s32 arg2);
+void PlayerOpenDoorCASAnimCB(s16 id, s32 action);
+void PlayerReloadCAS(s16 id);
+void PlayerRightFootCASAnimCB(s16 id, s32 arg1, s32 arg2);
+void PlayerShootCASAnimCB(s16 id, s32 action, s32 frame);
+void PlayerUseCAS(s16 id, s32 action);
 
 #endif /* PLAYER_H */

@@ -2,6 +2,12 @@
 #include "game.h"
 #include "gobj.h"
 #include "path.h"
+#include "egsanim.h"
+#include "egsframe.h"
+#include "egsgeom.h"
+#include "egsmath.h"
+#include "level.h"
+#include "egsdebug.h"
 
 typedef struct PathPoint {
     s16 x, y, z, pad;
@@ -13,22 +19,12 @@ typedef struct PathData {
     /* 0x08 */ PathPoint data[1];
 } PathData;
 
-u8 LevelGetPathInfo(s32 id, s32 *velocity, PathData **path);
-u8 GameSysInitMoveInfo(MoveInfo **out);
-void GameSysRequestMove(Gobj *gobj);
-s32 EGSAnimGetFrame(EGSAnim *anim, EGSFrame **frame);
-s32 EGSFrameGetPosition(EGSFrame *frame, s32 arg1, VECTOR *pos);
-void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR *pos);
-void EGSFrameSetOrientation(EGSFrame *frame, s32 arg1, VECTOR *dir, s32 arg3);
-void EGSGeometryINT_GetDistancePointToPoint(VECTOR *a, VECTOR *b, s32 *dist);
-void GTEMath_VectorNormal(VECTOR *in, VECTOR *out);
-s32 EGSMathFIXMul(s32 a, s32 b);
 
-void PathGetPoint(Gobj *gobj, s32 index, VECTOR *out);
-u8 PathHandleEx(Gobj *gobj, s32 unused, s32 orient, u8 pingPong, s16 first, s16 last, u8 *reachedEnd);
 
 #define ABS_DIFF(a, b) ({ s32 _d = (b) > (a) ? (b) - (a) : (a) - (b); _d; })
 
+u8 LevelGetPathInfo(s32 id, s32 *velocity, PathData **path);
+u8 GameSysInitMoveInfo(MoveInfo **out);
 s32 PathSetupEX(Gobj *gobj, u8 force) {
     MoveInfo *move;
     s32 velocity;
@@ -136,6 +132,7 @@ u8 PathObjectIsAtClosestPoint(Gobj *gobj, Gobj *target, s16 indexA, s16 indexB, 
     return (distA < distB) == (targetDistA < targetDistB);
 }
 
+u8 PathHandleEx(Gobj *gobj, s32 unused, s32 orient, u8 pingPong, s16 first, s16 last, u8 *reachedEnd);
 u8 PathHandleEx(Gobj *gobj, s32 unused, s32 orient, u8 pingPong, s16 first, s16 last, u8 *reachedEnd) {
     VECTOR cur;
     VECTOR target;

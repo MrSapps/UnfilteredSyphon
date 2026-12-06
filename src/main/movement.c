@@ -9,6 +9,15 @@
 #include "level.h"
 #include "movement.h"
 #include "system.h"
+#include "animate.h"
+#include "egsanim.h"
+#include "egsframe.h"
+#include "egsgeom.h"
+#include "egsmath.h"
+#include "physics.h"
+#include "shadow.h"
+#include "cas.h"
+#include "egsmem.h"
 
 static const VECTOR mMovementZeroVector = { 0, 0, 0, 0 };
 
@@ -37,28 +46,15 @@ static Gobj *mMovementList = NULL; /* objects with movement */
 static s32 mMovementUnused = 0; /* unreferenced; that it is movement.c's is a guess */
 extern s32 gCASJoystickGobjID;
 
-s32 MovementBasicInfoReset(MovementBasicInfo *info, VECTOR *pos);
-s32 MovementBasicInfoUpdate(MovementBasicInfo *info, VECTOR *pos);
-s32 MovementBasicInfoUpdateCurrent(MovementBasicInfo *info);
 s32 MovementGobjLookAtFrame(Gobj *gobj, EGSFrame *target, s32 roll);
-void EGSFrameSetOrientation(EGSFrame *frame, s32 arg1, VECTOR *dir, s32 roll);
-void EGSGeometryFIX_VectorGetAngleFromXZPlane(VECTOR *v, VECTOR *out);
 s32 ratan2(s32 y, s32 x);
 void MovementGobjReset(Gobj *gobj, MovementResetInfo *info);
-s32 MovementGobjInitCAS(Gobj *gobj, s32 a1, s32 a2, s32 a3, s32 a4, s32 a5, s32 a6);
-void CollisionGobjBasicInit(Gobj *gobj, s32 a, s32 b, s32 c, s32 d, s32 e);
 s32 MovementCharacterUpdateBounds(Gobj *gobj);
 s32 MovementCharacterRelative(s16 id, s32 arg1);
 s32 MovementWorldRelative(s16 id, s32 arg1);
 void MovementCharacterTurn(Gobj *gobj, VECTOR *out);
 
-void EGSFrameSetMatrix(EGSFrame *frame, s32 arg1, void *m);
-void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR *pos);
-void EGSFrameSetRotationMatrix(EGSFrame *frame, s32 arg1, void *m);
-void EGSFrameSetRotationYXZ(EGSFrame *frame, s32 arg1, VECTOR *angles);
-void EGSGeometry_RotationMatrixToAngleYXZ(MATRIX *m, VECTOR *angles);
 void MovementGobjUpdateBounds(Gobj *gobj);
-void EGSGeometry_GetBoxPoints(EGSBox *box, SVECTOR *points, MATRIX *m);
 
 #define MOVE_TYPE_STILL(t) ((t) == 5 || (t) == 8 || (t) == 9)
 #define MOVE_TYPE_MOVING(t) ((t) == 6 || (t) == 7)
@@ -69,16 +65,9 @@ void iMovementUpdate1(void);
 void iMovementUpdate1_2(void);
 void iMovementUpdate3(void);
 void iMovementUpdate4(void);
-void AnimateProcess(s32 arg0);
-void PhysicsGobjBasicInit(Gobj *gobj, s32 arg1, s32 arg2);
-void PhysicsGobjUpdate(Gobj *gobj);
-void CollisionGobjUpdate(Gobj *gobj);
-s32 MovementRemoveGobj(Gobj *gobj);
-s32 MovementAddGobj(Gobj *gobj);
 /* Required: physics.c's VECTOR gPhysicsGravityAcceleration read as three scalars (D_800FE5E8/EC
  * are its .vy/.vz). The original does lui+lw per component inside iMovementUpdate3's loop;
  * with the VECTOR (physics.h) loop.c hoists its address into $s2 and the TU grows 4 bytes. */
-extern s32 gPhysicsGravityAcceleration;
 extern s32 D_800FE5E8;
 extern s32 D_800FE5EC;
 
@@ -92,9 +81,6 @@ static inline u8 MovementIsStopped(MoveInfo *move) {
     }
     return 0;
 }
-void EGSFrameLookAtPoint(EGSFrame *frame, s32 arg1, VECTOR *point, s32 roll);
-void EGSFrameLookAt(EGSFrame *frame, EGSFrame *target, s32 roll);
-s32 MovementGobjUpdatePosition(Gobj *gobj, u8 translation, u8 rotation);
 
 s32 MovementGobjSetOrientation(Gobj *gobj, VECTOR *dir, s32 roll) {
     if (gobj == NULL) {
@@ -835,7 +821,7 @@ void iMovementUpdate3(void) {
         }
         if (move->physics == 0) {
             if (move->gravity) {
-                (gobj)->move->translation.next.accel.vx += gPhysicsGravityAcceleration;
+                (gobj)->move->translation.next.accel.vx += gPhysicsGravityAcceleration.vx;
                 (gobj)->move->translation.next.accel.vy += D_800FE5E8;
                 (gobj)->move->translation.next.accel.vz += D_800FE5EC;
             }
@@ -1059,13 +1045,11 @@ s32 MovementGobjInitCAS(Gobj *gobj, s32 a1, s32 a2, s32 a3, s32 a4, s32 a5, s32 
     return 1;
 }
 
-void EGSGeometry_AngleInterpolate(s32 from, s32 to, s32 step, u8 mode, s32 *out, s32 *remain);
 
 static inline void MovementValueArctan(s32 y, s32 x, s32 *out) {
     *out = ratan2(y, x);
 }
 
-void ShadowRequestDraw(Gobj *gobj);
 void MovementGobjBank(Gobj *gobj);
 /* Character movement: edge/fall reactions, banking, joystick facing. */
 /* Turn the yaw towards a direction (snappier while in active state 8). */
@@ -1233,7 +1217,6 @@ s32 MovementCharacterRelative(s16 id, s32 arg1) {
     return 1;
 }
 
-s32 EGSMath_VectorModulus(VECTOR *v, s32 *out);
 
 static inline void MovementClampAbs(s32 *v, s32 max) {
     s32 x = *v;
