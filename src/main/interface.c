@@ -177,7 +177,6 @@ static const IfaceIconDef mWeaponIconDefs[24];
 
 static const s32 mMenuVertices[62]; /* menu background vertices, (y << 16) | x */
 static const u8 mMenuQuads[7][4];    /* menu background quads (indices into mMenuVertices) */
-EGSLineF *InterfaceShowLines(EGSLineF *lines, s32 count, s32 color, s32 trans);
 
 /* Returns the previous callback. */
 void (*InterfaceSetAddLevelSpecificNPCCallback(void (*cb)()))() {

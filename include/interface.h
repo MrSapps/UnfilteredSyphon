@@ -2,6 +2,7 @@
 #define INTERFACE_H
 
 #include "common.h"
+#include "egsdisp.h"
 
 /* Interface modes (InterfaceSetMode); each of 1-7 has a mode animation step function. */
 #define IFACE_MODE_NONE 0
@@ -71,5 +72,6 @@ void InterfaceWeaponSelectDestroyIcons(void);
 void InterfaceWeaponSelectScroll(s32 weapon, s32 dir);
 void InterfaceRadarUpdatePlayerArrow(MATRIX *m);
 void InterfaceRadarPulseThreatArrows(void);
+EGSLineF *InterfaceShowLines(EGSLineF *lines, s32 count, s32 color, s32 trans);
 
 #endif /* INTERFACE_H */
