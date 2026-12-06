@@ -1,4 +1,5 @@
 #include "common.h"
+#include "onevector.h"
 #include "gameobj.h"
 #include "gobj.h"
 #include "scratch.h"
@@ -9,7 +10,6 @@
 #include "movement.h"
 #include "system.h"
 
-static const s32 D_80011FC0[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 static const VECTOR32 mMovementZeroVector = { 0, 0, 0, 0 };
 
 typedef struct MovementState {

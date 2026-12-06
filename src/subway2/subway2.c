@@ -1,4 +1,7 @@
 #include "common.h"
+/* overlay .rdata starts with this "" and then onevector.h's mOneVector */
+static const char mEmptyString[] = "";
+#include "onevector.h"
 #include "level.h"
 #include "gobj.h"
 #include "strings.h"
@@ -54,7 +57,6 @@ typedef struct Briefing {
     /* 0x10 */ char **objectives;
 } Briefing;
 
-static const s32 subway2Header[5] = {0, 1, 1, 1, 0};
 
 static char *mBriefingText[2] = {
     "INCOMING FROM BENTON:\n\nYou're lucky to be alive. Ten square blocks of downtown D.C. "

@@ -1,4 +1,5 @@
 #include "common.h"
+#include "onevector.h"
 #include "game.h"
 #include "gameobj.h"
 #include "gobj.h"
@@ -133,7 +134,6 @@ typedef struct _GsPOSITION {
 } _GsPOSITION;
 extern _GsPOSITION POSITION;
 
-static const s32 mSaveUnitScale[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 void InterfaceCountdownAbort(void);
 void EGSDisplayQueueInterrupt(void (*fn)(void), s32 arg1, s32 arg2);

@@ -1,4 +1,5 @@
 #include "common.h"
+#include "onevector.h"
 #include "system.h"
 #include "gameobj.h"
 #include "gobj.h"
@@ -66,7 +67,6 @@ void HotboxInit(void *sector) {
     }
 }
 
-static const s32 D_800123A8[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 s32 HotboxCallback(Hotbox **event) {
     GameObjectRuntime *player = gameObjectsInfo[gPlayerOffset].runtime;

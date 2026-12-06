@@ -4,10 +4,6 @@
 #include "common.h"
 #include "gameobj.h"
 
-typedef struct VECTOR32 {
-    s32 vx, vy, vz, pad;
-} VECTOR32;
-
 /* Per-object movement bookkeeping (0x1B8 bytes, EGSMemMalloc'd). */
 typedef struct MoveInfo {
     /* 0x000 */ VECTOR32 pos;

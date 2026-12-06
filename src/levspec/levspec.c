@@ -1,5 +1,8 @@
 /* Church, church 2 and catacombs (Uzhhorod): the level hooks of levspec.ovl. */
 #include "common.h"
+/* overlay .rdata starts with this "" and then onevector.h's mOneVector */
+static const char mEmptyString[] = "";
+#include "onevector.h"
 #include "weapon.h"
 #include "level.h"
 #include "system.h"
@@ -63,7 +66,6 @@ typedef struct Briefing {
 } Briefing;
 
 /* First .rdata word of every level overlay; being 0 it doubles as "". */
-static const s32 mEmptyString[5] = {0, 1, 1, 1, 0};
 
 static char *mChurchBriefingText[2] = {
     "AGENCY DIRECTIVE:\n\nYour primary objective is to find Phagan for debriefing.  He is likely held "

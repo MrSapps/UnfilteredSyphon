@@ -1,4 +1,7 @@
 #include "common.h"
+/* overlay .rdata starts with this "" and then onevector.h's mOneVector */
+static const char mEmptyString[] = "";
+#include "onevector.h"
 #include "weapon.h"
 #include "level.h"
 #include "system.h"
@@ -104,8 +107,6 @@ typedef struct Briefing {
     /* 0x10 */ char **objectives;
 } Briefing;
 
-static const char mEmptyString[] = "";
-static const VECTOR32 mOneVector = {1, 1, 1, 0}; /* starts every game TU's .rdata */
 
 static char *museumBriefingText[2] = {
     "AGENCY DIRECTIVE:\n\nYour mission is to shadow industrialist Jonathan Phagan, the founder and "

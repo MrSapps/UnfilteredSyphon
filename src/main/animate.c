@@ -1,4 +1,5 @@
 #include "common.h"
+#include "onevector.h"
 #include "scratch.h"
 #include "animate.h"
 
@@ -96,7 +97,6 @@ static AnimMatrix mElectrocuteHand2World;
 static AnimSlot mAnimSlots[ANIM_SLOT_MAX];
 extern AnimGameObjectInfo *gameObjectsInfo;
 
-static const s32 D_8001231C[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 static const AnimVec sAnimZeroVector = { 0, 0, 0, 0 };
 
 typedef struct AnimSVec {

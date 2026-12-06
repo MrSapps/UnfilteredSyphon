@@ -1,4 +1,7 @@
 #include "common.h"
+/* overlay .rdata starts with this "" and then onevector.h's mOneVector */
+static const char mEmptyString[] = "";
+#include "onevector.h"
 #include "weapon.h"
 #include "level.h"
 #include "system.h"
@@ -270,7 +273,6 @@ typedef struct Briefing {
     /* 0x10 */ char **objectives;
 } Briefing;
 
-static const s32 subwayHeader[5] = {0, 1, 1, 1, 0}; /* its first word doubles as the comm array use string "" */
 
 static char *mSubwayBriefingText[2] = {
     "AGENCY DIRECTIVE:\n\nOur FBI informant has pinpointed the terrorist viral attack in the DC "
@@ -947,7 +949,7 @@ static void *SubwayUseStringCallback(s16 id, s16 kind) {
     if (kind == USE_KIND_COMPUTER) {
         pos = ((SubwayRuntime *)gObjPlayer)->move->pos;
         SubwayCommArrayCheckFacing(mCommArray, &pos);
-        return (void *)subwayHeader;
+        return (void *)mEmptyString;
     }
     return NULL;
 }

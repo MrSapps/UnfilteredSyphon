@@ -1,4 +1,5 @@
 #include "common.h"
+#include "onevector.h"
 #include "system.h"
 #include "gameobj.h"
 #include "gobj.h"
@@ -6,7 +7,6 @@
 #include "cas.h"
 
 /* cas.c's data, defined in original order (docs/data_migration.md). */
-static const s32 D_80010F50[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 /* .sdata */
 static EGSListNode *mCASPendingList = NULL; /* gobjs with pending CAS requests */

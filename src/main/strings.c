@@ -1,4 +1,5 @@
 #include "common.h"
+#include "onevector.h"
 #include "joystick.h"
 #include "text.h"
 #include "system.h"
@@ -14,7 +15,6 @@
  * long one in .rdata, in definition order; a table's literals come out in reverse
  * element order. Identical literals are shared ("%s%s %s", "Shotgun").
  */
-static const s32 mStringsUnitScale[4] = { 1, 1, 1, 0 };
 
 static char mStrEmpty[1] = "";
 static char *mTakeObjectFmt = "%s%s %s";       /* take object */

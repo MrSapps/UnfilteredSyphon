@@ -1,4 +1,7 @@
 #include "common.h"
+/* overlay .rdata starts with this "" and then onevector.h's mOneVector */
+static const char mEmptyString[] = "";
+#include "onevector.h"
 #include "game.h"
 #include "system.h"
 #include "level.h"
@@ -234,7 +237,6 @@ void ObjectRaiseTopOfBoxIfTooShort(InitRuntime *rt, s32 h);
 static void ObjectCreateKeycardModel(s16 id);
 
 
-static const s32 initHeader[5] = {0, 1, 1, 1, 0};
 
 /* overlay name per level */
 static char *mLevelOverlayNames[SYS_LEVEL_COUNT] = {

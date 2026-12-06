@@ -1,4 +1,5 @@
 #include "common.h"
+#include "onevector.h"
 #include "gameobj.h"
 #include "gobj.h"
 #include "level.h"
@@ -11,7 +12,6 @@
 #include "egsdev.h"
 #include "main.h"
 
-static const s32 mJoyUnitScale[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 static const VECTOR32 mJoyZeroVector = { 0, 0, 0, 0 };
 static const VECTOR32 mJoyFixedCameraMove = { -0xAA, 0, 0, 0 }; /* camera move in the fixed camera modes */
 

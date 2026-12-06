@@ -1,5 +1,8 @@
 /* Freedom Memorial (Washington DC): Girdeux, the flamethrower boss ("Hans" in the code), in park2.ovl. */
 #include "common.h"
+/* overlay .rdata starts with this "" and then onevector.h's mOneVector */
+static const char mEmptyString[] = "";
+#include "onevector.h"
 #include "level.h"
 #include "system.h"
 #include "egsframe.h"
@@ -267,7 +270,6 @@ static void Park2WeaponFiredCallback(s32 by, s16 weapon, s32 arg2, s32 arg3);
 static void HansAnimInit(void);
 
 /* First .rdata word of every level overlay; being 0 it doubles as "". */
-static const s32 mEmptyString[5] = {0, 1, 1, 1, 0};
 
 static char *mPark2BriefingText[2] = {
     "INCOMING FROM BENTON:\n\nLogan, it should be pretty simple now - take out Girdeux.  But check "

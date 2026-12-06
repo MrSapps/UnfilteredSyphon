@@ -41,9 +41,10 @@ so a TU's data has to come from that TU's object.
   emits `lui/lw`. Use the real map name: the hash order presumably depends on it (not yet verified).
   Commons that the original reached with `lui`/`addiu` stay `extern`.
 * Game TUs (not the egs* engine files) start their `.rdata` with a 16-byte
-  `{1, 1, 1, 0}` const. It is defined at file scope as
-  `static const s32 D_xxx[4] = {1, 1, 1, 0};` before the first function. Its origin
-  (probably a header) is still unknown.
+  `{1, 1, 1, 0}` const: `include/onevector.h`'s `static const VECTOR32 mOneVector`,
+  which cc1 emits (even unreferenced) in every TU that includes it. Include it
+  right after `common.h` in exactly those TUs. Overlays start `.rdata` with a `""`
+  first: they define `static const char mEmptyString[] = "";` before including it.
 
 ### Pitfalls
 

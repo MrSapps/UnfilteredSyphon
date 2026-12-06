@@ -1,4 +1,5 @@
 #include "common.h"
+#include "onevector.h"
 #include "system.h"
 #include "level.h"
 #include "gameobj.h"
@@ -14,7 +15,6 @@
 #define LEVEL_XA_DEFAULT -2 /* the generic mission-failed voice-over */
 #define XA_MISSION_FAILED 0x16C
 
-static const s32 mLevelUnitScale[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 /* .sdata */
 static u8 (*mEOLCallback)() = NULL; /* level overlay hook: nonzero allows the end of level */

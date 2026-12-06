@@ -1,4 +1,7 @@
 #include "common.h"
+/* overlay .rdata starts with this "" and then onevector.h's mOneVector */
+static const char mEmptyString[] = "";
+#include "onevector.h"
 #include "game.h"
 #include "system.h"
 #include "interface.h"
@@ -274,8 +277,7 @@ static void TitleAttractShown(void);
 static void TitleSlotsShown(void);
 static void TitleMainUpdate(void);
 
-static const s32 titleHeader[5] = {0, 1, 1, 1, 0};
-#define EMPTY_STR ((char *)titleHeader) /* the tables' "" is the header's first word */
+#define EMPTY_STR ((char *)mEmptyString)
 
 /* message per MemCardSync error */
 static char *mCardErrorMessages[8] = {

@@ -1,4 +1,5 @@
 #include "common.h"
+#include "onevector.h"
 #include "gameobj.h"
 #include "gobj.h"
 #include "egsmem.h"
@@ -170,7 +171,6 @@ typedef struct SoundNPC {
     /* 0x51 */ u8 unk51;
 } SoundNPC;
 
-static const s32 mSoundUnitScale[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 s32 WhereIsThisFilePlease(char *name) {
     CdlFILE file;

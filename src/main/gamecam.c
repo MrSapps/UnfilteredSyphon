@@ -1,4 +1,5 @@
 #include "common.h"
+#include "onevector.h"
 #include "gameobj.h"
 #include "gobj.h"
 #include "game.h"
@@ -292,7 +293,6 @@ void GameCameraScrimUpdate(void);
 void GameCameraRequestCut(void);
 
 /* .rdata */
-static const VECTOR32 mGameCamOnes = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 static const VECTOR32 mGameCamZero = { 0, 0, 0, 0 };
 
 /* .bss (tentative definitions are emitted in declaration order, so before gCamera) */
@@ -1383,7 +1383,7 @@ s32 GameCameraUpdateWatch(VECTOR32 *out) {
     VECTOR32 off;
     VECTOR32 scale;
 
-    scale = mGameCamOnes;
+    scale = mOneVector;
     GAMECAM_MOVE_CURRENT(CAM->move[CAMERA_MOVE_ANGLE], angle);
     off.vx = 0;
     off.vy = 0;

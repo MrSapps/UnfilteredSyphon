@@ -1,4 +1,5 @@
 #include "common.h"
+#include "onevector.h"
 #include "system.h"
 #include "gameobj.h"
 #include "gobj.h"
@@ -347,7 +348,6 @@ typedef struct DamageMoveInfo {
     /* 0x70 */ VECTOR32 impulse;
 } DamageMoveInfo;
 
-static const s32 D_80012144[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 static const VECTOR32 sDamageZeroVector = { 0, 0, 0, 0 };
 static const VECTOR32 sGasCloudDir = { 0, 0x1000, 0, 0 };
 static const VECTOR32 sExplosionShakeVector = { 3, 9, 3, 0 };

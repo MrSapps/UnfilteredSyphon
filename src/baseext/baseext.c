@@ -1,4 +1,7 @@
 #include "common.h"
+/* overlay .rdata starts with this "" and then onevector.h's mOneVector */
+static const char mEmptyString[] = "";
+#include "onevector.h"
 #include "level.h"
 #include "system.h"
 #include "gobj.h"
@@ -120,8 +123,6 @@ typedef struct BaseextFogScrim {
     /* 0x14 */ u8 r, g, b, pad; /* fog colour */
 } BaseextFogScrim;
 
-static const char mEmptyString[] = "";
-static const VECTOR32 mOneVector = {1, 1, 1, 0}; /* starts every game TU's .rdata */
 
 static char *baseextBriefingText[2] = {
     "AGENCY DIRECTIVE:\n\nYou're objectives on this mission are threefold:\nplant C4 charges at key "

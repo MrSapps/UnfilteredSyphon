@@ -1,4 +1,5 @@
 #include "common.h"
+#include "onevector.h"
 #include "game.h"
 #include "system.h"
 #include "gameobj.h"
@@ -10,7 +11,6 @@
 #include "stream.h"
 #include "terrain.h"
 
-static const s32 D_8001233C[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 
 /* Terrain sector table (gSectorMap[], 0x10 bytes each). */

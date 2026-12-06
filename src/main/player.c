@@ -1,4 +1,5 @@
 #include "common.h"
+#include "onevector.h"
 #include "system.h"
 #include "gameobj.h"
 #include "gobj.h"
@@ -18,7 +19,6 @@
 #define abs(x) __builtin_abs(x)
 
 /* player.c's data, defined in original order (docs/data_migration.md). */
-static const s32 D_8001040C[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 u16 mUseInfo; /* (common, $gp) message id of the pending use action, 0 for none */
 /* TODO: the object the pending use action targets (-1 for none) is the halfword after the

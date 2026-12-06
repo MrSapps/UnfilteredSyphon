@@ -1,4 +1,5 @@
 #include "common.h"
+#include "onevector.h"
 #include "system.h"
 #include "gameobj.h"
 #include "gobj.h"
@@ -8,7 +9,6 @@
 #include "weapon.h"
 
 /* object.c's data, defined in original order (docs/data_migration.md). */
-static const s32 D_80010F60[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 typedef void (*ObjectCallback)();
 

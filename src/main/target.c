@@ -1,4 +1,5 @@
 #include "common.h"
+#include "onevector.h"
 #include "system.h"
 #include "level.h"
 #include "gameobj.h"
@@ -16,7 +17,6 @@
 #define abs(x) __builtin_abs(x)
 
 /* target.c's data, defined in original order (docs/data_migration.md). */
-static const s32 sRdataOnes[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 /* Weapon ids (gWeaponInfo[] index) used here; proposed for weapon.h */
 #define WEAPON_SHOTGUN_BENELLI 6

@@ -1,5 +1,8 @@
 /* Washington Park: the level hooks of park.ovl. */
 #include "common.h"
+/* overlay .rdata starts with this "" and then onevector.h's mOneVector */
+static const char mEmptyString[] = "";
+#include "onevector.h"
 #include "level.h"
 #include "system.h"
 #include "egsdisp.h"
@@ -101,7 +104,6 @@ typedef struct FogScrim {
 } FogScrim;
 
 /* First .rdata word of every level overlay; being 0 it doubles as "". */
-static const s32 mEmptyString[5] = {0, 1, 1, 1, 0};
 
 static char *mParkBriefingText[2] = {
     "INCOMING FROM BENTON:\n\nYour new orders are to find the viral bombs in Washington Park, set "

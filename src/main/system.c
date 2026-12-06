@@ -1,4 +1,5 @@
 #include "common.h"
+#include "onevector.h"
 #include "system.h"
 #include "gameobj.h"
 #include "scratch.h"
@@ -122,7 +123,6 @@ static void SysSortMsgQueue(SysMsgQueue *src, SysMsgQueue *dst);
 /* Functions missing from siphon.map were static in system.c. */
 static void SysEnterState(u32 state, int push);
 
-static const s32 mSysUnitScale[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 void SysChangeLevel(u32 level) {
 #line 329

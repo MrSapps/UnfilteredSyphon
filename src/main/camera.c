@@ -1,4 +1,5 @@
 #include "common.h"
+#include "onevector.h"
 #include "game.h"
 #include "gobj.h"
 #include "scratch.h"
@@ -51,7 +52,6 @@ static CameraSpring mCameraSpring;
 static CameraSpringVec mCameraSpringVec;
 
 /* .rdata */
-static const s32 mCameraOnes[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 u8 CameraMoveSetGoalScalar(CameraMoveInfo *move, CameraAccess *access);
 u8 CameraMoveSetGoalVector(CameraMoveInfo *move, CameraAccess *access);

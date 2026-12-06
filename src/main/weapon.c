@@ -1,4 +1,5 @@
 #include "common.h"
+#include "onevector.h"
 #include "system.h"
 #include "gameobj.h"
 #include "gobj.h"
@@ -13,7 +14,6 @@
 #include "sniper.h"
 
 /* weapon.c's data, defined in original order (docs/data_migration.md). */
-static const s32 D_80011E8C[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 typedef void (*WeaponCallback)();
 typedef void (*WeaponFiredCallback)(s16 id, s16 weapon);

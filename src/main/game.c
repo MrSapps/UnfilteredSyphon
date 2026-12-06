@@ -1,4 +1,5 @@
 #include "common.h"
+#include "onevector.h"
 #include "system.h"
 #include "gameobj.h"
 #include "gobj.h"
@@ -140,7 +141,6 @@ void GameSysEOL(void) {
     SysHalt(SYS_HALT_TITLE);
 }
 
-static const s32 mGameUnitScale[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 /* Level loaded: set up the player either fresh, from the continue point, or carried over. */
 static void GameSysLevelStart(SysMsg *msg) {

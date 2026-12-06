@@ -1,8 +1,9 @@
 #include "common.h"
+#include "onevector.h"
 #include "sniper.h"
 #include "shadow.h"
 
-/* This TU's data is defined in C (docs/data_migration.md): .rdata D_80013360 and
+/* This TU's data is defined in C (docs/data_migration.md): .rdata mOneVector and
  * sShadowUpVector; mShadowRequestList (.sbss) and the pools (.bss) are commons. */
 
 typedef struct EGSListNode {
@@ -255,7 +256,6 @@ static void iShadowBuildPoly(Shadow *shadow, ShadowVec *center, ShadowVec *point
     }
 }
 
-static const s32 D_80013360[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 /* Block-scope locals are temp slots (expand_decl -> assign_stack_temp, freed + combined at block
  * end) and the block structure reproduces the original stack layout. `(radii + i)->vx` expands as

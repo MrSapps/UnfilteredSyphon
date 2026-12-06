@@ -1,5 +1,8 @@
 /* Warehouse district and the burning Warehouse 76 (Almaty): the level hooks of whouse.ovl. */
 #include "common.h"
+/* overlay .rdata starts with this "" and then onevector.h's mOneVector */
+static const char mEmptyString[] = "";
+#include "onevector.h"
 #include "level.h"
 #include "system.h"
 #include "egsdisp.h"
@@ -78,7 +81,6 @@ typedef struct VramXY {
 } VramXY;
 
 /* First .rdata word of every level overlay; being 0 it doubles as "". */
-static const s32 mEmptyString[5] = {0, 1, 1, 1, 0};
 
 static char *mWhouseBriefingText[2] = {
     "INCOMING FROM LIAN:\n\nGabe, we don't have much time.  Rhoemer's gone to war, and there's no "

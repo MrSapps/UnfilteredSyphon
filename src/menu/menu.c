@@ -1,4 +1,7 @@
 #include "common.h"
+/* overlay .rdata starts with this "" and then onevector.h's mOneVector */
+static const char mEmptyString[] = "";
+#include "onevector.h"
 #include "system.h"
 #include "level.h"
 #include "gobj.h"
@@ -590,9 +593,6 @@ void MenuOpen(void);
 void MenuReset(void);
 void MenuClose(void);
 void MenuBuild(void);
-
-/* .rdata starts with "" (word padded) and an unused {1, 1, 1, 0}: one object here */
-static const s32 mEmptyString[5] = {0, 1, 1, 1, 0};
 
 /* .bss */
 static struct {

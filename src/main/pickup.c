@@ -1,4 +1,5 @@
 #include "common.h"
+#include "onevector.h"
 #include "system.h"
 #include "level.h"
 #include "gameobj.h"
@@ -515,7 +516,6 @@ s32 PickupObjectIsNotMaxed(s32 objId) {
     return notMaxed;
 }
 
-static const s32 D_80012DE0[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 /* Bit n of a bit array that may start at any byte. */
 static inline u32 PickupBitTest(void *base, s32 n) {

@@ -1,4 +1,5 @@
 #include "common.h"
+#include "onevector.h"
 #include "game.h"
 #include "gameobj.h"
 #include "gobj.h"
@@ -201,7 +202,6 @@ s32 iCollisionPhysicsGetKineticFrictionForce(VECTOR32 *v, s32 force, VECTOR32 *o
     return 1;
 }
 
-static const s32 D_800122D4[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 /* Push out along the averaged normal of the floor-like contacts. */
 void iCollisionPhysicsAddFloorPush(CobjPhysics *phys, CobjContact **contacts, s32 count, VECTOR32 *out) {
