@@ -17,14 +17,14 @@ u8 LevelGetPathInfo(s32 id, s32 *velocity, PathData **path);
 u8 GameSysInitMoveInfo(MoveInfo **out);
 void GameSysRequestMove(Gobj *gobj);
 s32 EGSAnimGetFrame(GameObjectAnim *anim, EGSFrame **frame);
-s32 EGSFrameGetPosition(EGSFrame *frame, s32 arg1, VECTOR32 *pos);
-void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR32 *pos);
-void EGSFrameSetOrientation(EGSFrame *frame, s32 arg1, VECTOR32 *dir, s32 arg3);
-void EGSGeometryINT_GetDistancePointToPoint(VECTOR32 *a, VECTOR32 *b, s32 *dist);
-void GTEMath_VectorNormal(VECTOR32 *in, VECTOR32 *out);
+s32 EGSFrameGetPosition(EGSFrame *frame, s32 arg1, VECTOR *pos);
+void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR *pos);
+void EGSFrameSetOrientation(EGSFrame *frame, s32 arg1, VECTOR *dir, s32 arg3);
+void EGSGeometryINT_GetDistancePointToPoint(VECTOR *a, VECTOR *b, s32 *dist);
+void GTEMath_VectorNormal(VECTOR *in, VECTOR *out);
 s32 EGSMathFIXMul(s32 a, s32 b);
 
-void PathGetPoint(Gobj *gobj, s32 index, VECTOR32 *out);
+void PathGetPoint(Gobj *gobj, s32 index, VECTOR *out);
 u8 PathHandleEx(Gobj *gobj, s32 unused, s32 orient, u8 pingPong, s16 first, s16 last, u8 *reachedEnd);
 
 /* MoveInfo.unk178 is an s32 (gobj.h still declares it as u8[4]) */
@@ -83,7 +83,7 @@ s32 PathGetNumPoints(Gobj *gobj) {
     return path->numPoints;
 }
 
-void PathGetPoint(Gobj *gobj, s32 index, VECTOR32 *out) {
+void PathGetPoint(Gobj *gobj, s32 index, VECTOR *out) {
     s32 velocity;
     PathData *path = NULL;
 
@@ -95,46 +95,46 @@ void PathGetPoint(Gobj *gobj, s32 index, VECTOR32 *out) {
 }
 
 void PathSetPositionToPoint(Gobj *gobj, s32 index) {
-    VECTOR32 pos;
+    VECTOR pos;
 
     PathGetPoint(gobj, index, &pos);
     EGSFrameSetPosition(gobj->anim->frame, 0, &pos);
 }
 
 u8 PathObjectIsAtPoint(Gobj *gobj, s32 index) {
-    VECTOR32 pos;
-    VECTOR32 point;
+    VECTOR pos;
+    VECTOR point;
 
-    pos.vx = gobj->anim->frame->pos.vx;
-    pos.vy = gobj->anim->frame->pos.vy;
-    pos.vz = gobj->anim->frame->pos.vz;
+    pos.vx = gobj->anim->frame->matrix.t[0];
+    pos.vy = gobj->anim->frame->matrix.t[1];
+    pos.vz = gobj->anim->frame->matrix.t[2];
     pos.vy = -pos.vy;
     PathGetPoint(gobj, index, &point);
     return pos.vy == point.vy;
 }
 
 u8 PathObjectIsAtClosestPoint(Gobj *gobj, Gobj *target, s16 indexA, s16 indexB, u8 notAtPoint) {
-    VECTOR32 pos;
-    VECTOR32 pointA;
-    VECTOR32 pointB;
-    VECTOR32 targetPos;
+    VECTOR pos;
+    VECTOR pointA;
+    VECTOR pointB;
+    VECTOR targetPos;
     s32 distA;
     s32 distB;
     s32 targetDistA;
     s32 targetDistB;
 
-    pos.vx = gobj->anim->frame->pos.vx;
-    pos.vy = gobj->anim->frame->pos.vy;
-    pos.vz = gobj->anim->frame->pos.vz;
+    pos.vx = gobj->anim->frame->matrix.t[0];
+    pos.vy = gobj->anim->frame->matrix.t[1];
+    pos.vz = gobj->anim->frame->matrix.t[2];
     pos.vy = -pos.vy;
     PathGetPoint(gobj, indexA, &pointA);
     PathGetPoint(gobj, indexB, &pointB);
     if (pos.vy != pointA.vy && pos.vy != pointB.vy) {
         return notAtPoint;
     }
-    targetPos.vx = target->anim->frame->pos.vx;
-    targetPos.vy = target->anim->frame->pos.vy;
-    targetPos.vz = target->anim->frame->pos.vz;
+    targetPos.vx = target->anim->frame->matrix.t[0];
+    targetPos.vy = target->anim->frame->matrix.t[1];
+    targetPos.vz = target->anim->frame->matrix.t[2];
     targetPos.vy = -targetPos.vy;
     distA = ABS_DIFF(pos.vy, pointA.vy);
     distB = ABS_DIFF(pos.vy, pointB.vy);
@@ -144,9 +144,9 @@ u8 PathObjectIsAtClosestPoint(Gobj *gobj, Gobj *target, s16 indexA, s16 indexB, 
 }
 
 u8 PathHandleEx(Gobj *gobj, s32 unused, s32 orient, u8 pingPong, s16 first, s16 last, u8 *reachedEnd) {
-    VECTOR32 cur;
-    VECTOR32 target;
-    VECTOR32 dir;
+    VECTOR cur;
+    VECTOR target;
+    VECTOR dir;
     s32 velocity;
     PathData *path = NULL;
     EGSFrame *frame = NULL;

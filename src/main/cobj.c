@@ -1,5 +1,8 @@
 #include "common.h"
+#include "system.h"
+#include "onevector.h"
 #include "game.h"
+#include "weapon.h"
 #include "gameobj.h"
 #include "gobj.h"
 #include "scratch.h"
@@ -14,7 +17,6 @@
 extern CobjInfo sectorInfo; /* common: what a line of sight hit in the terrain */
 static struct CobjNode *mCobjFreeList = NULL;
 CobjInfo *sectorCobj = &sectorInfo;
-
 
 /* Entry of a collision box list (0x14 bytes). */
 typedef struct CobjNode {
@@ -46,13 +48,6 @@ typedef struct CobjHotBoxModel {
     /* 0x10 */ CobjHotBoxDisplay *display;
 } CobjHotBoxModel;
 
-typedef struct LOSVec {
-    /* 0x00 */ s32 vx;
-    /* 0x04 */ s32 vy;
-    /* 0x08 */ s32 vz;
-    /* 0x0C */ s32 pad;
-} LOSVec;
-
 typedef struct LOSHitOwner {
     /* 0x00 */ u8 unk00[0x14];
     /* 0x14 */ u16 id; /* gameObjectsInfo index in the low 10 bits */
@@ -64,8 +59,8 @@ typedef struct LOSHit {
     /* 0x04 */ u32 z;
     /* 0x08 */ s32 type; /* 0: terrain, 1: game object, 2: window */
     /* 0x0C */ void *box;
-    /* 0x10 */ LOSVec normal;
-    /* 0x20 */ LOSVec point;
+    /* 0x10 */ VECTOR normal;
+    /* 0x20 */ VECTOR point;
     /* 0x30 */ u8 unk30[0x18];
     /* 0x48 */ LOSHitOwner *owner;
     /* 0x4C */ void *window;
@@ -74,10 +69,10 @@ typedef struct LOSHit {
 s16 losEndPointZ; /* common */
 
 /* Objects the camera may not look through (doors and the like). */
-static inline s32 LOSIsCameraBlocker(s32 type, s32 npcState) {
+static inline s32 LOSIsCameraBlocker(s32 type, s32 kind) {
     s32 ret = 0;
 
-    if (type == 0x2C || type == 0x62 || type == 0x38 || type == 0x1E || npcState == 9) {
+    if (type == 0x2C || type == 0x62 || type == 0x38 || type == 0x1E || kind == 9) {
         ret = 1;
     }
     return ret;
@@ -91,49 +86,23 @@ extern LOSHit losHitArray[LOS_HIT_MAX];
 extern LOSHit *losHitsSorted[LOS_HIT_MAX];
 
 s32 EGSMathFIXDiv(s32 a, s32 b);
-/* Terrain sector (gTerrSector[], 0x3C bytes) with its collision state */
-typedef struct CobjTerrSector {
-    /* 0x00 */ void *model;
-    /* 0x04 */ u8 unk04[0x10];
-    /* 0x14 */ void *collisionModel;
-    /* 0x18 */ u8 unk18;
-    /* 0x19 */ u8 unk19;
-    /* 0x1A */ u8 unk1A;
-    /* 0x1B */ u8 unk1B;
-    /* 0x1C */ u8 unk1C;
-    /* 0x1D */ u8 pad1D[3];
-    /* 0x20 */ s32 unk20;
-    /* 0x24 */ s32 unk24;
-    /* 0x28 */ struct CobjNode *lists[5]; /* per query kind; gCobjDummySector_Gobj: COBJ_LIST_* */
-} CobjTerrSector; /* size 0x3C */
-
-/* gCobjDummySector_Gobj's node lists */
-#define COBJ_LIST_BULLET_BOXES 1
-#define COBJ_LIST_WINDOWS 2
-
 #define COBJ_NODE_MAX 150
 
 static CobjNode mCobjNodePool[COBJ_NODE_MAX]; /* entry 0 is unused */
-extern CobjTerrSector gCobjDummySector_RotBox;
-extern CobjTerrSector gCobjDummySector_Gobj;
 extern CobjTerrSector *gTerrSector;
 
 void EGSMath_VectorModulus(void *v, s32 *out);
 s32 EGSMathFIXMul(s32 a, s32 b);
 /* Model bounds (first 0x20 bytes of a box model) */
 typedef struct CobjBounds {
-    /* 0x00 */ LOSVec min;
-    /* 0x10 */ LOSVec max;
+    /* 0x00 */ VECTOR min;
+    /* 0x10 */ VECTOR max;
 } CobjBounds;
-
-typedef struct BxvVert {
-    s16 vx, vy, vz, pad;
-} BxvVert;
 
 /* Rotated box for LOS/collision tests */
 typedef struct CobjBxv {
     /* 0x00 */ s32 unk00;
-    /* 0x04 */ BxvVert verts[8]; /* verts[0].pad: radius */
+    /* 0x04 */ SVECTOR verts[8]; /* verts[0].pad: radius */
     /* 0x44 */ s32 unk44;
 } CobjBxv;
 
@@ -156,9 +125,9 @@ typedef struct CobjPhysics {
 /* Contact found by the collision detector */
 typedef struct CobjContact {
     /* 0x00 */ u8 unk00[0x44];
-    /* 0x44 */ VECTOR32 normal;
+    /* 0x44 */ VECTOR normal;
     /* 0x54 */ s32 unk54;
-    /* 0x58 */ VECTOR32 motion;
+    /* 0x58 */ VECTOR motion;
     /* 0x68 */ u8 unk68[0x14];
     /* 0x7C */ s32 staticCoef;
     /* 0x80 */ s32 kineticCoef;
@@ -181,7 +150,7 @@ s32 iCollisionPhysicsFaceGetFrictionForceValue(u8 *physics, s32 *out) {
     return 1;
 }
 
-s32 iCollisionPhysicsGetKineticFrictionForce(VECTOR32 *v, s32 force, VECTOR32 *out) {
+s32 iCollisionPhysicsGetKineticFrictionForce(VECTOR *v, s32 force, VECTOR *out) {
     s32 *o = &out->vx; /* as an array: o[0] is a plain scalar access */
     s32 modulus;
 
@@ -201,12 +170,10 @@ s32 iCollisionPhysicsGetKineticFrictionForce(VECTOR32 *v, s32 force, VECTOR32 *o
     return 1;
 }
 
-static const s32 D_800122D4[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
-
 /* Push out along the averaged normal of the floor-like contacts. */
-void iCollisionPhysicsAddFloorPush(CobjPhysics *phys, CobjContact **contacts, s32 count, VECTOR32 *out) {
-    VECTOR32 sum = { 0, 0, 0, 0 };
-    VECTOR32 push;
+void iCollisionPhysicsAddFloorPush(CobjPhysics *phys, CobjContact **contacts, s32 count, VECTOR *out) {
+    VECTOR sum = { 0, 0, 0, 0 };
+    VECTOR push;
     s32 len;
     s32 i;
     s32 n = 0;
@@ -241,11 +208,11 @@ void iCollisionPhysicsAddFloorPush(CobjPhysics *phys, CobjContact **contacts, s3
     }
 }
 
-s32 CollisionGobjGetDriveMotion(Gobj *obj, CobjPhysics *det, VECTOR32 *vel, VECTOR32 *out);
-s32 CollisionSolveContactPlanes(VECTOR32 *v, VECTOR32 *a1, VECTOR32 *axis, s32 *a3, CobjContact **hits, s32 *count);
-void CollisionProjectOnContacts(VECTOR32 *v, CobjContact **hit, s32 mode, VECTOR32 *axis, VECTOR32 *out, s32 *len);
-s32 PhysicsGobjRegisterForce(Gobj *gobj, VECTOR32 *force);
-s32 iCollisionPhysicsGetKineticFrictionForce(VECTOR32 *v, s32 force, VECTOR32 *out);
+s32 CollisionGobjGetDriveMotion(Gobj *obj, CobjPhysics *det, VECTOR *vel, VECTOR *out);
+s32 CollisionSolveContactPlanes(VECTOR *v, VECTOR *a1, VECTOR *axis, s32 *a3, CobjContact **hits, s32 *count);
+void CollisionProjectOnContacts(VECTOR *v, CobjContact **hit, s32 mode, VECTOR *axis, VECTOR *out, s32 *len);
+s32 PhysicsGobjRegisterForce(Gobj *gobj, VECTOR *force);
+s32 iCollisionPhysicsGetKineticFrictionForce(VECTOR *v, s32 force, VECTOR *out);
 
 #define COBJ_COEF(hit, a, b)                \
     if ((a) == 0x1000) {                    \
@@ -258,18 +225,18 @@ s32 iCollisionPhysicsGetKineticFrictionForce(VECTOR32 *v, s32 force, VECTOR32 *o
 
 s32 CollisionPhysicsGobj_DetectorMotion(Gobj *obj, Gobj *other, CobjPhysics *det, CobjContact **hits, s32 count,
                                         u8 *kineticFlag) {
-    VECTOR32 a;
-    VECTOR32 b;
-    VECTOR32 c;
-    VECTOR32 d;
-    VECTOR32 e;
-    VECTOR32 f;
-    VECTOR32 axis;
-    VECTOR32 force;
+    VECTOR a;
+    VECTOR b;
+    VECTOR c;
+    VECTOR d;
+    VECTOR e;
+    VECTOR f;
+    VECTOR axis;
+    VECTOR force;
     s32 limit[2];
-    VECTOR32 h;
-    VECTOR32 fr;
-    VECTOR32 kin;
+    VECTOR h;
+    VECTOR fr;
+    VECTOR kin;
     s32 len;
     s32 friction;
     struct CollisionInfo *coll;
@@ -864,8 +831,6 @@ s32 CobjHandleHotBoxXZ(CobjHotBoxModel **box, s32 arg1, u8 *out) {
     return 1;
 }
 
-void SysPostMessage(u8 id, u8 priority, s32 from, s32 to, s32 d0, s32 d1, s32 d2, s32 d3);
-
 /* Point query handed to CobjHandleHotBox */
 typedef struct CobjHotBoxQuery {
     /* 0x00 */ s32 unk00;
@@ -967,7 +932,7 @@ s32 CobjHandleHotBox(CobjNode *node, CobjHotBoxQuery *q, u8 *hit) {
             point.vz >= box.min.vz && point.vz <= box.max.vz) {
             *hit = 1;
             if (type == 2 && (node->flags & 2)) {
-                SysPostMessage(0x1A, 1, q->self->id, node->gobj->id, 0, 0, 0, 0);
+                SysPostMessage(MSG_TOUCH, 1, q->self->id, node->gobj->id, 0, 0, 0, 0);
             }
         }
     }
@@ -1159,12 +1124,6 @@ s32 CobjLoop(CobjQuery *q) {
     }
 }
 
-typedef struct LOSMtx {
-    /* 0x00 */ s16 m[3][3];
-    /* 0x12 */ s16 pad;
-    /* 0x14 */ s32 t[3];
-} LOSMtx;
-
 /* HMD model header: boxes per part */
 typedef struct HMDHeader {
     /* 0x00 */ s32 unk00;
@@ -1181,11 +1140,11 @@ typedef struct HMDLOSModel {
 /* GameObjectAnim as seen by the LOS code */
 typedef struct HMDLOSAnim {
     /* 0x00 */ u8 unk00[0xC];
-    /* 0x0C */ LOSMtx *frame;
+    /* 0x0C */ MATRIX *frame;
     /* 0x10 */ HMDLOSModel *model;
     /* 0x14 */ u16 id; /* gameObjectsInfo index in the low 10 bits */
     /* 0x16 */ u8 unk16[2];
-    /* 0x18 */ LOSMtx **frames;
+    /* 0x18 */ MATRIX **frames;
 } HMDLOSAnim;
 
 /* Face handed to the GTE intersection code */
@@ -1220,20 +1179,12 @@ u32 losSectorHitCount; /* common */
 
 void GobjLOSLoop(void *query, s32 type, u8 arg2);
 void LOSVerifyHits(void *query);
-s32 LOSGeometry_GetIntersectLine2AnimFacePlane(void *ray, LOSAnimFaceState *face, LOSVec *point, LOSVec *normal);
+s32 LOSGeometry_GetIntersectLine2AnimFacePlane(void *ray, LOSAnimFaceState *face, VECTOR *point, VECTOR *normal);
 
-/* Only the field used here; see weapon.c for the full WeaponInfo. */
-typedef struct CobjWeaponInfo {
-    /* 0x00 */ char *name;
-    /* 0x04 */ void *masterAnim;
-    /* 0x08 */ u8 unk08[0x18];
-} CobjWeaponInfo; /* size 0x20 */
-
-extern CobjWeaponInfo gWeaponInfo[];
 extern LOSAnimFaceState losAnimFace;
 LOSHit *losBlocker; /* common */
 extern u8 losRay[];
-void LOSSetupGTE(LOSMtx *mtx);
+void LOSSetupGTE(MATRIX *mtx);
 s32 LOSRotBoxV(void *bxv, s32 z, LOSHit *hit, void *ray);
 
 /* Weapon an object holds, by its GameObjectInfo weapon word */
@@ -1251,7 +1202,7 @@ s32 HMDLOSLoop(HMDLOSAnim *anim) {
     s32 last = anim->model->hmd->last;
     s32 i;
     s32 hits;
-    LOSMtx *mtx;
+    MATRIX *mtx;
     void *box;
 
     hit.owner = (LOSHitOwner *)&owner;
@@ -1282,7 +1233,7 @@ s32 HMDLOSLoop(HMDLOSAnim *anim) {
     return hits;
 }
 
-s32 LOSGetCameraBlocker(LOSVec *point, LOSVec *normal) {
+s32 LOSGetCameraBlocker(VECTOR *point, VECTOR *normal) {
     u32 i;
     LOSHit *hit;
     LOSHit *blocker = NULL;
@@ -1299,7 +1250,7 @@ s32 LOSGetCameraBlocker(LOSVec *point, LOSVec *normal) {
         }
         if (hit->type == 1 && (id = hit->owner->id) != 0 &&
             LOSIsCameraBlocker(GOBJ_TYPE(gameObjectsInfo[id & 0x3FF].runtime->id),
-                               gameObjectsInfo[hit->owner->id & 0x3FF].runtime->npcState)) {
+                               gameObjectsInfo[hit->owner->id & 0x3FF].runtime->kind)) {
             blocker = hit;
             break;
         }
@@ -1334,7 +1285,7 @@ s32 LOSGetSortOrder(void) {
             blocks = 1;
             if (hit->type == 1) {
                 gobj = gameObjectsInfo[hit->owner->id & 0x3FF].runtime;
-                blocks = LOSIsCameraBlocker(GOBJ_TYPE(gobj->id), gobj->npcState);
+                blocks = LOSIsCameraBlocker(GOBJ_TYPE(gobj->id), gobj->kind);
             }
             if (blocks) {
                 nearZ = hit->z;
@@ -1360,8 +1311,8 @@ s32 LOSGetSortOrder(void) {
  * pad < 0 only along the thinnest axis (-666: doors, taller); 0/666: just the radius. */
 void InitBxv2(CobjBxv *bxv, CobjBounds *model, s32 pad) {
     CobjBounds b;
-    LOSVec size;
-    BxvVert *v = bxv->verts;
+    VECTOR size;
+    SVECTOR *v = bxv->verts;
     s32 small;
     u8 all;
     s32 m;
@@ -1509,13 +1460,13 @@ typedef struct GTELOSQuery {
     /* 0x02 */ u8 unk02[0xA2];
     /* 0xA4 */ s32 unkA4;
     /* 0xA8 */ u8 unkA8[4];
-    /* 0xAC */ LOSVec origin;
-    /* 0xBC */ LOSVec dir;
+    /* 0xAC */ VECTOR origin;
+    /* 0xBC */ VECTOR dir;
 } GTELOSQuery;
 
 typedef struct LOSRay {
-    /* 0x00 */ LOSVec origin;
-    /* 0x10 */ LOSVec dir;
+    /* 0x00 */ VECTOR origin;
+    /* 0x10 */ VECTOR dir;
 } LOSRay;
 
 /* Terrain sector bounds and box (sector model display) */
@@ -1538,15 +1489,15 @@ typedef struct LOSTerrSectorModel {
 } LOSTerrSectorModel;
 
 /* Sector visibility state for EGSDisplayLOSSectorPolys */
-extern LOSVec losEndPoint;
+extern VECTOR losEndPoint;
 extern u8 losFrame[];
 extern u8 gInvWSMatrix[];
 MATRIX *losInvMatrix; /* common */
 u16 losGCount; /* common */
 void GsSetProjection(s32 h);
-void EGSFrameSetPosition(void *frame, s32 arg1, LOSVec *pos);
-void EGSFrameSetOrientation(void *frame, s32 arg1, LOSVec *dir, s32 arg3);
-void LOSVectorNormal(LOSVec *in, LOSVec *out);
+void EGSFrameSetPosition(void *frame, s32 arg1, VECTOR *pos);
+void EGSFrameSetOrientation(void *frame, s32 arg1, VECTOR *dir, s32 arg3);
+void LOSVectorNormal(VECTOR *in, VECTOR *out);
 void EGSDisplaySetAlternateViewpoint(void *frame);
 s16 EGSFastCalculateZ(s16 x, s16 y, s16 z);
 void EGSDisplayLOSSectorPolys(s32 sector, u8 steep, u8 arg2);
@@ -1564,7 +1515,7 @@ typedef struct GTELOSLevData {
     /* 0x80 */ u8 links[1][15]; /* per sector: linked sectors */
 } GTELOSLevData;
 
-static inline void GTELOSSectors(GTELOSQuery *query, LOSVec *origin, u8 windows, u8 steep, u8 arg2, s16 endX, s16 endZ,
+static inline void GTELOSSectors(GTELOSQuery *query, VECTOR *origin, u8 windows, u8 steep, u8 arg2, s16 endX, s16 endZ,
                                  s16 x, s16 z) {
     s32 i;
     u8 *link;
@@ -1610,7 +1561,7 @@ static inline void GTELOSSectors(GTELOSQuery *query, LOSVec *origin, u8 windows,
 
 /* Line of sight: test the ray against the current sector and its neighbours, then objects. */
 void GTELOSLoop(GTELOSQuery *query, u8 windows, u8 arg2) {
-    LOSVec normal;
+    VECTOR normal;
     u8 steep = 0;
     s32 endZ;
     s32 endX;
@@ -1622,8 +1573,8 @@ void GTELOSLoop(GTELOSQuery *query, u8 windows, u8 arg2) {
     s16 z;
     LOSTerrSectorModel *model;
     LOSHit *hit;
-    LOSVec *origin;
-    LOSVec *dir;
+    VECTOR *origin;
+    VECTOR *dir;
 
     flag = query->unkA4;
     losSectorHitCount = 0;
@@ -1650,5 +1601,4 @@ void GTELOSLoop(GTELOSQuery *query, u8 windows, u8 arg2) {
     /* load delay slot after restoring $sp; the shared exit starts with it */
     __asm__ volatile("nop");
 }
-
 

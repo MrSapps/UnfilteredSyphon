@@ -1,6 +1,6 @@
 iSubway2Init = 0x80141C74; // type:func
 subway2Briefings = 0x80142048;
-subway2Header = 0x80140FE4;
+mEmptyString = 0x80140FE4;
 mBriefingText = 0x80142040;
 mPrimaryObjectives = 0x8014205C;
 mSecondaryObjectives = 0x80142068;

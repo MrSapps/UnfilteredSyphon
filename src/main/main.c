@@ -65,13 +65,13 @@ void MainLoop(void) {
                 if (!gMovieOpenFlag) {
                     SysStopMovie();
                 } else {
-                    SysPostMessage(4, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
+                    SysPostMessage(MSG_FRAME, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
                 }
                 break;
             case SYS_STATE_GAME:
             case SYS_STATE_EOL:
                 SysExecute();
-                gObjPlayer->move->unk100[0] = 0;
+                gObjPlayer->move->frozen = 0;
                 break;
             case SYS_STATE_TITLE:
                 TitleExecute();
@@ -111,7 +111,7 @@ void MainLoop(void) {
                 }
                 break;
             case SYS_STATE_STALL:
-                gObjPlayer->move->unk100[0] = 1;
+                gObjPlayer->move->frozen = 1;
                 CheckStreamRequests(0);
                 SysStallCheck();
                 break;

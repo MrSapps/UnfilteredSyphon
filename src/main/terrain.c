@@ -1,4 +1,5 @@
 #include "common.h"
+#include "onevector.h"
 #include "game.h"
 #include "system.h"
 #include "gameobj.h"
@@ -9,9 +10,9 @@
 #include "sniper.h"
 #include "stream.h"
 #include "terrain.h"
-
-static const s32 D_8001233C[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
-
+#include "egsdisp.h"
+#include "camera.h"
+#include "gamecam.h"
 
 /* Terrain sector table (gSectorMap[], 0x10 bytes each). */
 typedef struct SectorMapEntry {
@@ -122,14 +123,6 @@ typedef struct EMDOwner {
     /* 0x10 */ s32 unk10;
 } EMDOwner;
 
-/* Camera as seen by the display: 0x14 is its index into an anim's per-camera table. */
-typedef struct DisplayCamera {
-    /* 0x00 */ u8 unk00[0x14];
-    /* 0x14 */ s32 index;
-    /* 0x18 */ u8 unk18[0x74];
-    /* 0x8C */ struct TerrAnimNode *anims;
-} DisplayCamera;
-
 /* Level data header (gLevData). */
 typedef struct LevData {
     /* 0x00 */ u8 unk00[0x6C];
@@ -170,7 +163,6 @@ extern SectorMapEntry *gSectorMap;
 extern s16 gGabeSector;
 extern LevData *gLevData;
 extern VramMapEntry gVRAMMap[2][33];
-extern DisplayCamera *gSniperCam;
 extern char gVramFileName[];
 void HotboxInit(TerrainAnim *anim);
 void InitBxv(TerrainModel *model);
@@ -179,7 +171,6 @@ void CdIntToPos(s32 sector, void *pos);
 void EGSDisplayGetSectorBox(EMDHeader *emd, s32 arg1);
 void LoadImage(TerrainRect *rect, void *pixels);
 void SectorActivated(s32 sector);
-
 
 s32 CdPosToInt(void *pos);
 void StreamRequest(void *cache, s32 pos, s32 size, s32 arg3, void (*done)(), s32 tag);
@@ -256,7 +247,6 @@ void AckVram(void) {
     vramLoaded = 1;
 }
 
-
 void InitStreaming(void) {
     u8 pos[0x50];
     u8 *map;
@@ -290,7 +280,6 @@ void InitStreaming(void) {
         }
     }
 }
-
 
 /* Level header fields used to preload terrain (levelLoadHeader). */
 typedef struct TerrLoadHeader {
@@ -721,39 +710,25 @@ u8 FindSectorInNewMap(s16 sector, u8 *map, u8 includeFar) {
 
 void EGSDisplayRegisterSectorFaceCollisionArray(u8 *sectors);
 void CheckStreamRequests(s32 arg0);
-void GTEMath_VectorNormal(VECTOR32 *in, VECTOR32 *out);
-
-/* A frame as far as orienting billboards goes (egsframe.h's EGSFrame). */
-typedef struct TerrFrame {
-    /* 0x00 */ s16 m[3][3];
-    /* 0x12 */ s16 pad;
-    /* 0x14 */ s32 t[3];
-    /* 0x20 */ void *node; /* NULL: not in a hierarchy */
-} TerrFrame;
-
-typedef struct TerrMatrix {
-    s16 m[3][3];
-    s16 pad;
-    s32 t[3];
-} TerrMatrix;
+void GTEMath_VectorNormal(VECTOR *in, VECTOR *out);
 
 typedef struct TerrAnimNodeAnim {
     /* 0x00 */ u8 unk00[0x14];
     /* 0x14 */ s16 owner; /* 0x2000: a game object's anim, id in the low 10 bits */
 } TerrAnimNodeAnim;
 
-/* Anims in a display (DisplayCamera.anims). */
+/* Anims in a display (EGSCamera.anims). */
 typedef struct TerrAnimNode {
     /* 0x00 */ TerrAnimNodeAnim *anim;
     /* 0x04 */ s32 unk04;
     /* 0x08 */ struct TerrAnimNode *next;
 } TerrAnimNode;
 
-void EGSFrameSetRotationMatrix(TerrFrame *frame, s32 ref, TerrMatrix *m);
+void EGSFrameSetRotationMatrix(EGSFrame *frame, s32 ref, MATRIX *m);
 
-#define TERR_FRAME(rt) ((TerrFrame *)(rt)->anim->frame)
-#define TERR_CAM_FRAME (**(TerrFrame ***)gCamera)
-#define ANIM_IN_DISPLAY(anim, cam) (((void **)(anim))[(cam)->index] != NULL)
+#define TERR_FRAME(rt) ((EGSFrame *)(rt)->anim->frame)
+#define TERR_CAM_FRAME ((EGSFrame *)gCamera->display->frame)
+#define ANIM_IN_DISPLAY(anim, cam) (((void **)(anim))[(cam)->id] != NULL)
 
 /* s32 return: the u8 `in` is then extended once into the return value, and the caller's u8
  * in1/in2 are re-extended at each use (a u8 return let CSE reuse in2's extension at its def) */
@@ -763,7 +738,7 @@ static inline s32 TerrInBox(TerrainModel *model, s32 x, s32 z) {
     return in;
 }
 
-static inline void TerrAxesToMatrix(VECTOR32 *x, VECTOR32 *y, VECTOR32 *z, TerrMatrix *m) {
+static inline void TerrAxesToMatrix(VECTOR *x, VECTOR *y, VECTOR *z, MATRIX *m) {
     m->m[0][0] = x->vx;
     m->m[1][0] = x->vy;
     m->m[2][0] = x->vz;
@@ -784,12 +759,12 @@ u8 force;
     s32 second = -1;
     s32 secondCount = 0;
     s32 sniper = gSniperMode == 2;
-    DisplayCamera *display = *gCamera;
-    DisplayCamera *sniperCam = NULL;
+    EGSCamera *display = gCamera->display;
+    EGSCamera *sniperCam = NULL;
     u8 done = 0;
     u8 reset = 0; /* never set: the original tests it anyway */
     Vec3 pos;
-    VECTOR32 x; /* object position, then the camera's x axis */
+    VECTOR x; /* object position, then the camera's x axis */
     Gobj *rt;
     s32 i;
     s32 j;
@@ -812,12 +787,12 @@ u8 force;
     }
     gTUTime++;
     if (sniper) {
-        sniperCam = gSniperCam;
+        sniperCam = gSniperCam.display;
     }
     rt = gameObjectsInfo[gPlayerOffset].runtime;
-    pos.x = TERR_FRAME(rt)->t[0];
-    pos.y = TERR_FRAME(rt)->t[1];
-    pos.z = TERR_FRAME(rt)->t[2];
+    pos.x = TERR_FRAME(rt)->matrix.t[0];
+    pos.y = TERR_FRAME(rt)->matrix.t[1];
+    pos.z = TERR_FRAME(rt)->matrix.t[2];
     pos.y = -pos.y;
     if (mTerrainFullActivation) {
         for (i = 0; i < gTerrSectorCount; i++) {
@@ -936,7 +911,7 @@ nextNeighbor:
             if (obj == NULL) {
                 continue;
             }
-            if (!(obj->flags23 & 4) && obj->npcState != 2 && (j & 1) == (secondCount & 1)) {
+            if (!(obj->flags23 & GOBJ_FLAG23_4) && obj->kind != GOBJ_KIND_NPC && (j & 1) == (secondCount & 1)) {
                 continue;
             }
             objAnim = obj->anim;
@@ -944,17 +919,17 @@ nextNeighbor:
                 s32 dist;
                 s32 range;
 
-                x.vx = ((TerrFrame *)objAnim->frame)->t[0];
-                x.vy = ((TerrFrame *)objAnim->frame)->t[1];
-                x.vz = ((TerrFrame *)objAnim->frame)->t[2];
+                x.vx = ((EGSFrame *)objAnim->frame)->matrix.t[0];
+                x.vy = ((EGSFrame *)objAnim->frame)->matrix.t[1];
+                x.vz = ((EGSFrame *)objAnim->frame)->matrix.t[2];
                 x.vy = -x.vy;
                 dist = GameSysFuzzyDistPt2Pt(&pos, (Vec3 *)&x);
-                if (obj->unk20[1]) {
-                    range = obj->unk20[1] << 5;
+                if (obj->activationRange) {
+                    range = obj->activationRange << 5;
                 } else {
                     range = gActivationDistance;
                 }
-                if (range >= dist && obj->anim != NULL && !(obj->flags23 & 2)) {
+                if (range >= dist && obj->anim != NULL && !(obj->flags23 & GOBJ_FLAG23_DISABLED)) {
                     SHReq(obj->id, 1);
                 } else if (obj->id != gPlayerOffset && obj->anim != NULL && *(s32 *)obj->anim != 0) {
                     SHReq(obj->id, 0);
@@ -966,24 +941,24 @@ nextNeighbor:
         TerrAnimNode *node = display->anims;
 
         if (node != NULL) {
-            TerrMatrix face;
-            TerrMatrix upright;
-            TerrMatrix cam;
-            VECTOR32 y;
-            VECTOR32 z;
+            MATRIX face;
+            MATRIX upright;
+            MATRIX cam;
+            VECTOR y;
+            VECTOR z;
 
-            cam.m[0][0] = TERR_CAM_FRAME->m[0][0];
-            cam.m[0][1] = -TERR_CAM_FRAME->m[0][1];
-            cam.m[0][2] = TERR_CAM_FRAME->m[0][2];
-            cam.m[1][0] = -TERR_CAM_FRAME->m[1][0];
-            cam.m[1][1] = TERR_CAM_FRAME->m[1][1];
-            cam.m[1][2] = -TERR_CAM_FRAME->m[1][2];
-            cam.m[2][0] = TERR_CAM_FRAME->m[2][0];
-            cam.m[2][1] = -TERR_CAM_FRAME->m[2][1];
-            cam.m[2][2] = TERR_CAM_FRAME->m[2][2];
-            cam.t[0] = TERR_CAM_FRAME->t[0];
-            cam.t[1] = -TERR_CAM_FRAME->t[1];
-            cam.t[2] = TERR_CAM_FRAME->t[2];
+            cam.m[0][0] = TERR_CAM_FRAME->matrix.m[0][0];
+            cam.m[0][1] = -TERR_CAM_FRAME->matrix.m[0][1];
+            cam.m[0][2] = TERR_CAM_FRAME->matrix.m[0][2];
+            cam.m[1][0] = -TERR_CAM_FRAME->matrix.m[1][0];
+            cam.m[1][1] = TERR_CAM_FRAME->matrix.m[1][1];
+            cam.m[1][2] = -TERR_CAM_FRAME->matrix.m[1][2];
+            cam.m[2][0] = TERR_CAM_FRAME->matrix.m[2][0];
+            cam.m[2][1] = -TERR_CAM_FRAME->matrix.m[2][1];
+            cam.m[2][2] = TERR_CAM_FRAME->matrix.m[2][2];
+            cam.t[0] = TERR_CAM_FRAME->matrix.t[0];
+            cam.t[1] = -TERR_CAM_FRAME->matrix.t[1];
+            cam.t[2] = TERR_CAM_FRAME->matrix.t[2];
             x.vx = cam.m[0][0];
             x.vy = cam.m[1][0];
             x.vz = cam.m[2][0];
@@ -1019,34 +994,34 @@ nextNeighbor:
                     continue;
                 }
                 obj = gameObjectsInfo[owner & 0x3FF].runtime;
-                if (obj->unk20[0] & 0x40) {
-                    SysPostMessage(0xA, 2, 0xFFFE, obj->id, 0, 0, 0, 0);
+                if (obj->flags20 & GOBJ_FLAG20_UPDATE_WHILE_SHOWN) {
+                    SysPostMessage(MSG_UPDATE, 2, SYS_MSG_LEVEL, obj->id, 0, 0, 0, 0);
                 }
-                if (obj->unk20[0] & 8) {
+                if (obj->flags20 & GOBJ_FLAG20_ALIGN_TO_SURFACE) {
                     if (TERR_FRAME(obj)->node == NULL) {
-                        TERR_FRAME(obj)->m[0][0] = face.m[0][0];
-                        TERR_FRAME(obj)->m[0][1] = -face.m[0][1];
-                        TERR_FRAME(obj)->m[0][2] = face.m[0][2];
-                        TERR_FRAME(obj)->m[1][0] = -face.m[1][0];
-                        TERR_FRAME(obj)->m[1][1] = face.m[1][1];
-                        TERR_FRAME(obj)->m[1][2] = -face.m[1][2];
-                        TERR_FRAME(obj)->m[2][0] = face.m[2][0];
-                        TERR_FRAME(obj)->m[2][1] = -face.m[2][1];
-                        TERR_FRAME(obj)->m[2][2] = face.m[2][2];
+                        TERR_FRAME(obj)->matrix.m[0][0] = face.m[0][0];
+                        TERR_FRAME(obj)->matrix.m[0][1] = -face.m[0][1];
+                        TERR_FRAME(obj)->matrix.m[0][2] = face.m[0][2];
+                        TERR_FRAME(obj)->matrix.m[1][0] = -face.m[1][0];
+                        TERR_FRAME(obj)->matrix.m[1][1] = face.m[1][1];
+                        TERR_FRAME(obj)->matrix.m[1][2] = -face.m[1][2];
+                        TERR_FRAME(obj)->matrix.m[2][0] = face.m[2][0];
+                        TERR_FRAME(obj)->matrix.m[2][1] = -face.m[2][1];
+                        TERR_FRAME(obj)->matrix.m[2][2] = face.m[2][2];
                     } else {
                         EGSFrameSetRotationMatrix(TERR_FRAME(obj), 0, &face);
                     }
-                } else if (obj->unk20[0] & 0x20) {
+                } else if (obj->flags20 & GOBJ_FLAG20_KEEP_UPRIGHT) {
                     if (TERR_FRAME(obj)->node == NULL) {
-                        TERR_FRAME(obj)->m[0][0] = upright.m[0][0];
-                        TERR_FRAME(obj)->m[0][1] = -upright.m[0][1];
-                        TERR_FRAME(obj)->m[0][2] = upright.m[0][2];
-                        TERR_FRAME(obj)->m[1][0] = -upright.m[1][0];
-                        TERR_FRAME(obj)->m[1][1] = upright.m[1][1];
-                        TERR_FRAME(obj)->m[1][2] = -upright.m[1][2];
-                        TERR_FRAME(obj)->m[2][0] = upright.m[2][0];
-                        TERR_FRAME(obj)->m[2][1] = -upright.m[2][1];
-                        TERR_FRAME(obj)->m[2][2] = upright.m[2][2];
+                        TERR_FRAME(obj)->matrix.m[0][0] = upright.m[0][0];
+                        TERR_FRAME(obj)->matrix.m[0][1] = -upright.m[0][1];
+                        TERR_FRAME(obj)->matrix.m[0][2] = upright.m[0][2];
+                        TERR_FRAME(obj)->matrix.m[1][0] = -upright.m[1][0];
+                        TERR_FRAME(obj)->matrix.m[1][1] = upright.m[1][1];
+                        TERR_FRAME(obj)->matrix.m[1][2] = -upright.m[1][2];
+                        TERR_FRAME(obj)->matrix.m[2][0] = upright.m[2][0];
+                        TERR_FRAME(obj)->matrix.m[2][1] = -upright.m[2][1];
+                        TERR_FRAME(obj)->matrix.m[2][2] = upright.m[2][2];
                     } else {
                         EGSFrameSetRotationMatrix(TERR_FRAME(obj), 0, &upright);
                     }
@@ -1064,9 +1039,9 @@ nextNeighbor:
         void *objAnim = obj->anim;
 
         if (req->activate && !ANIM_IN_DISPLAY(objAnim, display)) {
-            if (obj->id != gPlayerOffset && (obj->npcState != 2 || NPCActivationOK(obj->id))) {
-                if (obj->unk20[0] & 2) {
-                    SysPostMessage(6, 1, 0xFFFE, req->id, 0, 0, 0, 0);
+            if (obj->id != gPlayerOffset && (obj->kind != GOBJ_KIND_NPC || NPCActivationOK(obj->id))) {
+                if (obj->flags20 & GOBJ_FLAG20_NOTIFY_ACTIVATE) {
+                    SysPostMessage(MSG_ACTIVATE, 1, SYS_MSG_LEVEL, req->id, 0, 0, 0, 0);
                 }
                 EGSDisplayAddAnim(display, objAnim);
                 if (sniperCam != NULL && !ANIM_IN_DISPLAY(objAnim, sniperCam)) {
@@ -1076,15 +1051,15 @@ nextNeighbor:
         } else if (req->activate && sniperCam != NULL && !ANIM_IN_DISPLAY(objAnim, sniperCam)) {
             EGSDisplayAddAnim(sniperCam, objAnim);
         } else if (!req->activate && ANIM_IN_DISPLAY(objAnim, display)) {
-            if (obj->unk20[0] & 4) {
-                SysPostMessage(5, 4, 0xFFFE, req->id, 0, 0, 0, 0);
+            if (obj->flags20 & GOBJ_FLAG20_NOTIFY_DEACTIVATE) {
+                SysPostMessage(MSG_DEACTIVATE, 4, SYS_MSG_LEVEL, req->id, 0, 0, 0, 0);
             }
             EGSDisplayDeleteAnim(display, objAnim);
             if (sniperCam != NULL && ANIM_IN_DISPLAY(objAnim, sniperCam)) {
                 EGSDisplayDeleteAnim(sniperCam, objAnim);
             }
-            if (obj->flags23 & 8) {
-                obj->flags23 = (obj->flags23 & ~8) | 2;
+            if (obj->flags23 & GOBJ_FLAG23_DISABLE_OFFSCREEN) {
+                obj->flags23 = (obj->flags23 & ~GOBJ_FLAG23_DISABLE_OFFSCREEN) | 2;
             }
         }
     }
@@ -1102,7 +1077,7 @@ void SHReq(s32 id, u8 activate) {
     SHRequest *req;
     s32 i;
 
-    if (!activate && (gobj->flags23 & 1)) {
+    if (!activate && (gobj->flags23 & GOBJ_FLAG23_ALWAYS_ACTIVE)) {
         return;
     }
     for (i = 0; i < gSHCount; i++) {
@@ -1124,7 +1099,7 @@ void GSActivateGameObject(Gobj *gobj) {
 }
 
 void GSDeactivateGameObject(Gobj *gobj) {
-    if (!(gobj->flags23 & 1)) {
+    if (!(gobj->flags23 & GOBJ_FLAG23_ALWAYS_ACTIVE)) {
         SHReq(gobj->id, 0);
     }
 }
@@ -1263,19 +1238,19 @@ void DeactivateSector(s32 sector) {
 }
 
 void GSAddAnim(void *anim) {
-    DisplayCamera *sniper = gSniperCam;
+    EGSCamera *sniper = gSniperCam.display;
 
-    EGSDisplayAddAnim(*gCamera, anim);
+    EGSDisplayAddAnim(gCamera->display, anim);
     if (gSniperMode == 2) {
         EGSDisplayAddAnim(sniper, anim);
     }
 }
 
 void GSDeleteAnim(void *anim) {
-    DisplayCamera *sniper = gSniperCam;
+    EGSCamera *sniper = gSniperCam.display;
 
-    EGSDisplayDeleteAnim(*gCamera, anim);
-    if (((void **)anim)[sniper->index] != NULL) {
+    EGSDisplayDeleteAnim(gCamera->display, anim);
+    if (((void **)anim)[sniper->id] != NULL) {
         EGSDisplayDeleteAnim(sniper, anim);
     }
 }

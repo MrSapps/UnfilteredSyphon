@@ -18,19 +18,13 @@ typedef struct EGSBox {
     /* 0x10 */ s32 max[4];
 } EGSBox;
 
-typedef struct EGSMatrix {
-    /* 0x00 */ s16 m[3][3];
-    /* 0x12 */ s16 pad;
-    /* 0x14 */ s32 t[3];
-} EGSMatrix;
-
 typedef struct EGSObject {
     /* 0x00 */ u8 unk00[0xC];
     /* 0x0C */ void *frame;
 } EGSObject;
 
 s32 EGSAnimGetBox(EGSObject *obj, s32 arg1, EGSBox *box);
-void EGSFrameGetMatrix(void *frame, s32 arg1, EGSMatrix *mtx);
+void EGSFrameGetMatrix(void *frame, s32 arg1, MATRIX *mtx);
 void EGSGeometry_TransformPoint(void *point, void *mtx, void *out);
 s32 EGSMathFIXMul(s32 a, s32 b);
 
@@ -187,7 +181,7 @@ s32 EGSCollideGetTransformedCenterBottom(EGSObject *obj, s32 unused, s32 *out) {
     EGSBox box;
     s32 half[3];
     s32 point[4];
-    EGSMatrix mtx;
+    MATRIX mtx;
 
     EGSCollideGetUntransformedBox(obj, &box);
     half[0] = HALF(box.max[0] - box.min[0]);
@@ -205,7 +199,7 @@ s32 EGSCollideGetTransformedCenterBottom(EGSObject *obj, s32 unused, s32 *out) {
  * Turns a box into a transformed corner (row 0, by EGSGeometry_TransformPoint)
  * plus the three rotated edge vectors (rows 1..3).
  */
-static s32 EGSCollideBoxToAxes(EGSBox *box, EGSMatrix *mtx, s32 out[4][4]) {
+static s32 EGSCollideBoxToAxes(EGSBox *box, MATRIX *mtx, s32 out[4][4]) {
     s32 axes[3][4];
 
     axes[0][0] = mtx->m[0][0];
@@ -232,7 +226,7 @@ static s32 EGSCollideBoxToAxes(EGSBox *box, EGSMatrix *mtx, s32 out[4][4]) {
 
 s32 EGSCollideGetTransformedBox(EGSObject *obj, s32 unused, s32 out[4][4]) {
     EGSBox box;
-    EGSMatrix mtx;
+    MATRIX mtx;
     void *frame = obj->frame;
 
     EGSCollideGetUntransformedBox(obj, &box);

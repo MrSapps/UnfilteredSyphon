@@ -1,4 +1,7 @@
 #include "common.h"
+/* overlay .rdata starts with this "" and then onevector.h's mOneVector */
+static const char mEmptyString[] = "";
+#include "onevector.h"
 #include "game.h"
 #include "system.h"
 #include "interface.h"
@@ -74,10 +77,10 @@
 #define CARD_BLOCK_COUNT 15
 
 /* Message box types (TitleShowMessage) */
-#define MSG_NONE 0
-#define MSG_PRESS_X 1 /* "Press X to continue" */
-#define MSG_NO_YES 2  /* No / Yes, answer passed to the callback */
-#define MSG_BUSY 4    /* no choices; closed when the card operations are done */
+#define DLG_NONE 0
+#define DLG_PRESS_X 1 /* "Press X to continue" */
+#define DLG_NO_YES 2  /* No / Yes, answer passed to the callback */
+#define DLG_BUSY 4    /* no choices; closed when the card operations are done */
 
 /* Pad button bits */
 #define PAD_TRIANGLE 4
@@ -231,7 +234,6 @@ void SysLoadData(char *path, void *addr, s32 size);
 void SysChangeLevel(s32 level);
 void SaveGetDataBuffer(void **buf, s32 *size);
 void SaveMemoryCardLoaded(void);
-void InterfaceSetMode(s32 mode);
 void InterfaceAnimate(void);
 u8 TextAddWindow(s32 x, s32 y, s32 w, s32 h);
 void TextRemoveWindowNow(u8 window);
@@ -274,8 +276,7 @@ static void TitleAttractShown(void);
 static void TitleSlotsShown(void);
 static void TitleMainUpdate(void);
 
-static const s32 titleHeader[5] = {0, 1, 1, 1, 0};
-#define EMPTY_STR ((char *)titleHeader) /* the tables' "" is the header's first word */
+#define EMPTY_STR ((char *)mEmptyString)
 
 /* message per MemCardSync error */
 static char *mCardErrorMessages[8] = {
@@ -320,7 +321,7 @@ static s32 mCardState = CARD_UNKNOWN; /* memory card state */
 static char *mMessageText = NULL;       /* message box text */
 /* message box menu */
 static TitleMenuEntry mMessageMenu[2] = {{1, &mMessageText, &mTitleString[0]}, {0, NULL, &mTitleString[1]}};
-static s32 mMessageType = MSG_NONE;            /* message box type */
+static s32 mMessageType = DLG_NONE;            /* message box type */
 static void (*mMessageCallback)(s32) = NULL; /* message box callback */
 static s32 mCardMessagesOff = 0;            /* card messages are suppressed */
 /* save prompt menu */
@@ -664,7 +665,7 @@ static void TitleClose(void) {
     MemCardStop();
     mCardState = CARD_UNKNOWN;
     EGSDisplayDeletePoly(gTextCamera, &mSelectionHighlight);
-    InterfaceSetMode(0);
+    InterfaceSetMode(IFACE_MODE_NONE);
     TextRemoveWindowNow(mTitleWindow);
     EGSDisplayPacketAreaFree();
     if (bkgd.next != NULL) {
@@ -714,18 +715,18 @@ static void TitleShowMessage(char *msg, u32 type, s32 unused, void (*cb)(s32)) {
         mMessageText = msg;
         mMessageType = type;
         switch (type) {
-        case MSG_NONE:
+        case DLG_NONE:
             EGSDebugAssert(1, 0, mTitleSourceFile, 0x417);
             break;
-        case MSG_PRESS_X:
+        case DLG_PRESS_X:
             mMessageMenu[1].count = type;
             mMessageMenu[1].strings = mPressXChoices;
             break;
-        case MSG_BUSY:
+        case DLG_BUSY:
             mMessageMenu[1].count = 0;
             mMessageMenu[1].strings = NULL;
             break;
-        case MSG_NO_YES:
+        case DLG_NO_YES:
             mMessageMenu[1].count = type;
             mMessageMenu[1].strings = mNoYesChoices;
             break;
@@ -839,14 +840,14 @@ static s32 CardHandleResult(s32 result) {
     case McErrCardInvalid:
     case McErrAlreadyExist:
     case McErrBlockFull:
-        TitleShowMessage(mCardErrorMessages[result], MSG_PRESS_X, 0, NULL);
+        TitleShowMessage(mCardErrorMessages[result], DLG_PRESS_X, 0, NULL);
         CardClearQueue();
         break;
     case McErrFileNotExist:
-        TitleShowMessage(mCardErrorMessages[result], MSG_NO_YES, 0, CardCreateFileAnswered);
+        TitleShowMessage(mCardErrorMessages[result], DLG_NO_YES, 0, CardCreateFileAnswered);
         break;
     case McErrNotFormat:
-        TitleShowMessage(mCardErrorMessages[result], MSG_NO_YES, 0, CardFormatAnswered);
+        TitleShowMessage(mCardErrorMessages[result], DLG_NO_YES, 0, CardFormatAnswered);
         break;
     default:
         EGSDebugAssert(1, 0, mTitleSourceFile, 0x50B);
@@ -854,7 +855,6 @@ static s32 CardHandleResult(s32 result) {
     }
     return 0;
 }
-
 
 /* Starts a card operation and shows its message. */
 static void CardStartOp(s32 op) {
@@ -886,7 +886,7 @@ static void CardStartOp(s32 op) {
         break;
     case CARD_OP_SAVE:
         if (mSyphonHeader.level[mSaveSlot] > 0) {
-            TitleShowMessage(mOverwriteSlotMsg, MSG_NO_YES, 0, CardOverwriteAnswered);
+            TitleShowMessage(mOverwriteSlotMsg, DLG_NO_YES, 0, CardOverwriteAnswered);
         } else {
             CardOverwriteAnswered(1);
         }
@@ -896,10 +896,9 @@ static void CardStartOp(s32 op) {
         break;
     }
     if (*mCardOpMessages[op] != '\0') {
-        TitleShowMessage(mCardOpMessages[op], MSG_BUSY, 0, NULL);
+        TitleShowMessage(mCardOpMessages[op], DLG_BUSY, 0, NULL);
     }
 }
-
 
 static inline void SpriteSetRGB(EGSSprite *sprite, u8 r, u8 g, u8 b) {
     sprite->color.r = r;
@@ -962,7 +961,7 @@ static void TitleMainConfirm(void) {
     MovieSetLoopFlag(0);
     SysStopMovie();
     EGSDisplayTextOverMovies(0);
-    InterfaceSetMode(7);
+    InterfaceSetMode(IFACE_MODE_MEMCARD);
     for (i = 0; i < 2; i++) {
         TitleColor black = mBlack;
         const u8 *c = &black.r; /* reads via const u8 * are RTX_UNCHANGING: loop hoists them above the copy */
@@ -988,7 +987,7 @@ static void TitleMainConfirm(void) {
             }
             if (blocks >= CARD_BLOCK_COUNT) {
                 mCardMessagesOff = 0;
-                TitleShowMessage(mCardFullMsg, MSG_NO_YES, 1, CardFullAnswered);
+                TitleShowMessage(mCardFullMsg, DLG_NO_YES, 1, CardFullAnswered);
                 break;
             }
         }
@@ -1009,11 +1008,11 @@ static void TitleMessageConfirm(void) {
     s32 item;
     void (*cb)(s32);
 
-    if (mMessageType != MSG_BUSY) {
+    if (mMessageType != DLG_BUSY) {
         item = mCurItem;
         TitlePopMode();
         cb = mMessageCallback;
-        mMessageType = MSG_NONE;
+        mMessageType = DLG_NONE;
         if (cb != NULL) {
             mMessageCallback = NULL;
             cb(item);
@@ -1086,7 +1085,7 @@ static void TitleMenuSelect(s32 item) {
     u16 *ids;
     TitleRect *rect;
 
-    if (mTitleMode != TITLE_MODE_MESSAGE || mMessageType == MSG_NO_YES) {
+    if (mTitleMode != TITLE_MODE_MESSAGE || mMessageType == DLG_NO_YES) {
         menu = mTitleMenuTable[mTitleMode];
         count = menu[1].count;
         ids = menu[1].textIds;
@@ -1136,7 +1135,7 @@ static void TitleSlotsSelect(s32 item) {
 static void TitleMainShown(void) {
     MovieInfo movie = { "\\SOL\\TITLE", 320, 240 };
 
-    InterfaceSetMode(0);
+    InterfaceSetMode(IFACE_MODE_NONE);
     InterfaceForceOff();
     InterfaceAnimate();
     RECT_XY(mTitleSelection[SEL_CUR]) = RECT_WH(mTitleSelection[SEL_CUR]) = 0;
@@ -1369,7 +1368,7 @@ void TitleExecute(void) {
 
     InterfaceAnimate();
     if (mTitleMode >= TITLE_MODE_NEW_GAME) {
-        if (gInterfaceCurrentMode == 0) {
+        if (gInterfaceCurrentMode == IFACE_MODE_NONE) {
             for (i = 0; i < 2; i++) {
                 if (&mTitleScreenSprite[i].link != NULL /* always true (original bug) */) {
                     EGSDisplayDeleteSprite(gTextCamera, &mTitleScreenSprite[i]);
@@ -1424,7 +1423,7 @@ void TitleExecute(void) {
     case MC_SYNC_BUSY:
         break;
     case MC_SYNC_IDLE:
-        if ((mTitleMode != TITLE_MODE_MESSAGE || mMessageType == MSG_BUSY) && mTitleMode != TITLE_MODE_SLOTS &&
+        if ((mTitleMode != TITLE_MODE_MESSAGE || mMessageType == DLG_BUSY) && mTitleMode != TITLE_MODE_SLOTS &&
             mCardQueueHead < mCardQueueTail) {
             CardStartOp(CardDequeueOp());
         } else {
@@ -1432,7 +1431,7 @@ void TitleExecute(void) {
         }
         break;
     case MC_SYNC_DONE:
-        if (mTitleMode == TITLE_MODE_MESSAGE && mMessageType == MSG_BUSY && mCardQueueHead >= mCardQueueTail) {
+        if (mTitleMode == TITLE_MODE_MESSAGE && mMessageType == DLG_BUSY && mCardQueueHead >= mCardQueueTail) {
             TitlePopMode();
         }
         switch ((u32)type) {
@@ -1486,7 +1485,7 @@ static void TitleSaveDone(void) {
 
 /* Save written. */
 static void CardSaveWritten(void) {
-    TitleShowMessage(mSaveCompleteMsg, MSG_PRESS_X, 0, (void (*)(s32))TitleSaveDone);
+    TitleShowMessage(mSaveCompleteMsg, DLG_PRESS_X, 0, (void (*)(s32))TitleSaveDone);
 }
 
 /* Save loaded: start it, or a new game if the slot was empty. */
@@ -1503,7 +1502,7 @@ static void CardSaveLoaded(void) {
 void TitleSaveScreen(void) {
     TitleOpen();
     TitlePushMode(TITLE_MODE_SAVE);
-    InterfaceSetMode(7);
+    InterfaceSetMode(IFACE_MODE_MEMCARD);
     mCurItem = 1;
     mCardMessagesOff = 1;
 }

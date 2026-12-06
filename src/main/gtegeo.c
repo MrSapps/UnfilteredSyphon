@@ -30,7 +30,7 @@ typedef struct LOSCollideAnim {
     /* 0x16 */ s16 collided;
 } LOSCollideAnim;
 
-/* Entry of the collision candidate list (D_8012D8CC) */
+/* Entry of the collision candidate list (gCameraArray[0].anims) */
 typedef struct LOSCollideNode {
     /* 0x00 */ LOSCollideAnim *anim;
     /* 0x04 */ s32 unk04;
@@ -141,8 +141,6 @@ typedef struct CollisionBoxFace {
 extern SVECTOR mCollisionBoxVertices[][2][2][2];
 extern CollisionBoxFace mCollisionBoxFaces[][3][2];
 extern u8 mCollisionBoxFaceFlags[][3][2];
-extern LOSNode *D_80128A20[];
-extern LOSCollideNode *D_8012D8CC; /* collision candidates */
 extern MATRIX losFrame;
 extern MATRIX losRevMatrix;
 extern LOSAnimFace losAnimFace;
@@ -226,7 +224,7 @@ void GobjLOSLoop(LOSQuery *query, s32 type, u8 forcedOnly) {
     u8 forced;
     s32 f;
 
-    node = D_80128A20[type];
+    node = (LOSNode *)gCobjDummySector_Gobj.lists[type];
     ignore0 = query->ignore0;
     ignore1 = query->ignore1;
     losAnimFace.count = 3;
@@ -236,7 +234,7 @@ void GobjLOSLoop(LOSQuery *query, s32 type, u8 forcedOnly) {
         gobj = node->u.gobj;
         model = (LOSModel *)gobj->anim->model;
         objType = GOBJ_TYPE(gobj->id);
-        state = gobj->npcState;
+        state = gobj->kind;
         f = 0;
         if (objType == 0x2C || objType == 0x62 || objType == 0x38 || objType == 0x1E || state == 9) {
             f = 1;
@@ -505,7 +503,7 @@ void LOSSortHits(void) {
         hit->z = LOSCalculateZ(hit->point.vx, hit->point.vy, hit->point.vz);
         if (isGobj) {
             runtime = gameObjectsInfo[hit->owner->id & 0x3FF].runtime;
-            if (runtime != NULL && (u32)(runtime->npcState - 1) < 2) {
+            if (runtime != NULL && (u32)(runtime->kind - 1) < 2) {
                 mtx = &runtime->anim->frame->matrix;
                 hit->z = LOSCalculateZ(mtx->t[0], -mtx->t[1], mtx->t[2]);
             }
@@ -596,7 +594,6 @@ s32 iCobjHandleCollisionBox_RegisterBox(GameObjectRuntime *gobj, GameObjectRunti
     s32 k;
     s32 a;
     s32 s;
-
 
     bounds = ((LOSModel *)gobj->anim->model)->bounds;
     t = bounds.min.vy;
@@ -753,7 +750,7 @@ void GobjCollideLoop(GameObjectRuntime *gobj) {
     u8 flags;
     u8 isCharacter;
 
-    node = D_8012D8CC;
+    node = (LOSCollideNode *)gCameraArray[0].anims;
     self = (LOSCollideAnim *)gobj->anim;
     GsSetProjection(20);
     pos.vx = gobj->anim->frame->matrix.t[0];
@@ -803,7 +800,7 @@ void GobjCollideLoop(GameObjectRuntime *gobj) {
 
                     target = gameObjectsInfo[anim->id & 0x3FF].runtime;
                     modelFlags = model->flags;
-                    isCharacter = (u32)(target->npcState - 1) < 2;
+                    isCharacter = (u32)(target->kind - 1) < 2;
 #line 645
                     ASSERT(boxCount < 15);
                     if (isCharacter) {
@@ -851,7 +848,7 @@ void GobjCollideLoop(GameObjectRuntime *gobj) {
                                     move->pendingMove.vy += push.vy;
                                     move->pendingMove.vz += push.vz;
                                 }
-                                SysPostMessage(0x1A, 1, gobj->id, other->id, 0, 0, 0, 0);
+                                SysPostMessage(MSG_TOUCH, 1, gobj->id, other->id, 0, 0, 0, 0);
                             }
                         }
                     }

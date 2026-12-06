@@ -55,7 +55,7 @@ int ObjectInvisibleMatchToRefID(s16 id, s32 type);
 extern s32 gPlayerFlashlight;
 
 void InterfaceViralRadarInit(void);
-void SaveObjectivesNTimersReinit(void *info, s32 arg1);
+void SaveObjectivesNTimersReinit(LevelObjectives *objectives, s32 *timer);
 void SysStopSong(s32 arg0, s32 song);
 GameObjectRuntime *ObjectMatchToRefID(s16 id, s32 type);
 extern u8 gUsingSndBigFire;
@@ -64,16 +64,6 @@ extern s16 gDefaultLevelDmgFX;
 extern void (*gSysMovieDoneCallback)(void);
 
 /* NPC state hanging off GameObjectRuntime.npc */
-typedef struct NPCInfo {
-    /* 0x00 */ u8 unk00[0x20];
-    /* 0x20 */ s32 flags;
-    /* 0x24 */ u8 unk24[0x18];
-    /* 0x3C */ s32 casAction; /* CAS action in progress, 0 when done */
-    /* 0x40 */ u8 unk40[7];
-    /* 0x47 */ u8 nameMsgId;
-    /* 0x48 */ u8 unk48;
-} NPCInfo;
-
 extern s16 gLevelSpecificNpcID;
 extern s16 gLevelSpecificNpcID2;
 extern void *gLevelSpecificNpcName;
@@ -107,7 +97,7 @@ void CASRequestAction(s32 id, s32 action);
 void StringObjectiveObjectsRemaining2(void *buf, void *fmt, void *remaining, void *arg3, s32 done, s32 total);
 void StringInteractObjectsRemaining(void *fmt, s32 left);
 void ObjectRefMultiSYSPOSTMSG0(s16 id, s32 msg, s32 arg2);
-void SaveCreateContinue(void);
+s32 SaveCreateContinue(void);
 void *PickupSetKeyCallback(void (*cb)()); /* returns the previous callback */
 
 extern s32 gPlayerOffset; /* object id of the player */

@@ -1,4 +1,7 @@
 #include "common.h"
+/* overlay .rdata starts with this "" and then onevector.h's mOneVector */
+static const char mEmptyString[] = "";
+#include "onevector.h"
 #include "game.h"
 #include "system.h"
 #include "level.h"
@@ -70,7 +73,7 @@ typedef struct InitRuntime {
     /* 0x1C */ void *npc;
     /* 0x20 */ u8 flags20; /* RT_* */
     /* 0x21 */ u8 activationRange; /* in 32 unit steps, 0: gActivationDistance */
-    /* 0x22 */ u8 objClass; /* OBJ_CLASS_* */
+    /* 0x22 */ u8 kind; /* OBJ_CLASS_* */
     /* 0x23 */ u8 flags23;
 } InitRuntime;
 
@@ -79,38 +82,14 @@ typedef struct InitRuntime {
 #define OBJ_TYPE_CAR 0x2C
 #define OBJ_TYPE_CAMERA 0x77      /* CAMERAObjDispatch */
 
-/* InitRuntime.objClass (GameObjectRuntime.npcState): which kind of object it is */
-#define OBJ_CLASS_GENERIC 0
-#define OBJ_CLASS_NPC 2
-#define OBJ_CLASS_TARGET 3
-#define OBJ_CLASS_LIGHT 4
-#define OBJ_CLASS_LASER 5
-#define OBJ_CLASS_DOOR 9
-#define OBJ_CLASS_GLASS 0xA
-#define OBJ_CLASS_PICKUP 0xB
-#define OBJ_CLASS_ELEVATOR 0xD
-
 #define HEALTH_INVULNERABLE 0x7FFF
 
 /* level ids (gSysInfo.level) used here */
-#define LEVEL_PARK 3
 
 /* ENTEROverlay modes (SysInit's mode, also passed to the level init hooks) */
 #define ENTER_FRONT_END 1 /* boot: common data only, then the title screen */
 #define ENTER_LEVEL 2     /* load the level */
 #define ENTER_RESTART 3   /* restart the loaded level */
-
-/* SysPostMessage ids */
-#define MSG_INIT 1        /* the level has been loaded */
-#define MSG_OBJECT_INIT 2 /* to each placed object: run its XXXObjInit */
-
-/* InitRuntime.flags20 */
-#define RT_NOTIFY_ACTIVATE 2      /* message 6 to the object when it gets displayed */
-#define RT_NOTIFY_DEACTIVATE 4    /* message 5 when it stops being displayed */
-#define RT_ALIGN_TO_SURFACE 8     /* matrix follows the terrain face it stands on */
-#define RT_IGNORE_OBJECT_DAMAGE 0x10
-#define RT_KEEP_UPRIGHT 0x20
-#define RT_BULLET_HOLES 0x80      /* shots leave bullet holes on it */
 
 /* CAS action (cas.c's CASAction): flags applied when an animation sequence runs it. */
 typedef struct CASAction {
@@ -159,7 +138,6 @@ typedef struct EGSSprite {
 extern Briefing *gBriefings;
 extern EGSSprite *gInitHeap;
 u8 LevelGameObjectIsInvisibleClass(s16 id);
-void InterfaceSetMode(s32 mode);
 u8 TextAddWindow(s32 x, s32 y, s32 w, s32 h);
 void TextSetWindowColor(u8 window, s32 r, s32 g, s32 b);
 u16 TextAddString(u8 window, char *str, s32 ticks, EGSSprite *sprites);
@@ -221,11 +199,11 @@ char *strcat(char *, const char *);
 s32 EGSHogGetBlockByName(s32 hog, char *name, s32 *block);
 void EGSAnimHMDCreate(s32 model, s32 hmd, s32 arg2, s32 arg3, InitAnim **anim, s32 arg5);
 void FixupEMDGameObject(s32 model, InitAnim *anim);
-void EGSAnimSimpleCreate(s32 model, GOBJ_MATRIX *mat, s32 flags, InitAnim **anim);
-void LevelGetGameObjectStartPosition(s16 id, VECTOR32 *pos);
-void LevelGetGameObjectMatrix(s16 id, GOBJ_MATRIX *mat);
-void EGSFrameSetPosition(void *frame, s32 arg1, VECTOR32 *pos);
-void EGSFrameSetRotationMatrix(void *frame, s32 arg1, GOBJ_MATRIX *mat);
+void EGSAnimSimpleCreate(s32 model, MATRIX *mat, s32 flags, InitAnim **anim);
+void LevelGetGameObjectStartPosition(s16 id, VECTOR *pos);
+void LevelGetGameObjectMatrix(s16 id, MATRIX *mat);
+void EGSFrameSetPosition(void *frame, s32 arg1, VECTOR *pos);
+void EGSFrameSetRotationMatrix(void *frame, s32 arg1, MATRIX *mat);
 void EGSFrameUpdateHierarchy(void *frame);
 
 void UseObjectTeleportCameraSetup(InitRuntime *rt);
@@ -233,11 +211,8 @@ void ObjectMakeMinimumBox(InitRuntime *rt, s32 w, s32 h, s32 d);
 void ObjectRaiseTopOfBoxIfTooShort(InitRuntime *rt, s32 h);
 static void ObjectCreateKeycardModel(s16 id);
 
-
-static const s32 initHeader[5] = {0, 1, 1, 1, 0};
-
 /* overlay name per level */
-static char *mLevelOverlayNames[SYS_LEVEL_COUNT] = {
+static char *mLevelOverlayNames[LEVEL_COUNT] = {
     "SUBWAY", "SUBWAY2", "SUBWAY",  "PARK",    "PARK2",   "MUSEUM",  "MUSEUM",
     "BASEEXT", "BASEEXT", "CHOPPER", "BASEEXT", "LEVSPEC", "LEVSPEC", "LEVSPEC",
     "WHOUSE", "WHOUSE", "CAVE",    "CAVE",    "CAVE",    "SUBWAY",
@@ -250,7 +225,7 @@ extern Briefing chopperPreSwitchBriefings, churchBriefings, church2Briefings, ca
 extern Briefing whouseBriefings, inwhouseBriefings, caveBriefings, cave2Briefings, siloBriefings;
 
 /* briefing per level */
-static Briefing *mLevelBriefings[SYS_LEVEL_COUNT] = {
+static Briefing *mLevelBriefings[LEVEL_COUNT] = {
     &subwayBriefings,   &subway2Briefings,   &subway3Briefings,  &parkBriefings,
     &park2Briefings,    &museumBriefings,    &museum2Briefings,  &baseextBriefings,
     &bunkerBriefings,   &chopperPreSwitchBriefings, &baseext2Briefings, &churchBriefings,
@@ -269,7 +244,7 @@ void iCatacombsInit(s32 mode), iWhouseInit(s32 mode), iInwhouseInit(s32 mode), i
 void iCave2Init(s32 mode), iSiloInit(s32 mode);
 
 /* level init hook per level */
-static void (*const mLevelInitFuncs[SYS_LEVEL_COUNT])(s32 mode) = {
+static void (*const mLevelInitFuncs[LEVEL_COUNT])(s32 mode) = {
     iSubwayInit,  iSubway2Init, iSubway3Init,      iParkInit,     iPark2Init,
     iMuseumInit,  iMuseum2Init, iBaseextInit,      iBunkerInit,   iChopperLevelInit,
     iBaseext2Init, iChurchInit, iChurchInit,       iCatacombsInit, iWhouseInit,
@@ -422,7 +397,7 @@ static void LevelLoadDataAndOverlay(void) {
     gLevData = &levdata;
     SysLoadData(path, &gLevData, 0x800);
     sprintf(ovl, "%s.OVL", mLevelOverlayNames[gSysInfo.level]);
-    SysLoadOverlay(ovl, D_80140FE0, 1);
+    SysLoadOverlay(ovl, _levspec_org, 1);
     EGSDisplaySetCollideXZ(gLevData->collideX, gLevData->collideZ);
 }
 
@@ -441,8 +416,8 @@ typedef struct InitModelInfo {
 
 /* Creates the model ("gobj" anim) of a placed object; hmd is the HMD block for animated models, or 0. */
 void LevelCreateGOBJ(s16 id, s32 hmd) {
-    GOBJ_MATRIX mat;
-    VECTOR32 pos;
+    MATRIX mat;
+    VECTOR pos;
     s32 han;
     InitAnim *anim;
     InitRuntime *rt;
@@ -505,7 +480,7 @@ void LevelCreateGOBJ(s16 id, s32 hmd) {
         anim->model->xrayModel = xmodel;
         rt->anim->flags0A |= ANIM_HAS_XRAY;
     }
-    rt->healthInfo = (GameObjectHealth *)gameObjectsInfo[rt->id].unk38;
+    rt->healthInfo = &gameObjectsInfo[rt->id].health;
 }
 
 void EGSDisplayRegisterInfraredModel(s32 model);
@@ -557,7 +532,7 @@ static void LevelFindModels(void) {
     }
 #undef MODELS
     for (i = 0; i < gLevelGameObjCount; i++) {
-        SysPostMessage(MSG_OBJECT_INIT, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, i, 0, 0, 0, 0);
+        SysPostMessage(MSG_INIT, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, i, 0, 0, 0, 0);
     }
 }
 
@@ -580,15 +555,15 @@ static void LevelCreateRuntimes(void) {
         rt->target = NULL;
         rt->anim = NULL;
         rt->move = NULL;
-        rt->healthInfo = (GameObjectHealth *)gameObjectsInfo[i].unk38;
+        rt->healthInfo = &gameObjectsInfo[i].health;
         if (!LevelGameObjectIsInvisibleClass(i)) {
             rt->id = i;
             rt->flags0 = 0;
             rt->flags1 = 0;
             rt->flags23 = 0;
-            rt->flags20 = RT_NOTIFY_ACTIVATE | RT_NOTIFY_DEACTIVATE;
+            rt->flags20 = GOBJ_FLAG20_NOTIFY_ACTIVATE | GOBJ_FLAG20_NOTIFY_DEACTIVATE;
             rt->activationRange = 0;
-            rt->objClass = OBJ_CLASS_GENERIC;
+            rt->kind = GOBJ_KIND_GENERIC;
             rt->typeData = 0;
             rt->npc = NULL;
             gameObjectsInfo[i].runtime = (GameObjectRuntime *)rt;
@@ -643,7 +618,7 @@ void LevelLoadCallback(void) {
         mInLoadCallback = 1;
         gSystemTick++;
         TextUpdate();
-        if (gInterfaceCurrentMode == 9) {
+        if (gInterfaceCurrentMode == IFACE_MODE_CHANGING) {
             SPAD_ENTER();
             InterfaceAnimate();
             SPAD_LEAVE();
@@ -669,7 +644,7 @@ static void LevelShowBriefing(void) {
     s32 len;
     EGSSprite *sprites;
 
-    InterfaceSetMode(6);
+    InterfaceSetMode(IFACE_MODE_BRIEFING);
     gSpareTextWindow = TextAddWindow(-150, -100, 300, 200);
     TextSetWindowColor(gSpareTextWindow, 0x50, 0x82, 0xF0);
     for (i = 0; i < 3; i++) {
@@ -708,12 +683,10 @@ void ClearHeapBelow(s32 *top) {
     }
 }
 
-
 typedef struct InitRect {
     s16 x, y, w, h;
 } InitRect;
 
-extern u8 D_8012D934[];
 extern u8 gPCHan[];
 extern EGSHog gFakeHanHog;
 extern EGSHog *gHanHogFile;
@@ -721,7 +694,6 @@ extern EGSHog hanLvlHogFile;
 extern EGSHog *gHanLvlHogFile;
 extern EGSHog permHogFile;
 extern s16 gGabeSector;
-void EGSDisplayCameraMalloc(void *buf, s32 size);
 void LoadPlayerAnimations(s32 arg0, ...);
 void SetupSound(s32 arg0);
 void EGSFileOpenFog(char *path);
@@ -739,7 +711,7 @@ void CobjInit(s32 arg0);
 void CollisionInit(void);
 void GameCameraActivateAndDisplay(s32 arg0, GameObjectRuntime *rt);
 
-/* MSG_INIT handler (SysInit posts it): loads (or reloads) the level and sets up every subsystem. */
+/* MSG_START handler (SysInit posts it): loads (or reloads) the level and sets up every subsystem. */
 void ENTEROverlay(SysMsg *msg) {
     char path[32];
     u8 sound[32];
@@ -761,7 +733,7 @@ void ENTEROverlay(SysMsg *msg) {
     GameCameraInit();
     TextInitialize(1);
     InterfaceSetup();
-    EGSDisplayCameraMalloc(D_8012D934, 500);
+    EGSDisplayCameraMalloc(&gCameraArray[1], 500);
     SysStatePush(1);
     EGSDisplayFadeOff();
     gSysMovieDoneCallback = NULL;
@@ -788,7 +760,7 @@ void ENTEROverlay(SysMsg *msg) {
         sprintf(str, "\\FOG\\%s.FOG;1", gLevelNames[gSysInfo.level]);
         EGSFileOpenFog(str);
         sprintf(str, "%s.OVL", mLevelOverlayNames[gSysInfo.level]);
-        SysLoadOverlay(str, D_80140FE0, 1);
+        SysLoadOverlay(str, _levspec_org, 1);
         InitStreaming();
         sprites = gInitHeap;
         sprintf(str, gLoadedStringFmt, gLevelPrettyNames[gSysInfo.level]);
@@ -900,7 +872,7 @@ void ENTEROverlay(SysMsg *msg) {
         GameCameraRequestCutToBehind();
         gLevelAlerted = 0;
         gMissionFailed = 0;
-        SysPostMessage(MSG_INIT, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
+        SysPostMessage(MSG_START, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
     }
     if (callback != 0) {
         EGSDeviceCounterUnsetPeriodicCallback(callback);
@@ -929,9 +901,9 @@ void ENTEROverlay(SysMsg *msg) {
         EGSDisplayMalloc(EGSMemAvail());
     }
     if (mode == ENTER_RESTART) {
-        InterfaceSetMode(1);
+        InterfaceSetMode(IFACE_MODE_NORMAL);
     } else {
-        InterfaceSetMode(0);
+        InterfaceSetMode(IFACE_MODE_NONE);
     }
 }
 
@@ -1099,7 +1071,7 @@ void UseObjectTeleportCameraSetup(InitRuntime *rt) {
 
     rt->typeData = -1;
     camera = ObjectInvisibleMatchToRefID(rt->id, OBJ_TYPE_CAMERA);
-    if (rt->id != camera && rt->objClass != OBJ_CLASS_NPC) {
+    if (rt->id != camera && rt->kind != GOBJ_KIND_NPC) {
         view = ObjectInvisibleMatchToRefID(camera, OBJ_TYPE_CAMERA_VIEW);
         if (view != camera) {
             rt->typeData = view;
@@ -1109,8 +1081,8 @@ void UseObjectTeleportCameraSetup(InitRuntime *rt) {
 
 /* Creates the keycard model (and its X-ray variant) for a pickup object. */
 static void ObjectCreateKeycardModel(s16 id) {
-    GOBJ_MATRIX mat;
-    VECTOR32 pos;
+    MATRIX mat;
+    VECTOR pos;
     s32 model;
     s32 xmodel;
     InitAnim *anim;
@@ -1151,13 +1123,13 @@ static void ObjectCreateKeycardModel(s16 id) {
         anim->model->xrayModel = xmodel;
         rt->anim->flags0A |= ANIM_HAS_XRAY;
     }
-    rt->healthInfo = (GameObjectHealth *)gameObjectsInfo[rt->id].unk38;
+    rt->healthInfo = &gameObjectsInfo[rt->id].health;
 }
 
 void AUTOPICKUPObjInit(InitRuntime *rt) {
     GameObjectHealth *health;
 
-    rt->objClass = OBJ_CLASS_GENERIC;
+    rt->kind = GOBJ_KIND_GENERIC;
     ObjectCreateKeycardModel(rt->id);
     rt->flags1 = 0x40;
     rt->anim->flags08 |= 8;
@@ -1169,28 +1141,28 @@ void AUTOPICKUPObjInit(InitRuntime *rt) {
 }
 
 void BOMBObjInit(InitRuntime *rt) {
-    rt->objClass = OBJ_CLASS_GENERIC;
+    rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
     TargetInitGobj(rt, target, 0, 0);
     rt->anim->unk09 = 0x40;
-    rt->flags0 &= ~0x20;
+    rt->flags0 &= ~GOBJ_FLAG0_USED;
     rt->flags1 &= ~0x80;
-    rt->flags20 |= RT_BULLET_HOLES;
+    rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
     SysExeTickQueueTimer(UseBeaconUpdate, 1, rt);
     UseObjectTeleportCameraSetup(rt);
 }
 
 void COMPUTERObjInit(InitRuntime *rt, s32 type) {
-    rt->objClass = OBJ_CLASS_GENERIC;
+    rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
     rt->anim->unk09 = 0x40;
     rt->flags0 &= 0x16;
     if (type != 5) {
-        rt->flags0 &= ~0x10;
+        rt->flags0 &= ~GOBJ_FLAG0_LOCKED;
     } else {
-        rt->flags0 |= 0x10;
+        rt->flags0 |= GOBJ_FLAG0_LOCKED;
     }
-    rt->flags20 |= RT_BULLET_HOLES;
+    rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
     TargetInitGobj(rt, target, 0, 0);
     rt->cas = NULL;
     UseObjectTeleportCameraSetup(rt);
@@ -1229,15 +1201,15 @@ static void DoorFindCameraView(InitRuntime *rt) {
 void DOORObjInit(InitRuntime *rt, s32 type) {
     s32 hi;
 
-    rt->objClass = OBJ_CLASS_DOOR;
+    rt->kind = GOBJ_KIND_DOOR;
     LevelCreateGOBJ(rt->id, 0);
     rt->anim->unk09 = 0x40;
     PathSetupEX(rt, 1);
     if (rt->move != NULL) {
         PathSetPositionToPoint(rt, 0);
-        rt->flags0 &= ~0x40;
+        rt->flags0 &= ~GOBJ_FLAG0_ACTIVE;
     } else {
-        rt->flags0 |= 0x40;
+        rt->flags0 |= GOBJ_FLAG0_ACTIVE;
     }
     {
         u8 a = rt->flags1 & 0xF8;
@@ -1245,12 +1217,12 @@ void DOORObjInit(InitRuntime *rt, s32 type) {
         rt->flags1 = a;
     }
     if (type != 0xA && type != 0x60 && type != 0x61 && type != 0x54) {
-        rt->flags0 &= ~0x10;
+        rt->flags0 &= ~GOBJ_FLAG0_LOCKED;
     } else {
-        rt->flags0 |= 0x10;
+        rt->flags0 |= GOBJ_FLAG0_LOCKED;
     }
     if (type != 0x49 && type != 0x60 && type != 0x3B && type != 0x76 && type != 0x54 && type != 0x3E) {
-        rt->flags20 |= RT_BULLET_HOLES;
+        rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         rt->flags1 &= 0x7F;
     } else {
         rt->flags1 |= 0x80;
@@ -1260,12 +1232,12 @@ void DOORObjInit(InitRuntime *rt, s32 type) {
             rt->flags1 = f;
             MovementGobjInit(rt, 0, 0, 0, 0);
             PhysicsGobjBasicInit(rt, 0x2000, 1);
-            CollisionGobjBasicInit(rt, rt->move->pos.vy, 0x666, 0x800, 1, 0xC00);
+            CollisionGobjBasicInit(rt, rt->move->translation.cur.pos.vy, 0x666, 0x800, 1, 0xC00);
         }
     }
     if (type == 0x71 || type == 0x76) {
         TargetInitGobj(rt, target, 0, 0);
-        rt->flags20 |= RT_IGNORE_OBJECT_DAMAGE;
+        rt->flags20 |= GOBJ_FLAG20_IGNORE_OBJECT_DAMAGE;
     }
     ObjectMakeMinimumBox(rt, 0x20, 0x10, 0x20);
     rt->anim->flags0A |= 0x20;
@@ -1286,7 +1258,7 @@ void DOORObjInit(InitRuntime *rt, s32 type) {
 void EFFECTSObjInit(InitRuntime *rt, s32 type) {
     s32 n;
 
-    rt->objClass = OBJ_CLASS_GENERIC;
+    rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
     rt->anim->flags08 |= 8;
     if (type == 0x75) {
@@ -1300,9 +1272,9 @@ void EFFECTSObjInit(InitRuntime *rt, s32 type) {
 }
 
 void EFFECTS2ObjInit(InitRuntime *rt) {
-    rt->objClass = OBJ_CLASS_GENERIC;
+    rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
-    rt->flags0 &= ~0x40;
+    rt->flags0 &= ~GOBJ_FLAG0_ACTIVE;
     rt->typeData = gExeTick;
 }
 
@@ -1312,7 +1284,7 @@ void ELEVATORObjInit(InitRuntime *rt, s32 type) {
     s16 hi;
     s32 t;
 
-    rt->objClass = OBJ_CLASS_ELEVATOR;
+    rt->kind = GOBJ_KIND_ELEVATOR;
     LevelCreateGOBJ(rt->id, 0);
     rt->anim->unk09 = 0x40;
     PathSetupEX(rt, 1);
@@ -1338,23 +1310,23 @@ void ELEVATORObjInit(InitRuntime *rt, s32 type) {
     }
     rt->flags0 &= ~0x0A;
     rt->flags0 |= 1;
-    rt->flags0 &= ~0x80;
+    rt->flags0 &= ~GOBJ_FLAG0_DEAD;
     if (type != 0xC) {
-        rt->flags0 &= ~0x10;
+        rt->flags0 &= ~GOBJ_FLAG0_LOCKED;
         if (type == 0xD) {
             rt->flags0 &= ~4;
         }
     } else {
-        rt->flags0 |= 0x10;
+        rt->flags0 |= GOBJ_FLAG0_LOCKED;
     }
     rt->typeData = 0;
-    rt->flags23 |= 4;
+    rt->flags23 |= GOBJ_FLAG23_4;
 }
 
 void FIREObjInit(InitRuntime *rt, s32 type) {
-    rt->objClass = OBJ_CLASS_GENERIC;
+    rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
-    rt->flags0 &= ~0x80;
+    rt->flags0 &= ~GOBJ_FLAG0_DEAD;
     switch (type) {
     case 0x25:
     case 0x27:
@@ -1365,28 +1337,28 @@ void FIREObjInit(InitRuntime *rt, s32 type) {
         break;
     }
     rt->typeData = 0;
-    rt->flags0 &= ~0x40;
+    rt->flags0 &= ~GOBJ_FLAG0_ACTIVE;
 }
 
 void GENObjInit(InitRuntime *rt) {
     s32 type;
 
     type = GOBJ_TYPE(rt->id);
-    rt->objClass = OBJ_CLASS_GENERIC;
+    rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
     switch (type) {
     case 0x11:
         rt->anim->unk09 = 0x40;
-        rt->flags20 |= RT_BULLET_HOLES;
+        rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         break;
     case 0x4E:
         rt->anim->unk09 = 0x40;
-        rt->flags20 |= RT_KEEP_UPRIGHT;
+        rt->flags20 |= GOBJ_FLAG20_KEEP_UPRIGHT;
         break;
     case 0x19:
         rt->anim->unk18 = 0;
         rt->anim->unk09 = 0x18;
-        rt->flags20 |= RT_BULLET_HOLES;
+        rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         break;
     }
 }
@@ -1395,7 +1367,7 @@ void GLASSObjInit(InitRuntime *rt, s32 type) {
     GameObjectHealth *health;
 
     LevelCreateGOBJ(rt->id, 0);
-    rt->objClass = OBJ_CLASS_GLASS;
+    rt->kind = GOBJ_KIND_GLASS;
     rt->cas = NULL;
     rt->flags0 &= 0x7D;
     rt->flags1 &= 0x7F;
@@ -1415,10 +1387,10 @@ void GLASSObjInit(InitRuntime *rt, s32 type) {
         rt->flags0 |= 1;
         rt->anim->unk18 = 0;
         rt->anim->unk09 = 0x17;
-        rt->flags20 |= RT_KEEP_UPRIGHT;
+        rt->flags20 |= GOBJ_FLAG20_KEEP_UPRIGHT;
     }
     if (rt->anim->flags0A & ANIM_HAS_XRAY) {
-        rt->flags20 |= RT_BULLET_HOLES;
+        rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
     } else {
         rt->flags20 &= 0x7F;
     }
@@ -1436,7 +1408,7 @@ void INTERACTObjInit(InitRuntime *rt, s32 type) {
     GameObjectHealth *health;
     InitAnim *anim;
 
-    rt->objClass = OBJ_CLASS_GENERIC;
+    rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
     UseObjectTeleportCameraSetup(rt);
     PathSetupEX(rt, 1);
@@ -1476,7 +1448,7 @@ void INTERACTObjInit(InitRuntime *rt, s32 type) {
             rt->anim->unk09 = 0x16;
             rt->anim->flags0A |= 0x20;
             rt->anim->model->flags |= 0x8000;
-            rt->flags0 |= 0x20;
+            rt->flags0 |= GOBJ_FLAG0_USED;
         } else {
             rt->anim->flags08 |= 8;
         }
@@ -1490,7 +1462,7 @@ void INTERACTObjInit(InitRuntime *rt, s32 type) {
 void LASERObjInit(InitRuntime *rt) {
     GameObjectHealth *health;
 
-    rt->objClass = OBJ_CLASS_LASER;
+    rt->kind = GOBJ_KIND_LASER;
     LevelCreateGOBJ(rt->id, 0);
     PathSetupEX(rt, 1);
     health = rt->healthInfo;
@@ -1506,7 +1478,7 @@ void LIGHTObjInit(InitRuntime *rt, s32 type) {
     s32 v;
 
     LevelCreateGOBJ(rt->id, 0);
-    rt->objClass = OBJ_CLASS_LIGHT;
+    rt->kind = GOBJ_KIND_LIGHT;
     rt->activationRange = 0xA0;
     rt->cas = NULL;
     rt->anim->unk18 = 0;
@@ -1515,19 +1487,19 @@ void LIGHTObjInit(InitRuntime *rt, s32 type) {
     rt->flags1 &= 0x7F;
     PathSetupEX(rt, type == 0x6D);
     if (type == 0x34) {
-        rt->flags20 |= RT_BULLET_HOLES;
+        rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
     } else {
         rt->flags20 &= 0x7F;
     }
     ObjectMakeMinimumBox(rt, 0x20, 0x20, 0x20);
     if (type == 0x15 || type == 0x23 || type == 0x6B || type == 0x6F || type == 0x28) {
-        rt->flags20 |= RT_ALIGN_TO_SURFACE;
+        rt->flags20 |= GOBJ_FLAG20_ALIGN_TO_SURFACE;
         ObjectMakeMaximumBox(rt, 0x40, 0x40, 0x20);
         if (type == 0x6B || type == 0x6F) {
             v = PathGetVelocity(rt);
             rt->typeData = v;
             rt->flags1 = v;
-            rt->flags0 |= 8;
+            rt->flags0 |= GOBJ_FLAG0_MOVING;
             if (type == 0x6F) {
                 health = rt->healthInfo;
                 health->armor = HEALTH_INVULNERABLE;
@@ -1537,7 +1509,7 @@ void LIGHTObjInit(InitRuntime *rt, s32 type) {
     } else if (type == 0x6D) {
         MovementGobjInit(rt, 0, 0, 0, 0);
         PhysicsGobjBasicInit(rt, 0x10000, 1);
-        CollisionGobjBasicInit(rt, rt->move->pos.vy, 0, 0x1000, 0, 0x1000);
+        CollisionGobjBasicInit(rt, rt->move->translation.cur.pos.vy, 0, 0x1000, 0, 0x1000);
     } else if (type == 0x34) {
         rt->typeData = 0;
         rt->activationRange = 0xA0;
@@ -1550,7 +1522,7 @@ void LIGHTObjInit(InitRuntime *rt, s32 type) {
 void PICKUPObjInit(InitRuntime *rt) {
     GameObjectHealth *health;
 
-    rt->objClass = OBJ_CLASS_PICKUP;
+    rt->kind = GOBJ_KIND_PICKUP;
     if (*(s32 *)&gameObjectsInfo[rt->id].flags24 != 0) {
         rt->flags1 = PickupGetData();
         *(s32 *)&gameObjectsInfo[rt->id].flags24 = 0;
@@ -1566,25 +1538,25 @@ void PICKUPObjInit(InitRuntime *rt) {
         ObjectRaiseTopOfBoxIfTooShort(rt, 0x30);
     }
     health = rt->healthInfo;
-    rt->flags0 &= ~0x20;
+    rt->flags0 &= ~GOBJ_FLAG0_USED;
     health->armor = HEALTH_INVULNERABLE;
     health->health = HEALTH_INVULNERABLE;
     UseObjectTeleportCameraSetup(rt);
 }
 
 void ROTATINGObjInit(InitRuntime *rt) {
-    rt->objClass = OBJ_CLASS_GENERIC;
+    rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
     rt->anim->unk09 = 0x40;
     MovementGobjInit(rt, 0, 0, 0, 0);
     PhysicsGobjBasicInit(rt, 0x2000, 1);
-    CollisionGobjBasicInit(rt, rt->move->pos.vy, 0x666, 0x1000, 0x800, 0);
+    CollisionGobjBasicInit(rt, rt->move->translation.cur.pos.vy, 0x666, 0x1000, 0x800, 0);
 }
 
 void SWITCHObjInit(InitRuntime *rt, s32 type) {
     GameObjectHealth *health;
 
-    rt->objClass = OBJ_CLASS_GENERIC;
+    rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
     if (type != 0x79 && type != 0x7A && type != 0x7B && type != 0x7C) {
         rt->anim->unk09 = 0x40;
@@ -1594,13 +1566,13 @@ void SWITCHObjInit(InitRuntime *rt, s32 type) {
     }
     rt->flags0 &= 0x9F;
     if (type != 0x1C && type != 0x7A) {
-        rt->flags0 &= ~0x10;
+        rt->flags0 &= ~GOBJ_FLAG0_LOCKED;
     } else {
-        rt->flags0 |= 0x10;
+        rt->flags0 |= GOBJ_FLAG0_LOCKED;
     }
     if (type != 0x3A) {
         health = rt->healthInfo;
-        rt->flags20 |= RT_BULLET_HOLES;
+        rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         health->armor = HEALTH_INVULNERABLE;
         health->health = HEALTH_INVULNERABLE;
     }
@@ -1681,7 +1653,7 @@ void TGTObjInit(InitRuntime *rt, s32 type) {
         *(s32 *)&gameObjectsInfo[rt->id].flags24 = 0;
     }
     LevelCreateGOBJ(rt->id, 0);
-    rt->objClass = OBJ_CLASS_TARGET;
+    rt->kind = GOBJ_KIND_TARGET;
     TargetInitGobj(rt, target, 0, 0);
     rt->cas = NULL;
     rt->flags0 &= 0x37;
@@ -1694,14 +1666,14 @@ void TGTObjInit(InitRuntime *rt, s32 type) {
     case 0x66:
         MovementGobjInit(rt, 0, 0, 0, 0);
         PhysicsGobjBasicInit(rt, 0x3000, 1);
-        CollisionGobjBasicInit(rt, rt->move->pos.vy, 0x666, 0x1000, 0x800, 0);
+        CollisionGobjBasicInit(rt, rt->move->translation.cur.pos.vy, 0x666, 0x1000, 0x800, 0);
         rt->anim->unk09 = 0x40;
-        rt->flags20 |= RT_BULLET_HOLES;
+        rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         break;
     case OBJ_TYPE_CAR:
         rt->activationRange = 0x8C;
         rt->typeData = 0;
-        rt->flags0 &= ~0x20;
+        rt->flags0 &= ~GOBJ_FLAG0_USED;
         rt->flags1 = (rt->flags1 & 0x80) | 1;
         rt->anim->unk18 = 0;
         rt->anim->unk09 = 0x18;
@@ -1709,18 +1681,18 @@ void TGTObjInit(InitRuntime *rt, s32 type) {
         rt->anim->model->flags |= 0x8000;
         MovementGobjInit(rt, 0, 0, 0, 0);
         PhysicsGobjBasicInit(rt, 0x10000, 1);
-        CollisionGobjBasicInit(rt, rt->move->pos.vy, 0x666, 0x800, -1, 0xC00);
-        rt->flags20 |= RT_BULLET_HOLES;
+        CollisionGobjBasicInit(rt, rt->move->translation.cur.pos.vy, 0x666, 0x800, -1, 0xC00);
+        rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         break;
     case 0x38:
         rt->typeData = 0;
         rt->activationRange = 0x8C;
         rt->anim->flags08 |= 8;
-        rt->flags20 |= RT_BULLET_HOLES;
+        rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         break;
     case 0x44:
         rt->anim->unk09 = 0x40;
-        rt->flags20 |= RT_KEEP_UPRIGHT;
+        rt->flags20 |= GOBJ_FLAG20_KEEP_UPRIGHT;
         break;
     case 0x42:
         rt->anim->unk09 = 0x40;
@@ -1728,7 +1700,7 @@ void TGTObjInit(InitRuntime *rt, s32 type) {
     case 0x21:
     default:
         rt->anim->unk09 = 0x40;
-        rt->flags20 |= RT_BULLET_HOLES;
+        rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         break;
     }
 }

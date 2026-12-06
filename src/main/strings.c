@@ -1,10 +1,12 @@
 #include "common.h"
+#include "onevector.h"
 #include "joystick.h"
 #include "text.h"
 #include "system.h"
 #include "main.h"
 #define STRINGS_C
 #include "strings.h"
+#include "weapon.h"
 
 #define TEXT_STRING_NONE 0xFFFF
 
@@ -14,7 +16,6 @@
  * long one in .rdata, in definition order; a table's literals come out in reverse
  * element order. Identical literals are shared ("%s%s %s", "Shotgun").
  */
-static const s32 mStringsUnitScale[4] = { 1, 1, 1, 0 };
 
 static char mStrEmpty[1] = "";
 static char *mTakeObjectFmt = "%s%s %s";       /* take object */
@@ -118,12 +119,6 @@ static char mContactMsgBuf[0x40]; /* "Press %s to Contact %s" */
 static char mUseMsgBuf[0x20];     /* use message with a plural/ammo suffix */
 
 /* Weapon table entry (0x20 bytes) */
-typedef struct WeaponDesc {
-    /* 0x00 */ u8 unk00[0x1E];
-    /* 0x1E */ u8 count;
-    /* 0x1F */ u8 unk1F;
-} WeaponDesc;
-
 #define STRING_SUB_OBJECTIVE_MAX 2
 
 /* A "n objects remaining" status message */
@@ -132,7 +127,6 @@ typedef struct SubObjectiveInfo {
     /* 0x04 */ char *fmt;
 } SubObjectiveInfo;
 
-extern WeaponDesc D_80105F58[];
 extern char gEliminateRhoemerMsg[];
 extern SubObjectiveInfo mStringSubObjectiveInfo[STRING_SUB_OBJECTIVE_MAX];
 
@@ -147,10 +141,10 @@ char *StringSetUseMsg(s16 id) {
     char *msg = gUseMsgs[id];
 
     if (id == USE_GRENADE) {
-        sprintf(mUseMsgBuf, mConcatFmt, msg, D_80105F58[USE_GRENADE].count != 1 ? mPluralStr : mStrEmpty);
+        sprintf(mUseMsgBuf, mConcatFmt, msg, gWeaponInfo[WEAPON_GRENADE].startAmmo != 1 ? mPluralStr : mStrEmpty);
         msg = mUseMsgBuf;
     } else if (id == USE_GAS_GRENADE) {
-        sprintf(mUseMsgBuf, mConcatFmt, msg, D_80105F58[USE_GAS_GRENADE].count != 1 ? mPluralStr : mStrEmpty);
+        sprintf(mUseMsgBuf, mConcatFmt, msg, gWeaponInfo[WEAPON_GAS_GRENADE].startAmmo != 1 ? mPluralStr : mStrEmpty);
         msg = mUseMsgBuf;
     }
     return msg;

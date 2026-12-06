@@ -1,4 +1,5 @@
 #include "common.h"
+#include "egsmisc.h"
 #include "game.h"
 #include "egsframe.h"
 #include "scratch.h"
@@ -7,68 +8,12 @@
 #include "egsdisp.h"
 #include "egshmd.h"
 #include "egsmath.h"
+#include "movie.h"
+#include "link.h"
 #include "egsmem.h"
 #include "terrain.h"
 
 /* egsdisp.c's data is defined before the first function */
-
-typedef struct EGSListNode {
-    /* 0x00 */ void *data;
-    /* 0x04 */ struct EGSListNode *prev;
-    /* 0x08 */ struct EGSListNode *next;
-} EGSListNode;
-
-typedef struct GsOT {
-    u32 length;
-    void *org;
-    u32 offset;
-    u32 point;
-    void *tag;
-} GsOT; /* size 0x14 */
-
-typedef struct GsCOORDINATE2 {
-    /* 0x00 */ u32 flg;
-    /* 0x04 */ MATRIX coord;
-    /* 0x24 */ MATRIX workm;
-    /* 0x44 */ void *param;
-    /* 0x48 */ struct GsCOORDINATE2 *super;
-    /* 0x4C */ struct GsCOORDINATE2 *sub;
-} GsCOORDINATE2; /* size 0x50 */
-
-/* Display camera (gCameraArray, 0xF4 bytes). */
-typedef struct EGSCamera {
-    /* 0x00 */ EGSFrame *frame;
-    /* 0x04 */ u16 projection;
-    /* 0x06 */ u16 flags; /* 1: displayed, 2: movie, 4: text over movies, 8: game camera */
-    /* 0x08 */ u8 priority;
-    /* 0x09 */ u8 index;
-    /* 0x0A */ u8 otShift;
-    /* 0x0B */ u8 unk0B;
-    /* 0x0C */ void *region;
-    /* 0x10 */ u8 bgColor[3];
-    /* 0x13 */ u8 unk13;
-    /* 0x14 */ s32 id;
-    /* 0x18 */ GsCOORDINATE2 coord;
-    /* 0x68 */ MATRIX view;
-    /* 0x88 */ GsCOORDINATE2 *viewCoord;
-    /* 0x8C */ EGSListNode *anims;
-    /* 0x90 */ EGSListNode *sprites;
-    /* 0x94 */ EGSListNode *glines;
-    /* 0x98 */ EGSListNode *polys;
-    /* 0x9C */ void *refAnim;
-    /* 0xA0 */ u16 polysSorted;
-    /* 0xA2 */ u16 unkA2;
-    /* 0xA4 */ u8 unkA4[0x3C];
-    /* 0xE0 */ u8 ambient[3];
-    /* 0xE3 */ u8 unkE3;
-    /* 0xE4 */ s16 fogNear;
-    /* 0xE6 */ u8 unkE6[2];
-    /* 0xE8 */ s32 fogFar;
-    /* 0xEC */ u8 fogColor[3];
-    /* 0xEF */ u8 unkEF;
-    /* 0xF0 */ u8 fogOn;
-    /* 0xF1 */ u8 unkF1[3];
-} EGSCamera; /* size 0xF4 */
 
 /* Point light source (0x2C bytes; gPointSourceArray holds per-frame copies). */
 typedef struct EGSPointSource {
@@ -159,10 +104,6 @@ typedef struct DR_MODE {
     /* 0x00 */ u32 tag;
     /* 0x04 */ u32 code[2];
 } DR_MODE;
-
-typedef struct RECT {
-    s16 x, y, w, h;
-} RECT;
 
 /* Sector description of a level model. */
 typedef struct EGSSectorInfo {
@@ -261,16 +202,6 @@ typedef struct BillboardAnim {
 
 #define POLY_W(p, o) (*(s32 *)((p) + (o)))
 #define POLY_H(p, o) (*(u16 *)((p) + (o)))
-
-typedef struct GsIMAGE {
-    /* 0x00 */ u32 pmode;
-    /* 0x04 */ s16 px, py;
-    /* 0x08 */ u16 pw, ph;
-    /* 0x0C */ u32 *pixel;
-    /* 0x10 */ s16 cx, cy;
-    /* 0x14 */ u16 cw, ch;
-    /* 0x18 */ u32 *clut;
-} GsIMAGE;
 
 typedef struct EGSTexture {
     /* 0x00 */ u32 *tim;
@@ -403,14 +334,12 @@ typedef struct DamageEntry {
     /* 0x0C */ s32 count;
 } DamageEntry;
 
-extern EGSCamera gCameraArray[];
 extern DisplayInterrupt gDisplayInterruptArray[DISPLAY_IRQ_MAX];
 extern EGSListNode *gDisplayInterruptList;
 typedef struct DisplayInitFlags {
     /* 0x00 */ u8 clearIrqs; /* clear the interrupt array on the next queue */
     /* 0x01 */ u8 initFade; /* (re)build the fade prims */
 } DisplayInitFlags;
-
 
 /* deferred re-inits requested by EGSDisplayReinitCameras */
 typedef struct DamageInitFlags {
@@ -495,9 +424,7 @@ extern DamageEntry *D_8011045C; /* gGabeCache + 4 */
 extern DamageEntry gGabeCacheEntry;
 extern void *gDLA_npc_gun_flash[];
 extern char mEGSDisplaySourceFile[];
-extern u8 D_8014BAD8[]; /* initial packet area */
 extern const GsBOXF mVideoBorderBox; /* video-mode border box */
-extern u16 POSITION[2]; /* fade tiles, per draw buffer */
 extern u16 gCameraID;
 extern s32 gFlashEffect;
 extern s32 gFlashIntensity;
@@ -557,7 +484,6 @@ void MoveImage(RECT *rect, s32 x, s32 y);
 void EGSListInit(void);
 void GsSortClear(u8 r, u8 g, u8 b, GsOT *ot);
 void EGSDeviceRender(void);
-s32 EGSDisplayCameraMalloc(EGSCamera *camera, s32 packets);
 void EGSHAnimationInit(void);
 void EGSDisplaySetupTransformLocalToScreen(EGSCamera *camera, MATRIX *m);
 void EGSDisplayOnScreen();
@@ -583,7 +509,6 @@ void SortHMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer);
 void SortEMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer);
 void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer);
 s32 GetVideoMode(void);
-s32 func_80138718();
 void GsDrawOt(GsOT *ot);
 void GetDispEnv(DISPENV *env);
 void SetDispMask(s32 mask);
@@ -1803,7 +1728,7 @@ s32 EGSDisplayDraw(void) {
     EGSDeviceGraphicsGetResolution(&res[0], &res[1]);
     SetDispMask(1);
     if (gCameraArray[0].flags & 2) {
-        ret = func_80138718();
+        ret = MoviePlayNextFrame();
         if (ret != 0) {
             return ret;
         }
@@ -1847,12 +1772,12 @@ s32 EGSDisplayDraw(void) {
                     cleared = 1;
                 } else if (camera->flags & 8) {
                     box.attribute = 0;
-                    box.x = ((RECT *)camera->region)->x - POSITION[0];
+                    box.x = ((RECT *)camera->region)->x - POSITION.offx;
                     r2 = camera->region;
                     if (r2->y >= 0xF0) {
                         r2->y -= 0xF0;
                     }
-                    box.y = ((RECT *)camera->region)->y - POSITION[1];
+                    box.y = ((RECT *)camera->region)->y - POSITION.offy;
                     box.w = ((RECT *)camera->region)->w;
                     box.h = ((RECT *)camera->region)->h;
                     box.r = camera->bgColor[0];
@@ -1959,8 +1884,8 @@ s32 EGSDisplayCameraMalloc(EGSCamera *camera, s32 packets) {
     if (packets > 0) {
         s32 bytes = packets << 6;
 
-        D_80110234 = D_8014BAD8;
-        gOutPacket = D_8014BAD8 + bytes;
+        D_80110234 = _init_objend;
+        gOutPacket = _init_objend + bytes;
         gPacketAreaSize = bytes;
         gPacketAreaSafeSize = bytes;
         gInitHeap = gOutPacket + bytes;
@@ -3368,8 +3293,6 @@ extern u8 gRunFlagNoGp[] __asm__("gRunFlag+0+0");
 extern s32 gFLCountNoGp[] __asm__("gFLCount+0+0");
 extern s32 gGameTickNoGp[] __asm__("gGameTick+0+0");
 extern s32 dTicksNoGp2[] __asm__("dTicks+0+0");
-extern u16 D_8012DB22;
-extern EGSListNode *D_8012D8CC;
 void EGSDisplayTMDSetupGTE(EGSFrame *frame);
 s32 EGSDisplayTMDOnScreen(s32 dist, s32 size);
 void EGSDisplaySortGMD(void *tmd, u8 flags, u32 *ot, s8 attr);
@@ -3457,7 +3380,7 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
     }
     boost = 0;
     if (index == 0 && !(flags & 0x10)) {
-        boost = D_8012DB22 & 1;
+        boost = gCameraArray[3].flags & 1;
     }
     if ((u32)gGameTickNoGp[0] < 9) {
         return;
@@ -3612,7 +3535,7 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
             c = (s32)anim->unk18;
             r = c >> 16;
             if (c == 0) {
-                EGSDisplayCalculateHMDTerrainLighting(D_8012D8CC, anim, (SVECTOR *)&n);
+                EGSDisplayCalculateHMDTerrainLighting(gCameraArray[0].anims, anim, (SVECTOR *)&n);
                 c = ((((SVECTOR *)&n)->vx >> 4) << 16) + ((((SVECTOR *)&n)->vy >> 4) << 8) +
                     (((SVECTOR *)&n)->vz >> 4);
                 anim->unk18 = (void *)c;
@@ -3657,7 +3580,7 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
             if (!run || att->node[0] == NULL) {
                 goto next;
             }
-            if (((flags & 0x10) || (D_8012DB22 & 1)) && att == gabe) {
+            if (((flags & 0x10) || (gCameraArray[3].flags & 1)) && att == gabe) {
                 goto next;
             }
             anim->flags2 = (anim->flags2 & 0xF) | (att->flags2 & 0xF0) | 0x80;

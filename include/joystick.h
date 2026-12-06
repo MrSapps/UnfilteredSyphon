@@ -28,6 +28,6 @@ u8 JoystickGobjIsInPureStrafe(Gobj *gobj);
 u8 JoystickGobjIsWalkKeyPressed(Gobj *gobj);
 u8 JoystickGobjShouldCollideWithEdges(Gobj *gobj);
 void JoystickGobjTeleport(Gobj *gobj, s32 x, s32 y, s32 z);
-void JoystickGobjTurn(VECTOR32 *out);
+void JoystickGobjTurn(VECTOR *out);
 
 #endif /* JOYSTICK_H */

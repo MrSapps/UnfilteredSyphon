@@ -4,8 +4,6 @@
 #include "common.h"
 
 /* Weapon ids of the explosives (gWeaponInfo[] indices) */
-#define WEAPON_GRENADE 0x13
-#define WEAPON_GAS_GRENADE 0x14
 
 /* Blast damage of an explosive weapon */
 #define WEAPON_BLAST_DAMAGE(w) (gWeaponInfo[w].damageNear)

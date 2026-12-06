@@ -24,7 +24,7 @@ typedef struct PhysGobj {
 } PhysGobj;
 
 /* .data (docs/data_migration.md) */
-VECTOR32 gPhysicsGravityAcceleration = { 0, -10518, 0, 0 };
+VECTOR gPhysicsGravityAcceleration = { 0, -10518, 0, 0 };
 
 s32 EGSMathFIXMul(s32 a, s32 b);
 s32 EGSMathFIXDiv(s32 a, s32 b);

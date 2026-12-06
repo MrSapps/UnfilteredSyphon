@@ -1,5 +1,8 @@
 /* Warehouse district and the burning Warehouse 76 (Almaty): the level hooks of whouse.ovl. */
 #include "common.h"
+/* overlay .rdata starts with this "" and then onevector.h's mOneVector */
+static const char mEmptyString[] = "";
+#include "onevector.h"
 #include "level.h"
 #include "system.h"
 #include "egsdisp.h"
@@ -40,20 +43,6 @@ enum {
 #define XA_WHOUSE_DONE 0xA5
 #define XA_WAREHOUSE_COLLAPSE 0xA8
 
-/* Game object flags */
-#define GOBJ_FLAG0_USED 0x20        /* flags0: used (cache tagged, switch thrown, Erikson questioned) */
-#define GOBJ_FLAG23_DISABLE_OFFSCREEN 8 /* flags23: becomes inactive once off screen */
-#define GOBJ_NPC_STATE_NPC 2        /* GameObjectRuntime.unk20[2] of a live NPC */
-
-/* Message ids (SysPostMessage / ObjDispatch) */
-#define MSG_INIT 2
-#define MSG_OFFSCREEN 5
-#define MSG_ONSCREEN 6
-#define MSG_UPDATE 10
-#define MSG_TOUCH 26
-#define MSG_UNLOCK 0x1B /* also switches a fence off */
-#define MSG_MOVIE_DONE 0x2D
-
 #define LEVEL_MODE_RESTART 3 /* iXxxInit(mode): restarted, no intro movie */
 #define USE_KIND_INTERACT 3  /* SetUseStringCallback kinds */
 #define USE_KIND_SWITCH 4
@@ -78,7 +67,6 @@ typedef struct VramXY {
 } VramXY;
 
 /* First .rdata word of every level overlay; being 0 it doubles as "". */
-static const s32 mEmptyString[5] = {0, 1, 1, 1, 0};
 
 static char *mWhouseBriefingText[2] = {
     "INCOMING FROM LIAN:\n\nGabe, we don't have much time.  Rhoemer's gone to war, and there's no "
@@ -183,7 +171,7 @@ void iInwhouseInit(s32 mode) {
     InterfaceStartCountdownAfterGameCam(INWHOUSE_SECONDS, 0, InwhouseTimerEndCallback);
     gLevelAlerted = 1;
     npcSetLevelAlert();
-    SaveObjectivesNTimersReinit(&mInwhouseObjectives, 0);
+    SaveObjectivesNTimersReinit(&mInwhouseObjectives, NULL);
     LevelObjectiveAdd(OBJ_FIND_ELEVATOR, -1);
     if (gObjectives != NULL) {
         count = gObjectives->count;
@@ -348,7 +336,7 @@ void iWhouseInit(void) {
     gLevelAlerted = 1;
     npcSetLevelAlert();
     mWhouseObjectives.primaryTexts[OBJ_TAG_CACHES] = mCachesObjectiveText;
-    SaveObjectivesNTimersReinit(&mWhouseObjectives, 0);
+    SaveObjectivesNTimersReinit(&mWhouseObjectives, NULL);
     if (gObjectives->unk18 == 0) {
         LevelObjectiveAdd(OBJ_INTERROGATE_ERIKSON, -1);
         LevelObjectiveAdd(OBJ_FENCES_OFF, -1);
@@ -391,7 +379,7 @@ void iWhouseInit(void) {
     }
     WhouseUpdateCachesText();
     if (gLevelSpecificNpcID != -1) {
-        if (gameObjectsInfo[gLevelSpecificNpcID].runtime->unk20[2] == GOBJ_NPC_STATE_NPC) {
+        if (gameObjectsInfo[gLevelSpecificNpcID].runtime->kind == GOBJ_KIND_NPC) {
             gLevelSpecificNpcName = mEriksonStr;
             mMeetingTeleportId = gameObjectsInfo[gLevelSpecificNpcID].refId;
         }
@@ -401,37 +389,12 @@ void iWhouseInit(void) {
 
 /*
  * Movement state of an object (GameObjectRuntime.move, 0x1B8 bytes): the fields used here of
- * movement.c's MovementInfo.
+ * movement.c's MoveInfo.
  */
-typedef struct MovementState {
-    /* 0x00 */ VECTOR32 pos;
-    /* 0x10 */ VECTOR32 delta;
-    /* 0x20 */ VECTOR32 vel;
-    /* 0x30 */ VECTOR32 accel;
-} MovementState;
-
-typedef struct MovementBasicInfo {
-    /* 0x00 */ MovementState cur;
-    /* 0x40 */ MovementState next;
-} MovementBasicInfo;
-
-typedef struct MovementInfo {
-    /* 0x000 */ MovementBasicInfo translation;
-    /* 0x080 */ MovementBasicInfo rotation;
-    /* 0x100 */ u8 frozen;
-    /* 0x101 */ u8 gravity;
-    /* 0x102 */ u8 unk102[6];
-    /* 0x108 */ u8 moved;
-    /* 0x109 */ u8 unk109[0x23];
-    /* 0x12C */ s32 unk12C; /* height */
-    /* 0x130 */ u8 unk130[0x74];
-    /* 0x1A4 */ u32 edgeFlags;
-} MovementInfo;
-
-#define MOVE(gobj) ((MovementInfo *)(gobj)->move)
+#define MOVE(gobj) ((MoveInfo *)(gobj)->move)
 
 s32 PathGetVelocity(GameObjectRuntime *gobj);
-void PathGetPoint(GameObjectRuntime *gobj, s32 index, VECTOR32 *out);
+void PathGetPoint(GameObjectRuntime *gobj, s32 index, VECTOR *out);
 s32 PathSetupEX(GameObjectRuntime *gobj, u8 force);
 void MatrixNormal_0(EGSFrame *in, EGSFrame *out);
 s32 MovementRemoveGobj(GameObjectRuntime *gobj);
@@ -458,7 +421,7 @@ enum {
 /* Nearly zero, for the "has it stopped" check. */
 #define IN_RANGE(x) ((u32)((x) + 0x2000) <= 0x4000)
 
-static inline u8 PlatformIsStopped(MovementInfo *move) {
+static inline u8 PlatformIsStopped(MoveInfo *move) {
     if (((move->moved && (move->edgeFlags & 0x100000)) || !move->gravity) && IN_RANGE(move->translation.cur.vel.vx) &&
         IN_RANGE(move->translation.cur.vel.vy) && IN_RANGE(move->translation.cur.vel.vz)) {
         return 1;
@@ -469,10 +432,10 @@ static inline u8 PlatformIsStopped(MovementInfo *move) {
 /* Collapsing platform: shakes when stepped on, then tips over and falls. */
 void PLATFORMObjDispatch(SysMsg *msg) {
     GameObjectRuntime *m;
-    MovementInfo *move;
-    VECTOR32 v;
-    VECTOR32 w;
-    VECTOR32 d;
+    MoveInfo *move;
+    VECTOR v;
+    VECTOR w;
+    VECTOR d;
     s32 limit;
     s32 z;
     u8 done;
@@ -501,10 +464,10 @@ void PLATFORMObjDispatch(SysMsg *msg) {
                 MOVE(m)->rotation.next.accel.vy += v.vy;
                 MOVE(m)->rotation.next.accel.vz += v.vz;
                 PathGetPoint(m, 1, &v);
-                MOVE(m)->unk12C = m->unk04 = v.vy;
+                MOVE(m)->height = m->typeData = v.vy;
             } else if (m->flags0 & 1) {
                 z = 0x4FA4F;
-                if (m->flags0 & 2) {
+                if (m->flags0 & GOBJ_FLAG0_ON) {
                     z = -0x4FA4F;
                 }
                 w.vz = z;
@@ -513,7 +476,7 @@ void PLATFORMObjDispatch(SysMsg *msg) {
                 MOVE(m)->rotation.next.accel.vy += w.vy;
                 MOVE(m)->rotation.next.accel.vz += w.vz;
             }
-        } else if (PLATFORM_STATE(m) == PLATFORM_TIPPING && move->translation.cur.pos.vy < move->unk12C + 75) {
+        } else if (PLATFORM_STATE(m) == PLATFORM_TIPPING && move->translation.cur.pos.vy < move->height + 75) {
             v = move->translation.cur.accel;
             w = MOVE(m)->rotation.cur.accel;
             if ((u32)v.vy <= 10000 && w.vz == 0) {
@@ -528,10 +491,10 @@ void PLATFORMObjDispatch(SysMsg *msg) {
             if (PlatformIsStopped(MOVE(m))) {
                 frame = m->anim->frame;
                 done = 1;
-                frame->m[0][1] = 0;
-                frame->m[2][1] = 0;
-                frame->m[1][0] = 0;
-                frame->m[1][2] = 0;
+                frame->matrix.m[0][1] = 0;
+                frame->matrix.m[2][1] = 0;
+                frame->matrix.m[1][0] = 0;
+                frame->matrix.m[1][2] = 0;
                 MatrixNormal_0(frame, frame);
                 PLATFORM_SET_STATE(m, PLATFORM_DONE);
                 MovementRemoveGobj(m);
@@ -549,18 +512,18 @@ void PLATFORMObjDispatch(SysMsg *msg) {
             SysPostMessage(MSG_UPDATE, 4, m->id, m->id, 0, 0, 0, 0);
         }
         break;
-    case MSG_ONSCREEN:
+    case MSG_ACTIVATE:
         if (PLATFORM_STATE(m) < PLATFORM_TIPPING) {
             m->flags0 = 0;
-            m->unk04 = gExeTick;
+            m->typeData = gExeTick;
         }
         CobjAddCollisionBoxGobj(m, 1, 0, 1, 1);
         break;
-    case MSG_OFFSCREEN:
+    case MSG_DEACTIVATE:
         CobjRemoveCollisionBoxGobj(m);
         break;
     case MSG_INIT:
-        m->npcState = 0;
+        m->kind = GOBJ_KIND_GENERIC;
         LevelCreateGOBJ(m->id, NULL);
         PathSetupEX(m, 1);
         if (m->move != NULL) {

@@ -3,22 +3,6 @@
 
 #include "common.h"
 
-/* PsyQ libgte layouts */
-#ifndef PSYQ_GTE_TYPES
-#define PSYQ_GTE_TYPES
-typedef struct {
-    s16 m[3][3];
-    s32 t[3];
-} MATRIX;
-
-typedef struct {
-    s32 vx, vy, vz, pad;
-} VECTOR;
-
-typedef struct {
-    s16 vx, vy, vz, pad;
-} SVECTOR;
-#endif
 
 /* libgte / libmath */
 int rsin(int a);

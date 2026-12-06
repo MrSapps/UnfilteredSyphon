@@ -7,6 +7,9 @@
 #include "text.h"
 #include "egsframe.h"
 #include "main.h"
+#include "egsdisp.h"
+#include "camera.h"
+#include "gamecam.h"
 
 /*
  * Text windows, strings and floating markers. Its .text starts with the marker and
@@ -168,7 +171,6 @@ static void iTextFadeOut(TextString *s);
 static void iTextFadeToColor(TextString *s);
 s32 iTextReveal(TextString *s);
 void iTextPlaceMarker(TextString *s, s32 index);
-void CameraGetDisplay(void *camera, void **display);
 void EGSDisplaySetupTransformWorldToScreen(void *display);
 u8 iTextRemoveWindow(TextWindow *w);
 u8 iTextSetGlyph(u8 c, TextChar *ch, u8 mini);
@@ -218,7 +220,7 @@ void iTextScheduleUpdate(void) {
         if (mTextNextUpdateTick != -1) {
             EGSDisplayQueueInterrupt(TextUpdate, 0, 0xE0C00000);
         }
-        SysPostMessage(SYS_MSG_TEXT_UPDATE, SYS_MSG_PRIORITY_LOW, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
+        SysPostMessage(MSG_TEXT_UPDATE, SYS_MSG_PRIORITY_LOW, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
         mTextNextUpdateTick = gSystemTick + 1;
     }
 }
@@ -297,7 +299,7 @@ void iTextPlaceMarker(TextString *s, s32 index) {
         pos.vy = gobj->anim->frame->matrix.t[1];
         pos.vz = gobj->anim->frame->matrix.t[2];
         pos.vy = -pos.vy;
-        if (gobj->npcState == 2) {
+        if (gobj->kind == GOBJ_KIND_NPC) {
             if (!(((TextNPC *)gobj->npc)->flags & NPC_SHOWS_MARKER)) {
                 iTextExpire(s);
                 return;
@@ -1289,7 +1291,7 @@ void TextUpdate(void) {
         }
         if (!(u8)SysIsPaused()) {
             if (next == 0) {
-                SysPostMessage(SYS_MSG_TEXT_UPDATE, SYS_MSG_PRIORITY_LOW, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
+                SysPostMessage(MSG_TEXT_UPDATE, SYS_MSG_PRIORITY_LOW, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
                 mTextNextUpdateTick = gSystemTick + 1;
             } else if (next < mTextNextUpdateTick) {
                 EGSDisplayQueueInterrupt(TextUpdate, next - gSystemTick + 1, 0xE0C00000);

@@ -1,5 +1,9 @@
 /* Church, church 2 and catacombs (Uzhhorod): the level hooks of levspec.ovl. */
 #include "common.h"
+#include "npc.h"
+/* overlay .rdata starts with this "" and then onevector.h's mOneVector */
+static const char mEmptyString[] = "";
+#include "onevector.h"
 #include "weapon.h"
 #include "level.h"
 #include "system.h"
@@ -34,17 +38,7 @@ enum {
 #define FAILED_OBJECTIVE 1  /* a primary objective can no longer be done */
 #define XA_MISSION_FAILED -2 /* play the generic mission failed speech */
 
-/* Game object flags */
-#define GOBJ_FLAG0_USED 0x20     /* flags0: used/activated (door opened, subject inoculated) */
-#define GOBJ_FLAG23_INACTIVE 2   /* flags23: not updated (NPC waits) */
-
-/* Message ids (SysPostMessage) */
-#define MSG_ACTIVATE 0x14
-#define MSG_UNLOCK 0x1B
-#define MSG_MOVIE_DONE 0x2D
-
 #define LEVEL_MODE_RESTART 3      /* iXxxInit(mode): restarted, no intro movie */
-#define WEAPON_SYRINGE 0x19       /* antigen syringe */
 #define USE_KIND_INTERACT 3       /* SetUseStringCallback kind of the test subjects */
 #define CAS_ACTION_INOCULATED 10
 #define CAS_ACTION_SUBJECT_IDLE 0x57
@@ -53,7 +47,7 @@ enum {
 #define DMGFX_DEFAULT 11
 
 #define GOBJ_IS_TYPE(id, t) ((id) != GOBJ_ID_666 && gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == (t))
-#define WEAPON_IS_SILENCED(w) ((gWeaponInfo[w].flags >> 14) & 1)
+#define WEAPON_IS_SILENCED(w) gWeaponInfo[w].silenced
 
 /* Mission briefing shown while the level loads (init.ovl reads it through gBriefings). */
 typedef struct Briefing {
@@ -63,7 +57,6 @@ typedef struct Briefing {
 } Briefing;
 
 /* First .rdata word of every level overlay; being 0 it doubles as "". */
-static const s32 mEmptyString[5] = {0, 1, 1, 1, 0};
 
 static char *mChurchBriefingText[2] = {
     "AGENCY DIRECTIVE:\n\nYour primary objective is to find Phagan for debriefing.  He is likely held "
@@ -162,7 +155,7 @@ void CatacombRescueCheatZoomPoint(void) {
     if (gLevelSpecificNpcID != -1) {
         ref = gameObjectsInfo[gLevelSpecificNpcID].refId;
         if (ref != -1) {
-            SysPostMessage(MSG_ACTIVATE, 4, gLevelSpecificNpcID, ref, 0, 0, 0, 0);
+            SysPostMessage(MSG_TOGGLE, 4, gLevelSpecificNpcID, ref, 0, 0, 0, 0);
         }
     }
 }
@@ -246,11 +239,11 @@ static void CatacombsSpecialObjectCallback(s16 id) {
     char *msg;
 
     if (GOBJ_IS_TYPE(id, TYPE_PHAGAN_CELL_TRIGGER)) {
-        gameObjectsInfo[gLevelSpecificNpcID].runtime->flags23 &= ~GOBJ_FLAG23_INACTIVE;
+        gameObjectsInfo[gLevelSpecificNpcID].runtime->flags23 &= ~GOBJ_FLAG23_DISABLED;
         ObjectDoMovieEx("TEMP", MSG_MOVIE_DONE, id, id);
         msg = "MOVIE FOR FINDING PHAGAN";
     } else if (!gMissionFailed && gObjectives != NULL && (gObjectives->completed & OBJ_BIT(OBJ_FIND_PHAGAN))) {
-        gameObjectsInfo[gLevelSpecificNpcID].runtime->flags23 |= GOBJ_FLAG23_INACTIVE;
+        gameObjectsInfo[gLevelSpecificNpcID].runtime->flags23 |= GOBJ_FLAG23_DISABLED;
         ObjectDoMovieEx("TEMP", MSG_MOVIE_DONE, id, id);
         msg = "MOVIE FOR FINDING MEI";
     } else {
@@ -275,7 +268,7 @@ static void CatacombsMovieDoneCallback(s16 id) {
         return;
     }
     InterfaceSetAddLevelSpecificNPCCallback(CatacombsAddNPCCallback);
-    gameObjectsInfo[gLevelSpecificNpcID2].runtime->flags23 &= ~GOBJ_FLAG23_INACTIVE;
+    gameObjectsInfo[gLevelSpecificNpcID2].runtime->flags23 &= ~GOBJ_FLAG23_DISABLED;
     NPCSetCopDeactivateCallback(CatacombsNPCDeactivateCallback);
     LevelObjectiveComplete(OBJ_FOLLOW_PHAGAN);
 }
@@ -296,7 +289,7 @@ void iCatacombsInit(s32 mode) {
     GameObjectRuntime *mei;
     u32 completed;
 
-    SaveObjectivesNTimersReinit(&mCatacombsObjectives, 0);
+    SaveObjectivesNTimersReinit(&mCatacombsObjectives, NULL);
     if (gObjectives->unk18 == 0) {
         LevelObjectiveAdd(OBJ_FIND_PHAGAN, -1);
         if (gObjectives != NULL) {
@@ -325,22 +318,22 @@ void iCatacombsInit(s32 mode) {
         phagan->npc->nameMsgId = 0x55;
         if (gObjectives == NULL || ((completed = gObjectives->completed) & OBJ_BIT(OBJ_FIND_PHAGAN)) == 0 ||
             (completed & OBJ_BIT(OBJ_FOLLOW_PHAGAN))) {
-            phagan->flags23 |= GOBJ_FLAG23_INACTIVE;
+            phagan->flags23 |= GOBJ_FLAG23_DISABLED;
         }
         phagan->npc->flags |= 1;
-        phagan->npc->unk48 = 2;
+        phagan->npc->awareness = 2;
     }
     if (gLevelSpecificNpcID2 != -1) {
         mei = gameObjectsInfo[gLevelSpecificNpcID2].runtime;
         gLevelSpecificNpc2Name = gMeiXingMsg;
         mei->npc->nameMsgId = 0x54;
         if (gObjectives == NULL || !(gObjectives->completed & OBJ_BIT(OBJ_FOLLOW_PHAGAN))) {
-            mei->flags23 |= GOBJ_FLAG23_INACTIVE;
+            mei->flags23 |= GOBJ_FLAG23_DISABLED;
         } else {
             NPCSetCopDeactivateCallback(CatacombsNPCDeactivateCallback);
         }
         mei->npc->flags |= 1;
-        mei->npc->unk48 = 2;
+        mei->npc->awareness = 2;
         CASRequestAction(mei->id, CAS_ACTION_MEI_XING_IDLE);
     }
     gDefaultLevelDmgFX = DMGFX_DEFAULT;
@@ -474,7 +467,7 @@ void iChurchInit(void) {
     mSubjectsInoculated = 0;
     mChurchObjectives.primaryTexts[OBJ_KILL_SCIENTISTS] = mScientistsObjectiveText;
     mChurchObjectives.primaryTexts[OBJ_INOCULATE_SUBJECTS] = mSubjectsObjectiveText;
-    SaveObjectivesNTimersReinit(&mChurchObjectives, 0);
+    SaveObjectivesNTimersReinit(&mChurchObjectives, NULL);
     if (gObjectives->unk18 == 0) {
         LevelObjectiveAdd(OBJ_KILL_SCIENTISTS, -1);
         LevelObjectiveAdd(OBJ_INOCULATE_SUBJECTS, -1);

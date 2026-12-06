@@ -3,20 +3,6 @@
 
 #include "common.h"
 
-/* libcd (Psy-Q) */
-typedef struct CdlLOC {
-    u8 minute;
-    u8 second;
-    u8 sector;
-    u8 track;
-} CdlLOC;
-
-typedef struct CdlFILE {
-    /* 0x00 */ CdlLOC pos;
-    /* 0x04 */ u32 size;
-    /* 0x08 */ char name[16];
-} CdlFILE; /* size 0x18 */
-
 #define CD_SECTOR_SIZE 0x800
 
 /* CdControl commands */
@@ -54,6 +40,7 @@ typedef struct CdlFILE {
 #define EGS_STREAM_XA 1   /* XA audio; paused just before the end of the file */
 
 /* Defined in egsfile.c */
+CdlFILE *EGSFileSearchCD(CdlFILE *fp, char *name);
 extern u8 gIsStreamingFlag;
 
 #endif /* EGSFILE_H */

@@ -2,21 +2,113 @@
 #define SYSTEM_H
 
 #include "game.h"
+#include "egsmisc.h"
+#include "link.h"
+#include "egsfile.h"
 
 #define SYS_STATE_STACK_MAX 10
 #define SYS_MSG_QUEUE_MAX 100
 #define SYS_MSG_PRIORITY_COUNT 5
-#define SYS_LEVEL_COUNT 20
 
-/* System states (gSystemState / state stack). */
+/* System states (gSystemState and the SysStatePush stack). */
 #define SYS_STATE_GAME 0
+#define SYS_STATE_LOADING 1    /* init.ovl is loading a level */
+#define SYS_STATE_HALTED 2     /* MainLoop reinitialises according to gSysHaltState */
 #define SYS_STATE_MOVIE 3
 #define SYS_STATE_TITLE 4
+#define SYS_STATE_EOL 5        /* end of level: the game keeps running under the fade */
+#define SYS_STATE_SKIP_SORT 6  /* display mode changed: skip one sort, then pop */
 #define SYS_STATE_MENU 7
+#define SYS_STATE_LOADED 8     /* "level loaded" message up until a button (not Start/Select) is pressed */
 #define SYS_STATE_STALL 9
 #define SYS_STATE_COUNT 10
 
-/* SysPostMessage priority that dispatches immediately instead of queueing. */
+/* gSysHaltState: why the game was halted (SysHalt), i.e. how SysInit restarts it. */
+#define SYS_HALT_NONE 0
+#define SYS_HALT_BOOT 1         /* power on */
+#define SYS_HALT_CRASH 2        /* restarted from the crash screen */
+#define SYS_HALT_RESTART 3      /* restart the current level */
+#define SYS_HALT_CHANGE_LEVEL 4 /* SysChangeLevel */
+#define SYS_HALT_TITLE 5        /* back to the title screen */
+
+/* Levels: gSysInfo.level, an index into gLevelNames (and init.ovl's per-level tables) */
+enum {
+    LEVEL_SUBWAY,
+    LEVEL_SUBWAY2,
+    LEVEL_SUBWAY3,
+    LEVEL_PARK,
+    LEVEL_PARK2,
+    LEVEL_MUSEUM,
+    LEVEL_MUSEUM2,
+    LEVEL_BASEEXT,
+    LEVEL_BUNKER,
+    LEVEL_CHOPPER,
+    LEVEL_BASEEXT2,
+    LEVEL_CHURCH,
+    LEVEL_CHURCH2,
+    LEVEL_CATACOMB,
+    LEVEL_WHOUSE,
+    LEVEL_INWHOUSE,
+    LEVEL_CAVE,
+    LEVEL_CAVE2,
+    LEVEL_SILO,
+    LEVEL_TRANSTUN,
+    LEVEL_COUNT
+};
+
+/*
+ * Message ids (SysMsg.id). Messages to SYS_MSG_GLOBAL index gSysMsgTable, those to
+ * SYS_MSG_LEVEL index the level table (game.c's mGameMsgTable); any other endpoint is
+ * an object, whose gDispatchFunctions handler switches on the id. Objects offering
+ * the player an interaction post him its use message (MSG_TOGGLE..MSG_OPEN,
+ * MSG_CALL_ELEVATOR, MSG_USE_DEVICE); when he uses it he posts the same id back.
+ */
+enum {
+    MSG_START = 1,            /* global: SysInit (data[0] = halt mode); level: level loaded */
+    MSG_INIT = 2,             /* to every placed object after a level loads */
+    MSG_FRAME = 4,            /* level, every frame: controller input */
+    MSG_DEACTIVATE = 5,       /* the object's sector left the active set (it went off screen) */
+    MSG_ACTIVATE = 6,         /* ... and came back */
+    MSG_FIRE = 7,             /* player: fire the weapon (CAS events, burst repeats) */
+    MSG_FIRE_RELEASE = 8,     /* player: trigger released */
+    MSG_UPDATE = 10,          /* per-tick update, re-posted by the object to itself */
+    MSG_TARGET_TOGGLE = 11,   /* player: leave or enter target mode */
+    MSG_DAMAGED = 13,         /* DamageGOBJ hit it (the player from object 666: set on fire) */
+    MSG_INTERFACE_UPDATE = 14,
+    MSG_COUNTDOWN_UPDATE = 15,
+    MSG_PARTICLE_UPDATE = 16,
+    MSG_TERRAIN_ACTIVATE = 17, /* re-activate terrain around the player */
+    MSG_TRIGGER = 18,         /* player in reach / trigger box entered / start a camera shot */
+    MSG_UNTRIGGER = 19,       /* player left the trigger box / stop the camera shot */
+    MSG_TOGGLE = 20,          /* use a switch; to a linked object: activate it */
+    MSG_USE_COMPUTER = 21,
+    MSG_PICKUP_LOW = 22,      /* pick up, below the player's waist */
+    MSG_PICKUP_HIGH = 23,
+    MSG_OPEN = 24,            /* open a door */
+    MSG_USE_CANCEL = 25,      /* the player moved away: no use offered any more */
+    MSG_TOUCH = 26,           /* collided with the sender */
+    MSG_UNLOCK = 27,          /* key used: clears GOBJ_LOCKED (fences: switch off) */
+    MSG_RETARGET = 30,        /* player: back into target mode if still aiming */
+    MSG_TEXT_UPDATE = 31,
+    MSG_DAMAGED_QUIET = 32,   /* as MSG_DAMAGED without the pain speech; the player: game over */
+    MSG_END_OF_LEVEL = 33,
+    MSG_CALL_ELEVATOR = 35,
+    MSG_USE_DEVICE = 36,      /* defuse a bomb, plant a charge */
+    MSG_RIDE_START = 37,      /* player stepped onto a lift */
+    MSG_RIDE_STOP = 38,
+    MSG_USE = 39,             /* the use animation reached its action frame */
+    MSG_RELOAD = 40,
+    MSG_SAVE_STATE = 41,      /* store state into a continue point: data[0] = &s32, data[1] = &s16 */
+    MSG_RESTORE_STATE = 42,   /* restore it (same arguments) */
+    MSG_RADIO_START = 43,     /* player: incoming radio message */
+    MSG_RADIO_DONE = 44,      /* its XA finished */
+    MSG_MOVIE_DONE = 45,
+    MSG_COUNT = 46
+};
+
+/* SysPostMessage priorities: 0 is dispatched first; SYS_MSG_IMMEDIATE is not queued. */
+#define SYS_MSG_PRIORITY_HIGH 0
+#define SYS_MSG_PRIORITY_LOW 4
 #define SYS_MSG_IMMEDIATE 5
 
 /* Special message endpoints (otherwise a gameObjectsInfo index). */
@@ -24,6 +116,12 @@
 #define SYS_MSG_LEVEL 0xFFFE     /* handled through the level overlay's table */
 #define SYS_MSG_LEVEL_RAW 0xFFFD /* level handler, header only */
 #define SYS_MSG_OBJ_666 0x29A    /* dispatched straight to gDispatchFunctions[0x29A] */
+
+/* GameSysSetLetterBoxMode modes */
+#define LETTERBOX_OFF 0       /* interface back on, animated */
+#define LETTERBOX_ON 1        /* interface off, animated */
+#define LETTERBOX_ON_NOW 2    /* interface off, no completion callback */
+#define LETTERBOX_OFF_NOW 3   /* no completion callback; interface on unless it was off */
 
 typedef struct SysMsg {
     /* 0x00 */ u16 id;
@@ -68,12 +166,6 @@ typedef struct ExeTickTimer {
     /* 0x08 */ s32 arg;
 } ExeTickTimer; /* size 0xC */
 
-typedef struct EGSListNode {
-    /* 0x00 */ void *data;
-    /* 0x04 */ struct EGSListNode *prev;
-    /* 0x08 */ struct EGSListNode *next;
-} EGSListNode;
-
 /* Movie request; SysPlayMovie copies the caller's descriptor into gMovieInfo. */
 typedef struct MovieInfo {
     /* 0x00 */ char name[0x80]; /* bare name -> \\MOVIES\\<name>.STR;1, or a full path */
@@ -98,7 +190,6 @@ extern MovieInfo gMovieInfo;
 extern u8 gUsePCFiles;
 extern char mBlankString[]; /* "" (.sdata) */
 extern char tcOverlay[];
-extern u8 D_801377E0[]; /* load address of texture-cache/menu/movie overlays */
 extern void (*gStallCallback)(void);
 extern void (*gSysMovieDoneCallback)(void);
 /* TODO: string literals; addressed directly until system.c's data moves to C */
@@ -117,12 +208,17 @@ extern int mSystemStateStack[];
 extern u8 gSysHaltState;
 extern s32 gSystemTick;
 extern s32 gExeTick; /* game ticks while the game is running */
-/* In .sdata, but referenced with absolute addressing, so not declared as a scalar here. */
+/*
+ * save.c's continue flag. system.c and game.c reach it with absolute addressing, so
+ * they saw a declaration without a size; save.c defines a plain u8 (an array would be
+ * word aligned) and so must not see this one.
+ */
+#ifndef SAVE_C
 extern u8 gContinueLevel[];
+#endif
 extern u8 gLevelReady;
 extern u8 gInEOLState;
 extern u8 mDebugWindow;
-extern u8 D_80145BF0[]; /* load address of INIT.OVL */
 
 void SysHalt(u8 mode);
 void SysStatePush(int state);
@@ -140,13 +236,11 @@ s32 EGSFileRead(s32 file, void *buf, u32 size, s32 *nread);
 void EGSFileClose(s32 *file);
 void *EGSMemMalloc(u32 size);
 void EGSMemRegisterVariableOverlayEnd(void *end);
-EGSListNode *EGSListAdd(EGSListNode **list, void *data);
 int sprintf(char *, const char *, ...);
 int DrawSync(int);
 int SysIsPaused(void);
 
 extern char *gLevelNames[];
-extern u8 D_80140FE0[]; /* load address of level overlays */
 
 #define ABS(x) ((x) < 0 ? -(x) : (x))
 
@@ -155,7 +249,6 @@ s32 SysSoundGetMasterVolume(s32 channel);
 void GameSysSetLetterBoxMode(u32 mode);
 void InterfaceForceOff(void);
 void EGSDisplayFadeOff(void);
-void EGSListRemove(EGSListNode **list, EGSListNode *node);
 int strcmp(const char *, const char *);
 char *strcpy(char *, const char *);
 void EGSDisplayFade(s32 dir, s32 speed, void (*done)(void));
@@ -163,7 +256,7 @@ void SysStopXA(void);
 void SysStreamTextureCacheOverlay(char *name, void (*done)(s32));
 s32 StreamOverlay(char *path, void *dst, s32 size, u32 tag, void (*done)(s32));
 void StallFadeCallback(void);
-void SysPauseSound(s32);
+void SysPauseSound(u8 pause);
 void StreamSynchronous(void);
 void EGSDisplayStopLevel(void);
 void EGSMemSetHeap(void *heap);
@@ -176,7 +269,7 @@ extern void *gLevelRestartHeap;
 extern struct GameObjectRuntime *gObjPlayer; /* the player object */
 void StallOverlayCallback(void);
 void EGSDisplayMovieMalloc(void *buf, s32 size);
-void SysSetMusicExciteLevel(s32 level);
+void SysSetMusicExciteLevel(u8 level);
 void EGSDisplayFlush(void);
 void EGSDeviceGraphicsSetResolution(s32 w, s32 h);
 void EGSDisplayAddMovie(void *camera, s32 arg1);
@@ -187,23 +280,20 @@ void SysStopMovie(void);
 void SysPlayMovieCB(void);
 void EGSDisplayFadeFull(void);
 void EGSDeviceGraphicsSetColorMode(s32 mode);
-s32 EGSFileSearchCD(void *pos, char *path);
 /* movie.ovl */
 s32 MovieSetStreamBufferNumSectors(s32 sectors);
 s32 MovieSetDoubleDecodeBuffers(u8 on);
 s32 MovieOpen(char *path, s32 arg1, s32 arg2, s32 arg3, void (*done)(void), void *buf, s32 bufSize);
 s32 MovieClose(void); /* falls off the end; callers use the junk result */
 void EGSDisplayDeleteMovie(void *camera);
-void EGSDisplayQueueInterrupt(void (*fn)(void), s32 arg1, s32 arg2);
+void EGSDisplayQueueInterrupt(void (*fn)(), s32 delay, s32 arg);
 void StreamVramPage(s32 page, s32 arg1);
 void GameSysEOL(void);
 void SysMovieFadeInDone(void);
 
 #define SYS_MOVIE_VRAM_PAGES 12
-#define SYS_MSG_END_OF_LEVEL 0x21
 extern u8 mMovieVramPages[SYS_MOVIE_VRAM_PAGES]; /* texture pages the movie decoder overwrites */
 extern u8 gTexturePageMap[];
-extern void **gCamera;
 
 void UnpauseTerrainStream(void);
 void PauseTerrainStream(void);
@@ -218,9 +308,9 @@ void ShadowInit(void);
 void EGSDebugInit(s32);
 u32 EGSMemInit(u32 top);
 s32 EGSDeviceGraphicsInit(s32 w, s32 h, s32);
-void EGSDeviceCounterInitSystemClock(void);
-void EGSDeviceCdInit(void);
-void EGSDeviceControllerInit(void);
+s32 EGSDeviceCounterInitSystemClock(void);
+s32 EGSDeviceCdInit(void);
+s32 EGSDeviceControllerInit(void);
 s32 EGSDeviceControllerVibrate(s32 cmd, s32 value, s32 ticks);
 void EGSDeviceRender(void);
 void EGSDisplayInit();

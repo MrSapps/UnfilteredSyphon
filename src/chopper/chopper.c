@@ -1,4 +1,7 @@
 #include "common.h"
+/* overlay .rdata starts with this "" and then onevector.h's mOneVector */
+static const char mEmptyString[] = "";
+#include "onevector.h"
 #include "level.h"
 #include "system.h"
 #include "weapon.h"
@@ -20,18 +23,7 @@
 #define CHOPPER_TYPE_LIGHT_TARGET 0x5F /* SPECIAL: what a spotlight shines on */
 
 /* Object messages (SysMsg.id) */
-#define MSG_INIT 2
-#define MSG_UPDATE 10 /* per-frame tick, the object re-posts it to itself */
-#define MSG_DAMAGED 13
-#define MSG_SAVE 41
-#define MSG_RESTORE 42
 
-/* GameObjectRuntime.flags0 */
-#define GOBJ_FLAG_USED 0x20
-#define GOBJ_FLAG_DEAD 0x80
-/* GameObjectRuntime.flags23 */
-#define GOBJ_F23_KEEP_ACTIVE 0x01 /* never deactivated by distance */
-#define GOBJ_F23_DISABLED 0x02    /* not drawn or updated */
 /* ChopperAnim.flags8 */
 #define ANIM_FLAG_HIDDEN 0x08
 /* ChopperGobj.flags1: strafing pass ticks left (low 7 bits) */
@@ -47,8 +39,6 @@
 #define SONG_CHOPPER_NEAR 0x13
 #define SND_M16_SHOT 9
 
-#define WEAPON_M16 9
-#define WEAPON_CHAIN_GUN 0x16
 #define DAMAGE_TYPE_GENERIC 0xF
 
 /* Attack patterns (mAttackMode) */
@@ -65,25 +55,23 @@
 /* Damage levels (ChopperGobj.state) */
 #define CHOPPER_HEAVY_DAMAGE 3 /* on fire, searchlight out */
 #define CHOPPER_DESTROYED 4
-#define NPC_STATE_NPC 2
-#define NPC_STATE_CHOPPER 8
 
 #define SPOTLIGHT_MAX 4
 
 /* Per-object movement block (GameObjectRuntime.move) as used here */
 typedef struct ChopperMove {
-    /* 0x000 */ VECTOR32 curPos;
+    /* 0x000 */ VECTOR curPos;
     /* 0x010 */ u8 unk10[0x30];
-    /* 0x040 */ VECTOR32 pos;
+    /* 0x040 */ VECTOR pos;
     /* 0x050 */ s32 vel[3]; /* 20.12 */
     /* 0x05C */ u8 unk5C[0x64];
     /* 0x0C0 */ s32 rot[3];
     /* 0x0CC */ u8 unkCC[4];
     /* 0x0D0 */ s32 rotVel[3]; /* 20.12 */
     /* 0x0DC */ u8 unkDC[4];
-    /* 0x0E0 */ VECTOR32 rotDelta;
+    /* 0x0E0 */ VECTOR rotDelta;
     /* 0x0F0 */ u8 unkF0[0x1C];
-    /* 0x10C */ VECTOR32 eyePos;
+    /* 0x10C */ VECTOR eyePos;
     /* 0x11C */ u8 unk11C[0x74];
     /* 0x190 */ s32 pathSpeed;
 } ChopperMove;
@@ -114,26 +102,10 @@ typedef struct ChopperAnim {
     /* 0x18 */ ChopperFrames *frames;
 } ChopperAnim;
 
-/* TargetInfo as used here */
-typedef struct ChopperTarget {
-    /* 0x00 */ s16 id;
-    /* 0x02 */ s16 unk02;
-    /* 0x04 */ u32 flags; /* bit 1: line of sight clear */
-    /* 0x08 */ u8 unk08[0x50];
-    /* 0x58 */ s16 unk58;
-    /* 0x5A */ s16 hitId;
-    /* 0x5C */ u8 unk5C[4];
-    /* 0x60 */ s16 material;
-    /* 0x62 */ s16 unk62;
-    /* 0x64 */ VECTOR32 hitPos;
-    /* 0x74 */ u8 unk74[0x10];
-    /* 0x84 */ VECTOR32 normal;
-} ChopperTarget;
-
 /* NPC block (NPC in npc.c, 0x54 bytes); the chopper has its own static one */
 typedef struct ChopperNPC {
-    /* 0x00 */ VECTOR32 dir;
-    /* 0x10 */ VECTOR32 lastSeenPos;
+    /* 0x00 */ VECTOR dir;
+    /* 0x10 */ VECTOR lastSeenPos;
     /* 0x20 */ s32 flags;
     /* 0x24 */ void *script;
     /* 0x28 */ s16 unk28;
@@ -164,32 +136,30 @@ typedef struct ChopperGobj {
     /* 0x08 */ ChopperAnim *anim;
     /* 0x0C */ ChopperMove *move;
     /* 0x10 */ s32 cas;
-    /* 0x14 */ ChopperTarget *target;
+    /* 0x14 */ TargetInfo *target;
     /* 0x18 */ GameObjectHealth *healthInfo;
     /* 0x1C */ ChopperNPC *npc;
     /* 0x20 */ u8 unk20;
     /* 0x21 */ u8 unk21;
-    /* 0x22 */ u8 npcState;
+    /* 0x22 */ u8 kind;
     /* 0x23 */ u8 flags23;
 } ChopperGobj;
 
 /* gameObjectsInfo[id], with the scaled index added first */
 #define OBJ_INFO_AT(id) ((GameObjectInfo *)((id) * sizeof(GameObjectInfo) + (u32)gameObjectsInfo))
-/* GameObjectInfo.flags24's low byte: the weapon of an NPC */
-#define OBJ_INFO_WEAPON(info) (*(u8 *)&(info)->flags24)
 
 /* Line of sight request for _LOSPoint2Point (LOSRequest in los.c) */
 typedef struct LOSQuery {
-    /* 0x00 */ VECTOR32 *from;
-    /* 0x04 */ VECTOR32 *to;
+    /* 0x00 */ VECTOR *from;
+    /* 0x04 */ VECTOR *to;
     /* 0x08 */ ChopperGobj *fromObj;
     /* 0x0C */ ChopperGobj *toObj;
-    /* 0x10 */ VECTOR32 *dir;
+    /* 0x10 */ VECTOR *dir;
     /* 0x14 */ void *angles;
     /* 0x18 */ s32 distance;
     /* 0x1C */ u8 *noHit;
-    /* 0x20 */ VECTOR32 *hitPos;
-    /* 0x24 */ VECTOR32 *hitNormal;
+    /* 0x20 */ VECTOR *hitPos;
+    /* 0x24 */ VECTOR *hitNormal;
     /* 0x28 */ void *hitInfo;
     /* 0x2C */ u8 *windowHit;
     /* 0x30 */ void *windowInfo;
@@ -222,7 +192,7 @@ typedef struct ChopperFlashlight {
     /* 0x14 */ s32 shift;
     /* 0x18 */ s32 unk18;
     /* 0x1C */ s32 color;
-    /* 0x20 */ GOBJ_MATRIX ws;
+    /* 0x20 */ MATRIX ws;
 } ChopperFlashlight; /* size 0x40 */
 
 typedef struct SVec3 {
@@ -235,8 +205,6 @@ typedef struct Briefing {
     /* 0x0C */ s32 count;
     /* 0x10 */ char **objectives;
 } Briefing;
-
-static const s32 chopperHeader[5] = {0, 1, 1, 1, 0};
 
 static char *mPreSwitchBriefingText[2] = {
     "INCOMING FROM LIAN:\n\nGabe, they've found me, and I'm under heavy fire.  These woods are "
@@ -292,23 +260,23 @@ static u8 mActivationPending = 0; /* activation timer queued */
 static u8 dataPad0 = 'l', dataPad1 = 'i', dataPad2 = 's', dataPad3 = 'i', dataPad4 = 'o';
 
 static ChopperNPC mNpc;
-static VECTOR32 mInnerBox[2]; /* attack area */
-static VECTOR32 mOuterBox[2]; /* approach area */
+static VECTOR mInnerBox[2]; /* attack area */
+static VECTOR mOuterBox[2]; /* approach area */
 static s32 mSpotlightIds[SPOTLIGHT_MAX];
 static ChopperGobj *mChopper;
 static ChopperFlashlight mSearchlight;
-static VECTOR32 mSavedPos;    /* saved / restored chopper position */
-static VECTOR32 mPlayerPos;
-static VECTOR32 mHeading;
-static VECTOR32 mLightTarget; /* where the searchlight points */
-static VECTOR32 mGunPos;
-static VECTOR32 mGunAim;      /* where the gun points */
-static VECTOR32 mGunDir;
-static VECTOR32 mAttitude;    /* pitch/yaw/roll angles */
-static VECTOR32 mGunTurretRot;
-static VECTOR32 mSpotPos;     /* spotlight the chopper is heading for */
-static VECTOR32 mSpotDir;     /* its facing */
-static VECTOR32 mLightTurretRot;
+static VECTOR mSavedPos;    /* saved / restored chopper position */
+static VECTOR mPlayerPos;
+static VECTOR mHeading;
+static VECTOR mLightTarget; /* where the searchlight points */
+static VECTOR mGunPos;
+static VECTOR mGunAim;      /* where the gun points */
+static VECTOR mGunDir;
+static VECTOR mAttitude;    /* pitch/yaw/roll angles */
+static VECTOR mGunTurretRot;
+static VECTOR mSpotPos;     /* spotlight the chopper is heading for */
+static VECTOR mSpotDir;     /* its facing */
+static VECTOR mLightTurretRot;
 static s32 mThreat;
 static s32 mPrevThreat;
 static s32 mStrafeRadius;
@@ -337,7 +305,7 @@ static s32 mHoverTicks;
 static s32 mSong;                /* current song, -1 if none */
 static s32 mAttackMode;
 static u8 mStrafeLeft;
-static u8 mRestored;             /* position set by MSG_RESTORE */
+static u8 mRestored;             /* position set by MSG_RESTORE_STATE */
 static s32 mUnused;              /* never referenced, but the original .bss has it */
 /*
  * TODO: mSpotPos.vx / .vy under second names (chopper.manual.txt). Through mSpotPos itself
@@ -345,17 +313,17 @@ static s32 mUnused;              /* never referenced, but the original .bss has 
  * shape of those two accesses is not found yet.
  */
 extern s32 mSpotPosX, mSpotPosY;
-VECTOR32 chopperPos; /* common: psylink lays it out after the .bss */
+VECTOR chopperPos; /* common: psylink lays it out after the .bss */
 
 /* main.exe */
 extern s32 gExeTick;
-extern VECTOR32 gExploDir;
+extern VECTOR gExploDir;
 extern void *gBriefings;
 extern LOSBlocker *losBlocker;
 
 int rand(void);
-void MovementGobjLookAtPoint(ChopperGobj *gobj, VECTOR32 *point, s32 arg2);
-void GTEMath_VectorNormal(VECTOR32 *in, VECTOR32 *out);
+void MovementGobjLookAtPoint(ChopperGobj *gobj, VECTOR *point, s32 arg2);
+void GTEMath_VectorNormal(VECTOR *in, VECTOR *out);
 void EGSDisplayFlashlightInit(ChopperFlashlight *light);
 void EGSDisplayFlashlightParams(ChopperFlashlight *light, s32 range, s32 width, s32 shift);
 void EGSDisplayFlashlightFrame(ChopperFlashlight *light, EGSFrame *frame, s32 headFlag);
@@ -368,15 +336,15 @@ void SysExeTickQueueTimer(void (*callback)(s32), s32 ticks, s32 arg);
 void NPCEnableGenerator(s32 id);
 void LevelCreateGOBJ(s32 id, s32 hmd); /* init.ovl */
 void LevelGetPathInfo(s32 id, void *info, s32 *arg2);
-void TargetInitGobj(ChopperGobj *gobj, ChopperTarget *target, s32 arg2, s32 arg3);
-void MovementGobjInit(ChopperGobj *gobj, s32 arg1, VECTOR32 *pos, VECTOR32 *dir, s32 arg4);
+void TargetInitGobj(ChopperGobj *gobj, TargetInfo *target, s32 arg2, s32 arg3);
+void MovementGobjInit(ChopperGobj *gobj, s32 arg1, VECTOR *pos, VECTOR *dir, s32 arg4);
 void MovementAddGobj(ChopperGobj *gobj);
-void EGSAnimSetBox(ChopperAnim *anim, s32 arg1, VECTOR32 *box);
-void ParticleSmoke(s32 id, VECTOR32 *pos, VECTOR32 *dir, s32 scale, s32 arg4);
-void ParticleExplosion(s32 id, VECTOR32 *pos, VECTOR32 *dir, s32 scale, s32 arg4);
+void EGSAnimSetBox(ChopperAnim *anim, s32 arg1, VECTOR *box);
+void ParticleSmoke(s32 id, VECTOR *pos, VECTOR *dir, s32 scale, s32 arg4);
+void ParticleExplosion(s32 id, VECTOR *pos, VECTOR *dir, s32 scale, s32 arg4);
 void DamageGOBJ(s16 from, s16 by, s16 id, s16 amount, s16 type);
-void EGSGeometryINT_GetDistancePointToPoint(VECTOR32 *a, VECTOR32 *b, s32 *dist);
-void EGSGeometryFIX_VectorGetAngleFromXZPlane(VECTOR32 *dir, s32 *angles);
+void EGSGeometryINT_GetDistancePointToPoint(VECTOR *a, VECTOR *b, s32 *dist);
+void EGSGeometryFIX_VectorGetAngleFromXZPlane(VECTOR *dir, s32 *angles);
 s32 ratan2(s32 y, s32 x);
 s32 EGSMathFIXMul(s32 a, s32 b);
 void WeaponReplace(ChopperGobj *gobj);
@@ -384,23 +352,23 @@ void EGSFrameUpdateHierarchy(EGSFrame *frame);
 void SysSetSongVolPan(s32 arg0, s32 song, ChopperGobj *gobj, s32 vol, s32 pan);
 void LevelDoEOL(s32 arg0);
 void *memset(void *, int, unsigned int);
-void EGSGeometry_IsIntersectXZPoint2UnrotBox(VECTOR32 *p, VECTOR32 *box, s32 arg2, u8 *inside);
-void EGSGeometryINT_GetXZDistancePoint2Point(VECTOR32 *a, VECTOR32 *b, s32 *dist);
-void EGSGeometry_VectorRotateYXZ(VECTOR32 *in, VECTOR32 *angles, VECTOR32 *out);
-void EGSGeometry_AngleToVectorYX(VECTOR32 *angles, VECTOR32 *out);
+void EGSGeometry_IsIntersectXZPoint2UnrotBox(VECTOR *p, VECTOR *box, s32 arg2, u8 *inside);
+void EGSGeometryINT_GetXZDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
+void EGSGeometry_VectorRotateYXZ(VECTOR *in, VECTOR *angles, VECTOR *out);
+void EGSGeometry_AngleToVectorYX(VECTOR *angles, VECTOR *out);
 void _LOSPoint2Point(LOSQuery *q);
-void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR32 *a, VECTOR32 *b, s32 *dist);
-void EGSGeometry_GetFuzzyXZDistancePoint2Point(VECTOR32 *a, VECTOR32 *b, s32 *dist);
-void ParticleGunFlash(s32 id, VECTOR32 *pos);
+void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
+void EGSGeometry_GetFuzzyXZDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
+void ParticleGunFlash(s32 id, VECTOR *pos);
 void EGSAnimGunFlash(ChopperAnim *anim, s32 arg1);
 s32 WeaponGetDeathAction(s32 weapon);
 s32 BulletTextureGet(s32 weapon);
-void EGSDisplayRegisterDamage(VECTOR32 *pos, VECTOR32 *normal, VECTOR32 *dir, s32 tex, s32 arg4);
-void DamageTerrain(s32 id, VECTOR32 *pos, VECTOR32 *normal, VECTOR32 *dir, s32 weapon);
+void EGSDisplayRegisterDamage(VECTOR *pos, VECTOR *normal, VECTOR *dir, s32 tex, s32 arg4);
+void DamageTerrain(s32 id, VECTOR *pos, VECTOR *normal, VECTOR *dir, s32 weapon);
 void WeaponSubRound(ChopperGobj *gobj);
-void EGSFrameSetRotationParentYXZ(EGSFrame *frame, VECTOR32 *rot);
-void EGSMath_VectorScaleDownByPowerOf2(VECTOR32 *in, s32 shift, VECTOR32 *out);
-void EGSFrameLookAtPoint(EGSFrame *frame, s32 arg1, VECTOR32 *point, s32 arg3);
+void EGSFrameSetRotationParentYXZ(EGSFrame *frame, VECTOR *rot);
+void EGSMath_VectorScaleDownByPowerOf2(VECTOR *in, s32 shift, VECTOR *out);
+void EGSFrameLookAtPoint(EGSFrame *frame, s32 arg1, VECTOR *point, s32 arg3);
 
 /* gPlayerOffset read as a halfword */
 #define PLAYER_ID (*(s16 *)&gPlayerOffset)
@@ -415,7 +383,7 @@ void EGSFrameLookAtPoint(EGSFrame *frame, s32 arg1, VECTOR32 *point, s32 arg3);
         (a) += 0x1000;         \
     }
 
-static void ChopperFacePoint(VECTOR32 *target);
+static void ChopperFacePoint(VECTOR *target);
 static void ChopperPlaySong(s32 song);
 static void ChopperAppear(void);
 static void ChopperStartUpdates(void);
@@ -427,7 +395,7 @@ static void ChopperPickAttack(void);
 static void ChopperSmoke(void);
 
 /* Turn the chopper to face a point. */
-static void ChopperFacePoint(VECTOR32 *target) {
+static void ChopperFacePoint(VECTOR *target) {
     MovementGobjLookAtPoint(mChopper, target, 0);
     mHeading.vx = target->vx - chopperPos.vx;
     mHeading.vy = target->vy - chopperPos.vy;
@@ -446,7 +414,7 @@ static void ChopperPlaySong(s32 song) {
 }
 
 static void ChopperAppear(void) {
-    VECTOR32 pos;
+    VECTOR pos;
 
     EGSDisplayFlashlightOn(&mSearchlight);
     mChopper->anim->flags8 &= ~ANIM_FLAG_HIDDEN;
@@ -473,8 +441,8 @@ static void ChopperActivate(void) {
     } else {
         EGSDisplayFlashlightOff(&mSearchlight);
     }
-    mChopper->flags23 &= ~GOBJ_F23_DISABLED;
-    mChopper->flags23 |= GOBJ_F23_KEEP_ACTIVE;
+    mChopper->flags23 &= ~GOBJ_FLAG23_DISABLED;
+    mChopper->flags23 |= GOBJ_FLAG23_ALWAYS_ACTIVE;
     CobjAddBulletCollisionBoxGobj(mChopper, 1, 0, 0);
     SysExeTickQueueTimer((void (*)(s32))ChopperStartUpdates, 1, 0);
 }
@@ -489,8 +457,8 @@ static void ChopperActivateAfterRadio(void) {
 }
 
 static void ChopperDeactivate(void) {
-    mChopper->flags23 |= GOBJ_F23_DISABLED;
-    mChopper->flags23 &= ~GOBJ_F23_KEEP_ACTIVE;
+    mChopper->flags23 |= GOBJ_FLAG23_DISABLED;
+    mChopper->flags23 &= ~GOBJ_FLAG23_ALWAYS_ACTIVE;
     CobjRemoveBulletCollisionBoxGobj(mChopper);
 }
 
@@ -505,14 +473,13 @@ static u8 ChopperSpotHasTroops(s32 id) {
     return ret;
 }
 
-
 /* Chopper object init (message 2). */
 static void ChopperObjInit(s32 id) {
-    VECTOR32 box[2];
+    VECTOR box[2];
     s32 pathInfo = 0;
 
     mChopper = (ChopperGobj *)gameObjectsInfo[id].runtime;
-    mChopper->npcState = NPC_STATE_CHOPPER;
+    mChopper->kind = GOBJ_KIND_CHOPPER;
     LevelCreateGOBJ(mChopper->id, 0);
     mChopper->cas = 0;
     mChopper = (ChopperGobj *)gameObjectsInfo[id].runtime;
@@ -526,7 +493,7 @@ static void ChopperObjInit(s32 id) {
     LevelGetPathInfo(mChopper->id, &mMaxSpeed, &pathInfo);
     mRadarSlot = NPCAddGobjToRadar(mChopper->id);
     TargetInitGobj(mChopper, mChopper->target, 3, 2);
-    mChopper->target->unk02 = 1;
+    mChopper->target->kind = 1;
     MovementGobjInit(mChopper, 0, &chopperPos, &mHeading, 0);
     MovementAddGobj(mChopper);
     mBodyFrame = mChopper->anim->frames->body;
@@ -542,7 +509,7 @@ static void ChopperObjInit(s32 id) {
     mLightTurretRot.vz = 0;
     mChopper->npc = &mNpc;
     mNpc.lastShotTick = gSystemTick;
-    mNpc.roundsLeft = gWeaponInfo[WEAPON_CHAIN_GUN].clipSize * ((gWeaponInfo[WEAPON_CHAIN_GUN].flags & 7) + 1);
+    mNpc.roundsLeft = gWeaponInfo[WEAPON_CHAIN_GUN].clipSize * (gWeaponInfo[WEAPON_CHAIN_GUN].spareClips + 1);
     box[0].vx = -0xE0;
     box[0].vy = -0x1A0;
     box[0].vz = -0x6E0;
@@ -554,16 +521,16 @@ static void ChopperObjInit(s32 id) {
 
 /* Level start: place the chopper and set up its flight envelope. */
 static void ChopperLevelStart(void) {
-    VECTOR32 ofs;
-    VECTOR32 pos;
+    VECTOR ofs;
+    VECTOR pos;
     s32 dist;
     GameObjectHealth *health;
     s32 i;
     s32 r;
 
-    mPlayerPos.vx = PLAYER->anim->frame->pos.vx;
-    mPlayerPos.vy = PLAYER->anim->frame->pos.vy;
-    mPlayerPos.vz = PLAYER->anim->frame->pos.vz;
+    mPlayerPos.vx = PLAYER->anim->frame->matrix.t[0];
+    mPlayerPos.vy = PLAYER->anim->frame->matrix.t[1];
+    mPlayerPos.vz = PLAYER->anim->frame->matrix.t[2];
     mPlayerPos.vy = -mPlayerPos.vy;
     {
         GameObjectInfo *info = OBJ_INFO_AT(mChopper->id);
@@ -625,7 +592,7 @@ static void ChopperLevelStart(void) {
     mGunAim.vx = mGunPos.vx + ofs.vx;
     mGunAim.vy = mGunPos.vy + ofs.vy;
     mGunAim.vz = mGunPos.vz + ofs.vz;
-    OBJ_INFO_WEAPON(&gameObjectsInfo[mChopper->id]) = WEAPON_CHAIN_GUN;
+    GOBJ_INFO_WEAPON(&gameObjectsInfo[mChopper->id]) = WEAPON_CHAIN_GUN;
     WeaponReplace(mChopper);
     EGSFrameUpdateHierarchy(mChopper->anim->frame);
     EGSDisplayFlashlightInit(&mSearchlight);
@@ -642,20 +609,19 @@ static void ChopperLevelStart(void) {
 
 static const s32 strafeTurnStep = 0xB; /* strafing pass: yaw step around the player */
 
-
-/* The zero-initialised VECTOR32 locals live in .rodata (after strafeTurnStep). The
+/* The zero-initialised VECTOR locals live in .rodata (after strafeTurnStep). The
  * mSpotPosX/mSpotPosY aliases, sched barriers and register pins reproduce the original's
  * address sharing and schedule (TODO: find the original shape). */
 /* Per-frame flight logic: patrol, spotlight runs and strafing passes. */
 static void ChopperFly(u8 *facingOut) {
-    VECTOR32 savedPos;
-    VECTOR32 move;
-    VECTOR32 savedDir;
-    VECTOR32 ang = { 0, 0, 0, 0 };
-    VECTOR32 rotDelta = { 0, 0, 0, 0 };
-    VECTOR32 tmp;
-    VECTOR32 pt;
-    VECTOR32 v;
+    VECTOR savedPos;
+    VECTOR move;
+    VECTOR savedDir;
+    VECTOR ang = { 0, 0, 0, 0 };
+    VECTOR rotDelta = { 0, 0, 0, 0 };
+    VECTOR tmp;
+    VECTOR pt;
+    VECTOR v;
     s32 d[2]; /* distance, d[1] */
     u8 inBoxA;
     u8 inBoxB;
@@ -684,9 +650,9 @@ static void ChopperFly(u8 *facingOut) {
     mThreat = THREAT_NONE;
     mPlayerPos = PLAYER->move->curPos;
     chopperPos = mChopper->move->curPos;
-    mHeading.vx = mChopper->anim->frame->m[0][2];
-    mHeading.vy = mChopper->anim->frame->m[1][2];
-    mHeading.vz = mChopper->anim->frame->m[2][2];
+    mHeading.vx = mChopper->anim->frame->matrix.m[0][2];
+    mHeading.vy = mChopper->anim->frame->matrix.m[1][2];
+    mHeading.vz = mChopper->anim->frame->matrix.m[2][2];
     mHeading.vy = -mHeading.vy;
     v.vx = SHR_TRUNC(mChopper->move->rotVel[0], 12);
     v.vy = SHR_TRUNC(mChopper->move->rotVel[1], 12);
@@ -697,9 +663,9 @@ static void ChopperFly(u8 *facingOut) {
     WRAP_ANGLE(ang.vy);
     ang.vz = mChopper->move->rot[2] + v.vz;
     WRAP_ANGLE(ang.vz);
-    mGunPos.vx = mGunFrame->pos.vx;
-    mGunPos.vy = mGunFrame->pos.vy;
-    mGunPos.vz = mGunFrame->pos.vz;
+    mGunPos.vx = mGunFrame->matrix.t[0];
+    mGunPos.vy = mGunFrame->matrix.t[1];
+    mGunPos.vz = mGunFrame->matrix.t[2];
     mGunPos.vy = -mGunPos.vy;
     EGSGeometry_GetFuzzyXZDistancePoint2Point(&chopperPos, &mPlayerPos, &d[0]);
     far = d[0] > mFarDist;
@@ -744,7 +710,7 @@ static void ChopperFly(u8 *facingOut) {
                     s32 w = info->matrix.m[2][2];
                     *p = mAltHidden;
                     mSpotDir.vz = w;
-                    ChopperFacePoint((VECTOR32 *)(p - 1));
+                    ChopperFacePoint((VECTOR *)(p - 1));
                 }
                 mSpotTargetId = gameObjectsInfo[id].refId;
             } else if (!mStrafeStarted && mAttackMode == ATTACK_STRAFE) {
@@ -955,7 +921,7 @@ static void ChopperFly(u8 *facingOut) {
             }
         } else {
             /* strafing pass: circle around the player */
-            VECTOR32 rot = { 0, mStrafeLeft ? -strafeTurnStep : strafeTurnStep, 0 };
+            VECTOR rot = { 0, mStrafeLeft ? -strafeTurnStep : strafeTurnStep, 0 };
 
             mThreat = THREAT_LOW;
             {
@@ -1086,9 +1052,9 @@ static void ChopperFly(u8 *facingOut) {
                 mAirborne = 1;
                 mChopper->anim->flags8 &= ~ANIM_FLAG_HIDDEN;
             }
-            v.vx = mLightFrame->pos.vx;
-            v.vy = mLightFrame->pos.vy;
-            v.vz = mLightFrame->pos.vz;
+            v.vx = mLightFrame->matrix.t[0];
+            v.vy = mLightFrame->matrix.t[1];
+            v.vz = mLightFrame->matrix.t[2];
             v.vy = -v.vy;
             light = 0;
             if (mChopper->state < CHOPPER_HEAVY_DAMAGE) {
@@ -1123,7 +1089,7 @@ static void ChopperFly(u8 *facingOut) {
 
 /* Gun aim point straight ahead along mGunDir. (As an inline, cse never reuses the
  * aim/look block copy's address pseudo for these stores.) */
-static inline void iAimAhead(VECTOR32 *ofs) {
+static inline void iAimAhead(VECTOR *ofs) {
     ofs->vx = EGSMathFIXMul(mGunDir.vx, 0x1900);
     ofs->vy = EGSMathFIXMul(mGunDir.vy, 0x1900);
     ofs->vz = EGSMathFIXMul(mGunDir.vz, 0x1900);
@@ -1133,7 +1099,7 @@ static inline void iAimAhead(VECTOR32 *ofs) {
 }
 
 /* Searchlight point ahead along the heading mHeading, at target height. */
-static inline void iLookAhead(VECTOR32 *ofs) {
+static inline void iLookAhead(VECTOR *ofs) {
     ofs->vx = EGSMathFIXMul(mHeading.vx, 0xC80);
     ofs->vy = EGSMathFIXMul(mHeading.vy, 0xC80);
     ofs->vz = EGSMathFIXMul(mHeading.vz, 0xC80);
@@ -1144,10 +1110,10 @@ static inline void iLookAhead(VECTOR32 *ofs) {
 }
 /* Swing the gun and searchlight toward their targets. */
 static void ChopperAimGunAndLight(u8 visible) {
-    VECTOR32 dir;
-    VECTOR32 ofs;
-    VECTOR32 aim;
-    VECTOR32 look;
+    VECTOR dir;
+    VECTOR ofs;
+    VECTOR aim;
+    VECTOR look;
     s32 dist;
     u8 track;
     u8 fire;
@@ -1244,31 +1210,30 @@ static void ChopperAimGunAndLight(u8 visible) {
  * prefers a0 (DamageTerrain arg copy) and full takes a0 first in allocation order. */
 /* Aim the chopper's gun at the player and fire a burst. */
 void ChopperTargeting(s32 *mode, u8 *active) {
-    VECTOR32 ofs;
-    VECTOR32 aim;
-    VECTOR32 hitPos;
-    VECTOR32 playerPos;
+    VECTOR ofs;
+    VECTOR aim;
+    VECTOR hitPos;
+    VECTOR playerPos;
     LOSQuery los;
     u8 clear;
     s32 distPlayer;
     s32 distTarget;
     s32 hitId;
     s32 dmg;
-    ChopperTarget *tgt;
+    TargetInfo *tgt;
     u8 fire;
     ChopperGobj *hit;
     s32 action;
 
-
     *active = mAirborne;
     *mode = mThreat;
-    mChopper->target->id = gPlayerOffset;
+    mChopper->target->targetId = gPlayerOffset;
     if (mGunFiring) {
         hitId = -1;
         dmg = 0;
         tgt = mChopper->target;
         fire = 1;
-        tgt->unk58 = 100;
+        tgt->hitChance = 100;
         mNpc.lastShotTick = gSystemTick;
         if (!mDiving) {
             mAttitude.vx += 0x38;
@@ -1295,7 +1260,7 @@ void ChopperTargeting(s32 *mode, u8 *active) {
         los.toObj = 0;
         los.noHit = &clear;
         los.hitPos = &hitPos;
-        los.hitNormal = &tgt->normal;
+        los.hitNormal = &tgt->targetNormal;
         los.hitInfo = 0;
         los.windowHit = 0;
         los.windowInfo = 0;
@@ -1304,7 +1269,7 @@ void ChopperTargeting(s32 *mode, u8 *active) {
             LOSBlocker *blk = losBlocker;
 
             tgt->flags = (tgt->flags & ~2) | ((clear & 1) << 1);
-            tgt->hitPos = hitPos;
+            tgt->targetPos = hitPos;
             if (blk != NULL) {
                 if (blk->type == 1) {
                     hitId = blk->owner->id & 0x3FF;
@@ -1313,13 +1278,13 @@ void ChopperTargeting(s32 *mode, u8 *active) {
                 }
                 {
                     s32 m = losBlocker->face->material;
-                    tgt->material = m & 0x3F;
+                    tgt->dmgFX = m & 0x3F;
                 }
             }
         }
         if (hitId >= 0) {
             hit = (ChopperGobj *)gameObjectsInfo[hitId].runtime;
-            if (hit->npcState != NPC_STATE_NPC || hit->healthInfo->health <= 0) {
+            if (hit->kind != GOBJ_KIND_NPC || hit->healthInfo->health <= 0) {
                 dmg = gWeaponInfo[WEAPON_CHAIN_GUN].damageNear;
             } else {
                 fire = 0;
@@ -1350,14 +1315,14 @@ void ChopperTargeting(s32 *mode, u8 *active) {
                 DamageGOBJ(mChopper->id, mChopper->id, hit->id, dmg, action);
             } else {
                 s32 tex;
-                VECTOR32 *normal;
+                VECTOR *normal;
                 s32 weapon;
                 s32 id;
 
                 id = mChopper->id;
                 tex = BulletTextureGet(9);
-                normal = &tgt->normal;
-                weapon = 9;
+                normal = &tgt->targetNormal;
+                weapon = WEAPON_M16;
                 if (tex) {
                     EGSDisplayRegisterDamage(&hitPos, normal, &mHeading, tex, 0);
                 }
@@ -1367,7 +1332,7 @@ void ChopperTargeting(s32 *mode, u8 *active) {
             WeaponSubRound(mChopper);
         }
     } else {
-        mChopper->target->unk58 = 0;
+        mChopper->target->hitChance = 0;
     }
 }
 
@@ -1430,7 +1395,7 @@ static void ChopperDestroyedCallback(s16 id) {
     if (GOBJ_TYPE(id) == CHOPPER_TYPE_RADAR) {
         rt = gameObjectsInfo[id].runtime;
         if (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_DISABLE_RADAR))) {
-            rt->flags0 |= GOBJ_FLAG_USED;
+            rt->flags0 |= GOBJ_FLAG0_USED;
             SysPlayXA(XA_RADAR_DISABLED, 0, 1);
             SysExeTickQueueTimer((void (*)(s32))ChopperActivateAfterRadio, 0x1CC, 0);
             mActivationPending = 1;
@@ -1518,7 +1483,7 @@ void iChopperLevelInit(void) {
     chopperId = -1;
     ParticleInitBreath();
     gBriefings = &chopperPreSwitchBriefings;
-    SaveObjectivesNTimersReinit(&mObjectives, 0);
+    SaveObjectivesNTimersReinit(&mObjectives, NULL);
     if (gObjectives->unk18 == 0) {
         LevelObjectiveAdd(OBJ_DISABLE_RADAR, -1);
     }
@@ -1554,7 +1519,7 @@ void CHOPPERObjDispatch(SysMsg *msg) {
         u8 visible;
 
         ChopperFly(&visible);
-        if (mChopper->flags23 & GOBJ_F23_DISABLED) {
+        if (mChopper->flags23 & GOBJ_FLAG23_DISABLED) {
             break;
         }
         ChopperAimGunAndLight(visible);
@@ -1590,8 +1555,8 @@ void CHOPPERObjDispatch(SysMsg *msg) {
                 }
             }
             if (mChopper->state < level) {
-                VECTOR32 v;
-                VECTOR32 p;
+                VECTOR v;
+                VECTOR p;
 
                 mChopper->state = level;
                 if (level >= CHOPPER_HEAVY_DAMAGE) {
@@ -1606,8 +1571,8 @@ void CHOPPERObjDispatch(SysMsg *msg) {
                 p.vz = chopperPos.vz - v.vz;
                 ParticleSmoke(-1, &p, &gExploDir, 0x1000, 1);
             }
-        } else if (!(mChopper->flags0 & GOBJ_FLAG_DEAD)) {
-            mChopper->flags0 |= GOBJ_FLAG_DEAD;
+        } else if (!(mChopper->flags0 & GOBJ_FLAG0_DEAD)) {
+            mChopper->flags0 |= GOBJ_FLAG0_DEAD;
             mChopper->state = CHOPPER_DESTROYED;
             if (gObjectives != NULL) {
                 if (!(gObjectives->unk18 & (1 << OBJ_SHOOT_DOWN_CHOPPER))) {
@@ -1619,7 +1584,7 @@ void CHOPPERObjDispatch(SysMsg *msg) {
         }
         break;
     }
-    case MSG_SAVE: {
+    case MSG_SAVE_STATE: {
         SVec3 sv;
 
         sv.vx = chopperPos.vx;
@@ -1630,8 +1595,8 @@ void CHOPPERObjDispatch(SysMsg *msg) {
         *(s16 *)msg->data[1] = sv.vz;
         break;
     }
-    case MSG_RESTORE: {
-        VECTOR32 p;
+    case MSG_RESTORE_STATE: {
+        VECTOR p;
         SVec3 sv;
 
         sv.vx = ((s16 *)msg->data[0])[0];
@@ -1642,9 +1607,9 @@ void CHOPPERObjDispatch(SysMsg *msg) {
         chopperPos.vz = sv.vz;
         mSavedPos = chopperPos;
         mChopper->move->pos = chopperPos;
-        mPlayerPos.vx = PLAYER->anim->frame->pos.vx;
-        mPlayerPos.vy = PLAYER->anim->frame->pos.vy;
-        mPlayerPos.vz = PLAYER->anim->frame->pos.vz;
+        mPlayerPos.vx = PLAYER->anim->frame->matrix.t[0];
+        mPlayerPos.vy = PLAYER->anim->frame->matrix.t[1];
+        mPlayerPos.vz = PLAYER->anim->frame->matrix.t[2];
         mPlayerPos.vy = -mPlayerPos.vy;
         p.vx = mPlayerPos.vx;
         p.vy = chopperPos.vy;

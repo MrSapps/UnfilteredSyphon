@@ -1,15 +1,9 @@
 #include "common.h"
+#include "egsmisc.h"
 
 #include "game.h"
 #include "egstex.h"
 #include "sprite.h"
-
-
-typedef struct EGSListNode {
-    /* 0x00 */ void *data;
-    /* 0x04 */ struct EGSListNode *prev;
-    /* 0x08 */ struct EGSListNode *next;
-} EGSListNode;
 
 /* A sprite plus the display list node it is linked by. */
 typedef struct {
@@ -33,7 +27,6 @@ typedef struct {
 
 #define SPRITE_TEMP_MAX 42
 
-extern ScreenPos POSITION; /* screen offset */
 
 /*
  * sprite.c's .rdata/.data/.sdata, defined in original order (docs/data_migration.md).
@@ -98,10 +91,8 @@ static char *mFootFxTextureNames[2] = { "SNOPRTR.TIM", "SNOPRTL.TIM" }; /* foot 
 static SpriteColor mSpriteWhite = { 0xFF, 0xFF, 0xFF, 0 };
 static s32 mSpriteUnused = 0; /* unreferenced */
 
-
 s32 EGSHogGetBlockByName(void *hog, char *name, EGSTexture *tex);
 void InterfaceHealthMeterTexture(EGSTexture *tex);
-void *EGSListAdd(EGSListNode **list, void *data);
 void EGSListRemove(EGSListNode **list, EGSListNode *node);
 void EGSDisplayDeleteSprite(void *display, SpriteEntry *sprite);
 
@@ -130,8 +121,8 @@ void SpriteCreateMulti(SpriteMulti *multi, s32 n, SpriteEntry *sprites)
     }
     while (--k != -1) {
         EGSTextureGetSpriteXY(&t++->gs, &pos.x);
-        multi->x += pos.x - POSITION.x;
-        multi->y += pos.y - POSITION.y;
+        multi->x += pos.x - POSITION.offx;
+        multi->y += pos.y - POSITION.offy;
     }
     multi->x /= n;
     multi->y /= n;
@@ -192,8 +183,8 @@ void SpriteRecenterMulti(SpriteMulti *multi)
     if (node != NULL) {
         while (node != NULL) {
             EGSTextureGetSpriteXY(node->data, &pos.x);
-            multi->x += pos.x - POSITION.x;
-            multi->y += pos.y - POSITION.y;
+            multi->x += pos.x - POSITION.offx;
+            multi->y += pos.y - POSITION.offy;
             node = node->next;
             n++;
         }

@@ -1,10 +1,17 @@
 /* Freedom Memorial (Washington DC): Girdeux, the flamethrower boss ("Hans" in the code), in park2.ovl. */
 #include "common.h"
+/* overlay .rdata starts with this "" and then onevector.h's mOneVector */
+static const char mEmptyString[] = "";
+#include "onevector.h"
 #include "level.h"
 #include "system.h"
 #include "egsframe.h"
 #include "playcas.h"
 #include "scratch.h"
+#include "egsdisp.h"
+#include "camera.h"
+#include "gamecam.h"
+#include "weapon.h"
 
 /* Object types */
 #define TYPE_HANS 0x3C /* the boss: killing him ends the level */
@@ -20,25 +27,10 @@
 #define XA_PLAYER_KILLED 0x69
 #define XA_BOMB_DESTROYED 0x82
 
-/* Message ids (BOSSObjDispatch) */
-#define MSG_INIT 2
-#define MSG_OFFSCREEN 5
-#define MSG_ONSCREEN 6
-#define MSG_UPDATE 10
-#define MSG_DAMAGED 13
-#define MSG_DAMAGED_QUIET 32 /* as MSG_DAMAGED, without the pain speech */
-#define MSG_SAVE_STATE 41
-#define MSG_LOAD_STATE 42
-#define MSG_SET_ON_FIRE 13 /* to the player, from object 666 */
-
-#define WEAPON_GRENADE_LAUNCHER 0x10
-#define WEAPON_GRENADE 0x13
 #define SONG_FLAMETHROWER 0x12
 #define SONG_FLAMETHROWER_END 0x13
 #define DMGFX_DEFAULT 11
 #define MODEL_FLAG_NEAR_DRAW 0x10000 /* drawn only within 2000 (4500 when attached), not to the fog distance */
-#define GOBJ_FLAG23_INACTIVE 2
-#define GOBJ_FLAG20_UPDATE_WHILE_SHOWN 0x40 /* GameObjectRuntime.unk20[0]: MSG_UPDATE every frame on screen */
 #define NPC_FLAG_FLAME_READY 0x100    /* NPC flags: may start a flame burst */
 #define NPC_FLAG_200000 0x200000
 #define TARGET_FLAG_IN_SIGHT 2        /* TargetInfo.flags */
@@ -129,21 +121,7 @@ typedef struct CASAction {
     /* 0x1C */ void *events;
 } CASAction; /* size 0x20 */
 
-/* GameObjectRuntime.cas (gobj.h's CASState) */
-struct CASState {
-    /* 0x00 */ u32 flags;
-    /* 0x04 */ u32 flags2;
-    /* 0x08 */ u8 active;
-    /* 0x09 */ u8 mode;
-};
-
-/* GameObjectRuntime.move: the fields used here of movement.c's MovementInfo */
-typedef struct MovementInfo {
-    /* 0x000 */ VECTOR pos;
-    /* 0x010 */ u8 unk010[0x11C];
-    /* 0x12C */ s32 unk12C; /* height of the ground below */
-} MovementInfo;
-#define MOVE(gobj) ((MovementInfo *)(gobj)->move)
+#define MOVE(gobj) ((MoveInfo *)(gobj)->move)
 
 /* NPCInfo fields past the shared definition (npc.c's NPC) */
 typedef struct HansNPC {
@@ -157,15 +135,6 @@ typedef struct HansNPC {
     /* 0x42 */ u8 unk42[0x12];
 } HansNPC; /* size 0x54 */
 #define HANS_NPC(rt) ((HansNPC *)(rt)->npc)
-
-/* TargetInfo fields past the shared definition */
-typedef struct TargetAim {
-    /* 0x00 */ u8 unk00[0x64];
-    /* 0x64 */ s32 aim[3];    /* where to aim when the target is not in sight */
-    /* 0x70 */ u8 unk70[0x14];
-    /* 0x84 */ s32 normal[3]; /* surface normal at the aim point */
-} TargetAim;
-#define TARGET_AIM(t) ((TargetAim *)(t))
 
 /* EGS point light source */
 typedef struct PointSource {
@@ -228,7 +197,6 @@ void CASInit(s16 id, CASAnimSet *sets, CASAction *actions, s32 maxRequests);
 void CASReset(s16 id);
 void InitAnimStruct(CASAction *actions, s32 count); /* init.ovl */
 void LevelCreateGOBJ(s16 id, s32 *hmdBlocks);      /* init.ovl */
-void CameraGetDisplay(void **camera, s32 *display);
 void EGSDisplaySetupTransformWorldToScreen(s32 display);
 void EGSDisplayTransformWorldToScreen(VECTOR *in, VECTOR *out);
 void EGSGeometry_VectorReflectAboutUnitNormal(VECTOR *v, VECTOR *normal, VECTOR *out);
@@ -267,7 +235,6 @@ static void Park2WeaponFiredCallback(s32 by, s16 weapon, s32 arg2, s32 arg3);
 static void HansAnimInit(void);
 
 /* First .rdata word of every level overlay; being 0 it doubles as "". */
-static const s32 mEmptyString[5] = {0, 1, 1, 1, 0};
 
 static char *mPark2BriefingText[2] = {
     "INCOMING FROM BENTON:\n\nLogan, it should be pretty simple now - take out Girdeux.  But check "
@@ -471,7 +438,7 @@ static void Park2DestroyedCallback(s16 id, s16 by, s32 arg2, s32 arg3) {
 
 /* Any grenade fired blows the bomb. */
 static void Park2WeaponFiredCallback(s32 by, s16 weapon, s32 arg2, s32 arg3) {
-    if (!gMissionFailed && (weapon == WEAPON_GRENADE || weapon == WEAPON_GRENADE_LAUNCHER)) {
+    if (!gMissionFailed && (weapon == WEAPON_GRENADE || weapon == WEAPON_M79)) {
         ObjectBombDeath(PARAM_NO_GRENADES, XA_BOMB_DESTROYED, FAILED_PARAM, arg3);
     }
 }
@@ -483,7 +450,7 @@ void iPark2Init(void) {
     s32 j;
 
     mBombDestroyed = 0;
-    SaveObjectivesNTimersReinit(&mPark2Objectives, 0);
+    SaveObjectivesNTimersReinit(&mPark2Objectives, NULL);
     LevelObjectiveAdd(OBJ_KILL_GIRDEUX, -1);
     if (gObjectives != NULL) {
         count = gObjectives->count;
@@ -577,7 +544,7 @@ void BOSSObjDispatch(SysMsg *msg) {
     switch (msg->id) {
     case MSG_UPDATE:
         boss = mHans;
-        if (!(boss->flags23 & GOBJ_FLAG23_INACTIVE)) {
+        if (!(boss->flags23 & GOBJ_FLAG23_DISABLED)) {
             SCRATCH_CALL1(NPCDoAction, boss);
         }
         HANS_NPC(boss)->flags &= ~NPC_FLAG_200000;
@@ -620,7 +587,7 @@ void BOSSObjDispatch(SysMsg *msg) {
         LevelGetGameObjectMatrix(mHans->id, &mat);
         npc = HANS_NPC(mHans);
         npc->unk2E = mat.t[1];
-        mHans->unk20[0] |= GOBJ_FLAG20_UPDATE_WHILE_SHOWN;
+        mHans->flags20 |= GOBJ_FLAG20_UPDATE_WHILE_SHOWN;
         mSearchTicks = 0;
         mUnusedTicks = 180;
         mLastConsecutiveHits = 0;
@@ -639,7 +606,7 @@ void BOSSObjDispatch(SysMsg *msg) {
             SysSoundPlayRandXA(&mHansHurtXA);
         }
         break;
-    case MSG_ONSCREEN:
+    case MSG_ACTIVATE:
         SCRATCH_CALL1(NPCActivate, (u16)mHans->id);
         if (mWeaponAttached == 0) {
             /* attach the flamethrower (the object linked to Hans) to his hand */
@@ -657,11 +624,11 @@ void BOSSObjDispatch(SysMsg *msg) {
             mWeaponAttached = 1;
         }
         break;
-    case MSG_OFFSCREEN:
+    case MSG_DEACTIVATE:
         SCRATCH_CALL1(NPCDeactivate, (u16)mHans->id);
         break;
     case MSG_SAVE_STATE:
-    case MSG_LOAD_STATE:
+    case MSG_RESTORE_STATE:
         return;
     }
     if (gPlayerNumConsecutiveHits != mLastConsecutiveHits) {
@@ -769,7 +736,7 @@ static void FlamethrowerUpdate(void) {
     onFire = gPlayerOnFireFlag;
     CameraGetDisplay(gCamera, display);
     EGSDisplaySetupTransformWorldToScreen(display[0]);
-    playerPos = MOVE(gObjPlayer)->pos;
+    playerPos = MOVE(gObjPlayer)->translation.cur.pos;
     for (i = 0; i < FLAME_JET_COUNT; i++) {
         poly = &mFlamethrowerJet[i];
         if (i != FLAME_JET_COUNT - 1) {
@@ -866,7 +833,7 @@ static void FlamethrowerUpdate(void) {
         if (!onFire) {
             EGSGeometry_GetFuzzyXZDistancePoint2Point(&cur, &playerPos, &dist);
             if (dist < FLAME_TOUCH_DIST) {
-                SysPostMessage(MSG_SET_ON_FIRE, SYS_MSG_IMMEDIATE, GOBJ_ID_666, gPlayerOffset, 0, 0, 0, 0);
+                SysPostMessage(MSG_DAMAGED, SYS_MSG_IMMEDIATE, GOBJ_ID_666, gPlayerOffset, 0, 0, 0, 0);
                 onFire = 1;
             }
         }
@@ -906,7 +873,7 @@ static void FlamethrowerUpdate(void) {
             if (mFlameHandle[i] != 0) {
                 EGSGeometry_GetFuzzyXZDistancePoint2Point(mFlamePools[i]->matrix.t, &playerPos, &dist);
                 if (dist < FLAME_TOUCH_DIST) {
-                    SysPostMessage(MSG_SET_ON_FIRE, SYS_MSG_IMMEDIATE, GOBJ_ID_666, gPlayerOffset, 0, 0, 0, 0);
+                    SysPostMessage(MSG_DAMAGED, SYS_MSG_IMMEDIATE, GOBJ_ID_666, gPlayerOffset, 0, 0, 0, 0);
                     return;
                 }
             }
@@ -964,15 +931,15 @@ static s32 FlamethrowerFire(VECTOR *target) {
             VECTOR *base = mFlamethrowerEnd;
             VECTOR *end = &base[mNextJet];
 
-            end->vx = TARGET_AIM(mHans->target)->aim[0];
-            end->vy = TARGET_AIM(mHans->target)->aim[1];
-            end->vz = TARGET_AIM(mHans->target)->aim[2];
+            end->vx = mHans->target->targetPos.vx;
+            end->vy = mHans->target->targetPos.vy;
+            end->vz = mHans->target->targetPos.vz;
         }
-        mFlamethrowerEnd[mNextJet].vy = MOVE(gObjPlayer)->unk12C;
+        mFlamethrowerEnd[mNextJet].vy = MOVE(gObjPlayer)->height;
         nrm = &mFlamethrowerEndNormal[mNextJet];
-        nrm->vx = TARGET_AIM(mHans->target)->normal[0];
-        nrm->vy = TARGET_AIM(mHans->target)->normal[1];
-        nrm->vz = TARGET_AIM(mHans->target)->normal[2];
+        nrm->vx = mHans->target->targetNormal.vx;
+        nrm->vy = mHans->target->targetNormal.vy;
+        nrm->vz = mHans->target->targetNormal.vz;
         steps = dist / 48;
         vy = dir.vy / (steps + 1) + steps;
         {

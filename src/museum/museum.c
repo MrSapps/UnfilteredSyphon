@@ -1,4 +1,7 @@
 #include "common.h"
+/* overlay .rdata starts with this "" and then onevector.h's mOneVector */
+static const char mEmptyString[] = "";
+#include "onevector.h"
 #include "weapon.h"
 #include "level.h"
 #include "system.h"
@@ -33,29 +36,6 @@
 #define PARAM_ARAMOV_ALIVE 1
 
 /* Object message ids (SysMsg.id), shared by every dispatcher */
-#define MSG_INIT 2
-#define MSG_DEACTIVATE 5
-#define MSG_ACTIVATE 6
-#define MSG_UPDATE 10      /* per-tick update, reposted by the object itself */
-#define MSG_KILLED 13
-#define MSG_TOGGLE 20
-#define MSG_CALL 35        /* elevator */
-#define MSG_SAVE_STATE 41  /* data[0]: where to store it */
-#define MSG_RESTORE_STATE 42
-
-/* GameObjectRuntime.flags0 bits */
-#define GOBJ_ON 0x02
-#define GOBJ_MOVING 0x08
-#define GOBJ_USED 0x20
-#define GOBJ_ACTIVE 0x40
-#define GOBJ_DEAD 0x80
-/* GameObjectRuntime.flags23 bits */
-#define GOBJ_ALWAYS_ACTIVE 0x01
-#define GOBJ_DESTROYED 0x02  /* also keeps it hidden */
-/* GameObjectRuntime.npcState */
-#define GOBJ_KIND_PLANE 3
-#define GOBJ_KIND_9 9
-#define GOBJ_KIND_WINDOW 10
 
 /* MuseumAnim.lightAttr */
 #define ANIM_LIGHT_FIXED 0x10 /* low 4 bits: brightness */
@@ -96,16 +76,12 @@
 #define TEX_ANIM_FRAMES 9
 #define ARAMOV_TAUNT_COUNT 10
 
-
 /* Mission briefing shown while the level loads (init.ovl reads it through gBriefings). */
 typedef struct Briefing {
     /* 0x00 */ char *lines[3];
     /* 0x0C */ s32 count;
     /* 0x10 */ char **objectives;
 } Briefing;
-
-static const char mEmptyString[] = "";
-static const VECTOR32 mOneVector = {1, 1, 1, 0}; /* starts every game TU's .rdata */
 
 static char *museumBriefingText[2] = {
     "AGENCY DIRECTIVE:\n\nYour mission is to shadow industrialist Jonathan Phagan, the founder and "
@@ -173,13 +149,13 @@ typedef struct TexAnim {
 
 /* Path/physics state hanging off GameObjectRuntime+0x0C */
 typedef struct PathState {
-    /* 0x000 */ VECTOR32 cur; /* cur.vy is the progress along the path */
+    /* 0x000 */ VECTOR cur; /* cur.vy is the progress along the path */
     /* 0x010 */ u8 unk010[0x10];
     /* 0x020 */ s32 velX;
     /* 0x024 */ s32 velY;
     /* 0x028 */ s32 velZ;
     /* 0x02C */ u8 unk02C[0xC4];
-    /* 0x0F0 */ VECTOR32 push; /* angular, applied by the movement update */
+    /* 0x0F0 */ VECTOR push; /* angular, applied by the movement update */
     /* 0x100 */ u8 frozen;
     /* 0x101 */ u8 gravity;
     /* 0x102 */ u8 unk102[6];
@@ -242,8 +218,7 @@ static inline u8 PathIsStopped(PathState *path) {
 }
 
 extern ActivationList *objActivationList;
-extern VECTOR32 gExploDir;
-
+extern VECTOR gExploDir;
 
 s32 PathGetNumPoints(MuseumMover *m);
 void PathSetPositionToPoint(MuseumMover *m, s32 point);
@@ -261,10 +236,10 @@ void CobjAddBulletCollisionBoxGobj(MuseumMover *m, s32 a, s32 b, s32 c);
 void CobjAddCollisionBoxGobj(MuseumMover *m, s32 a, s32 b, s32 c, s32 d);
 void CobjRemoveBulletCollisionBoxGobj(MuseumMover *m);
 void CobjRemoveCollisionBoxGobj(MuseumMover *m);
-void PathGetPoint(MuseumMover *m, s32 arg1, VECTOR32 *out);
-void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR32 *a, VECTOR32 *b, s32 *dist);
+void PathGetPoint(MuseumMover *m, s32 arg1, VECTOR *out);
+void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
 void DamageGOBJ(s32 arg0, s16 from, s16 to, s32 amount, s32 type);
-void ParticleSmoke(s32 arg0, VECTOR32 *pos, VECTOR32 *dir, s32 arg3, s32 arg4);
+void ParticleSmoke(s32 arg0, VECTOR *pos, VECTOR *dir, s32 arg3, s32 arg4);
 void MovementRemoveGobj(MuseumMover *m);
 void MovementGobjInit(MuseumMover *m, s32 a, s32 b, s32 c, s32 d);
 void PhysicsGobjBasicInit(MuseumMover *m, s32 a, s32 b);
@@ -272,13 +247,13 @@ void CollisionGobjBasicInit(MuseumMover *m, s32 a, s32 b, s32 c, s32 d, s32 e);
 void TargetInitGobj(MuseumMover *m, void *info, s32 a, s32 b);
 void LevelCreateGOBJ(s16 id, s32 hmd); /* init.ovl */
 /* museum passes no movement vector ($a3 is left unset) */
-void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR32 *pos);
+void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR *pos);
 void PlaneFallSetup(MuseumMover *m, s16 id);
-void PathHandleEx(MuseumMover *m, VECTOR32 *scale, s32 a, s32 b, s32 c, s32 d, s32 *out);
+void PathHandleEx(MuseumMover *m, VECTOR *scale, s32 a, s32 b, s32 c, s32 d, s32 *out);
 void CobjAddWindowGobj(MuseumMover *m, s32 a, s32 b, s32 c);
 void CobjRemoveWindowGobj(MuseumMover *m);
 void ObjectMakeMinimumBox(MuseumMover *m, s32 w, s32 h, s32 d); /* init.ovl */
-extern VECTOR32 gObjPathScaleVector;
+extern VECTOR gObjPathScaleVector;
 void WeaponDrop(GameObjectRuntime *rt, s32 arg1);
 void WeaponSetTaserHitNpcCallback(void (*cb)());
 void SysExeTickQueueTimer(void (*cb)(s32), s32 ticks, s32 arg);
@@ -385,8 +360,8 @@ static s32 MuseumSwitchCallback(s16 id) {
     if (id != GOBJ_ID_666 &&
         gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == MUSEUM_TYPE_ELEVATOR_SWITCH) {
         ref = gameObjectsInfo[gameObjectsInfo[id].runtime->id].refId;
-        if (ref != -1 && !(gameObjectsInfo[ref].runtime->flags0 & GOBJ_MOVING)) {
-            SysPostMessage(MSG_CALL, 3, id, ref, 0, 0, 0, 0);
+        if (ref != -1 && !(gameObjectsInfo[ref].runtime->flags0 & GOBJ_FLAG0_MOVING)) {
+            SysPostMessage(MSG_CALL_ELEVATOR, 3, id, ref, 0, 0, 0, 0);
         }
         return 2;
     }
@@ -400,21 +375,21 @@ static s32 MuseumQuipObjectCallback(s16 id) {
     ref = gameObjectsInfo[id].refId;
     ret = 1;
     if (ref != -1) {
-        ret = (*(s32 *)gameObjectsInfo[ref].runtime & (GOBJ_USED | GOBJ_ON)) != GOBJ_USED; /* word load of flags0 */
+        ret = (*(s32 *)gameObjectsInfo[ref].runtime & (GOBJ_FLAG0_USED | GOBJ_FLAG0_ON)) != GOBJ_FLAG0_USED; /* word load of flags0 */
     }
     return ret;
 }
 
 static void MuseumSpecialObjectCallback(s16 id) {
     if (!gMissionFailed) {
-        gameObjectsInfo[gLevelSpecificNpcID].runtime->flags23 |= GOBJ_DESTROYED;
+        gameObjectsInfo[gLevelSpecificNpcID].runtime->flags23 |= GOBJ_FLAG23_DISABLED;
         ObjectDoMovieEx("MUSEUM", 0x2D, id, id);
     }
 }
 
 /* Meeting movie finished: back to the player, Benton is now in play. */
 static void MuseumMovieDoneCallback(s16 id) {
-    gameObjectsInfo[gLevelSpecificNpcID2].runtime->flags23 &= ~GOBJ_DESTROYED;
+    gameObjectsInfo[gLevelSpecificNpcID2].runtime->flags23 &= ~GOBJ_FLAG23_DISABLED;
     ObjectTeleportPlayer(id, 0xC);
     GameCameraRequestCutToBehind();
     MuseumEndStealth();
@@ -463,7 +438,7 @@ static void MuseumKeyCallback(s16 id) {
 
 /* Firing a loud weapon alerts Phagan. */
 static void MuseumWeaponFiredCallback(s32 arg0, s16 weapon) {
-    if (!gMissionFailed && !((gWeaponInfo[weapon].flags >> 14) & 1)) {
+    if (!gMissionFailed && !gWeaponInfo[weapon].silenced) {
         MuseumPlayerSpotted(0);
     }
 }
@@ -479,7 +454,7 @@ void iMuseumInit(void) {
 
     stealthMoverId = -1;
     lockHintPlayed = 0;
-    SaveObjectivesNTimersReinit(&museumObjectives, 0);
+    SaveObjectivesNTimersReinit(&museumObjectives, NULL);
     if (gObjectives->unk18 == 0) {
         LevelObjectiveAdd(OBJ_SHADOW_PHAGAN, -1);
         if (gObjectives != NULL) {
@@ -514,7 +489,7 @@ void iMuseumInit(void) {
         if (type == MUSEUM_TYPE_PATH_SWITCH) {
             ref = gameObjectsInfo[i].refId;
             if (ref != -1 && GOBJ_TYPE(ref) != MUSEUM_TYPE_CAMERA && (mover = (MuseumMover *)gameObjectsInfo[ref].runtime) != NULL &&
-                mover->kind == GOBJ_KIND_9) {
+                mover->kind == GOBJ_KIND_DOOR) {
                 if (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_SHADOW_PHAGAN))) {
                     mover->flags0 |= 5;
                     point = PathGetNumPoints(mover) - 1;
@@ -533,7 +508,7 @@ void iMuseumInit(void) {
                 }
                 stealthMoverId = i;
             }
-        } else if (type == MUSEUM_TYPE_KEYCARD && !lockHintPlayed && (gameObjectsInfo[i].runtime->flags0 & GOBJ_USED)) {
+        } else if (type == MUSEUM_TYPE_KEYCARD && !lockHintPlayed && (gameObjectsInfo[i].runtime->flags0 & GOBJ_FLAG0_USED)) {
             lockHintPlayed = 1;
         }
     }
@@ -541,14 +516,14 @@ void iMuseumInit(void) {
         gLevelSpecificNpcName = gPhaganMsg;
         gameObjectsInfo[gLevelSpecificNpcID].runtime->npc->nameMsgId = 9;
         if (gObjectives != NULL && (gObjectives->completed & (1 << OBJ_SHADOW_PHAGAN))) {
-            gameObjectsInfo[gLevelSpecificNpcID].runtime->flags23 |= GOBJ_DESTROYED;
+            gameObjectsInfo[gLevelSpecificNpcID].runtime->flags23 |= GOBJ_FLAG23_DISABLED;
         }
     }
     if (gLevelSpecificNpcID2 != -1) {
         gLevelSpecificNpc2Name = bentonName;
         gameObjectsInfo[gLevelSpecificNpcID2].runtime->npc->nameMsgId = 0x32;
         if (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_SHADOW_PHAGAN))) {
-            gameObjectsInfo[gLevelSpecificNpcID2].runtime->flags23 |= GOBJ_DESTROYED;
+            gameObjectsInfo[gLevelSpecificNpcID2].runtime->flags23 |= GOBJ_FLAG23_DISABLED;
         }
     }
     gDefaultLevelDmgFX = 11;
@@ -683,7 +658,7 @@ static void Museum2MovieDoneCallback(s16 id) {
     if (ref != -1) {
         rt = gameObjectsInfo[ref].runtime;
         rt->healthInfo->health = -1;
-        rt->flags23 |= GOBJ_DESTROYED;
+        rt->flags23 |= GOBJ_FLAG23_DISABLED;
     }
     GameCameraRequestCutToBehind();
 }
@@ -749,7 +724,7 @@ void iMuseum2Init(void) {
     EGSDisplayQueueInterrupt(MuseumStartTexAnim3, 40, 0);
     EGSDisplayQueueInterrupt(MuseumStartTexAnim2, 50, 0);
     phaganShot = 0;
-    SaveObjectivesNTimersReinit(&museum2Objectives, 0);
+    SaveObjectivesNTimersReinit(&museum2Objectives, NULL);
     if (gObjectives->unk18 == 0) {
         LevelObjectiveAdd(OBJ_FIND_CARDKEYS, -1);
         LevelObjectiveAdd(OBJ_CAPTURE_BOTH, -1);
@@ -788,13 +763,13 @@ void iMuseum2Init(void) {
     if (gLevelSpecificNpcID != -1) {
         gLevelSpecificNpcName = gPhaganMsg;
         phagan = gameObjectsInfo[gLevelSpecificNpcID].runtime;
-        phagan->flags23 |= GOBJ_ALWAYS_ACTIVE;
+        phagan->flags23 |= GOBJ_FLAG23_ALWAYS_ACTIVE;
         aramov = ObjectMatchToRefID(phagan->id, 1);
         id = aramov->id;
         if (id != phagan->id) {
             gLevelSpecificNpcID2 = id;
             gLevelSpecificNpc2Name = gAramovMsg;
-            aramov->flags23 |= GOBJ_ALWAYS_ACTIVE;
+            aramov->flags23 |= GOBJ_FLAG23_ALWAYS_ACTIVE;
             if (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_CAPTURE_BOTH))) {
                 NPCInitHostageTaker(gLevelSpecificNpcID2);
             } else if (aramov->healthInfo->health > 0) {
@@ -808,13 +783,12 @@ void iMuseum2Init(void) {
     gDefaultLevelDmgFX = 11;
 }
 
-
 #define HALF(x) ((x) >= 0 ? (x) >> 1 : -(-(x) >> 1))
 
 /* Start the plane falling: it drops at the midpoint of the two anchor objects on either side. */
 void PlaneFallSetup(MuseumMover *m, s16 id) {
-    VECTOR32 vel;
-    VECTOR32 pos;
+    VECTOR vel;
+    VECTOR pos;
     s16 ends[2] = {-1, -1};
     int i;
     s16 tmp;
@@ -877,11 +851,11 @@ void TGTMUSEUMObjDispatch(SysMsg *msg) {
     MuseumMover *other;
     PathState *path;
     ActivationList *list;
-    VECTOR32 v;
-    VECTOR32 cur;
-    VECTOR32 t;
+    VECTOR v;
+    VECTOR cur;
+    VECTOR t;
     s32 dist[2];
-    VECTOR32 p;
+    VECTOR p;
     s32 i;
     u8 done;
 
@@ -912,9 +886,9 @@ void TGTMUSEUMObjDispatch(SysMsg *msg) {
             for (i = 0; i < list->count; i++) {
                 other = (MuseumMover *)list->infos[i]->runtime;
                 if (((GameObjectRuntime *)other)->healthInfo->health > 0) {
-                    t.vx = other->anim->frame->pos.vx;
-                    t.vy = other->anim->frame->pos.vy;
-                    t.vz = other->anim->frame->pos.vz;
+                    t.vx = other->anim->frame->matrix.t[0];
+                    t.vy = other->anim->frame->matrix.t[1];
+                    t.vz = other->anim->frame->matrix.t[2];
                     t.vy = -t.vy;
                     EGSGeometry_GetFuzzyDistancePoint2Point(&cur, &t, dist);
                     if (dist[0] < PLANE_CRUSH_RADIUS) {
@@ -923,9 +897,9 @@ void TGTMUSEUMObjDispatch(SysMsg *msg) {
                 }
             }
         } else if (PathIsStopped(m->path)) {
-            p.vx = m->anim->frame->pos.vx;
-            p.vy = m->anim->frame->pos.vy;
-            p.vz = m->anim->frame->pos.vz;
+            p.vx = m->anim->frame->matrix.t[0];
+            p.vy = m->anim->frame->matrix.t[1];
+            p.vz = m->anim->frame->matrix.t[2];
             p.vy = -p.vy;
             ParticleSmoke(-1, &p, &gExploDir, 0x1000, 1);
             done = 1;
@@ -937,25 +911,25 @@ void TGTMUSEUMObjDispatch(SysMsg *msg) {
         }
         break;
     case MSG_RESTORE_STATE:
-        p.vx = m->anim->frame->pos.vx;
-        p.vy = m->anim->frame->pos.vy;
-        p.vz = m->anim->frame->pos.vz;
+        p.vx = m->anim->frame->matrix.t[0];
+        p.vy = m->anim->frame->matrix.t[1];
+        p.vz = m->anim->frame->matrix.t[2];
         p.vy = -p.vy;
         p.vy = *(s32 *)msg->data[0];
         EGSFrameSetPosition(m->anim->frame, 0, &p);
         break;
     case MSG_SAVE_STATE:
-        v.vx = m->anim->frame->pos.vx;
-        v.vy = m->anim->frame->pos.vy;
-        v.vz = m->anim->frame->pos.vz;
+        v.vx = m->anim->frame->matrix.t[0];
+        v.vy = m->anim->frame->matrix.t[1];
+        v.vz = m->anim->frame->matrix.t[2];
         v.vy = -v.vy;
         *(s32 *)msg->data[0] = v.vy;
         break;
     case MSG_INIT:
         LevelCreateGOBJ(m->id, 0);
-        m->kind = GOBJ_KIND_PLANE;
+        m->kind = GOBJ_KIND_TARGET;
         TargetInitGobj(m, &targetInfo, 0, 0);
-        m->flags0 &= ~(GOBJ_DEAD | GOBJ_MOVING);
+        m->flags0 &= ~(GOBJ_FLAG0_DEAD | GOBJ_FLAG0_MOVING);
         m->cas = NULL;
         m->anim->lightAttr = ANIM_LIGHT_TERRAIN;
         m->flags1 &= 0xF8;
@@ -974,20 +948,20 @@ void TGTMUSEUM2ObjDispatch(SysMsg *msg) {
     m = (MuseumMover *)gameObjectsInfo[msg->to].runtime;
     switch (msg->id) {
     case MSG_UPDATE:
-        if (m->path != NULL && (m->flags0 & GOBJ_ACTIVE)) {
+        if (m->path != NULL && (m->flags0 & GOBJ_FLAG0_ACTIVE)) {
             PathHandleEx(m, &gObjPathScaleVector, 1, 1, -1, -1, &out);
             SysPostMessage(MSG_UPDATE, 4, m->id, m->id, 0, 0, 0, 0);
         }
         break;
     case MSG_ACTIVATE:
-        m->flags0 |= GOBJ_ACTIVE;
+        m->flags0 |= GOBJ_FLAG0_ACTIVE;
         CobjAddWindowGobj(m, 1, 0, 0);
         if (m->path != NULL) {
             SysPostMessage(MSG_UPDATE, 4, m->id, m->id, 0, 0, 0, 0);
         }
         break;
     case MSG_DEACTIVATE:
-        m->flags0 &= ~GOBJ_ACTIVE;
+        m->flags0 &= ~GOBJ_FLAG0_ACTIVE;
         CobjRemoveWindowGobj(m);
         break;
     case MSG_RESTORE_STATE:
@@ -995,22 +969,22 @@ void TGTMUSEUM2ObjDispatch(SysMsg *msg) {
             break;
         }
         m->flags1 |= 0x80;
-    case MSG_KILLED:
-        if (m->healthInfo->health <= 0 && !(m->flags0 & GOBJ_DEAD)) {
-            m->flags0 |= GOBJ_DEAD;
-            m->flags23 |= GOBJ_DESTROYED;
+    case MSG_DAMAGED:
+        if (m->healthInfo->health <= 0 && !(m->flags0 & GOBJ_FLAG0_DEAD)) {
+            m->flags0 |= GOBJ_FLAG0_DEAD;
+            m->flags23 |= GOBJ_FLAG23_DISABLED;
         }
         break;
     case MSG_INIT:
         LevelCreateGOBJ(m->id, 0);
-        m->kind = GOBJ_KIND_WINDOW;
+        m->kind = GOBJ_KIND_GLASS;
         TargetInitGobj(m, &targetInfo, 0, 0);
-        m->flags0 &= ~(GOBJ_DEAD | GOBJ_ACTIVE | GOBJ_ON);
+        m->flags0 &= ~(GOBJ_FLAG0_DEAD | GOBJ_FLAG0_ACTIVE | GOBJ_FLAG0_ON);
         m->cas = NULL;
         m->flags1 &= 0x7F;
         m->anim->cachedLight = 0;
         m->anim->lightAttr = ANIM_LIGHT_FIXED | 7;
-        m->flags20 |= 0x20;
+        m->flags20 |= GOBJ_FLAG20_KEEP_UPRIGHT;
         ObjectMakeMinimumBox(m, 0x20, 0x10, 0x20);
         break;
     }

@@ -1,4 +1,5 @@
 #include "common.h"
+#include "onevector.h"
 #include "gameobj.h"
 #include "gobj.h"
 #include "game.h"
@@ -12,11 +13,12 @@
 #include "level.h"
 #include "path.h"
 #include "terrain.h"
+#include "egsdisp.h"
 
 /* Script camera position slot (mGameCam.slots), 0x14 bytes. */
 typedef struct GameCamSlot {
     /* 0x00 */ s32 mode; /* -1 when free */
-    /* 0x04 */ VECTOR32 pos;
+    /* 0x04 */ VECTOR pos;
 } GameCamSlot;
 
 /* Camera shake (GameCameraShakeStart), 0x44 bytes, five slots. */
@@ -24,7 +26,7 @@ typedef struct GameCamShake {
     /* 0x00 */ u8 active;
     /* 0x04 */ s32 magnitude; /* <0: until stopped */
     /* 0x08 */ s32 rate;
-    /* 0x0C */ VECTOR32 axis;
+    /* 0x0C */ VECTOR axis;
     /* 0x1C */ EGSFrame *frame; /* source: points at ownFrame, or a caller's frame */
     /* 0x20 */ EGSFrame ownFrame;
     /* 0x44 */
@@ -41,23 +43,23 @@ typedef struct GameCamModeInfo {
     /* 0x0C */ u32 scriptType; /* GAMECAM_SCRIPT_* (scripted and death modes) */
     /* 0x10 */ Gobj *primary;  /* scripted mode */
     /* 0x14 */ Gobj *target;   /* scripted mode */
-    /* 0x18 */ VECTOR32 lead;
-    /* 0x28 */ VECTOR32 watch;
+    /* 0x18 */ VECTOR lead;
+    /* 0x28 */ VECTOR watch;
     /* 0x38 */ u8 cut;
 } GameCamModeInfo;
 
 /* Camera view parameters (mGameCamViews), 0x9C bytes. */
 typedef struct GameCamView {
-    /* 0x00 */ VECTOR32 lead;   /* lead frame offset */
-    /* 0x10 */ VECTOR32 watch;  /* watch frame offset */
-    /* 0x20 */ VECTOR32 offset; /* CAMERA_MOVE_LEAD_OFFSET goal */
-    /* 0x30 */ VECTOR32 angle;  /* CAMERA_MOVE_VIEW_ANGLE goal */
+    /* 0x00 */ VECTOR lead;   /* lead frame offset */
+    /* 0x10 */ VECTOR watch;  /* watch frame offset */
+    /* 0x20 */ VECTOR offset; /* CAMERA_MOVE_LEAD_OFFSET goal */
+    /* 0x30 */ VECTOR angle;  /* CAMERA_MOVE_VIEW_ANGLE goal */
     /* 0x40 */ s32 distance;
     /* 0x44 */ s32 fov;       /* <0: keep */
     /* 0x48 */ s32 yawMaxVel; /* CAMERA_MOVE_ANGLE max velocity, y */
     /* 0x4C */ CameraSpringParams spring;
-    /* 0x7C */ VECTOR32 angleMin; /* CAMERA_MOVE_ANGLE range */
-    /* 0x8C */ VECTOR32 angleMax;
+    /* 0x7C */ VECTOR angleMin; /* CAMERA_MOVE_ANGLE range */
+    /* 0x8C */ VECTOR angleMax;
 } GameCamView;
 
 /* Game camera state (mGameCam), 0x258 bytes. */
@@ -82,7 +84,7 @@ typedef struct GameCamState {
     /* 0x084 */ u8 collision;
     /* 0x085 */ u8 collided; /* the eye was pushed out of something this frame */
     /* 0x086 */ u8 cut;
-    /* 0x088 */ VECTOR32 leadOffset; /* CAMERA_MOVE_LEAD_OFFSET in world space */
+    /* 0x088 */ VECTOR leadOffset; /* CAMERA_MOVE_LEAD_OFFSET in world space */
     /* 0x098 */ GameObjectAnim *scrimAnim;
     /* 0x09C */ s32 scrimRate; /* <0: scrolling at -rate */
     /* 0x0A0 */ s8 scrimOn;    /* -1: no scrim */
@@ -123,18 +125,14 @@ typedef struct GameCamLevData {
     /* 0x5A */ s16 scrimDstY;
 } GameCamLevData;
 
-typedef struct GameCamSVec {
-    s16 vx, vy, vz, pad;
-} GameCamSVec;
-
 /* A collision polygon (friendly.c's CollisionFace, collision.c's CollPoly). */
 typedef struct GameCamPoly {
     /* 0x00 */ s32 count; /* vertices */
     /* 0x04 */ u8 *flags;
-    /* 0x08 */ GameCamSVec *normal;
+    /* 0x08 */ SVECTOR *normal;
     /* 0x0C */ s16 normalStore[3];
     /* 0x12 */ u16 info; /* bits 4-13: gameObjectsInfo index + 1, 0 for none */
-    /* 0x14 */ GameCamSVec *verts[4];
+    /* 0x14 */ SVECTOR *verts[4];
 } GameCamPoly;
 
 /* Collision face list node (gCameraAnim/GameObjectAnim face lists, friendly.c's FakeFace). */
@@ -146,9 +144,9 @@ typedef struct GameCamFace {
 
 /* A sphere moving against one polygon (collision.c's CollisionProbe). */
 typedef struct GameCamProbe {
-    /* 0x00 */ VECTOR32 pos;
+    /* 0x00 */ VECTOR pos;
     /* 0x10 */ s32 radius;
-    /* 0x14 */ VECTOR32 vel; /* 20.12 */
+    /* 0x14 */ VECTOR vel; /* 20.12 */
     /* 0x24 */ GameCamPoly *poly;
     /* 0x28 */ s32 frontTolerance;
     /* 0x2C */ s32 backTolerance;
@@ -158,28 +156,28 @@ typedef struct GameCamProbe {
     /* 0x39 */ u8 pad39[3];
     /* 0x3C */ s32 dist;     /* signed distance of pos from the poly, << 12 */
     /* 0x40 */ s32 approach; /* -(vel . normal) */
-    /* 0x44 */ VECTOR32 contact;
-    /* 0x54 */ VECTOR32 correction; /* velocity change the hit causes */
-    /* 0x64 */ VECTOR32 correctionNormal;
-    /* 0x74 */ VECTOR32 correctionSlide;
+    /* 0x44 */ VECTOR contact;
+    /* 0x54 */ VECTOR correction; /* velocity change the hit causes */
+    /* 0x64 */ VECTOR correctionNormal;
+    /* 0x74 */ VECTOR correctionSlide;
 } GameCamProbe;
 
 /* A polygon flattened onto its dominant plane (x/z hold the two kept axes). */
 typedef struct GameCamPoly2D {
     /* 0x00 */ s32 count;
-    /* 0x04 */ VECTOR32 v[5];
+    /* 0x04 */ VECTOR v[5];
 } GameCamPoly2D;
 
 /* Axis-aligned box. */
 typedef struct GameCamBox {
-    VECTOR32 min;
-    VECTOR32 max;
+    VECTOR min;
+    VECTOR max;
 } GameCamBox;
 
 /* Level path (LevelGetPathInfo): count points of 8 bytes. */
 typedef struct GameCamPath {
     /* 0x0 */ s32 count;
-    /* 0x4 */ GameCamSVec *points;
+    /* 0x4 */ SVECTOR *points;
 } GameCamPath;
 
 /* PathHandleOneWay results. */
@@ -196,8 +194,6 @@ typedef struct GameCamPathState {
 /* GameSysJoystickSetMode mode when no camera mode asks for one */
 #define GAMECAM_JOYSTICK_MODE_DEFAULT 5
 
-#define CAM ((Camera *)gCamera)
-
 #define ABS(x) ((x) < 0 ? -(x) : (x))
 #define abs(x) __builtin_abs(x)
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
@@ -207,23 +203,10 @@ typedef struct GameCamPathState {
 #define MAX2(a, b) ((a) > (b) ? (a) : (b))
 
 /* A move's goal, or its current value (only .vx when the move is scalar). */
-#define GAMECAM_MOVE_GOAL(m, out)     \
-    if ((m).type == CAMERA_VALUE_SCALAR) { \
-        (out).vx = (m).goal.vx;       \
-    } else {                          \
-        (out) = (m).goal;             \
-    }
-#define GAMECAM_MOVE_CURRENT(m, out)        \
-    if ((m).type == CAMERA_VALUE_SCALAR) {  \
-        (out).vx = (m).current.value.vx;    \
-    } else {                                \
-        (out) = (m).current.value;          \
-    }
-
 /* externals */
 s32 GameSysJoystickSetMode(s32 mode);
 void SysExeTickQueueTimer(void (*fn)(), s32 ticks, void *arg);
-void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR32 *pos);
+void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR *pos);
 void EGSDisplayDeletePoly(void *display, void *poly);
 void EGSDisplayAddPoly(void *display, void *poly);
 extern GameCamLevData *gLevData;
@@ -235,23 +218,22 @@ void EGSFrameCreate(EGSFrame **frame);
 void EGSAnimSimpleCreate(void *model, EGSFrame *frame, s32 flags, void *anim);
 void FixupEMDGameObject(void *model, void *anim);
 s32 FriendlyGobjGetReferenceY(Gobj *gobj, u8 useMove);
-void EGSGeometry_VectorRotateYXZ(VECTOR32 *in, VECTOR32 *angle, VECTOR32 *out);
+void EGSGeometry_VectorRotateYXZ(VECTOR *in, VECTOR *angle, VECTOR *out);
 u8 EGSListFind(EGSListNode **list, s32 arg1, void *data);
 int EGSMathFIXMul(int a, int b);
 int EGSMathFIXDiv(int a, int b);
-void EGSGeometryINT_VectorGetAngleFromXZPlane(VECTOR32 *dir, VECTOR32 *angle);
-void EGSGeometryFIX_VectorGetAngleFromXZPlane(VECTOR32 *v, s32 *out);
-void EGSGeometry_AngleToVectorYX(VECTOR32 *angle, VECTOR32 *out);
-void RotMatrixYXZ(GameCamSVec *rot, GOBJ_MATRIX *m);
+void EGSGeometryINT_VectorGetAngleFromXZPlane(VECTOR *dir, VECTOR *angle);
+void EGSGeometryFIX_VectorGetAngleFromXZPlane(VECTOR *v, s32 *out);
+void EGSGeometry_AngleToVectorYX(VECTOR *angle, VECTOR *out);
 int rcos(int a);
 int rand(void);
 int rsin(int a);
 int SquareRoot0(int a);
 void *memset(void *p, int c, int n);
 void EGSCameraSetProjectionAngle(void *camera, s32 angle);
-void EGSFrameSetOrientation(EGSFrame *frame, s32 arg1, VECTOR32 *dir, s32 arg3);
-void EGSMath_VectorModulus(VECTOR32 *v, s32 *out);
-void GTEMath_VectorNormal(VECTOR32 *in, VECTOR32 *out);
+void EGSFrameSetOrientation(EGSFrame *frame, s32 arg1, VECTOR *dir, s32 arg3);
+void EGSMath_VectorModulus(VECTOR *v, s32 *out);
+void GTEMath_VectorNormal(VECTOR *in, VECTOR *out);
 void FriendlyPreparePlayerAndCameraFaceListsBeforeUse(u8 collect);
 /* The camera's anim block (egsdisp.c); its face list sits where GameObjectAnim keeps one. */
 extern GameObjectAnim gCameraAnim;
@@ -262,21 +244,21 @@ s32 GameCameraApplyMode(s32 mode, u8 on, s32 cut);
 u8 GameCameraUpdateModeMask(s32 mode, u8 on, u8 *cut, s32 *top);
 s32 GameCameraUpdateJoystickMode(s32 mode, u8 on);
 void GameCameraActivate();
-u8 GameCameraSlotUpdate(u8 *on, s32 mode, VECTOR32 *pos, GameCamSlot *slot);
-void GameCameraSetMode(s32 mode, s32 scriptType, Gobj *primary, Gobj *target, VECTOR32 *lead, VECTOR32 *watch, GameCamSlot *slot, u8 on, u8 cut);
+u8 GameCameraSlotUpdate(u8 *on, s32 mode, VECTOR *pos, GameCamSlot *slot);
+void GameCameraSetMode(s32 mode, s32 scriptType, Gobj *primary, Gobj *target, VECTOR *lead, VECTOR *watch, GameCamSlot *slot, u8 on, u8 cut);
 void GameCameraModeSetDefaultDistance(s32 mode, s32 distance);
 void GameCameraModeSetDefaultPitchAngle(s32 mode, s32 pitch);
-EGSListNode *GameCameraSlotFind(s32 mode, VECTOR32 *pos, GameCamSlot *slot);
+EGSListNode *GameCameraSlotFind(s32 mode, VECTOR *pos, GameCamSlot *slot);
 void iScrimRemoveVRAMScroll(void);
-u8 GameCameraSlotAdd(s32 mode, VECTOR32 *pos, GameCamSlot *slot);
-u8 GameCameraSlotRemove(s32 mode, VECTOR32 *pos, GameCamSlot *slot);
+u8 GameCameraSlotAdd(s32 mode, VECTOR *pos, GameCamSlot *slot);
+u8 GameCameraSlotRemove(s32 mode, VECTOR *pos, GameCamSlot *slot);
 s32 GameCameraSetModeDefault(u8 on, Gobj *primary, u8 cut);
-void GameCameraModeGetDefaultLeadOffset(s32 mode, VECTOR32 *out);
-void GameCameraModeGetDefaultWatchOffset(s32 mode, VECTOR32 *out);
+void GameCameraModeGetDefaultLeadOffset(s32 mode, VECTOR *out);
+void GameCameraModeGetDefaultWatchOffset(s32 mode, VECTOR *out);
 void GameCamProbeHitPlane(GameCamProbe *probe);
-u8 GameCamPointInPoly(VECTOR32 *pos, GameCamPoly *poly, s32 tolerance);
+u8 GameCamPointInPoly(VECTOR *pos, GameCamPoly *poly, s32 tolerance);
 void GameCamProbeRespond(GameCamProbe *probe);
-u8 GameCamCollide(VECTOR32 *cur, VECTOR32 *d, VECTOR32 *dir, VECTOR32 *pos);
+u8 GameCamCollide(VECTOR *cur, VECTOR *d, VECTOR *dir, VECTOR *pos);
 u8 GameCameraModeInit(Camera *cam);
 s32 GameCameraModePreUpdate(Camera *cam);
 s32 GameCameraModeUpdate(Camera *cam);
@@ -285,15 +267,14 @@ s32 GameCameraUpdateAngle(void);
 void GameCameraUpdateStub(void);
 void GameCameraUpdateLeadOffset(void);
 s32 GameCameraUpdatePosition(s32 unused);
-s32 GameCameraUpdateWatch(VECTOR32 *out);
+s32 GameCameraUpdateWatch(VECTOR *out);
 s32 GameCameraUpdateCollision(void);
 void GameCameraApplyShakes(void);
 void GameCameraScrimUpdate(void);
 void GameCameraRequestCut(void);
 
 /* .rdata */
-static const VECTOR32 mGameCamOnes = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
-static const VECTOR32 mGameCamZero = { 0, 0, 0, 0 };
+static const VECTOR mGameCamZero = { 0, 0, 0, 0 };
 
 /* .bss (tentative definitions are emitted in declaration order, so before gCamera) */
 static GameCamSlot mDeathCamSlot; /* death camera position slot */
@@ -303,7 +284,7 @@ static GameCamState mGameCam;
 /* .sdata (gCamera points at the main camera in this file's .bss, so the camera and
  * gCamera are gamecam.c's; the unreferenced rest up to player.c's .sdata is taken as
  * this file's too) */
-void **gCamera = (void **)&mGameCamera;
+Camera *gCamera = &mGameCamera;
 static GameCamRect mGameCameraRect = { 0, 0, 0x180, 0xF0 }; /* display region of the game camera */
 GameCamRect gMainCameraRect = { 0, 0, 0x200, 0xF0 };
 GameCamRect gSniperCameraRect = { 0xA0, 0x50, 0xC0, 0x50 };
@@ -481,11 +462,11 @@ static inline s32 iApproxLength(s32 x, s32 z) {
     return sum;
 }
 
-static inline void iDotXZ(VECTOR32 *a, VECTOR32 *b, s32 *out) {
+static inline void iDotXZ(VECTOR *a, VECTOR *b, s32 *out) {
     *out = a->vx * b->vx + a->vz * b->vz;
 }
 
-static inline void iDot3(VECTOR32 *a, VECTOR32 *b, s32 *out) {
+static inline void iDot3(VECTOR *a, VECTOR *b, s32 *out) {
     *out = a->vx * b->vx + a->vy * b->vy + a->vz * b->vz;
 }
 
@@ -494,26 +475,26 @@ static inline void iFixDiv(s32 a, s32 b, s32 *out) {
 }
 
 /* Camera-relative move: v is (side, up, forward) in the camera's XZ heading. */
-void GameCameraRelativeToWorld(VECTOR32 *v, VECTOR32 *out, Camera *cam) {
-    VECTOR32 angle;
-    VECTOR32 side;
-    VECTOR32 fwd;
-    VECTOR32 x;
-    GOBJ_MATRIX m;
+void GameCameraRelativeToWorld(VECTOR *v, VECTOR *out, Camera *cam) {
+    VECTOR angle;
+    VECTOR side;
+    VECTOR fwd;
+    VECTOR x;
+    MATRIX m;
     s32 *ps;
     s32 *pf;
     s32 up;
 
     if (mGameCam.cut == 0) {
-        m.m[0][0] = CAM->display->frame->m[0][0];
-        m.m[0][1] = -CAM->display->frame->m[0][1];
-        m.m[0][2] = CAM->display->frame->m[0][2];
-        m.m[1][0] = -CAM->display->frame->m[1][0];
-        m.m[1][1] = CAM->display->frame->m[1][1];
-        m.m[1][2] = -CAM->display->frame->m[1][2];
-        m.m[2][0] = CAM->display->frame->m[2][0];
-        m.m[2][1] = -CAM->display->frame->m[2][1];
-        m.m[2][2] = CAM->display->frame->m[2][2];
+        m.m[0][0] = gCamera->display->frame->matrix.m[0][0];
+        m.m[0][1] = -gCamera->display->frame->matrix.m[0][1];
+        m.m[0][2] = gCamera->display->frame->matrix.m[0][2];
+        m.m[1][0] = -gCamera->display->frame->matrix.m[1][0];
+        m.m[1][1] = gCamera->display->frame->matrix.m[1][1];
+        m.m[1][2] = -gCamera->display->frame->matrix.m[1][2];
+        m.m[2][0] = gCamera->display->frame->matrix.m[2][0];
+        m.m[2][1] = -gCamera->display->frame->matrix.m[2][1];
+        m.m[2][2] = gCamera->display->frame->matrix.m[2][2];
         x.vx = m.m[0][0];
         x.vy = m.m[1][0];
         x.vz = m.m[2][0];
@@ -521,7 +502,7 @@ void GameCameraRelativeToWorld(VECTOR32 *v, VECTOR32 *out, Camera *cam) {
         fwd.vy = 0;
         fwd.vz = x.vx;
     } else {
-        GAMECAM_MOVE_GOAL(CAM->move[CAMERA_MOVE_ANGLE], angle);
+        CAMERA_MOVE_GOAL(gCamera->move[CAMERA_MOVE_ANGLE], angle);
         EGSGeometry_AngleToVectorYX(&angle, &fwd);
     }
     if (fwd.vy != 0) {
@@ -554,15 +535,15 @@ void GameCameraRelativeToWorld(VECTOR32 *v, VECTOR32 *out, Camera *cam) {
 
 /* CAMERA_MOVE_LEAD_OFFSET (camera-relative) into world space: mGameCam.leadOffset. */
 void GameCameraUpdateLeadOffset(void) {
-    VECTOR32 v;
-    Camera *cam = CAM;
+    VECTOR v;
+    Camera *cam = gCamera;
 
-    GAMECAM_MOVE_CURRENT(cam->move[CAMERA_MOVE_LEAD_OFFSET], v);
+    CAMERA_MOVE_CURRENT(cam->move[CAMERA_MOVE_LEAD_OFFSET], v);
     GameCameraRelativeToWorld(&v, &mGameCam.leadOffset, cam);
 }
 
 
-static inline void iVecSet(VECTOR32 *out, s32 x, s32 y, s32 z) {
+static inline void iVecSet(VECTOR *out, s32 x, s32 y, s32 z) {
     out->vx = x;
     out->vy = y;
     out->vz = z;
@@ -571,15 +552,15 @@ static inline void iVecSet(VECTOR32 *out, s32 x, s32 y, s32 z) {
 /* Switches the camera to a mode: its view (offsets, distance, fov, angle limits and
  * springs), lead/watch frames and, for scripted modes, the script placement. */
 #ifdef NON_MATCHING
-static const VECTOR32 mGameCamMaskY = { 0, 1, 0, 0 };
+static const VECTOR mGameCamMaskY = { 0, 1, 0, 0 };
 /* the eye springs at 3/4 the gain across (x/z) outside the look/aim/sniper views */
-static const VECTOR32 mGameCamGainScale = { 0xC00, 0x1000, 0xC00, 0 };
+static const VECTOR mGameCamGainScale = { 0xC00, 0x1000, 0xC00, 0 };
 
 /* The lead frame's facing direction (column 2), y up. */
-static inline void iLeadFacing(GameCamModeInfo *info, VECTOR32 *out) {
-    out->vx = info->leadFrame->m[0][2];
-    out->vy = info->leadFrame->m[1][2];
-    out->vz = info->leadFrame->m[2][2];
+static inline void iLeadFacing(GameCamModeInfo *info, VECTOR *out) {
+    out->vx = info->leadFrame->matrix.m[0][2];
+    out->vy = info->leadFrame->matrix.m[1][2];
+    out->vz = info->leadFrame->matrix.m[2][2];
     out->vy = -out->vy;
 }
 
@@ -599,17 +580,17 @@ s32 GameCameraApplyMode(s32 mode, u8 on, s32 cut) {
     s32 oldMode = mGameCam.mode;
     GameCamModeInfo *info = &mGameCam.modes[mode];
     GameCamView *view = &mGameCam.views[info->view];
-    VECTOR32 yawMaxVel = mGameCamZero;
-    VECTOR32 mask = mGameCamZero;
+    VECTOR yawMaxVel = mGameCamZero;
+    VECTOR mask = mGameCamZero;
     s32 distance = view->distance; /* the fixed script placements zero it for this call */
-    VECTOR32 angleMaxAccel;
-    VECTOR32 goal;
-    VECTOR32 vec;
-    VECTOR32 ones; /* also the current angle in the look modes */
-    VECTOR32 dir;
-    VECTOR32 lead;
-    VECTOR32 *gainScale;
-    VECTOR32 watch; /* the watch point's gain, max acceleration and max velocity: the x values */
+    VECTOR angleMaxAccel;
+    VECTOR goal;
+    VECTOR vec;
+    VECTOR ones; /* also the current angle in the look modes */
+    VECTOR dir;
+    VECTOR lead;
+    VECTOR *gainScale;
+    VECTOR watch; /* the watch point's gain, max acceleration and max velocity: the x values */
 
     mask.vx = 1;
     mask.vy = 1;
@@ -617,22 +598,22 @@ s32 GameCameraApplyMode(s32 mode, u8 on, s32 cut) {
     mGameCam.scriptType = GAMECAM_SCRIPT_NONE;
 
     /* the view's yaw/pitch range */
-    CAM->access.vec = view->angleMax;
-    CAM->access.mask = mask;
-    CAM->access.apply = 1;
-    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_MAX);
-    CAM->access.vec = view->angleMin;
-    CAM->access.mask = mask;
-    CAM->access.apply = 1;
-    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_MIN);
+    gCamera->access.vec = view->angleMax;
+    gCamera->access.mask = mask;
+    gCamera->access.apply = 1;
+    CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_MAX);
+    gCamera->access.vec = view->angleMin;
+    gCamera->access.mask = mask;
+    gCamera->access.apply = 1;
+    CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_MIN);
 
     /* a position slot overrides the mode's lead position (and moves posFrame there) */
     if (mGameCam.slotList != NULL) {
         mGameCam.modes[mode].lead = ((GameCamSlot *)mGameCam.slotList->data)->pos;
-        if (mGameCam.posFrame.pos.pad == 0) { /* pad: the real EGSFrame's hierarchy node */
-            mGameCam.posFrame.pos.vx = mGameCam.modes[mode].lead.vx;
-            mGameCam.posFrame.pos.vy = -mGameCam.modes[mode].lead.vy;
-            mGameCam.posFrame.pos.vz = mGameCam.modes[mode].lead.vz;
+        if (mGameCam.posFrame.node == NULL) {
+            mGameCam.posFrame.matrix.t[0] = mGameCam.modes[mode].lead.vx;
+            mGameCam.posFrame.matrix.t[1] = -mGameCam.modes[mode].lead.vy;
+            mGameCam.posFrame.matrix.t[2] = mGameCam.modes[mode].lead.vz;
         } else {
             EGSFrameSetPosition(&mGameCam.posFrame, 0, &mGameCam.modes[mode].lead);
         }
@@ -680,7 +661,7 @@ s32 GameCameraApplyMode(s32 mode, u8 on, s32 cut) {
             mask.vx = 1;
             mask.vy = 0;
             mask.vz = 0;
-            GAMECAM_MOVE_CURRENT(CAM->move[CAMERA_MOVE_ANGLE], ones);
+            GAMECAM_MOVE_CURRENT(gCamera->move[CAMERA_MOVE_ANGLE], ones);
             /* the view's pitch only if the current one is close to it */
             if (ABS(view->angle.vx - ones.vx) <= 0x140) {
                 goal.vx = view->angle.vx;
@@ -693,10 +674,10 @@ s32 GameCameraApplyMode(s32 mode, u8 on, s32 cut) {
             lead.vz = 0;
             goal.vy = lead.vy;
         }
-        CAM->access.vec = goal;
-        CAM->access.mask = mask;
-        CAM->access.apply = 1;
-        CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_GOAL);
+        gCamera->access.vec = goal;
+        gCamera->access.mask = mask;
+        gCamera->access.apply = 1;
+        CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_GOAL);
         break;
 
     case GAMECAM_MODE_DEATH:
@@ -716,10 +697,10 @@ s32 GameCameraApplyMode(s32 mode, u8 on, s32 cut) {
             vec.vx = 1;
             vec.vy = 1;
             vec.vz = 0;
-            CAM->access.vec = goal;
-            CAM->access.mask = vec;
-            CAM->access.apply = 1;
-            CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET_DIRECTION, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_GOAL);
+            gCamera->access.vec = goal;
+            gCamera->access.mask = vec;
+            gCamera->access.apply = 1;
+            CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET_DIRECTION, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_GOAL);
             break;
         case GAMECAM_SCRIPT_FIXED:
             /* look from lead at the primary */
@@ -739,10 +720,10 @@ s32 GameCameraApplyMode(s32 mode, u8 on, s32 cut) {
             vec.vx = 1;
             vec.vy = 1;
             vec.vz = 0;
-            CAM->access.vec = goal;
-            CAM->access.mask = vec;
-            CAM->access.apply = 1;
-            CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET_DIRECTION, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_GOAL);
+            gCamera->access.vec = goal;
+            gCamera->access.mask = vec;
+            gCamera->access.apply = 1;
+            CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET_DIRECTION, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_GOAL);
             view->distance = 0;
             break;
         case GAMECAM_SCRIPT_ORBIT:
@@ -756,12 +737,12 @@ s32 GameCameraApplyMode(s32 mode, u8 on, s32 cut) {
     case GAMECAM_MODE_FIXED_DIRECTION:
         /* keep the camera's current yaw */
         vec = mGameCamMaskY;
-        CameraAccessFrameInfo(CAM, CAMERA_ACCESS_GET, CAMERA_FRAME_SELF, CAMERA_FRAME_FIELD_ANGLE);
-        goal = CAM->access.vec;
-        CAM->access.vec = goal;
-        CAM->access.mask = vec;
-        CAM->access.apply = 1;
-        CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_GOAL);
+        CameraAccessFrameInfo(gCamera, CAMERA_ACCESS_GET, CAMERA_FRAME_SELF, CAMERA_FRAME_FIELD_ANGLE);
+        goal = gCamera->access.vec;
+        gCamera->access.vec = goal;
+        gCamera->access.mask = vec;
+        gCamera->access.apply = 1;
+        CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_GOAL);
         /* fall through */
     default:
         /* follow and watch the primary */
@@ -772,10 +753,10 @@ s32 GameCameraApplyMode(s32 mode, u8 on, s32 cut) {
             mask.vx = 1;
             mask.vy = 0;
             mask.vz = 0;
-            CAM->access.vec = view->angle;
-            CAM->access.mask = mask;
-            CAM->access.apply = 1;
-            CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_GOAL);
+            gCamera->access.vec = view->angle;
+            gCamera->access.mask = mask;
+            gCamera->access.apply = 1;
+            CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_GOAL);
             if (mode == GAMECAM_MODE_HANG) {
                 angleMaxAccel.vx = -1;
                 angleMaxAccel.vy = 0x38E38;
@@ -795,51 +776,51 @@ s32 GameCameraApplyMode(s32 mode, u8 on, s32 cut) {
     mask.vx = 1;
     mask.vy = 1;
     mask.vz = 0;
-    CAM->access.vec = angleMaxAccel;
-    CAM->access.mask = mask;
-    CAM->access.apply = 1;
-    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_MAX_ACCEL);
+    gCamera->access.vec = angleMaxAccel;
+    gCamera->access.mask = mask;
+    gCamera->access.apply = 1;
+    CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_MAX_ACCEL);
 
     mGameCam.mode = mode;
-    CameraSetLeadFrame(CAM, info->leadFrame, &view->lead);
-    CameraSetWatchFrame(CAM, info->watchFrame, &view->watch);
+    CameraSetLeadFrame(gCamera, info->leadFrame, &view->lead);
+    CameraSetWatchFrame(gCamera, info->watchFrame, &view->watch);
 
     /* the view's goals; coming out of a script camera they apply at once */
     mask.vx = 1;
     mask.vy = 1;
     mask.vz = 1;
-    CAM->access.vec = view->offset;
-    CAM->access.mask = mask;
-    CAM->access.apply = 1;
-    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_LEAD_OFFSET, CAMERA_MOVE_FIELD_GOAL);
+    gCamera->access.vec = view->offset;
+    gCamera->access.mask = mask;
+    gCamera->access.apply = 1;
+    CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_LEAD_OFFSET, CAMERA_MOVE_FIELD_GOAL);
     if (oldMode == GAMECAM_MODE_SCRIPTED) {
-        CAM->access.vec = view->offset;
-        CAM->access.mask = mask;
-        CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_LEAD_OFFSET, CAMERA_MOVE_FIELD_CURRENT);
+        gCamera->access.vec = view->offset;
+        gCamera->access.mask = mask;
+        CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_LEAD_OFFSET, CAMERA_MOVE_FIELD_CURRENT);
     }
     mask.vx = 1;
     mask.vy = 1;
     mask.vz = 1;
-    CAM->access.vec = view->angle;
-    CAM->access.mask = mask;
-    CAM->access.apply = 1;
-    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_VIEW_ANGLE, CAMERA_MOVE_FIELD_GOAL);
+    gCamera->access.vec = view->angle;
+    gCamera->access.mask = mask;
+    gCamera->access.apply = 1;
+    CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_VIEW_ANGLE, CAMERA_MOVE_FIELD_GOAL);
     if (oldMode == GAMECAM_MODE_SCRIPTED) {
-        CAM->access.vec = view->angle;
-        CAM->access.mask = mask;
-        CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_VIEW_ANGLE, CAMERA_MOVE_FIELD_CURRENT);
+        gCamera->access.vec = view->angle;
+        gCamera->access.mask = mask;
+        CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_VIEW_ANGLE, CAMERA_MOVE_FIELD_CURRENT);
     }
-    CAM->access.vec.vx = view->distance;
-    CAM->access.apply = 1;
-    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_DISTANCE, CAMERA_MOVE_FIELD_GOAL);
+    gCamera->access.vec.vx = view->distance;
+    gCamera->access.apply = 1;
+    CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_DISTANCE, CAMERA_MOVE_FIELD_GOAL);
     if (oldMode == GAMECAM_MODE_SCRIPTED) {
-        CAM->access.vec.vx = view->distance;
-        CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_DISTANCE, CAMERA_MOVE_FIELD_CURRENT);
+        gCamera->access.vec.vx = view->distance;
+        CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_DISTANCE, CAMERA_MOVE_FIELD_CURRENT);
     }
     if (view->fov >= 0) {
-        CAM->access.vec.vx = view->fov;
-        CAM->access.apply = 1;
-        CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_FOV, CAMERA_MOVE_FIELD_GOAL);
+        gCamera->access.vec.vx = view->fov;
+        gCamera->access.apply = 1;
+        CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_FOV, CAMERA_MOVE_FIELD_GOAL);
     }
 
     /* yaw speed limit */
@@ -847,10 +828,10 @@ s32 GameCameraApplyMode(s32 mode, u8 on, s32 cut) {
     mask.vx = 0;
     mask.vy = 1;
     mask.vz = 0;
-    CAM->access.vec = yawMaxVel;
-    CAM->access.mask = mask;
-    CAM->access.apply = 1;
-    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_MAX_VEL);
+    gCamera->access.vec = yawMaxVel;
+    gCamera->access.mask = mask;
+    gCamera->access.apply = 1;
+    CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_MAX_VEL);
 
     /* springs: position and eye per axis (the eye's gain scaled), the watch point with
      * the x values on every axis */
@@ -866,67 +847,67 @@ s32 GameCameraApplyMode(s32 mode, u8 on, s32 cut) {
     iVecSet(&watch, view->spring.gain.vx, view->spring.maxAccel.vx, view->spring.maxVel.vx);
 
     if (&view->spring.gain != NULL) {
-        CAM->access.vec = view->spring.gain;
-        CAM->access.mask = mask;
-        CAM->access.apply = 1;
-        CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_POS, CAMERA_MOVE_FIELD_GAIN);
+        gCamera->access.vec = view->spring.gain;
+        gCamera->access.mask = mask;
+        gCamera->access.apply = 1;
+        CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_POS, CAMERA_MOVE_FIELD_GAIN);
         vec = view->spring.gain;
         if (gainScale != NULL) {
             GAIN_SCALE(vec.vx, gainScale->vx);
             GAIN_SCALE(vec.vy, gainScale->vy);
             GAIN_SCALE(vec.vz, gainScale->vz);
         }
-        CAM->access.vec = vec;
-        CAM->access.mask = mask;
-        CAM->access.apply = 1;
-        CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_EYE, CAMERA_MOVE_FIELD_GAIN);
+        gCamera->access.vec = vec;
+        gCamera->access.mask = mask;
+        gCamera->access.apply = 1;
+        CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_EYE, CAMERA_MOVE_FIELD_GAIN);
     }
-    ones = mGameCamOnes;
+    ones = mOneVector;
     vec.vx = watch.vx;
     vec.vy = watch.vx;
     vec.vz = watch.vx;
-    CAM->access.vec = vec;
-    CAM->access.mask = ones;
-    CAM->access.apply = 1;
-    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_WATCH, CAMERA_MOVE_FIELD_GAIN);
+    gCamera->access.vec = vec;
+    gCamera->access.mask = ones;
+    gCamera->access.apply = 1;
+    CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_WATCH, CAMERA_MOVE_FIELD_GAIN);
 
     if (&view->spring.maxAccel != NULL) {
-        CAM->access.vec = view->spring.maxAccel;
-        CAM->access.mask = mask;
-        CAM->access.apply = 1;
-        CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_POS, CAMERA_MOVE_FIELD_MAX_ACCEL);
-        CAM->access.vec = view->spring.maxAccel;
-        CAM->access.mask = mask;
-        CAM->access.apply = 1;
-        CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_EYE, CAMERA_MOVE_FIELD_MAX_ACCEL);
+        gCamera->access.vec = view->spring.maxAccel;
+        gCamera->access.mask = mask;
+        gCamera->access.apply = 1;
+        CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_POS, CAMERA_MOVE_FIELD_MAX_ACCEL);
+        gCamera->access.vec = view->spring.maxAccel;
+        gCamera->access.mask = mask;
+        gCamera->access.apply = 1;
+        CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_EYE, CAMERA_MOVE_FIELD_MAX_ACCEL);
     }
-    ones = mGameCamOnes;
+    ones = mOneVector;
     vec.vx = watch.vy;
     vec.vy = watch.vy;
     vec.vz = watch.vy;
-    CAM->access.vec = vec;
-    CAM->access.mask = ones;
-    CAM->access.apply = 1;
-    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_WATCH, CAMERA_MOVE_FIELD_MAX_ACCEL);
+    gCamera->access.vec = vec;
+    gCamera->access.mask = ones;
+    gCamera->access.apply = 1;
+    CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_WATCH, CAMERA_MOVE_FIELD_MAX_ACCEL);
 
     if (&view->spring.maxVel != NULL) {
-        CAM->access.vec = view->spring.maxVel;
-        CAM->access.mask = mask;
-        CAM->access.apply = 1;
-        CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_POS, CAMERA_MOVE_FIELD_MAX_VEL);
-        CAM->access.vec = view->spring.maxVel;
-        CAM->access.mask = mask;
-        CAM->access.apply = 1;
-        CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_EYE, CAMERA_MOVE_FIELD_MAX_VEL);
+        gCamera->access.vec = view->spring.maxVel;
+        gCamera->access.mask = mask;
+        gCamera->access.apply = 1;
+        CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_POS, CAMERA_MOVE_FIELD_MAX_VEL);
+        gCamera->access.vec = view->spring.maxVel;
+        gCamera->access.mask = mask;
+        gCamera->access.apply = 1;
+        CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_EYE, CAMERA_MOVE_FIELD_MAX_VEL);
     }
-    ones = mGameCamOnes;
+    ones = mOneVector;
     vec.vx = watch.vz;
     vec.vy = watch.vz;
     vec.vz = watch.vz;
-    CAM->access.vec = vec;
-    CAM->access.mask = ones;
-    CAM->access.apply = 1;
-    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_WATCH, CAMERA_MOVE_FIELD_MAX_VEL);
+    gCamera->access.vec = vec;
+    gCamera->access.mask = ones;
+    gCamera->access.apply = 1;
+    CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_WATCH, CAMERA_MOVE_FIELD_MAX_VEL);
 
     if ((u8)cut == 1) {
         GameCameraRequestCut();
@@ -1210,7 +1191,7 @@ s32 GameCameraSetModeElevator(u8 on, Gobj *primary, u8 cutRequest) {
     return 1;
 }
 
-s32 GameCameraSetModeFixed(u8 on, Gobj *primary, VECTOR32 *pos, GameCamSlot *slot, u8 cutRequest) {
+s32 GameCameraSetModeFixed(u8 on, Gobj *primary, VECTOR *pos, GameCamSlot *slot, u8 cutRequest) {
     u8 cut;
     s32 top;
     s32 mode = GAMECAM_MODE_FIXED;
@@ -1223,11 +1204,11 @@ s32 GameCameraSetModeFixed(u8 on, Gobj *primary, VECTOR32 *pos, GameCamSlot *slo
         if (pos != NULL) {
             EGSFrameSetPosition(&mGameCam.posFrame, 0, pos);
         } else {
-            VECTOR32 v;
+            VECTOR v;
 
-            v.vx = CAM->display->frame->pos.vx;
-            v.vy = CAM->display->frame->pos.vy;
-            v.vz = CAM->display->frame->pos.vz;
+            v.vx = gCamera->display->frame->matrix.t[0];
+            v.vy = gCamera->display->frame->matrix.t[1];
+            v.vz = gCamera->display->frame->matrix.t[2];
             v.vy = -v.vy;
             EGSFrameSetPosition(&mGameCam.posFrame, 0, &v);
         }
@@ -1300,7 +1281,7 @@ s32 GameCameraSetModeGrenade(u8 on, Gobj *primary, u8 cutRequest) {
     return 1;
 }
 
-void GameCameraSetModeInteraction(u8 on, Gobj *primary, VECTOR32 *pos, GameCamSlot *slot, u8 cutRequest) {
+void GameCameraSetModeInteraction(u8 on, Gobj *primary, VECTOR *pos, GameCamSlot *slot, u8 cutRequest) {
     u8 cut;
     s32 top;
     s32 mode = GAMECAM_MODE_INTERACTION;
@@ -1313,11 +1294,11 @@ void GameCameraSetModeInteraction(u8 on, Gobj *primary, VECTOR32 *pos, GameCamSl
         if (pos != NULL) {
             EGSFrameSetPosition(&mGameCam.posFrame, 0, pos);
         } else {
-            VECTOR32 v;
+            VECTOR v;
 
-            v.vx = CAM->display->frame->pos.vx;
-            v.vy = CAM->display->frame->pos.vy;
-            v.vz = CAM->display->frame->pos.vz;
+            v.vx = gCamera->display->frame->matrix.t[0];
+            v.vy = gCamera->display->frame->matrix.t[1];
+            v.vz = gCamera->display->frame->matrix.t[2];
             v.vy = -v.vy;
             EGSFrameSetPosition(&mGameCam.posFrame, 0, &v);
         }
@@ -1346,7 +1327,7 @@ void GameCameraSetModeScripted(u8 on, Gobj *primary, Gobj *target, u8 cutRequest
     GameCameraUpdateJoystickMode(mode, on);
 }
 
-void GameCameraModeSetScript(s32 idx, s32 scriptType, Gobj *primary, Gobj *target, VECTOR32 *lead, VECTOR32 *watch, u8 cut) {
+void GameCameraModeSetScript(s32 idx, s32 scriptType, Gobj *primary, Gobj *target, VECTOR *lead, VECTOR *watch, u8 cut) {
     mGameCam.modes[idx].scriptType = scriptType;
     if (primary) {
         mGameCam.modes[idx].primary = primary;
@@ -1363,7 +1344,7 @@ void GameCameraModeSetScript(s32 idx, s32 scriptType, Gobj *primary, Gobj *targe
     mGameCam.modes[idx].cut = cut;
 }
 
-void GameCameraSetMode(s32 mode, s32 scriptType, Gobj *primary, Gobj *target, VECTOR32 *lead, VECTOR32 *watch, GameCamSlot *slot, u8 on, u8 cut) {
+void GameCameraSetMode(s32 mode, s32 scriptType, Gobj *primary, Gobj *target, VECTOR *lead, VECTOR *watch, GameCamSlot *slot, u8 on, u8 cut) {
     s32 top;
 
     if (scriptType == GAMECAM_SCRIPT_FIXED && !GameCameraSlotUpdate(&on, mode, lead, slot)) {
@@ -1376,7 +1357,7 @@ void GameCameraSetMode(s32 mode, s32 scriptType, Gobj *primary, Gobj *target, VE
     GameCameraUpdateJoystickMode(mode, on);
 }
 
-void GameCameraSetModeDeath(u8 on, s32 scriptType, Gobj *primary, Gobj *target, VECTOR32 *lead, VECTOR32 *watch, GameCamSlot *slot, u8 cut) {
+void GameCameraSetModeDeath(u8 on, s32 scriptType, Gobj *primary, Gobj *target, VECTOR *lead, VECTOR *watch, GameCamSlot *slot, u8 cut) {
     GameCameraSetMode(GAMECAM_MODE_DEATH, scriptType, primary, target, lead, watch, slot, on, cut);
 }
 
@@ -1397,24 +1378,23 @@ u8 GameCameraModeInit(Camera *cam) {
 }
 
 /* A frame's position, y up. */
-static inline void iFramePos(EGSFrame *frame, VECTOR32 *out) {
-    out->vx = frame->pos.vx;
-    out->vy = frame->pos.vy;
-    out->vz = frame->pos.vz;
+static inline void iFramePos(EGSFrame *frame, VECTOR *out) {
+    out->vx = frame->matrix.t[0];
+    out->vy = frame->matrix.t[1];
+    out->vz = frame->matrix.t[2];
     out->vy = -out->vy;
 }
 
-
 /* Height of a frame above ground. */
-static inline s32 iFrameHeight(EGSFrame *frame, s32 ground, VECTOR32 *pos) {
+static inline s32 iFrameHeight(EGSFrame *frame, s32 ground, VECTOR *pos) {
     iFramePos(frame, pos);
     return pos->vy - ground;
 }
 
 /* Re-reads the default lead/watch offsets for the camera's primary and target, lifting them for short objects. */
 void GameCameraUpdateLeadAndWatchOffsets(void) {
-    VECTOR32 pos;
-    VECTOR32 offset;
+    VECTOR pos;
+    VECTOR offset;
     EGSFrame *frames[2];
     Gobj *gobj;
     EGSFrame *frame;
@@ -1423,11 +1403,11 @@ void GameCameraUpdateLeadAndWatchOffsets(void) {
 
     frames[0] = NULL;
     frames[1] = NULL;
-    CameraAccessFrameInfo(CAM, CAMERA_ACCESS_GET, CAMERA_FRAME_LEAD, CAMERA_FRAME_FIELD_FRAME);
-    frames[0] = CAM->access.frame;
-    CameraAccessFrameInfo(CAM, CAMERA_ACCESS_GET, CAMERA_FRAME_WATCH, CAMERA_FRAME_FIELD_FRAME);
+    CameraAccessFrameInfo(gCamera, CAMERA_ACCESS_GET, CAMERA_FRAME_LEAD, CAMERA_FRAME_FIELD_FRAME);
+    frames[0] = gCamera->access.frame;
+    CameraAccessFrameInfo(gCamera, CAMERA_ACCESS_GET, CAMERA_FRAME_WATCH, CAMERA_FRAME_FIELD_FRAME);
     gobj = NULL;
-    frames[1] = CAM->access.frame;
+    frames[1] = gCamera->access.frame;
     for (i = 0; i < 2; i++) {
         switch (i) {
         case 0:
@@ -1444,7 +1424,7 @@ void GameCameraUpdateLeadAndWatchOffsets(void) {
         if (frame != frames[0] && frame != frames[1]) {
             continue;
         }
-        if (gobj->move == NULL || (u8)(gobj->npcState - 1) >= 2) {
+        if (gobj->move == NULL || (u8)(gobj->kind - 1) >= 2) {
             continue;
         }
         if (frame == frames[0]) {
@@ -1455,9 +1435,9 @@ void GameCameraUpdateLeadAndWatchOffsets(void) {
         if (!GameCameraCheckMode(GAMECAM_MODE_LOOK) && !GameCameraCheckMode(GAMECAM_MODE_AIM) && !GameCameraCheckMode(GAMECAM_MODE_SNIPER) &&
             !GameCameraCheckMode(GAMECAM_MODE_FIRST_PERSON) &&
             !(gobj != NULL && gobj->move != NULL && gobj->move->coll != NULL && *(s32 *)gobj->move->coll == 1) &&
-            gobj->move->unk100[8]) {
+            gobj->move->moved) {
             if (gobj == NULL || gobj->move == NULL || gobj->move->coll == NULL) {
-                height = iFrameHeight(frame, gobj->move->unk12C, &pos);
+                height = iFrameHeight(frame, gobj->move->height, &pos);
                 if (height < 0xEA) {
                     offset.vy = offset.vy - (height - 0x69);
                 }
@@ -1472,22 +1452,22 @@ void GameCameraUpdateLeadAndWatchOffsets(void) {
             }
         }
         if (frame == frames[0]) {
-            CAM->lead.offset = offset;
+            gCamera->lead.offset = offset;
         } else {
-            CAM->watch.offset = offset;
+            gCamera->watch.offset = offset;
         }
     }
 }
 
 /* Leftover of a removed computation; the frame keeps an outgoing-argument area. */
-void GameCameraApplyPitch(VECTOR32 *pos) {
+void GameCameraApplyPitch(VECTOR *pos) {
     u8 args[0x10];
-    VECTOR32 in;
-    VECTOR32 out;
+    VECTOR in;
+    VECTOR out;
     u8 unused[0x48];
 
     in = *pos;
-    GAMECAM_MOVE_CURRENT(CAM->move[CAMERA_MOVE_VIEW_ANGLE], out);
+    CAMERA_MOVE_CURRENT(gCamera->move[CAMERA_MOVE_VIEW_ANGLE], out);
     pos->vx = out.vx;
 }
 
@@ -1496,15 +1476,15 @@ void GameCameraApplyPitch(VECTOR32 *pos) {
  * original does, spilling over the saved registers above it). 'up' doubles as the
  * delta in the pitch arms (keeps it in v1, as the original allocates it). */
 s32 GameCameraUpdateAngle(void) {
-    VECTOR32 dir;
-    VECTOR32 angle;
-    VECTOR32 scale;
+    VECTOR dir;
+    VECTOR angle;
+    VECTOR scale;
     EGSFrame *frames[2];
-    VECTOR32 at;
-    VECTOR32 from;
-    VECTOR32 eye;
-    VECTOR32 cur;
-    VECTOR32 diff;
+    VECTOR at;
+    VECTOR from;
+    VECTOR eye;
+    VECTOR cur;
+    VECTOR diff;
     s32 fov;
     s32 lim;
     s32 down;
@@ -1512,10 +1492,10 @@ s32 GameCameraUpdateAngle(void) {
 
     angle = mGameCamZero;
     scale = mGameCamZero;
-    CameraAccessFrameInfo(CAM, CAMERA_ACCESS_GET, CAMERA_FRAME_LEAD, CAMERA_FRAME_FIELD_FRAME);
-    frames[0] = CAM->access.frame;
-    CameraAccessFrameInfo(CAM, CAMERA_ACCESS_GET, CAMERA_FRAME_WATCH, CAMERA_FRAME_FIELD_FRAME);
-    frames[1] = CAM->access.frame;
+    CameraAccessFrameInfo(gCamera, CAMERA_ACCESS_GET, CAMERA_FRAME_LEAD, CAMERA_FRAME_FIELD_FRAME);
+    frames[0] = gCamera->access.frame;
+    CameraAccessFrameInfo(gCamera, CAMERA_ACCESS_GET, CAMERA_FRAME_WATCH, CAMERA_FRAME_FIELD_FRAME);
+    frames[1] = gCamera->access.frame;
     if (frames[1] != NULL) {
         if ((GameCameraCheckMode(GAMECAM_MODE_DEFAULT) || GameCameraCheckMode(GAMECAM_MODE_FIXED_DIRECTION) || GameCameraCheckMode(GAMECAM_MODE_FOLLOW_AND_WATCH) ||
              GameCameraCheckMode(GAMECAM_MODE_GET_BEHIND) || GameCameraCheckMode(GAMECAM_MODE_STRAFE)) &&
@@ -1524,19 +1504,19 @@ s32 GameCameraUpdateAngle(void) {
         }
         if ((u32)mGameCam.mode <= GAMECAM_MODE_FIXED_DIRECTION || mGameCam.mode == GAMECAM_MODE_STRAFE || mGameCam.scriptType == GAMECAM_SCRIPT_HOLD ||
             mGameCam.scriptType == GAMECAM_SCRIPT_FOLLOW) {
-            GAMECAM_MOVE_GOAL(CAM->move[CAMERA_MOVE_ANGLE], angle);
+            CAMERA_MOVE_GOAL(gCamera->move[CAMERA_MOVE_ANGLE], angle);
             scale.vx = 1;
             scale.vy = 1;
             scale.vz = 0;
             GameCameraApplyPitch(&angle);
         } else if (frames[0] == frames[1] || mGameCam.mode == GAMECAM_MODE_SNAP_TO_WALL) {
             if (mGameCam.mode == GAMECAM_MODE_FOLLOW_AND_WATCH) {
-                at.vx = CAM->display->frame->pos.vx;
-                at.vy = CAM->display->frame->pos.vy;
-                at.vz = CAM->display->frame->pos.vz;
+                at.vx = gCamera->display->frame->matrix.t[0];
+                at.vy = gCamera->display->frame->matrix.t[1];
+                at.vz = gCamera->display->frame->matrix.t[2];
                 at.vy = -at.vy;
-                CameraAccessFrameInfo(CAM, CAMERA_ACCESS_GET, CAMERA_FRAME_LEAD, CAMERA_FRAME_FIELD_POS);
-                from = CAM->access.vec;
+                CameraAccessFrameInfo(gCamera, CAMERA_ACCESS_GET, CAMERA_FRAME_LEAD, CAMERA_FRAME_FIELD_POS);
+                from = gCamera->access.vec;
                 from.vx += mGameCam.leadOffset.vx;
                 from.vy += mGameCam.leadOffset.vy;
                 from.vz += mGameCam.leadOffset.vz;
@@ -1545,8 +1525,8 @@ s32 GameCameraUpdateAngle(void) {
                 dir.vz = from.vz - at.vz;
             } else {
             aim_lead:
-                CameraAccessFrameInfo(CAM, CAMERA_ACCESS_GET, CAMERA_FRAME_LEAD, CAMERA_FRAME_FIELD_ORIENTATION);
-                dir = CAM->access.vec;
+                CameraAccessFrameInfo(gCamera, CAMERA_ACCESS_GET, CAMERA_FRAME_LEAD, CAMERA_FRAME_FIELD_ORIENTATION);
+                dir = gCamera->access.vec;
             }
             angle.vy = ratan2(dir.vx, dir.vz);
             EGSGeometryINT_VectorGetAngleFromXZPlane(&dir, &angle);
@@ -1556,13 +1536,13 @@ s32 GameCameraUpdateAngle(void) {
             scale.vz = 0;
             GameCameraApplyPitch(&angle);
         } else {
-            CameraAccessFrameInfo(CAM, CAMERA_ACCESS_GET, CAMERA_FRAME_WATCH, CAMERA_FRAME_FIELD_POS);
-            at = CAM->access.vec;
+            CameraAccessFrameInfo(gCamera, CAMERA_ACCESS_GET, CAMERA_FRAME_WATCH, CAMERA_FRAME_FIELD_POS);
+            at = gCamera->access.vec;
             if (!mGameCam.cut) {
-                GAMECAM_MOVE_GOAL(CAM->move[CAMERA_MOVE_EYE], eye);
+                CAMERA_MOVE_GOAL(gCamera->move[CAMERA_MOVE_EYE], eye);
             } else {
-                CameraAccessFrameInfo(CAM, CAMERA_ACCESS_GET, CAMERA_FRAME_LEAD, CAMERA_FRAME_FIELD_POS);
-                eye = CAM->access.vec;
+                CameraAccessFrameInfo(gCamera, CAMERA_ACCESS_GET, CAMERA_FRAME_LEAD, CAMERA_FRAME_FIELD_POS);
+                eye = gCamera->access.vec;
             }
             dir.vx = at.vx - eye.vx;
             dir.vz = at.vz - eye.vz;
@@ -1570,7 +1550,7 @@ s32 GameCameraUpdateAngle(void) {
             angle.vy = ratan2(dir.vx, dir.vz);
             EGSGeometryINT_VectorGetAngleFromXZPlane(&dir, &angle);
             angle.vz = 0;
-            GAMECAM_MOVE_GOAL(CAM->move[CAMERA_MOVE_ANGLE], cur);
+            CAMERA_MOVE_GOAL(gCamera->move[CAMERA_MOVE_ANGLE], cur);
             diff.vx = angle.vx - cur.vx;
             if (diff.vx > 0x800) {
                 diff.vx -= 0x1000;
@@ -1589,10 +1569,10 @@ s32 GameCameraUpdateAngle(void) {
             } else if (diff.vz < -0x800) {
                 diff.vz += 0x1000;
             }
-            if (CAM->move[CAMERA_MOVE_FOV].type == CAMERA_VALUE_SCALAR) {
-                fov = CAM->move[CAMERA_MOVE_FOV].goal.vx;
+            if (gCamera->move[CAMERA_MOVE_FOV].type == CAMERA_VALUE_SCALAR) {
+                fov = gCamera->move[CAMERA_MOVE_FOV].goal.vx;
             } else {
-                *(VECTOR32 *)&fov = CAM->move[CAMERA_MOVE_FOV].goal;
+                *(VECTOR *)&fov = gCamera->move[CAMERA_MOVE_FOV].goal;
             }
             if (mGameCam.mode == GAMECAM_MODE_FIXED || mGameCam.mode == GAMECAM_MODE_SCRIPTED) {
                 lim = 0;
@@ -1632,44 +1612,44 @@ s32 GameCameraUpdateAngle(void) {
             scale.vy = 1;
             scale.vz = 0;
         }
-        CAM->access.vec = angle;
+        gCamera->access.vec = angle;
     } else if (mGameCam.scriptType == GAMECAM_SCRIPT_HOLD) {
-        GAMECAM_MOVE_GOAL(CAM->move[CAMERA_MOVE_ANGLE], angle);
+        CAMERA_MOVE_GOAL(gCamera->move[CAMERA_MOVE_ANGLE], angle);
         scale.vx = 1;
         scale.vy = 1;
         scale.vz = 0;
-        CAM->access.vec = angle;
+        gCamera->access.vec = angle;
     } else if (mGameCam.scriptType == GAMECAM_SCRIPT_ORBIT) {
-        GAMECAM_MOVE_GOAL(CAM->move[CAMERA_MOVE_ANGLE], angle);
+        CAMERA_MOVE_GOAL(gCamera->move[CAMERA_MOVE_ANGLE], angle);
         angle.vy += 0x22;
-        GAMECAM_MOVE_CURRENT(CAM->move[CAMERA_MOVE_VIEW_ANGLE], cur);
+        CAMERA_MOVE_CURRENT(gCamera->move[CAMERA_MOVE_VIEW_ANGLE], cur);
         scale.vx = 1;
         scale.vy = 1;
         scale.vz = 0;
         angle.vx = cur.vx;
-        CAM->access.vec = angle;
+        gCamera->access.vec = angle;
     } else {
         return 1;
     }
-    CAM->access.mask = scale;
-    CAM->access.apply = 0;
-    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_GOAL);
+    gCamera->access.mask = scale;
+    gCamera->access.apply = 0;
+    CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_GOAL);
     return 1;
 }
 
 /* As GameCameraApplyPitch: only the copy of a zero vector is left. */
 void GameCameraUpdateStub(void) {
     u8 args[0x10];
-    VECTOR32 v;
+    VECTOR v;
     u8 unused[0x50];
 
     v = mGameCamZero;
 }
 
 /* The view direction (third matrix column) for a camera angle. */
-static inline void iAngleDir(VECTOR32 *angle, VECTOR32 *dir) {
-    GOBJ_MATRIX m;
-    GameCamSVec rot;
+static inline void iAngleDir(VECTOR *angle, VECTOR *dir) {
+    MATRIX m;
+    SVECTOR rot;
 
     rot.vx = -angle->vx;
     rot.vy = angle->vy;
@@ -1686,30 +1666,30 @@ static inline void iAngleDir(VECTOR32 *angle, VECTOR32 *dir) {
 
 /* As in GameCameraModeUpdate, the distance fetch writes a whole vector over a single word. */
 s32 GameCameraUpdatePosition(s32 unused) {
-    VECTOR32 cur;
-    VECTOR32 angle;
-    VECTOR32 dir;
-    VECTOR32 off;
-    VECTOR32 eye;
-    VECTOR32 scale;
+    VECTOR cur;
+    VECTOR angle;
+    VECTOR dir;
+    VECTOR off;
+    VECTOR eye;
+    VECTOR scale;
 
     scale = mGameCamZero;
-    GAMECAM_MOVE_CURRENT(CAM->move[CAMERA_MOVE_ANGLE], angle);
+    CAMERA_MOVE_CURRENT(gCamera->move[CAMERA_MOVE_ANGLE], angle);
     iAngleDir(&angle, &dir);
     {
     s32 dist;
 
-    if (CAM->move[CAMERA_MOVE_DISTANCE].type == CAMERA_VALUE_SCALAR) {
-        dist = CAM->move[CAMERA_MOVE_DISTANCE].current.value.vx;
+    if (gCamera->move[CAMERA_MOVE_DISTANCE].type == CAMERA_VALUE_SCALAR) {
+        dist = gCamera->move[CAMERA_MOVE_DISTANCE].current.value.vx;
     } else {
-        *(VECTOR32 *)&dist = CAM->move[CAMERA_MOVE_DISTANCE].current.value;
+        *(VECTOR *)&dist = gCamera->move[CAMERA_MOVE_DISTANCE].current.value;
     }
     off.vx = EGSMathFIXMul(dir.vx, dist);
     off.vy = EGSMathFIXMul(dir.vy, dist);
     off.vz = EGSMathFIXMul(dir.vz, dist);
     }
-    CameraAccessFrameInfo(CAM, CAMERA_ACCESS_GET, CAMERA_FRAME_LEAD, CAMERA_FRAME_FIELD_POS);
-    cur = CAM->access.vec;
+    CameraAccessFrameInfo(gCamera, CAMERA_ACCESS_GET, CAMERA_FRAME_LEAD, CAMERA_FRAME_FIELD_POS);
+    cur = gCamera->access.vec;
     cur.vx += mGameCam.leadOffset.vx;
     cur.vy += mGameCam.leadOffset.vy;
     cur.vz += mGameCam.leadOffset.vz;
@@ -1717,11 +1697,11 @@ s32 GameCameraUpdatePosition(s32 unused) {
     eye.vy = cur.vy - off.vy;
     eye.vz = cur.vz - off.vz;
     if (mGameCam.mode == GAMECAM_MODE_HANG) {
-        VECTOR32 p;
-        VECTOR32 delta;
+        VECTOR p;
+        VECTOR delta;
         s32 len;
 
-        GAMECAM_MOVE_GOAL(CAM->move[CAMERA_MOVE_POS], p);
+        CAMERA_MOVE_GOAL(gCamera->move[CAMERA_MOVE_POS], p);
         delta.vx = p.vx - eye.vx;
         delta.vy = p.vy - eye.vy;
         delta.vz = p.vz - eye.vz;
@@ -1741,121 +1721,120 @@ s32 GameCameraUpdatePosition(s32 unused) {
     scale.vx = 1;
     scale.vy = 1;
     scale.vz = 1;
-    CAM->access.vec = eye;
-    CAM->access.mask = scale;
-    CAM->access.apply = 0;
-    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_POS, CAMERA_MOVE_FIELD_GOAL);
+    gCamera->access.vec = eye;
+    gCamera->access.mask = scale;
+    gCamera->access.apply = 0;
+    CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_POS, CAMERA_MOVE_FIELD_GOAL);
     return 1;
 }
 
 /* Aims the watch point (CAMERA_MOVE_WATCH) 0x2C0 ahead of the camera position. */
-s32 GameCameraUpdateWatch(VECTOR32 *out) {
-    VECTOR32 pos;
-    VECTOR32 angle;
-    VECTOR32 off;
-    VECTOR32 scale;
+s32 GameCameraUpdateWatch(VECTOR *out) {
+    VECTOR pos;
+    VECTOR angle;
+    VECTOR off;
+    VECTOR scale;
 
-    scale = mGameCamOnes;
-    GAMECAM_MOVE_CURRENT(CAM->move[CAMERA_MOVE_ANGLE], angle);
+    scale = mOneVector;
+    CAMERA_MOVE_CURRENT(gCamera->move[CAMERA_MOVE_ANGLE], angle);
     off.vx = 0;
     off.vy = 0;
     off.vz = 0x2C0;
     EGSGeometry_VectorRotateYXZ(&off, &angle, &off);
-    GAMECAM_MOVE_GOAL(CAM->move[CAMERA_MOVE_POS], pos);
+    CAMERA_MOVE_GOAL(gCamera->move[CAMERA_MOVE_POS], pos);
     out->vx = pos.vx + off.vx;
     out->vy = pos.vy + off.vy;
     out->vz = pos.vz + off.vz;
-    CAM->access.vec = *out;
-    CAM->access.mask = scale;
-    CAM->access.apply = 0;
-    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_WATCH, CAMERA_MOVE_FIELD_GOAL);
+    gCamera->access.vec = *out;
+    gCamera->access.mask = scale;
+    gCamera->access.apply = 0;
+    CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_WATCH, CAMERA_MOVE_FIELD_GOAL);
     return 1;
 }
-
 
 /* Cut: snaps every camera parameter straight to its target. The scalar fetches copy a
  * whole vector into one word, as in GameCameraModeUpdate. */
 void GameCameraCut(void) {
-    VECTOR32 pos;
-    VECTOR32 leadOffset;
-    VECTOR32 angle;
-    VECTOR32 viewAngle;
-    VECTOR32 watch;
-    VECTOR32 eye;
-    VECTOR32 ones;
+    VECTOR pos;
+    VECTOR leadOffset;
+    VECTOR angle;
+    VECTOR viewAngle;
+    VECTOR watch;
+    VECTOR eye;
+    VECTOR ones;
     s32 dist;
     s32 fov;
 
-    if (CAM->move[CAMERA_MOVE_DISTANCE].type == CAMERA_VALUE_SCALAR) {
-        dist = CAM->move[CAMERA_MOVE_DISTANCE].goal.vx;
+    if (gCamera->move[CAMERA_MOVE_DISTANCE].type == CAMERA_VALUE_SCALAR) {
+        dist = gCamera->move[CAMERA_MOVE_DISTANCE].goal.vx;
     } else {
-        *(VECTOR32 *)&dist = CAM->move[CAMERA_MOVE_DISTANCE].goal;
+        *(VECTOR *)&dist = gCamera->move[CAMERA_MOVE_DISTANCE].goal;
     }
-    CAM->access.vec.vx = dist;
-    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_DISTANCE, CAMERA_MOVE_FIELD_CURRENT);
+    gCamera->access.vec.vx = dist;
+    CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_DISTANCE, CAMERA_MOVE_FIELD_CURRENT);
     ones.vx = 1;
     ones.vy = 1;
     ones.vz = 1;
-    GAMECAM_MOVE_GOAL(CAM->move[CAMERA_MOVE_VIEW_ANGLE], viewAngle);
-    CAM->access.vec = viewAngle;
-    CAM->access.mask = ones;
-    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_VIEW_ANGLE, CAMERA_MOVE_FIELD_CURRENT);
+    CAMERA_MOVE_GOAL(gCamera->move[CAMERA_MOVE_VIEW_ANGLE], viewAngle);
+    gCamera->access.vec = viewAngle;
+    gCamera->access.mask = ones;
+    CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_VIEW_ANGLE, CAMERA_MOVE_FIELD_CURRENT);
     GameCameraUpdateAngle();
-    GAMECAM_MOVE_GOAL(CAM->move[CAMERA_MOVE_ANGLE], angle);
+    CAMERA_MOVE_GOAL(gCamera->move[CAMERA_MOVE_ANGLE], angle);
     ones.vx = 1;
     ones.vy = 1;
     ones.vz = 1;
-    CAM->access.vec = angle;
-    CAM->access.mask = ones;
-    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_CURRENT);
+    gCamera->access.vec = angle;
+    gCamera->access.mask = ones;
+    CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_ANGLE, CAMERA_MOVE_FIELD_CURRENT);
     GameCameraUpdateStub();
-    GAMECAM_MOVE_GOAL(CAM->move[CAMERA_MOVE_LEAD_OFFSET], leadOffset);
+    CAMERA_MOVE_GOAL(gCamera->move[CAMERA_MOVE_LEAD_OFFSET], leadOffset);
     ones.vx = 1;
     ones.vy = 1;
     ones.vz = 1;
-    CAM->access.vec = leadOffset;
-    CAM->access.mask = ones;
-    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_LEAD_OFFSET, CAMERA_MOVE_FIELD_CURRENT);
+    gCamera->access.vec = leadOffset;
+    gCamera->access.mask = ones;
+    CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_LEAD_OFFSET, CAMERA_MOVE_FIELD_CURRENT);
     GameCameraUpdateLeadOffset();
     GameCameraUpdatePosition(0);
-    GAMECAM_MOVE_GOAL(CAM->move[CAMERA_MOVE_POS], pos);
+    CAMERA_MOVE_GOAL(gCamera->move[CAMERA_MOVE_POS], pos);
     ones.vx = 1;
     ones.vy = 1;
     ones.vz = 1;
-    CAM->access.vec = pos;
-    CAM->access.mask = ones;
-    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_POS, CAMERA_MOVE_FIELD_CURRENT);
+    gCamera->access.vec = pos;
+    gCamera->access.mask = ones;
+    CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_POS, CAMERA_MOVE_FIELD_CURRENT);
     GameCameraUpdateWatch(&watch);
     ones.vx = 1;
     ones.vy = 1;
     ones.vz = 1;
-    CAM->access.vec = watch;
-    CAM->access.mask = ones;
-    CAM->access.apply = 0;
-    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_WATCH, CAMERA_MOVE_FIELD_GOAL);
-    CAM->access.vec = watch;
-    CAM->access.mask = ones;
-    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_WATCH, CAMERA_MOVE_FIELD_CURRENT);
+    gCamera->access.vec = watch;
+    gCamera->access.mask = ones;
+    gCamera->access.apply = 0;
+    CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_WATCH, CAMERA_MOVE_FIELD_GOAL);
+    gCamera->access.vec = watch;
+    gCamera->access.mask = ones;
+    CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_WATCH, CAMERA_MOVE_FIELD_CURRENT);
     SCRATCH_CALL0(GameCameraUpdateCollision);
-    GAMECAM_MOVE_GOAL(CAM->move[CAMERA_MOVE_EYE], eye);
+    CAMERA_MOVE_GOAL(gCamera->move[CAMERA_MOVE_EYE], eye);
     ones.vx = 1;
     ones.vy = 1;
     ones.vz = 1;
-    CAM->access.vec = eye;
-    CAM->access.mask = ones;
-    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_EYE, CAMERA_MOVE_FIELD_CURRENT);
-    if (CAM->move[CAMERA_MOVE_FOV].type == CAMERA_VALUE_SCALAR) {
-        fov = CAM->move[CAMERA_MOVE_FOV].goal.vx;
+    gCamera->access.vec = eye;
+    gCamera->access.mask = ones;
+    CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_EYE, CAMERA_MOVE_FIELD_CURRENT);
+    if (gCamera->move[CAMERA_MOVE_FOV].type == CAMERA_VALUE_SCALAR) {
+        fov = gCamera->move[CAMERA_MOVE_FOV].goal.vx;
     } else {
-        *(VECTOR32 *)&fov = CAM->move[CAMERA_MOVE_FOV].goal;
+        *(VECTOR *)&fov = gCamera->move[CAMERA_MOVE_FOV].goal;
     }
-    CAM->access.vec.vx = fov;
-    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_FOV, CAMERA_MOVE_FIELD_CURRENT);
+    gCamera->access.vec.vx = fov;
+    CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_FOV, CAMERA_MOVE_FIELD_CURRENT);
 }
 
 /* Every frame before the moves spring: sets this frame's goals (all at once on a cut). */
 s32 GameCameraModePreUpdate(Camera *cam) {
-    VECTOR32 pos;
+    VECTOR pos;
 
     if (mGameCam.cut == 1) {
         GameCameraCut();
@@ -1870,17 +1849,17 @@ s32 GameCameraModePreUpdate(Camera *cam) {
     if (mGameCam.action == GAMECAM_ACTION_AIM ||
         (mGameCam.collided && !GameCameraCheckMode(GAMECAM_MODE_LOOK) && !GameCameraCheckMode(GAMECAM_MODE_AIM) &&
          !GameCameraCheckMode(GAMECAM_MODE_SNIPER) && !GameCameraCheckMode(GAMECAM_MODE_FIRST_PERSON))) {
-        VECTOR32 lo = { -1, 0, -1, 0 };
-        VECTOR32 hi = { 1, 0, 1, 0 };
+        VECTOR lo = { -1, 0, -1, 0 };
+        VECTOR hi = { 1, 0, 1, 0 };
 
-        CAM->access.vec = lo;
-        CAM->access.mask = hi;
-        CAM->access.apply = 0;
-        CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_POS, CAMERA_MOVE_FIELD_MAX_ACCEL);
-        CAM->access.vec = lo;
-        CAM->access.mask = hi;
-        CAM->access.apply = 0;
-        CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_EYE, CAMERA_MOVE_FIELD_MAX_ACCEL);
+        gCamera->access.vec = lo;
+        gCamera->access.mask = hi;
+        gCamera->access.apply = 0;
+        CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_POS, CAMERA_MOVE_FIELD_MAX_ACCEL);
+        gCamera->access.vec = lo;
+        gCamera->access.mask = hi;
+        gCamera->access.apply = 0;
+        CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_EYE, CAMERA_MOVE_FIELD_MAX_ACCEL);
     }
     if (mGameCam.transitionTime != 0 && mGameCam.transitionTime > 0) {
         mGameCam.transitionTime--;
@@ -1888,7 +1867,6 @@ s32 GameCameraModePreUpdate(Camera *cam) {
     mGameCam.cut = 0;
     return 1;
 }
-
 
 /* Shake strength left at a distance from its source (none past 0xF00). */
 #define SHAKE_FADE(dist) ((dist) + 0x100 <= 0x1000 ? 0xF00 - (dist) : 0)
@@ -1915,15 +1893,15 @@ s32 GameCameraModePreUpdate(Camera *cam) {
  * camera's right and side axes, fading with distance from its source frame, and the
  * total drives the pad's rumble. */
 void GameCameraApplyShakes(void) {
-    VECTOR32 pos;
-    VECTOR32 offset;
-    VECTOR32 right;
-    VECTOR32 side;
-    VECTOR32 alongRight;
-    VECTOR32 alongSide;
-    VECTOR32 amp;
-    VECTOR32 base;
-    VECTOR32 total;
+    VECTOR pos;
+    VECTOR offset;
+    VECTOR right;
+    VECTOR side;
+    VECTOR alongRight;
+    VECTOR alongSide;
+    VECTOR amp;
+    VECTOR base;
+    VECTOR total;
     EGSListNode *node;
     EGSListNode *next;
     GameCamShake *shake;
@@ -1933,9 +1911,9 @@ void GameCameraApplyShakes(void) {
     s32 r;
 
     offset = mGameCamZero;
-    pos.vx = CAM->display->frame->pos.vx;
-    pos.vy = CAM->display->frame->pos.vy;
-    pos.vz = CAM->display->frame->pos.vz;
+    pos.vx = gCamera->display->frame->matrix.t[0];
+    pos.vy = gCamera->display->frame->matrix.t[1];
+    pos.vz = gCamera->display->frame->matrix.t[2];
     pos.vy = -pos.vy;
     any = 0;
     node = mGameCam.shakeList;
@@ -1950,17 +1928,17 @@ void GameCameraApplyShakes(void) {
                 shake->axis.vz = EGSMathFIXMul(shake->axis.vz, 0xD99);
             }
             {
-                GOBJ_MATRIX m;
+                MATRIX m;
 
-                m.m[0][0] = CAM->display->frame->m[0][0];
-                m.m[0][1] = -CAM->display->frame->m[0][1];
-                m.m[0][2] = CAM->display->frame->m[0][2];
-                m.m[1][0] = -CAM->display->frame->m[1][0];
-                m.m[1][1] = CAM->display->frame->m[1][1];
-                m.m[1][2] = -CAM->display->frame->m[1][2];
-                m.m[2][0] = CAM->display->frame->m[2][0];
-                m.m[2][1] = -CAM->display->frame->m[2][1];
-                m.m[2][2] = CAM->display->frame->m[2][2];
+                m.m[0][0] = gCamera->display->frame->matrix.m[0][0];
+                m.m[0][1] = -gCamera->display->frame->matrix.m[0][1];
+                m.m[0][2] = gCamera->display->frame->matrix.m[0][2];
+                m.m[1][0] = -gCamera->display->frame->matrix.m[1][0];
+                m.m[1][1] = gCamera->display->frame->matrix.m[1][1];
+                m.m[1][2] = -gCamera->display->frame->matrix.m[1][2];
+                m.m[2][0] = gCamera->display->frame->matrix.m[2][0];
+                m.m[2][1] = -gCamera->display->frame->matrix.m[2][1];
+                m.m[2][2] = gCamera->display->frame->matrix.m[2][2];
                 right.vx = m.m[0][0];
                 right.vy = m.m[1][0];
                 right.vz = m.m[2][0];
@@ -1973,10 +1951,10 @@ void GameCameraApplyShakes(void) {
             amp.vz = mGameCam.shakeSign[2] * shake->axis.vz * (rand() % 4096) / 4096;
             base = amp;
             if (shake->frame != NULL) {
-                VECTOR32 src;
-                VECTOR32 unused;
-                VECTOR32 d;
-                VECTOR32 a;
+                VECTOR src;
+                VECTOR unused;
+                VECTOR d;
+                VECTOR a;
                 s32 t;
                 s32 dist;
 
@@ -2088,12 +2066,12 @@ void GameCameraApplyShakes(void) {
     pos.vx += offset.vx;
     pos.vy += offset.vy;
     pos.vz += offset.vz;
-    if (CAM->display->frame->pos.pad == 0) {
-        CAM->display->frame->pos.vx = pos.vx;
-        CAM->display->frame->pos.vy = -pos.vy;
-        CAM->display->frame->pos.vz = pos.vz;
+    if (gCamera->display->frame->node == NULL) {
+        gCamera->display->frame->matrix.t[0] = pos.vx;
+        gCamera->display->frame->matrix.t[1] = -pos.vy;
+        gCamera->display->frame->matrix.t[2] = pos.vz;
     } else {
-        EGSFrameSetPosition(CAM->display->frame, 0, &pos);
+        EGSFrameSetPosition(gCamera->display->frame, 0, &pos);
     }
     if (any) {
         offset.vx = (offset.vx << 11) + (offset.vx << 9) + (offset.vx << 8);
@@ -2122,26 +2100,26 @@ void GameCameraApplyShakes(void) {
 /* The fov fetch copies a whole vector into a single word (as the original does,
  * spilling over the saved registers above it); only the first word is used. */
 s32 GameCameraModeUpdate(Camera *cam) {
-    VECTOR32 pos;
-    VECTOR32 eye;
-    VECTOR32 at;
-    VECTOR32 watch;
-    VECTOR32 dir;
+    VECTOR pos;
+    VECTOR eye;
+    VECTOR at;
+    VECTOR watch;
+    VECTOR dir;
     s32 fov;
     EGSFrame *frame;
 
     if (cam->move[CAMERA_MOVE_FOV].type == CAMERA_VALUE_SCALAR) {
         fov = cam->move[CAMERA_MOVE_FOV].current.value.vx;
     } else {
-        *(VECTOR32 *)&fov = cam->move[CAMERA_MOVE_FOV].current.value;
+        *(VECTOR *)&fov = cam->move[CAMERA_MOVE_FOV].current.value;
     }
     EGSCameraSetProjectionAngle(cam->display, fov);
     frame = cam->display->frame;
-    GAMECAM_MOVE_CURRENT(cam->move[CAMERA_MOVE_POS], pos);
-    GAMECAM_MOVE_CURRENT(cam->move[CAMERA_MOVE_EYE], eye);
+    CAMERA_MOVE_CURRENT(cam->move[CAMERA_MOVE_POS], pos);
+    CAMERA_MOVE_CURRENT(cam->move[CAMERA_MOVE_EYE], eye);
     at = eye;
     EGSFrameSetPosition(frame, 0, &at);
-    GAMECAM_MOVE_CURRENT(cam->move[CAMERA_MOVE_WATCH], watch);
+    CAMERA_MOVE_CURRENT(cam->move[CAMERA_MOVE_WATCH], watch);
     dir.vx = watch.vx - pos.vx;
     dir.vy = watch.vy - pos.vy;
     dir.vz = watch.vz - pos.vz;
@@ -2152,8 +2130,8 @@ s32 GameCameraModeUpdate(Camera *cam) {
 }
 
 void GameCameraInit(void) {
-    VECTOR32 pos = { 0, 0x180, 0, 0 };
-    VECTOR32 angle = { 0, 0x800, 0, 0 };
+    VECTOR pos = { 0, 0x180, 0, 0 };
+    VECTOR angle = { 0, 0x800, 0, 0 };
     s32 i;
     s32 j;
     s32 k;
@@ -2161,7 +2139,7 @@ void GameCameraInit(void) {
     Camera *cam;
 
     mScriptCamActive = 0;
-    CameraInit(CAM, NULL, &pos, &angle, rcos(0x19D) * 192 / rsin(0x19D), &mGameCameraRect, 0, 2400, &mGameCamCameraMode,
+    CameraInit(gCamera, NULL, &pos, &angle, rcos(0x19D) * 192 / rsin(0x19D), &mGameCameraRect, 0, 2400, &mGameCamCameraMode,
                &mGameCamModeParams, 0, 0);
     memset(&mGameCam, 0, sizeof(GameCamState));
     mGameCam.mode = GAMECAM_MODE_NONE;
@@ -2206,14 +2184,14 @@ void GameCameraInit(void) {
         ((GameCamSlot *)((u8 *)mGameCam.slots + k))->mode = none;
     }
     mGameCam.slotList = NULL;
-    cam = CAM;
+    cam = gCamera;
     cam->access.apply = 1;
     cam->access.vec.vx = 181;
-    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_FOV, CAMERA_MOVE_FIELD_MIN);
-    cam = CAM;
+    CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_FOV, CAMERA_MOVE_FIELD_MIN);
+    cam = gCamera;
     cam->access.apply = 1;
     cam->access.vec.vx = 827;
-    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_FOV, CAMERA_MOVE_FIELD_MAX);
+    CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_FOV, CAMERA_MOVE_FIELD_MAX);
 }
 
 void GameCameraActivate(on, primary)
@@ -2232,11 +2210,11 @@ void GameCameraActivate(on, primary)
             GameCameraSetModeDefault(1, primary, 1);
         }
     }
-    CameraActivate(CAM, on);
+    CameraActivate(gCamera, on);
 }
 
 void GameCameraDisplay(u8 on) {
-    CameraDisplay(CAM, on);
+    CameraDisplay(gCamera, on);
 }
 
 void GameCameraActivateAndDisplay(u8 on) {
@@ -2270,11 +2248,11 @@ s32 GameCameraToggleCollision(void) {
 /* t = radius << 12 as its own statement loads radius before b's mflo; the q.vx store through a
  * pointer (a scalar store) slips into the next call's delay slot. */
 void GameCamProbeHitPlane(GameCamProbe *probe) {
-    VECTOR32 n;
-    VECTOR32 v;
-    VECTOR32 d;
-    VECTOR32 m;
-    VECTOR32 q;
+    VECTOR n;
+    VECTOR v;
+    VECTOR d;
+    VECTOR m;
+    VECTOR q;
     s32 a;
     s32 b;
     s32 c;
@@ -2327,9 +2305,9 @@ void GameCamProbeHitPlane(GameCamProbe *probe) {
     probe->contact.vz = d.vz + q.vz;
 }
 
-u8 GameCamPointInPoly2D(VECTOR32 *pos, GameCamPoly2D *outline, s32 radius) {
-    VECTOR32 normal;
-    VECTOR32 rel;
+u8 GameCamPointInPoly2D(VECTOR *pos, GameCamPoly2D *outline, s32 radius) {
+    VECTOR normal;
+    VECTOR rel;
     s32 dot;
     s32 i;
     s32 next;
@@ -2354,8 +2332,8 @@ u8 GameCamPointInPoly2D(VECTOR32 *pos, GameCamPoly2D *outline, s32 radius) {
     return 1;
 }
 
-u8 GameCamPointInPoly(VECTOR32 *pos, GameCamPoly *poly, s32 radius) {
-    VECTOR32 p;
+u8 GameCamPointInPoly(VECTOR *pos, GameCamPoly *poly, s32 radius) {
+    VECTOR p;
     GameCamPoly2D o;
     s32 ax;
     s32 ay;
@@ -2431,8 +2409,8 @@ u8 GameCamPointInPoly(VECTOR32 *pos, GameCamPoly *poly, s32 radius) {
 }
 
 static inline void iTrackStop(GameCamProbe *probe, s32 dist, s32 d, s32 r) {
-    VECTOR32 q;
-    VECTOR32 p;
+    VECTOR q;
+    VECTOR p;
 
     {
         s32 *pp = &p.vx;
@@ -2457,12 +2435,12 @@ static inline void iTrackStop(GameCamProbe *probe, s32 dist, s32 d, s32 r) {
  * a user copy made in the first block as canonical when it lives past it. A separate e for
  * dist - d keeps d set once, so sched1 boosts its load (birthing insn) after the plane load. */
 void GameCamProbeRespond(GameCamProbe *probe) {
-    VECTOR32 n;
+    VECTOR n;
     s32 r0 = probe->radius << 12;
     s32 r = r0;
     s32 e;
     s32 dist = probe->approach;
-    GameCamSVec *normal = probe->poly->normal;
+    SVECTOR *normal = probe->poly->normal;
     s32 d = probe->dist;
 
     if (probe->slideLimit >= dist) {
@@ -2495,7 +2473,7 @@ void GameCamProbePoly(GameCamProbe *probe) {
     }
 }
 
-void GameCamSweepBox(VECTOR32 *pos, s32 radius, s32 yLow, s32 yHigh, VECTOR32 *delta, s32 rxz, s32 ry, GameCamBox *box) {
+void GameCamSweepBox(VECTOR *pos, s32 radius, s32 yLow, s32 yHigh, VECTOR *delta, s32 rxz, s32 ry, GameCamBox *box) {
     box->min.vx = pos->vx + FIX12(delta->vx <= 0 ? delta->vx - rxz : -rxz) - radius;
     box->min.vy = yLow + FIX12(delta->vy <= 0 ? delta->vy - ry : -ry);
     box->min.vz = pos->vz + FIX12(delta->vz <= 0 ? delta->vz - rxz : -rxz) - radius;
@@ -2505,10 +2483,10 @@ void GameCamSweepBox(VECTOR32 *pos, s32 radius, s32 yLow, s32 yHigh, VECTOR32 *d
 }
 
 u8 GameCamBoxTouchesPoly(GameCamBox *box, GameCamPoly *poly) {
-    GameCamSVec *a = poly->verts[0];
-    GameCamSVec *b = poly->verts[1];
-    GameCamSVec *c = poly->verts[2];
-    GameCamSVec *d;
+    SVECTOR *a = poly->verts[0];
+    SVECTOR *b = poly->verts[1];
+    SVECTOR *c = poly->verts[2];
+    SVECTOR *d;
 
     if (poly->count == 3) {
         if (a->vy < box->min.vy && b->vy < box->min.vy && c->vy < box->min.vy) {
@@ -2555,9 +2533,8 @@ u8 GameCamBoxTouchesPoly(GameCamBox *box, GameCamPoly *poly) {
     return 1;
 }
 
-
 /* Rough length of a face edge (vertex j - vertex i): the largest axis plus a quarter of the other two. */
-static inline s32 iEdgeLength(GameCamPoly *poly, s32 i, s32 j, VECTOR32 *d, VECTOR32 *a) {
+static inline s32 iEdgeLength(GameCamPoly *poly, s32 i, s32 j, VECTOR *d, VECTOR *a) {
     s32 t;
 
     d->vx = poly->verts[j]->vx - poly->verts[i]->vx;
@@ -2581,18 +2558,18 @@ static inline s32 iEdgeLength(GameCamPoly *poly, s32 i, s32 j, VECTOR32 *d, VECT
 
 #define FACE_GOBJ(poly) ((u32)((poly)->info << 18) >> 22)
 
-static inline void iDotSV(GameCamSVec *a, VECTOR32 *b, s32 *out) {
+static inline void iDotSV(SVECTOR *a, VECTOR *b, s32 *out) {
     *out = a->vx * b->vx + a->vy * b->vy + a->vz * b->vz;
 }
 
 /* Moves a sphere from cur by d against the collision faces (static, then the player's),
  * leaving the result in pos; a second pass pushes pos out of whatever it still touches.
  * Returns whether anything was hit. */
-u8 GameCamCollide(VECTOR32 *cur, VECTOR32 *d, VECTOR32 *dir, VECTOR32 *pos) {
-    VECTOR32 ndir;
+u8 GameCamCollide(VECTOR *cur, VECTOR *d, VECTOR *dir, VECTOR *pos) {
+    VECTOR ndir;
     GameCamProbe probe;
     GameCamBox box;
-    VECTOR32 push;
+    VECTOR push;
     s32 dot;
     u8 hit;
     u32 pass;
@@ -2660,7 +2637,7 @@ u8 GameCamCollide(VECTOR32 *cur, VECTOR32 *d, VECTOR32 *dir, VECTOR32 *pos) {
 
                 probe.poly = &face->poly;
                 idx = FACE_GOBJ(&face->poly) - 1;
-                if (!(idx < 0 || (u32)(gameObjectsInfo[idx].runtime->npcState - 1) >= 2 ||
+                if (!(idx < 0 || (u32)(gameObjectsInfo[idx].runtime->kind - 1) >= 2 ||
                       (mGameCam.mode == GAMECAM_MODE_DEATH && mGameCam.scriptType == GAMECAM_SCRIPT_FIXED))) {
                     continue;
                 }
@@ -2678,8 +2655,8 @@ u8 GameCamCollide(VECTOR32 *cur, VECTOR32 *d, VECTOR32 *dir, VECTOR32 *pos) {
                 }
                 GameCamProbePoly(&probe);
                 if (probe.hit == 1) {
-                    VECTOR32 edge;
-                    VECTOR32 a;
+                    VECTOR edge;
+                    VECTOR a;
                     s32 i;
                     GameCamPoly *poly;
 
@@ -2732,13 +2709,13 @@ u8 GameCamCollide(VECTOR32 *cur, VECTOR32 *d, VECTOR32 *dir, VECTOR32 *pos) {
 /* The rotation is iAngleDir (its locals share the inline slot area with scale);
  * frame/which are assigned per arm so gCamera loads once in the shared call tail. */
 s32 GameCameraUpdateCollision(void) {
-    VECTOR32 cur;
-    VECTOR32 pos;
-    VECTOR32 d;
-    VECTOR32 dir;
-    VECTOR32 angle;
+    VECTOR cur;
+    VECTOR pos;
+    VECTOR d;
+    VECTOR dir;
+    VECTOR angle;
 
-    GAMECAM_MOVE_GOAL(CAM->move[CAMERA_MOVE_POS], pos);
+    CAMERA_MOVE_GOAL(gCamera->move[CAMERA_MOVE_POS], pos);
     mGameCam.collided = 0;
     if (mGameCam.collision && mGameCam.mode != GAMECAM_MODE_FIRST_PERSON && mGameCam.mode != GAMECAM_MODE_FIXED && mGameCam.mode != GAMECAM_MODE_SCRIPTED &&
         mGameCam.scriptType != GAMECAM_SCRIPT_HOLD) {
@@ -2752,36 +2729,36 @@ s32 GameCameraUpdateCollision(void) {
             op = CAMERA_ACCESS_GET;
             which = CAMERA_FRAME_LEAD;
         }
-        CameraAccessFrameInfo(CAM, op, which, CAMERA_FRAME_FIELD_POS);
-        cur = CAM->access.vec;
+        CameraAccessFrameInfo(gCamera, op, which, CAMERA_FRAME_FIELD_POS);
+        cur = gCamera->access.vec;
         d.vx = pos.vx - cur.vx;
         d.vy = pos.vy - cur.vy;
         d.vz = pos.vz - cur.vz;
-        GAMECAM_MOVE_GOAL(CAM->move[CAMERA_MOVE_ANGLE], angle);
+        CAMERA_MOVE_GOAL(gCamera->move[CAMERA_MOVE_ANGLE], angle);
         iAngleDir(&angle, &dir);
         if (GameCamCollide(&cur, &d, &dir, &pos)) {
             mGameCam.collided = 1;
         }
     }
     {
-        VECTOR32 scale;
+        VECTOR scale;
 
         scale.vx = 1;
         scale.vy = 1;
         scale.vz = 1;
-        CAM->access.vec = pos;
-        CAM->access.mask = scale;
+        gCamera->access.vec = pos;
+        gCamera->access.mask = scale;
     }
-    CAM->access.apply = 0;
-    CameraAccessMoveInfo(CAM, CAMERA_ACCESS_SET, CAMERA_MOVE_EYE, CAMERA_MOVE_FIELD_GOAL);
+    gCamera->access.apply = 0;
+    CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_EYE, CAMERA_MOVE_FIELD_GOAL);
     return 1;
 }
 
-void GameCameraModeGetDefaultLeadOffset(s32 mode, VECTOR32 *out) {
+void GameCameraModeGetDefaultLeadOffset(s32 mode, VECTOR *out) {
     *out = mGameCam.views[mGameCam.modes[mode].view].lead;
 }
 
-void GameCameraModeGetDefaultWatchOffset(s32 mode, VECTOR32 *out) {
+void GameCameraModeGetDefaultWatchOffset(s32 mode, VECTOR *out) {
     *out = mGameCam.views[mGameCam.modes[mode].view].watch;
 }
 
@@ -2825,7 +2802,7 @@ Gobj *GameCameraGetPrimaryGobj(void) {
     return mGameCam.primary;
 }
 
-void GameCameraShakeStart(GameCamShake *shake, s32 magnitude, s32 rate, VECTOR32 *axis, EGSFrame *frame, VECTOR32 *pos) {
+void GameCameraShakeStart(GameCamShake *shake, s32 magnitude, s32 rate, VECTOR *axis, EGSFrame *frame, VECTOR *pos) {
     s32 i;
     GameCamShake *s;
     GameCamShake *use;
@@ -2855,10 +2832,10 @@ void GameCameraShakeStart(GameCamShake *shake, s32 magnitude, s32 rate, VECTOR32
         use->frame = frame;
     } else if (pos != NULL) {
         use->frame = &use->ownFrame;
-        if (use->ownFrame.pos.pad == 0) {
-            use->ownFrame.pos.vx = pos->vx;
-            use->frame->pos.vy = -pos->vy;
-            use->frame->pos.vz = pos->vz;
+        if (use->ownFrame.node == NULL) {
+            use->ownFrame.matrix.t[0] = pos->vx;
+            use->frame->matrix.t[1] = -pos->vy;
+            use->frame->matrix.t[2] = pos->vz;
         } else {
             EGSFrameSetPosition(&use->ownFrame, 0, pos);
         }
@@ -2870,7 +2847,7 @@ void GameCameraShakeStart(GameCamShake *shake, s32 magnitude, s32 rate, VECTOR32
     }
 }
 
-void GameCameraShakeModifyMagnitude(GameCamShake *shake, VECTOR32 *axis) {
+void GameCameraShakeModifyMagnitude(GameCamShake *shake, VECTOR *axis) {
     shake->axis = *axis;
 }
 
@@ -2887,7 +2864,7 @@ void GameCameraSetTransitionTime(s32 ticks) {
 }
 
 /* Fixed-position slots (fixed, interaction and scripted modes), one per mode/position. */
-EGSListNode *GameCameraSlotFind(s32 mode, VECTOR32 *pos, GameCamSlot *slot) {
+EGSListNode *GameCameraSlotFind(s32 mode, VECTOR *pos, GameCamSlot *slot) {
     EGSListNode *node = mGameCam.slotList;
     GameCamSlot *s;
 
@@ -2907,7 +2884,7 @@ EGSListNode *GameCameraSlotFind(s32 mode, VECTOR32 *pos, GameCamSlot *slot) {
     return node;
 }
 
-u8 GameCameraSlotUpdate(u8 *on, s32 mode, VECTOR32 *pos, GameCamSlot *slot) {
+u8 GameCameraSlotUpdate(u8 *on, s32 mode, VECTOR *pos, GameCamSlot *slot) {
     EGSListNode *node;
 
     if ((*on && GameCameraSlotAdd(mode, pos, slot)) || (!*on && GameCameraSlotRemove(mode, pos, slot))) {
@@ -2924,7 +2901,7 @@ u8 GameCameraSlotUpdate(u8 *on, s32 mode, VECTOR32 *pos, GameCamSlot *slot) {
     return 0;
 }
 
-u8 GameCameraSlotAdd(s32 mode, VECTOR32 *pos, GameCamSlot *slot) {
+u8 GameCameraSlotAdd(s32 mode, VECTOR *pos, GameCamSlot *slot) {
     GameCamSlot *use = NULL;
     GameCamSlot *s;
     s32 i;
@@ -2954,7 +2931,7 @@ u8 GameCameraSlotAdd(s32 mode, VECTOR32 *pos, GameCamSlot *slot) {
     return 0;
 }
 
-u8 GameCameraSlotRemove(s32 mode, VECTOR32 *pos, GameCamSlot *slot) {
+u8 GameCameraSlotRemove(s32 mode, VECTOR *pos, GameCamSlot *slot) {
     EGSListNode *node = GameCameraSlotFind(mode, pos, slot);
 
     if (node == NULL) {
@@ -2965,24 +2942,22 @@ u8 GameCameraSlotRemove(s32 mode, VECTOR32 *pos, GameCamSlot *slot) {
     return 1;
 }
 
-
 s32 LevelGetPathInfo(s32 id, s32 *start, GameCamPath **path);
-s32 EGSFrameTransformVector(VECTOR32 *in, EGSFrame *frame, EGSFrame *ref, VECTOR32 *out);
-void ApplyMatrixLV(GOBJ_MATRIX *m, VECTOR32 *in, VECTOR32 *out);
+s32 EGSFrameTransformVector(VECTOR *in, EGSFrame *frame, EGSFrame *ref, VECTOR *out);
 s32 PathGetNumPoints(Gobj *obj);
-void PathGetPoint(Gobj *obj, s32 index, VECTOR32 *out);
-void EGSGeometryINT_GetDistancePointToPoint(VECTOR32 *a, VECTOR32 *b, s32 *dist);
+void PathGetPoint(Gobj *obj, s32 index, VECTOR *out);
+void EGSGeometryINT_GetDistancePointToPoint(VECTOR *a, VECTOR *b, s32 *dist);
 void GameSysRequestMove(Gobj *gobj);
 void SysSoundQueueXA(s32 level, s32 probe);
 void PathSetupEX(Gobj *gobj, s32 arg1);
 extern void (*gGameCamScriptEndCallback)(void);
 void GameCameraSetModeScripted(u8 on, Gobj *primary, Gobj *target, u8 cut);
-void EGSFrameSetMatrix(EGSFrame *frame, s32 arg1, GOBJ_MATRIX *m);
+void EGSFrameSetMatrix(EGSFrame *frame, s32 arg1, MATRIX *m);
 
 void SysSoundPlayRandXA(void *table);
 
 /* Moves the last point of a path to pos. */
-static inline void iSetPathEnd(GameCamPath *path, VECTOR32 *pos) {
+static inline void iSetPathEnd(GameCamPath *path, VECTOR *pos) {
     s32 last;
 
     if (path != NULL) {
@@ -2997,8 +2972,8 @@ static inline void iSetPathEnd(GameCamPath *path, VECTOR32 *pos) {
 
 /* The camera rotation matrix for an angle (RotMatrixYXZ with the signs flipped into
  * the camera's handedness). */
-static inline void iAngleMatrix(VECTOR32 *angle, GOBJ_MATRIX *m) {
-    GameCamSVec svec;
+static inline void iAngleMatrix(VECTOR *angle, MATRIX *m) {
+    SVECTOR svec;
 
     svec.vx = -angle->vx;
     svec.vy = angle->vy;
@@ -3013,16 +2988,16 @@ static inline void iAngleMatrix(VECTOR32 *angle, GOBJ_MATRIX *m) {
 /* Points a script camera's path (and its linked watch object's path) at the player's default
  * view: the path ends where the default camera would be. */
 void GameCamScriptAimAtPlayerView(Gobj *cam) {
-    VECTOR32 eye;
-    VECTOR32 watch;
-    VECTOR32 pos;
-    VECTOR32 lead;
-    VECTOR32 rot;
-    VECTOR32 angle;
-    VECTOR32 offset;
-    VECTOR32 back;
-    VECTOR32 base;
-    GOBJ_MATRIX m;
+    VECTOR eye;
+    VECTOR watch;
+    VECTOR pos;
+    VECTOR lead;
+    VECTOR rot;
+    VECTOR angle;
+    VECTOR offset;
+    VECTOR back;
+    VECTOR base;
+    MATRIX m;
     s32 start;
     GameCamPath *path;
     GameCamView *view;
@@ -3034,12 +3009,12 @@ void GameCamScriptAimAtPlayerView(Gobj *cam) {
     if (player != NULL) {
         frame = player->anim->frame;
         view = mGameCam.views;
-        pos.vx = frame->pos.vx;
-        pos.vy = frame->pos.vy;
-        pos.vz = frame->pos.vz;
+        pos.vx = frame->matrix.t[0];
+        pos.vy = frame->matrix.t[1];
+        pos.vz = frame->matrix.t[2];
         pos.vy = -pos.vy;
         EGSFrameTransformVector(&view->lead, frame, NULL, &lead);
-        rot = player->move->rot;
+        rot = player->move->rotation.cur.pos;
         angle = view->angle;
         angle.vy += rot.vy;
         iAngleMatrix(&angle, &m);
@@ -3058,8 +3033,8 @@ void GameCamScriptAimAtPlayerView(Gobj *cam) {
         eye.vy = watch.vy + back.vy;
         eye.vz = watch.vz + back.vz;
         {
-            VECTOR32 d;
-            VECTOR32 dir;
+            VECTOR d;
+            VECTOR dir;
 
             d.vx = eye.vx - base.vx;
             d.vy = eye.vy - base.vy;
@@ -3102,21 +3077,21 @@ static inline void iPathSegment(Gobj *obj, s32 *prev, s32 *cur) {
 }
 
 /* An object's frame position, y up. */
-static inline void iGobjPos(Gobj *obj, VECTOR32 *out) {
-    out->vx = obj->anim->frame->pos.vx;
-    out->vy = obj->anim->frame->pos.vy;
-    out->vz = obj->anim->frame->pos.vz;
+static inline void iGobjPos(Gobj *obj, VECTOR *out) {
+    out->vx = obj->anim->frame->matrix.t[0];
+    out->vy = obj->anim->frame->matrix.t[1];
+    out->vz = obj->anim->frame->matrix.t[2];
     out->vy = -out->vy;
 }
 
 /* Moves watch along its path in step with eye along its own (same segment, same fraction). */
 void GameCamScriptSyncWatchPath(Gobj *eye, Gobj *watch) {
-    VECTOR32 a;
-    VECTOR32 b;
-    VECTOR32 pos;
-    VECTOR32 delta;
-    VECTOR32 diff;
-    VECTOR32 target;
+    VECTOR a;
+    VECTOR b;
+    VECTOR pos;
+    VECTOR delta;
+    VECTOR diff;
+    VECTOR target;
     s32 prev;
     s32 cur;
     s32 dist;
@@ -3159,7 +3134,7 @@ void GameCamScriptSyncWatchPath(Gobj *eye, Gobj *watch) {
 }
 
 void GameCamCheckScriptCamDoneCallback(void (*done)()) {
-    if (mScriptCamActive != 0 || gInterfaceCurrentMode == 0 || gInterfaceCurrentMode == 9) {
+    if (mScriptCamActive != 0 || gInterfaceCurrentMode == IFACE_MODE_NONE || gInterfaceCurrentMode == IFACE_MODE_CHANGING) {
         SysExeTickQueueTimer(GameCamCheckScriptCamDoneCallback, 1, done);
         return;
     }
@@ -3171,10 +3146,6 @@ void GameCamCheckScriptCamDoneCallback(void (*done)()) {
 #define GAMECAM_NEAR(a, b) ((a) - (b) >= -3 && (a) - (b) <= 3)
 
 /* Object messages CAMERAObjDispatch handles */
-#define GAMECAM_MSG_INIT 2     /* object set-up */
-#define GAMECAM_MSG_TICK 10    /* re-posted to itself every frame while the shot runs */
-#define GAMECAM_MSG_TRIGGER 18 /* start the shot */
-#define GAMECAM_MSG_STOP 19
 
 /* Script camera object: TRIGGER starts a scripted shot, TICK steps it along its path, STOP
  * ends it, INIT sets the object up. ref holds TRIGGER's first refId and is reused by TICK (one
@@ -3193,7 +3164,7 @@ void CAMERAObjDispatch(SysMsg *msg) {
         return;
     }
     switch (msg->id) {
-    case GAMECAM_MSG_TRIGGER:
+    case MSG_TRIGGER:
         if (GOBJ_TYPE(gobj->id) != GOBJ_TYPE_CAMERA || gobj->healthInfo->health <= 0) {
             break;
         }
@@ -3216,7 +3187,7 @@ void CAMERAObjDispatch(SysMsg *msg) {
             }
             if (xa != -1) {
                 SysSoundQueueXA(gSysInfo.level, xa);
-                if (gSysInfo.level == 0 || gSysInfo.level == 7) {
+                if (gSysInfo.level == LEVEL_SUBWAY || gSysInfo.level == LEVEL_BASEEXT) {
                     CASRequestAction(gPlayerOffset, 0x5B);
                 } else {
                     CASRequestAction(gPlayerOffset, 0x61);
@@ -3224,11 +3195,11 @@ void CAMERAObjDispatch(SysMsg *msg) {
             }
         }
         GameCameraSetModeScripted(1, gobj, target, 1);
-    case GAMECAM_MSG_TICK: {
-        VECTOR32 eye;
-        VECTOR32 eyeTarget;
-        VECTOR32 watch;
-        VECTOR32 watchTarget;
+    case MSG_UPDATE: {
+        VECTOR eye;
+        VECTOR eyeTarget;
+        VECTOR watch;
+        VECTOR watchTarget;
 
         path.done = 1;
         path.reachedEnd = 0;
@@ -3250,10 +3221,10 @@ void CAMERAObjDispatch(SysMsg *msg) {
             }
             behind = 0;
         }
-        GAMECAM_MOVE_CURRENT(CAM->move[CAMERA_MOVE_EYE], eye);
-        GAMECAM_MOVE_GOAL(CAM->move[CAMERA_MOVE_EYE], eyeTarget);
-        GAMECAM_MOVE_CURRENT(CAM->move[CAMERA_MOVE_WATCH], watch);
-        GAMECAM_MOVE_GOAL(CAM->move[CAMERA_MOVE_WATCH], watchTarget);
+        CAMERA_MOVE_CURRENT(gCamera->move[CAMERA_MOVE_EYE], eye);
+        CAMERA_MOVE_GOAL(gCamera->move[CAMERA_MOVE_EYE], eyeTarget);
+        CAMERA_MOVE_CURRENT(gCamera->move[CAMERA_MOVE_WATCH], watch);
+        CAMERA_MOVE_GOAL(gCamera->move[CAMERA_MOVE_WATCH], watchTarget);
         if (path.done && GAMECAM_NEAR(eye.vx, eyeTarget.vx) && GAMECAM_NEAR(eye.vy, eyeTarget.vy) &&
             GAMECAM_NEAR(eye.vz, eyeTarget.vz) && GAMECAM_NEAR(watch.vx, watchTarget.vx) &&
             GAMECAM_NEAR(watch.vy, watchTarget.vy) && GAMECAM_NEAR(watch.vz, watchTarget.vz) &&
@@ -3261,7 +3232,7 @@ void CAMERAObjDispatch(SysMsg *msg) {
             gobj->healthInfo->health = 0;
         }
         if (gobj->healthInfo->health > 0) {
-            SysPostMessage(GAMECAM_MSG_TICK, 4, gobj->id, gobj->id, 0, 0, 0, 0);
+            SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
         } else {
             player = gameObjectsInfo[gCASJoystickGobjID].runtime;
             GameCameraSetModeScripted(0, player, player, behind);
@@ -3274,14 +3245,14 @@ void CAMERAObjDispatch(SysMsg *msg) {
         }
         break;
     }
-    case GAMECAM_MSG_STOP:
+    case MSG_UNTRIGGER:
         gobj->healthInfo->health = 0;
         break;
-    case GAMECAM_MSG_INIT:
+    case MSG_INIT:
         if (GOBJ_TYPE(gobj->id) == GOBJ_TYPE_CAMERA || GOBJ_TYPE(gobj->id) == GOBJ_TYPE_CAMERA_TARGET) {
-            gobj->npcState = 0;
+            gobj->kind = GOBJ_KIND_GENERIC;
             gobj->healthInfo->health = 10;
-            gobj->flags23 |= 2;
+            gobj->flags23 |= GOBJ_FLAG23_DISABLED;
             gobj->anim = EGSMemMalloc(0x1C);
             gobj->anim->model = NULL;
             EGSFrameCreate(&gobj->anim->frame);
@@ -3294,20 +3265,20 @@ void CAMERAObjDispatch(SysMsg *msg) {
 }
 
 /* An object's facing direction (frame column 2), y up. */
-static inline void iGobjFacing(Gobj *obj, VECTOR32 *out) {
-    out->vx = obj->anim->frame->m[0][2];
-    out->vy = obj->anim->frame->m[1][2];
-    out->vz = obj->anim->frame->m[2][2];
+static inline void iGobjFacing(Gobj *obj, VECTOR *out) {
+    out->vx = obj->anim->frame->matrix.m[0][2];
+    out->vy = obj->anim->frame->matrix.m[1][2];
+    out->vz = obj->anim->frame->matrix.m[2][2];
     out->vy = -out->vy;
 }
 
 /* Player death animation callback: picks a death camera view and plays a quip. */
 void GameCamDeathViewCASAnimCB(s16 id, u32 anim) {
-    VECTOR32 pos;
-    VECTOR32 dir;
-    VECTOR32 eye;
-    VECTOR32 look;
-    VECTOR32 side;
+    VECTOR pos;
+    VECTOR dir;
+    VECTOR eye;
+    VECTOR look;
+    VECTOR side;
     Gobj *gobj = gameObjectsInfo[id].runtime;
     s32 script;
     u8 cut;
@@ -3316,7 +3287,7 @@ void GameCamDeathViewCASAnimCB(s16 id, u32 anim) {
         return;
     }
     GameSysSetLetterBoxMode(1);
-    pos = gobj->move->pos;
+    pos = gobj->move->translation.cur.pos;
     iGobjFacing(gobj, &dir);
     if (anim == 0x11 && (rand() & 1)) {
         dir.vx = -dir.vx;
@@ -3485,7 +3456,7 @@ void iScrimRemoveVRAMScroll(void) {
     EGSCamera *display;
     s32 i;
 
-    CameraGetDisplay(CAM, &display);
+    CameraGetDisplay(gCamera, &display);
     for (i = 0; i < GAMECAM_PMI_COUNT; i++) {
         EGSDisplayDeletePoly(display, &mPMI[i]);
     }
@@ -3518,20 +3489,20 @@ void GameCameraSetScrimScrollRate(s32 rate) {
 
 /* Keeps the scrim just in front of the camera and runs its VRAM scroll. */
 void GameCameraScrimUpdate(void) {
-    VECTOR32 pos;
-    VECTOR32 dir;
+    VECTOR pos;
+    VECTOR dir;
     EGSCamera *display;
     s32 i;
     s32 rate;
 
     if ((u8)(mGameCam.scrimOn + 1) >= 2) {
-        pos.vx = CAM->display->frame->pos.vx;
-        pos.vy = CAM->display->frame->pos.vy;
-        pos.vz = CAM->display->frame->pos.vz;
+        pos.vx = gCamera->display->frame->matrix.t[0];
+        pos.vy = gCamera->display->frame->matrix.t[1];
+        pos.vz = gCamera->display->frame->matrix.t[2];
         pos.vy = -pos.vy;
-        dir.vx = CAM->display->frame->m[0][2];
-        dir.vy = CAM->display->frame->m[1][2];
-        dir.vz = CAM->display->frame->m[2][2];
+        dir.vx = gCamera->display->frame->matrix.m[0][2];
+        dir.vy = gCamera->display->frame->matrix.m[1][2];
+        dir.vz = gCamera->display->frame->matrix.m[2][2];
         dir.vy = -dir.vy;
         dir.vx = EGSMathFIXMul(dir.vx, 32);
         dir.vy = EGSMathFIXMul(dir.vy, 32);
@@ -3542,7 +3513,7 @@ void GameCameraScrimUpdate(void) {
         EGSFrameSetPosition(mGameCam.scrimAnim->frame, 0, &pos);
     }
     if (mGameCam.scrimRate != 0) {
-        CameraGetDisplay(CAM, &display);
+        CameraGetDisplay(gCamera, &display);
         rate = mGameCam.scrimRate;
         if ((u32)gExeTick % (u32)(rate < 0 ? -rate : rate) == 0 && rate < 0) {
             for (i = 0; i < GAMECAM_PMI_COUNT; i++) {
@@ -3557,6 +3528,5 @@ void GameCameraScrimUpdate(void) {
         }
     }
 }
-
 
 INCLUDE_RODATA("asm/main/nonmatchings/gamecam", jtbl_GameCameraApplyMode);

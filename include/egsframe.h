@@ -4,9 +4,8 @@
 #include "egsmath.h"
 
 /*
- * Full layout of an EGS frame (0x24 bytes, EGSMemMalloc'd).
- * NOTE: gobj.h has a partial `struct EGSFrame` (pos at 0x14 == matrix.t);
- * don't include both headers in one TU.
+ * An EGS frame (0x24 bytes, EGSMemMalloc'd): a world matrix, optionally in a hierarchy.
+ * Column 2 of the rotation is the facing direction; y grows downwards.
  */
 struct EGSFrameNode;
 

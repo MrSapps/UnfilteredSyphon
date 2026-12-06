@@ -3,17 +3,6 @@
 
 #include "common.h"
 
-/* libgs GsIMAGE (GsGetTimInfo) */
-typedef struct GsIMAGE {
-    /* 0x00 */ u32 pmode;
-    /* 0x04 */ s16 px, py;
-    /* 0x08 */ u16 pw, ph;
-    /* 0x0C */ u32 *pixel;
-    /* 0x10 */ s16 cx, cy;
-    /* 0x14 */ u16 cw, ch;
-    /* 0x18 */ u32 *clut;
-} GsIMAGE;
-
 /* libgs GsSPRITE plus one extra word */
 typedef struct EGSSprite {
     /* 0x00 */ u32 attribute;

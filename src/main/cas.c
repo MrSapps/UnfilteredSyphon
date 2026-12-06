@@ -1,12 +1,16 @@
 #include "common.h"
+#include "npc.h"
+#include "onevector.h"
 #include "system.h"
 #include "gameobj.h"
 #include "gobj.h"
 #include "level.h"
 #include "cas.h"
+#include "egsdisp.h"
+#include "camera.h"
+#include "gamecam.h"
 
 /* cas.c's data, defined in original order (docs/data_migration.md). */
-static const s32 D_80010F50[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 /* .sdata */
 static EGSListNode *mCASPendingList = NULL; /* gobjs with pending CAS requests */
@@ -74,7 +78,6 @@ typedef struct CASAnimSet {
 
 #define CAS_NUM_ANIM_SETS 99
 
-
 typedef struct CASRule {
     /* 0x00 */ u32 stateMask; /* 0: any; else bit per request state */
     /* 0x04 */ u8 unk04[4];
@@ -123,22 +126,12 @@ typedef struct CASAction {
     /* 0x1C */ CASEvent *events;
 } CASAction; /* size 0x20 */
 
-
 static void iCASRunRequests();
 static void iCASChangeAction();
 static u8 iCASSequenceAllowed();
 static u8 iCASRuleAllows();
 static void iCASStartAnimSet();
 static void iCASAnimEventHandler();
-extern void **gCamera;
-
-/* View of a camera handle */
-typedef struct CASCamera {
-    /* 0x00 */ u8 unk00[0x14];
-    /* 0x14 */ s32 index; /* slot in each gobj's per-camera display table */
-} CASCamera;
-
-
 
 void SYSCasInit(void) {
     mCASFrameRequests.items = NULL;
@@ -476,7 +469,6 @@ count:
     }
 }
 
-
 void CASReset(s32 id) {
     GameObjectRuntime *rt;
     CASState *cas;
@@ -497,7 +489,6 @@ void CASReset(s32 id) {
     rt->cas->flags = 0;
     rt->cas->flags2 = 0;
 }
-
 
 /* Per-frame hip offset of an animation. */
 typedef struct CASHipMotion {
@@ -682,7 +673,7 @@ static void iCASStartAnimSet(GameObjectRuntime *rt, CASAnimSet *set, u8 *req, s3
             queue->slots.numDeferred++;
         }
     } else if (table != NULL && iCASSequenceAllowed(rt, set, r, sub)
-               && (((void **)rt->anim)[((CASCamera *)*gCamera)->index] != NULL || rt->id == gPlayerOffset)) {
+               && (((void **)rt->anim)[gCamera->display->id] != NULL || rt->id == gPlayerOffset)) {
         layer = 0;
         do {
             mask = 0;

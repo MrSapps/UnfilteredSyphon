@@ -33,10 +33,6 @@
 #define PAD_DOWN 14
 #define PAD_LEFT 15
 
-typedef struct PadAxis {
-    s32 vx, vy, vz, pad;
-} PadAxis;
-
 /* Per-controller pad state, decoded from the PadInitDirect buffers. */
 typedef struct Controller {
     /* 0x00 */ u8 status;  /* PAD_STATUS_NONE when unplugged */
@@ -49,7 +45,7 @@ typedef struct Controller {
     /* 0x08 */ u8 lx;
     /* 0x09 */ u8 ly;
     /* 0x0A */ u8 unk0A[2];
-    /* 0x0C */ PadAxis axis[3]; /* d-pad, left stick, right stick (-0x7F..0x7F) */
+    /* 0x0C */ VECTOR axis[3]; /* d-pad, left stick, right stick (-0x7F..0x7F) */
 } Controller; /* size 0x3C */
 
 #define BUTTON_BITS(c) ((u8 *)&(c)->buttons)

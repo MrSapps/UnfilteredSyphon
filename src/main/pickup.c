@@ -1,4 +1,5 @@
 #include "common.h"
+#include "onevector.h"
 #include "system.h"
 #include "level.h"
 #include "gameobj.h"
@@ -35,7 +36,7 @@ typedef struct PickupPending {
 #define PICKUP_TAKEN_MSG_COUNT 27 /* one per weapon/item id, 0x1A is the flak jacket */
 
 /* .data */
-static VECTOR32 mDoorPanelZeroVelocity = { 0, 0, 0, 0 };
+static VECTOR mDoorPanelZeroVelocity = { 0, 0, 0, 0 };
 
 /* .sdata */
 static char mEmptyUseString[1] = "";
@@ -78,15 +79,15 @@ void EGSDisplayRemoveDamage(Gobj *obj);
 void EGSAnimShowDetailDef(GameObjectAnim *anim);
 u16 TextAddMarker(u16 objId, char *str, s32 arg2, s32 arg3);
 void DamageKillAllPeople(s32 by, s32 type);
-void ParticleSmoke(s32 arg0, VECTOR32 *pos, void *dir, s32 arg3, s32 arg4);
+void ParticleSmoke(s32 arg0, VECTOR *pos, void *dir, s32 arg3, s32 arg4);
 
 Gobj *ObjectMatchToRefID(s16 id, s32 type);
 void PlayerUseCAS();
 Gobj *iObjectFindNearbyLight(Gobj *obj, s32 type);
 
 void iPickupObjectTakenMsg(char *msg, s32 idx);
-void MatrixNormal_0(GOBJ_MATRIX *in, GOBJ_MATRIX *out);
-void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR32 *pos);
+void MatrixNormal_0(MATRIX *in, MATRIX *out);
+void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR *pos);
 s32 LevelDoEOL(u8 force);
 void iElevatorUpdate(Gobj *door, s32 type);
 void CobjAddBulletCollisionBoxGobj(Gobj *obj, s32 arg1, s32 arg2, s32 arg3);
@@ -100,13 +101,13 @@ void DOORObjInit(Gobj *obj, s32 type); /* init.ovl */
 void iDoorUpdate(Gobj *door, s32 type);
 void PickUpInventory(s16 objId);
 s32 IsWideDoor(Gobj *obj);
-void EGSFrameRotateLocalYXZ(EGSFrame *frame, VECTOR32 *rot);
+void EGSFrameRotateLocalYXZ(EGSFrame *frame, VECTOR *rot);
 void MovementRemoveGobj(Gobj *obj);
 void iDoorPlayOpenSound(Gobj *obj);
 void iDoorUpdateOpenerSide(Gobj *obj, s32 openerId);
 void MovementAddGobj(Gobj *obj);
 void PathSetPositionToPoint(Gobj *obj, s32 point);
-void EGSFrameSetRotationYXZ(EGSFrame *frame, s32 arg1, VECTOR32 *rot);
+void EGSFrameSetRotationYXZ(EGSFrame *frame, s32 arg1, VECTOR *rot);
 void ELEVATORObjInit(Gobj *obj, s32 type); /* init.ovl */
 u8 PathObjectIsAtClosestPoint(Gobj *obj, Gobj *other, s32 arg2, s32 arg3, s32 arg4);
 void BunkerMissileAction(Gobj *obj); /* baseext.ovl */
@@ -117,8 +118,8 @@ s32 PathGetNumPoints(Gobj *obj);
 u8 PathObjectIsAtPoint(Gobj *obj, s32 point);
 void AUTOPICKUPObjInit(Gobj *obj); /* init.ovl */
 Gobj *ObjectMatchToRefIDByCatID(s16 id, s32 cat);
-void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR32 *a, VECTOR32 *b, s32 *dist);
-void EGSFrameSetOrientation(EGSFrame *frame, s32 arg1, VECTOR32 *dir, s32 arg3);
+void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
+void EGSFrameSetOrientation(EGSFrame *frame, s32 arg1, VECTOR *dir, s32 arg3);
 void iKeyRestore(Gobj *obj);
 
 typedef struct SVECTOR16 {
@@ -138,9 +139,8 @@ void iSwitchReactivate(Gobj *obj);
 u8 PathHandleEx(Gobj *gobj, s32 scale, s32 orient, u8 pingPong, s16 first, s16 last, u8 *reachedEnd);
 void SysSetSongVolPan(s32 arg0, s32 song, Gobj *obj, s32 vol, s32 pan);
 
-extern VECTOR32 gObjPathScaleVector;
+extern VECTOR gObjPathScaleVector;
 u8 WeaponHasMaxAmmo(s32 weapon);
-
 
 extern s32 gExploDir;
 
@@ -149,8 +149,7 @@ void PickupAddUseMsg(s16 objId, s16 msgId);
 /* flags1 bits 0-6: countdown timer */
 #define GOBJ_TIMER(obj) ((obj)->flags1 & 0x7F)
 #define GOBJ_SET_TIMER(obj, t) ((obj)->flags1 = ((obj)->flags1 & 0x80) | ((t) & 0x7F))
-#define GOBJ_WORD20(obj) (*(u32 *)&(obj)->unk20)
-#define INFO_WORD24(info) (*(u32 *)&(info)->flags24)
+#define GOBJ_WORD20(obj) (*(u32 *)&(obj)->flags20)
 #define INFO_PICKUP(info) (*(u8 *)&(info)->flags24) /* bit 7: armor, bits 0-5: weapon id */
 
 void PickupInitData(void) {
@@ -187,7 +186,6 @@ void PickupInitData(void) {
     UseSetLevSpecObjCallback(NULL);
     UseSetSwitchCallback(NULL);
 }
-
 
 void SetNextTickAllowMsgLongText(u32 tick) {
     if (gNextTickAllowMsgLongText < tick) {
@@ -278,12 +276,12 @@ void PickupAddUseMsg(s16 objId, s16 msgId) {
         mUseMsgs[mUseMsgCount].msgId = msgId;
         obj = gameObjectsInfo[objId].runtime;
         type = GOBJ_TYPE(objId);
-        state = obj->npcState;
+        state = obj->kind;
         if (state != 0xB) {
             if ((state != 0xD || (*(u32 *)obj & 0xA) != 0xA) &&
                 (gPlayerFlashlight ||
                  (type != 0x78 && type != 0x57 && type != 0x79 && type != 0x7A && type != 0x7B && type != 0x7C))) {
-                if (state != 9 || !(obj->flags0 & 0x10)) {
+                if (state != 9 || !(obj->flags0 & GOBJ_FLAG0_LOCKED)) {
                     if (mUseStringCallback != NULL) {
                         str = mUseStringCallback(objId, msgId, obj);
                     }
@@ -348,14 +346,14 @@ u8 PickupGetData(Gobj *obj) {
     u8 data = INFO_PICKUP(&gameObjectsInfo[obj->id]);
 
     if (data == 0) {
-        s32 kind = INFO_WORD24(&gameObjectsInfo[obj->id]) & 0x3000;
+        s32 kind = GOBJ_INFO_WORD(&gameObjectsInfo[obj->id]) & GOBJ_INFO_WEAPON_KIND;
         if (kind != 0x1000) {
             data = (kind == 0x2000) ? 0x14 : 0;
         } else {
             data = 0x13;
         }
     }
-    if (obj->id == gPlayerOffset || (INFO_WORD24(&gameObjectsInfo[obj->id]) & 0x4000)) {
+    if (obj->id == gPlayerOffset || (GOBJ_INFO_WORD(&gameObjectsInfo[obj->id]) & GOBJ_INFO_FLAK_JACKET)) {
         data |= 0x80;
     }
     return data;
@@ -382,8 +380,8 @@ void PickupObjectAddUseMsgs(Gobj *obj, u8 data) {
     }
     if (weapon) {
         PickupAddUseMsg(obj->id, gWeaponInfo[weapon].nameMsg);
-        if (weapon != 0x13 && weapon != 0x14 && weapon != 0x10) {
-            amount = gWeaponInfo[weapon].clipSize * ((gWeaponInfo[weapon].flags & 7) + 1);
+        if (weapon != WEAPON_GRENADE && weapon != WEAPON_GAS_GRENADE && weapon != WEAPON_M79) {
+            amount = gWeaponInfo[weapon].clipSize * (gWeaponInfo[weapon].spareClips + 1);
         } else {
             amount = gWeaponInfo[weapon].startAmmo;
         }
@@ -426,10 +424,10 @@ void UseObject(s16 objId) {
 void PickUpInventory(s16 objId) {
     Gobj *obj = gameObjectsInfo[objId].runtime;
 
-    if (!(obj->flags0 & 0x20)) {
-        obj->flags0 |= 0x20;
+    if (!(obj->flags0 & GOBJ_FLAG0_USED)) {
+        obj->flags0 |= GOBJ_FLAG0_USED;
         UseObject(objId);
-        if (LevelGameObjectHasModel(obj->id) && (obj->anim->unk00[0xA] & 8) && obj->npcState == 0xB) {
+        if (LevelGameObjectHasModel(obj->id) && (obj->anim->unk00[0xA] & 8) && obj->kind == GOBJ_KIND_PICKUP) {
             EGSDisplayRemoveDamage(obj);
             EGSAnimShowDetailDef(obj->anim);
         }
@@ -467,23 +465,6 @@ void iPickupObjectTakenMsg(char *msg, s32 idx) {
     }
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 s32 PickupObjectIsNotMaxed(s32 objId) {
     char flakMsg[0x40];
     char ammoMsg[0x40];
@@ -498,7 +479,7 @@ s32 PickupObjectIsNotMaxed(s32 objId) {
     }
     PickupSetDataIDs(obj->flags1, &armor, &weapon);
     ammoType = 1;
-    if (weapon != 2) {
+    if (weapon != WEAPON_GLOCK17) {
         ammoType = weapon;
     }
     if (ammoType != 0 && WeaponHasMaxAmmo(ammoType)) {
@@ -514,8 +495,6 @@ s32 PickupObjectIsNotMaxed(s32 objId) {
     }
     return notMaxed;
 }
-
-static const s32 D_80012DE0[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 /* Bit n of a bit array that may start at any byte. */
 static inline u32 PickupBitTest(void *base, s32 n) {
@@ -536,7 +515,7 @@ static inline u32 PickupBitTest(void *base, s32 n) {
 /* logic complete; loop induction variables and the manual/auto test layout differ (369 vs 388 insns) */
 /* Take the pickups the player is standing on (auto = from walking over them, else on "use"). */
 u8 PickupObjectTake(u8 manual) {
-    VECTOR32 pos;
+    VECTOR pos;
     char flakMsg[0x40];
     char takenMsg[0x40];
     u8 took;
@@ -564,23 +543,23 @@ u8 PickupObjectTake(u8 manual) {
         p = &mPickupPending[i];
         do {
             if (!manual ? !mPickupPending[i].showMsg
-                        : (p->objId == -1 || !(gameObjectsInfo[p->objId].runtime->flags0 & 0x20))) {
+                        : (p->objId == -1 || !(gameObjectsInfo[p->objId].runtime->flags0 & GOBJ_FLAG0_USED))) {
                 armorTaken = 0;
                 took = 0;
                 type = p->objId != -1 ? GOBJ_TYPE(p->objId) : -1;
                 consumed = 0;
-                if (type == -1 || gameObjectsInfo[p->objId].runtime->npcState == 2 || type == 0x63) {
+                if (type == -1 || gameObjectsInfo[p->objId].runtime->kind == GOBJ_KIND_NPC || type == 0x63) {
                     consumed = 1;
                 }
                 wpn = mPickupPending[i].weapon;
-                weapon = 1;
+                weapon = WEAPON_GLOCK_SILENCED;
                 if (wpn != 2) {
                     weapon = wpn;
                 }
                 if (weapon != 0) {
                     if (PickupBitTest(gWeaponsAvailable, weapon)) {
-                        notGrenade = weapon != 0x13 && weapon != 0x14;
-                        notPistol = weapon != 6 && weapon != 7;
+                        notGrenade = weapon != WEAPON_GRENADE && weapon != WEAPON_GAS_GRENADE;
+                        notPistol = weapon != WEAPON_SHOTGUN_BENELLI && weapon != WEAPON_SHOTGUN_ITHACA;
                         added = WeaponAddAmmo(weapon, mPickupPending[i].amount);
                         if (added != 0) {
                             StringTakeAmmoMsg(takenMsg, added, gWeaponInfo[wpn].nameMsg, notGrenade,
@@ -593,7 +572,7 @@ u8 PickupObjectTake(u8 manual) {
                         took = 1;
                         WeaponAdd(weapon, mPickupPending[i].amount);
                         StringTakeObjectMsg(takenMsg, mPickupPending[i].amount, gWeaponInfo[wpn].nameMsg);
-                        if (weapon == 0x12) {
+                        if (weapon == WEAPON_VIRAL_SCANNER) {
                             SysPlayXA(0xA3, 0, 1);
                         }
                     }
@@ -633,7 +612,7 @@ u8 PickupObjectTake(u8 manual) {
                         StringTakeObjectMsg(msg, 1, 0x19);
                         WeaponAdd(0x17, 0);
                         if (key != -1) {
-                            SysPostMessage(0x1B, 5, mPickupPending[i].objId, key, 0, 0, 0, 0);
+                            SysPostMessage(MSG_UNLOCK, 5, mPickupPending[i].objId, key, 0, 0, 0, 0);
                         }
                         TextStatusMessage(msg, 0);
                         break;
@@ -653,9 +632,9 @@ u8 PickupObjectTake(u8 manual) {
         } while (--i >= 0);
     }
     if (any) {
-        pos.vx = gObjPlayer->anim->frame->pos.vx;
-        pos.vy = gObjPlayer->anim->frame->pos.vy;
-        pos.vz = gObjPlayer->anim->frame->pos.vz;
+        pos.vx = gObjPlayer->anim->frame->matrix.t[0];
+        pos.vy = gObjPlayer->anim->frame->matrix.t[1];
+        pos.vz = gObjPlayer->anim->frame->matrix.t[2];
         pos.vy = -pos.vy;
         SysPlaySong(1, 0x14, 0, (s32)&pos);
     }
@@ -667,7 +646,6 @@ void *PickupSetKeyCallback(void (*cb)()) {
     mKeyCallback = cb;
     return old;
 }
-
 
 s32 UseKey(void) {
     s32 i;
@@ -683,7 +661,7 @@ s32 UseKey(void) {
 }
 
 void KeyDroppedByNPC(Gobj *npc) {
-    VECTOR32 pos;
+    VECTOR pos;
     Gobj *key;
     GameObjectInfo *info;
     s32 ref = gameObjectsInfo[npc->id].refId;
@@ -691,22 +669,22 @@ void KeyDroppedByNPC(Gobj *npc) {
     if (ref != -1) {
         key = ObjectMatchToRefID(ref, 0x63);
         if (key->id != npc->id && !(*(u32 *)key & 0x22)) {
-            key->flags0 |= 2;
-            gameObjectsInfo[key->id].matrix = *(GOBJ_MATRIX *)npc->anim->frames[2];
+            key->flags0 |= GOBJ_FLAG0_ON;
+            gameObjectsInfo[key->id].matrix = *(MATRIX *)npc->anim->frames[2];
             info = &gameObjectsInfo[key->id];
             info->matrix.m[0][0] = 0;
             info->matrix.m[2][0] = 0;
             info->matrix.m[1][1] = 0;
             info->matrix.m[1][2] = 0;
             MatrixNormal_0(&info->matrix, &info->matrix);
-            info->matrix.t[1] = -(npc->move->unk12C + 0x28);
+            info->matrix.t[1] = -(npc->move->height + 0x28);
             key->anim->frame = (EGSFrame *)&info->matrix;
             pos.vx = info->matrix.t[0];
             pos.vy = -info->matrix.t[1];
             pos.vz = info->matrix.t[2];
             EGSFrameSetPosition(key->anim->frame, 0, &pos);
             key->anim->unk00[8] &= ~8;
-            SysPostMessage(6, 5, key->id, key->id, 0, 0, 0, 0);
+            SysPostMessage(MSG_ACTIVATE, 5, key->id, key->id, 0, 0, 0, 0);
         }
     }
 }
@@ -717,11 +695,11 @@ void iKeyRestore(Gobj *obj) {
 
     key = obj;
     infos = gameObjectsInfo;
-    if (infos[infos[key->id].refId].runtime->flags0 & 0x10) {
-        key->flags0 &= ~0x20;
+    if (infos[infos[key->id].refId].runtime->flags0 & GOBJ_FLAG0_LOCKED) {
+        key->flags0 &= ~GOBJ_FLAG0_USED;
         return;
     }
-    key->flags0 |= 0x20;
+    key->flags0 |= GOBJ_FLAG0_USED;
     gLevelKeycardsTaken++;
 }
 
@@ -729,14 +707,14 @@ void UseBeaconUpdate(Gobj *obj) {
     Gobj *light = iObjectFindNearbyLight(obj, 0x6F);
 
     if (light != NULL) {
-        if (!(GOBJ_WORD20(obj) & 0x0A000000) && (obj->flags0 & 0x20)) {
+        if (!(GOBJ_WORD20(obj) & 0x0A000000) && (obj->flags0 & GOBJ_FLAG0_USED)) {
             light->flags0 |= 0xA;
             light->healthInfo->health = light->healthInfo->armor;
-            light->flags23 &= ~2;
+            light->flags23 &= ~GOBJ_FLAG23_DISABLED;
         } else {
             light->flags0 &= ~0xA;
             light->healthInfo->health = -1;
-            light->flags23 |= 2;
+            light->flags23 |= GOBJ_FLAG23_DISABLED;
         }
     }
 }
@@ -773,11 +751,11 @@ void ObjectBombDeath(s32 reason, s32 xa, s32 secondary, s32 id) {
 }
 
 void ObjectDetonateBomb(Gobj *obj) {
-    VECTOR32 pos;
+    VECTOR pos;
 
-    pos.vx = obj->anim->frame->pos.vx;
-    pos.vy = obj->anim->frame->pos.vy;
-    pos.vz = obj->anim->frame->pos.vz;
+    pos.vx = obj->anim->frame->matrix.t[0];
+    pos.vy = obj->anim->frame->matrix.t[1];
+    pos.vz = obj->anim->frame->matrix.t[2];
     pos.vy = -pos.vy;
     ParticleSmoke(-1, &pos, &gExploDir, 0x1000, 1);
     InterfaceDeleteBomb();
@@ -802,8 +780,6 @@ void *UseSetComputerCallback(void (*cb)()) {
     return old;
 }
 
-
-
 s32 IsWideDoor(Gobj *obj) {
     s32 *box = (s32 *)obj->anim->model;
     s32 wide = 0;
@@ -816,44 +792,44 @@ s32 IsWideDoor(Gobj *obj) {
 
 /* Door: set flags0 bit 1 when the player (or the opening NPC) is behind it. */
 void iDoorUpdateOpenerSide(Gobj *obj, s32 openerId) {
-    VECTOR32 dir;
-    VECTOR32 pos;
-    VECTOR32 opener;
+    VECTOR dir;
+    VECTOR pos;
+    VECTOR opener;
     EGSFrame *frame = obj->anim->frame;
     Gobj *who;
 
-    dir.vx = frame->m[0][2];
-    dir.vy = frame->m[1][2];
-    dir.vz = frame->m[2][2];
+    dir.vx = frame->matrix.m[0][2];
+    dir.vy = frame->matrix.m[1][2];
+    dir.vz = frame->matrix.m[2][2];
     dir.vy = -dir.vy;
-    pos.vx = frame->pos.vx;
-    pos.vy = frame->pos.vy;
-    pos.vz = frame->pos.vz;
+    pos.vx = frame->matrix.t[0];
+    pos.vy = frame->matrix.t[1];
+    pos.vz = frame->matrix.t[2];
     pos.vy = -pos.vy;
     who = gameObjectsInfo[openerId].runtime;
-    if (who->npcState != 1 && who->npcState != 2) {
+    if (who->kind != GOBJ_KIND_PLAYER && who->kind != GOBJ_KIND_NPC) {
         who = gObjPlayer;
     }
-    opener = who->move->pos;
+    opener = who->move->translation.cur.pos;
     if ((opener.vx - pos.vx) * dir.vx + (opener.vz - pos.vz) * dir.vz > 0) {
-        obj->flags0 &= ~2;
+        obj->flags0 &= ~GOBJ_FLAG0_ON;
     } else {
-        obj->flags0 |= 2;
+        obj->flags0 |= GOBJ_FLAG0_ON;
     }
 }
 
 void iDoorPlayOpenSound(Gobj *obj) {
-    VECTOR32 pos;
+    VECTOR pos;
     s32 type = GOBJ_TYPE(obj->id);
 
-    pos.vx = obj->anim->frame->pos.vx;
-    pos.vy = obj->anim->frame->pos.vy;
-    pos.vz = obj->anim->frame->pos.vz;
+    pos.vx = obj->anim->frame->matrix.t[0];
+    pos.vy = obj->anim->frame->matrix.t[1];
+    pos.vz = obj->anim->frame->matrix.t[2];
     pos.vy = -pos.vy;
     if (type != 7 && type != 0x3B) {
         if (!(obj->flags1 & 0x80)) {
             SysPlaySong(0, 0x1E, 0, (s32)&pos);
-            if (obj->flags0 & 0x40) {
+            if (obj->flags0 & GOBJ_FLAG0_ACTIVE) {
                 SysPlaySong(0, 0x15, (s32)obj, 0);
             }
         } else {
@@ -895,7 +871,7 @@ start:
                 return 0;
             }
             rt = gameObjectsInfo[(s16)ref].runtime;
-            if (rt == NULL || rt->npcState != obj->npcState) {
+            if (rt == NULL || rt->kind != obj->kind) {
                 return 0;
             }
         }
@@ -905,15 +881,15 @@ start:
 
 /* Door opens: the position computed here is never used. */
 void iElevatorStart(Gobj *obj, s32 type) {
-    VECTOR32 pos;
+    VECTOR pos;
 
-    pos.vx = obj->anim->frame->pos.vx;
-    pos.vy = obj->anim->frame->pos.vy;
-    pos.vz = obj->anim->frame->pos.vz;
+    pos.vx = obj->anim->frame->matrix.t[0];
+    pos.vy = obj->anim->frame->matrix.t[1];
+    pos.vz = obj->anim->frame->matrix.t[2];
     pos.vy = -pos.vy;
     SysPlaySong(0, 0x15, (s32)obj, 0);
     SysPlaySong(0, 0x11, (s32)obj, 0);
-    obj->flags0 |= 8;
+    obj->flags0 |= GOBJ_FLAG0_MOVING;
     iElevatorUpdate(obj, type);
 }
 
@@ -933,7 +909,7 @@ s32 UseLevelSpecificObject(void) {
             data = c;
         }
         if (b == 0) {
-            s32 kind = INFO_WORD24(info) & 0x3000;
+            s32 kind = GOBJ_INFO_WORD(info) & GOBJ_INFO_WEAPON_KIND;
             if (kind != 0x1000) {
                 data = (kind == 0x2000) ? 0x14 : 0;
             } else {
@@ -967,18 +943,13 @@ void *UseSetSwitchCallback(void (*cb)()) {
     return old;
 }
 
-
-
 void iSwitchReactivate(Gobj *obj) {
-    if (obj != NULL && (obj->flags0 & 0x40)) {
-        obj->flags0 &= ~0x20;
+    if (obj != NULL && (obj->flags0 & GOBJ_FLAG0_ACTIVE)) {
+        obj->flags0 &= ~GOBJ_FLAG0_USED;
         PickupAddUseMsg(obj->id, 4);
-        SysPostMessage(0x14, 3, obj->id, gPlayerOffset, 0, 0, 0, 0);
+        SysPostMessage(MSG_TOGGLE, 3, obj->id, gPlayerOffset, 0, 0, 0, 0);
     }
 }
-
-
-
 
 void AUTOPICKUPObjDispatch(SysMsg *msg) {
     Gobj *key = gameObjectsInfo[msg->to].runtime;
@@ -986,20 +957,20 @@ void AUTOPICKUPObjDispatch(SysMsg *msg) {
     Gobj *npc;
 
     switch (msg->id) {
-    case 10: {
-        VECTOR32 playerPos;
-        VECTOR32 keyPos;
+    case MSG_UPDATE: {
+        VECTOR playerPos;
+        VECTOR keyPos;
         s32 dist;
 
         if ((*(u32 *)key & 0x62) == 0x42) {
-            playerPos = gObjPlayer->move->pos;
-            keyPos.vx = key->anim->frame->pos.vx;
-            keyPos.vy = key->anim->frame->pos.vy;
-            keyPos.vz = key->anim->frame->pos.vz;
+            playerPos = gObjPlayer->move->translation.cur.pos;
+            keyPos.vx = key->anim->frame->matrix.t[0];
+            keyPos.vy = key->anim->frame->matrix.t[1];
+            keyPos.vz = key->anim->frame->matrix.t[2];
             keyPos.vy = -keyPos.vy;
             EGSGeometry_GetFuzzyDistancePoint2Point(&playerPos, &keyPos, &dist);
             if (dist <= 0xC0) {
-                key->flags0 = (key->flags0 & ~2) | 0x20;
+                key->flags0 = (key->flags0 & ~GOBJ_FLAG0_ON) | 0x20;
                 key->anim->unk00[8] |= 8;
                 PickupObjectSet(key->id, 2, 0, 0, 0);
                 PickupObjectTake(0);
@@ -1008,15 +979,15 @@ void AUTOPICKUPObjDispatch(SysMsg *msg) {
                     mKeyCallback(key->id);
                 }
             } else {
-                SysPostMessage(0xA, 4, key->id, key->id, 0, 0, 0, 0);
+                SysPostMessage(MSG_UPDATE, 4, key->id, key->id, 0, 0, 0, 0);
             }
         }
         break;
     }
-    case 41: {
+    case MSG_SAVE_STATE: {
         SVECTOR16 saved;
-        VECTOR32 pos;
-        VECTOR32 up;
+        VECTOR pos;
+        VECTOR up;
 
         ref = gameObjectsInfo[key->id].refId;
         if (ref != -1) {
@@ -1026,9 +997,9 @@ void AUTOPICKUPObjDispatch(SysMsg *msg) {
             }
         }
         if ((*(u32 *)key & 0x22) == 2) {
-            pos.vx = key->anim->frame->pos.vx;
-            pos.vy = key->anim->frame->pos.vy;
-            pos.vz = key->anim->frame->pos.vz;
+            pos.vx = key->anim->frame->matrix.t[0];
+            pos.vy = key->anim->frame->matrix.t[1];
+            pos.vz = key->anim->frame->matrix.t[2];
             pos.vy = -pos.vy;
             saved.vx = pos.vx;
             saved.vy = pos.vy;
@@ -1046,7 +1017,7 @@ void AUTOPICKUPObjDispatch(SysMsg *msg) {
         saved.vy = ((s16 *)msg->data[0])[1];
         saved.vz = *(s16 *)msg->data[1];
         if (saved.vx == 0x7FFF && saved.vy == saved.vx && saved.vz == saved.vy) {
-            key->flags0 &= ~2;
+            key->flags0 &= ~GOBJ_FLAG0_ON;
             if (gameObjectsInfo[key->id].refId != -1) {
                 SysExeTickQueueTimer(iKeyRestore, 1, key);
             }
@@ -1064,85 +1035,85 @@ void AUTOPICKUPObjDispatch(SysMsg *msg) {
         key->flags0 = (key->flags0 | 2) & ~0x20;
         key->anim->unk00[8] &= ~8;
     }
-    case 6:
-        key->flags0 |= 0x40;
+    case MSG_ACTIVATE:
+        key->flags0 |= GOBJ_FLAG0_ACTIVE;
         if ((*(u32 *)key & 0x22) == 2) {
-            SysPostMessage(0xA, 4, key->id, key->id, 0, 0, 0, 0);
+            SysPostMessage(MSG_UPDATE, 4, key->id, key->id, 0, 0, 0, 0);
         }
         break;
-    case 5:
-        key->flags0 &= ~0x40;
+    case MSG_DEACTIVATE:
+        key->flags0 &= ~GOBJ_FLAG0_ACTIVE;
         break;
-    case 2:
+    case MSG_INIT:
         AUTOPICKUPObjInit(key);
         break;
     }
 }
 
 void BOMBObjDispatch(SysMsg *msg) {
-    VECTOR32 pos;
+    VECTOR pos;
     Gobj *bomb = gameObjectsInfo[msg->to].runtime;
     u8 byPlayer;
     u8 usable;
 
     switch (msg->id) {
-    case 6:
+    case MSG_ACTIVATE:
         CobjAddBulletCollisionBoxGobj(bomb, 1, 0, 0);
         CobjAddCollisionBoxGobj(bomb, 1, 0, 1, 0);
         if (!(bomb->flags1 & 0x80) && bomb->healthInfo->health > 0) {
             InterfaceAddBomb(bomb->id);
         }
         break;
-    case 5:
+    case MSG_DEACTIVATE:
         CobjRemoveBulletCollisionBoxGobj(bomb);
         CobjRemoveCollisionBoxGobj(bomb);
         if (!(bomb->flags1 & 0x80) && bomb->healthInfo->health > 0) {
             InterfaceDeleteBomb();
         }
         break;
-    case 13:
+    case MSG_DAMAGED:
         if (!(bomb->flags1 & 0x80) && bomb->healthInfo->health <= 0) {
             ObjectDetonateBomb(bomb);
         }
         break;
-    case 18:
-        if (!(bomb->flags0 & 0x20) && bomb->healthInfo->health > 0) {
+    case MSG_TRIGGER:
+        if (!(bomb->flags0 & GOBJ_FLAG0_USED) && bomb->healthInfo->health > 0) {
             PickupAddUseMsg(bomb->id, 0);
-            SysPostMessage(0x24, 4, bomb->id, gPlayerOffset, 0, 0, 0, 0);
+            SysPostMessage(MSG_USE_DEVICE, 4, bomb->id, gPlayerOffset, 0, 0, 0, 0);
         }
         break;
-    case 19:
-        if (!(bomb->flags0 & 0x20)) {
+    case MSG_UNTRIGGER:
+        if (!(bomb->flags0 & GOBJ_FLAG0_USED)) {
             PickupRemoveUseMsg(bomb->id);
-            SysPostMessage(0x19, 3, bomb->id, gPlayerOffset, 0, 0, 0, 0);
+            SysPostMessage(MSG_USE_CANCEL, 3, bomb->id, gPlayerOffset, 0, 0, 0, 0);
         }
         break;
-    case 20:
+    case MSG_TOGGLE:
         if (!(bomb->flags1 & 0x80)) {
             s16 ref = gameObjectsInfo[bomb->id].refId;
 
             if (ref != -1) {
-                gameObjectsInfo[ref].runtime->flags23 &= ~1;
+                gameObjectsInfo[ref].runtime->flags23 &= ~GOBJ_FLAG23_ALWAYS_ACTIVE;
                 NPCEnableGenerator(ref);
             }
         }
         break;
-    case 36:
-    case 39:
+    case MSG_USE_DEVICE:
+    case MSG_USE:
         byPlayer = msg->from == gPlayerOffset;
         if (byPlayer) {
-            usable = !(bomb->flags0 & 0x20);
+            usable = !(bomb->flags0 & GOBJ_FLAG0_USED);
         } else {
             usable = !(bomb->flags1 & 0x80);
         }
         if (usable) {
             if (byPlayer) {
-                bomb->flags0 |= 0x20;
+                bomb->flags0 |= GOBJ_FLAG0_USED;
                 UseBeaconUpdate(bomb);
                 UseObject(bomb->id);
             } else {
                 bomb->flags1 |= 0x80;
-                bomb->flags23 |= 8;
+                bomb->flags23 |= GOBJ_FLAG23_DISABLE_OFFSCREEN;
                 UseBeaconUpdate(bomb);
                 NPCHazmatStop(msg->from);
                 InterfaceDeleteBomb();
@@ -1150,9 +1121,9 @@ void BOMBObjDispatch(SysMsg *msg) {
                     EGSAnimShowDetailDef(bomb->anim);
                 }
             }
-            pos.vx = bomb->anim->frame->pos.vx;
-            pos.vy = bomb->anim->frame->pos.vy;
-            pos.vz = bomb->anim->frame->pos.vz;
+            pos.vx = bomb->anim->frame->matrix.t[0];
+            pos.vy = bomb->anim->frame->matrix.t[1];
+            pos.vz = bomb->anim->frame->matrix.t[2];
             pos.vy = -pos.vy;
             SysPlaySong(1, 0x14, 0, (s32)&pos);
             if (bomb->healthInfo->health > 0 && mBombCallback != NULL) {
@@ -1160,97 +1131,97 @@ void BOMBObjDispatch(SysMsg *msg) {
             }
         }
         break;
-    case 41:
+    case MSG_SAVE_STATE:
         *(s32 *)msg->data[0] = (bomb->flags23 >> 1) & 1;
         *(s16 *)msg->data[1] = bomb->flags0 | (bomb->flags1 << 8);
         break;
-    case 42:
+    case MSG_RESTORE_STATE:
         bomb->flags0 = ((u8 *)msg->data[1])[0];
         bomb->flags1 = ((u8 *)msg->data[1])[1];
         if (bomb->flags1 & 0x80) {
-            bomb->flags23 |= 2;
+            bomb->flags23 |= GOBJ_FLAG23_DISABLED;
             if ((bomb->flags1 & 0x80) && (bomb->anim->unk00[0xA] & 8)) {
                 EGSAnimShowDetailDef(bomb->anim);
             }
         }
         break;
-    case 2:
+    case MSG_INIT:
         BOMBObjInit(bomb);
         break;
     }
 }
 
 void COMPUTERObjDispatch(SysMsg *msg) {
-    VECTOR32 pos;
+    VECTOR pos;
     Gobj *pc = gameObjectsInfo[msg->to].runtime;
     s32 type = GOBJ_TYPE(pc->id);
     u8 result;
     char *str;
 
     switch (msg->id) {
-    case 6:
-        pc->flags0 |= 0x40;
+    case MSG_ACTIVATE:
+        pc->flags0 |= GOBJ_FLAG0_ACTIVE;
         CobjAddBulletCollisionBoxGobj(pc, 1, 0, 0);
         if (!(pc->flags0 & 1)) {
             CobjAddCollisionBoxGobj(pc, 1, 0, 1, 1);
         }
         break;
-    case 5:
-        pc->flags0 &= ~0x40;
+    case MSG_DEACTIVATE:
+        pc->flags0 &= ~GOBJ_FLAG0_ACTIVE;
         CobjRemoveBulletCollisionBoxGobj(pc);
         if (!(pc->flags0 & 1)) {
             CobjRemoveCollisionBoxGobj(pc);
         }
         break;
-    case 18:
-        if (!(pc->flags0 & 0x20)) {
+    case MSG_TRIGGER:
+        if (!(pc->flags0 & GOBJ_FLAG0_USED)) {
             PickupAddUseMsg(pc->id, 1);
-            if (!(pc->flags0 & 8)) {
-                SysPostMessage(0x15, 4, pc->id, gPlayerOffset, 0, 0, 0, 0);
+            if (!(pc->flags0 & GOBJ_FLAG0_MOVING)) {
+                SysPostMessage(MSG_USE_COMPUTER, 4, pc->id, gPlayerOffset, 0, 0, 0, 0);
             }
         }
         break;
-    case 19:
-        if (!(pc->flags0 & 0x20)) {
+    case MSG_UNTRIGGER:
+        if (!(pc->flags0 & GOBJ_FLAG0_USED)) {
             PickupRemoveUseMsg(pc->id);
-            if (!(pc->flags0 & 8)) {
-                SysPostMessage(0x19, 3, pc->id, gPlayerOffset, 0, 0, 0, 0);
+            if (!(pc->flags0 & GOBJ_FLAG0_MOVING)) {
+                SysPostMessage(MSG_USE_CANCEL, 3, pc->id, gPlayerOffset, 0, 0, 0, 0);
             }
         }
         break;
-    case 41:
+    case MSG_SAVE_STATE:
         *(s32 *)msg->data[0] = pc->flags0;
         break;
-    case 42:
+    case MSG_RESTORE_STATE:
         pc->flags0 = *(s32 *)msg->data[0];
-    case 13:
+    case MSG_DAMAGED:
         if (pc->healthInfo->health <= 0) {
-            if (!(pc->flags0 & 0x80)) {
-                pc->flags0 |= 0x80;
+            if (!(pc->flags0 & GOBJ_FLAG0_DEAD)) {
+                pc->flags0 |= GOBJ_FLAG0_DEAD;
                 ObjectElectronicDestruction(pc, msg->from);
             } else if (pc->anim->unk00[0xA] & 8) {
                 EGSAnimShowDetailDef(pc->anim);
             }
         }
         break;
-    case 20:
-    case 27:
-        if (pc->flags0 & 0x10) {
-            pc->flags0 &= ~0x10;
+    case MSG_TOGGLE:
+    case MSG_UNLOCK:
+        if (pc->flags0 & GOBJ_FLAG0_LOCKED) {
+            pc->flags0 &= ~GOBJ_FLAG0_LOCKED;
         }
         break;
-    case 21:
-    case 39:
-        if (!(pc->flags0 & 0x10)) {
-            if (!(pc->flags0 & 0x20)) {
-                pc->flags0 |= 0x20;
+    case MSG_USE_COMPUTER:
+    case MSG_USE:
+        if (!(pc->flags0 & GOBJ_FLAG0_LOCKED)) {
+            if (!(pc->flags0 & GOBJ_FLAG0_USED)) {
+                pc->flags0 |= GOBJ_FLAG0_USED;
                 result = 1;
                 if (mComputerCallback != NULL) {
                     result = mComputerCallback(pc->id, type);
                 }
-                pos.vx = pc->anim->frame->pos.vx;
-                pos.vy = pc->anim->frame->pos.vy;
-                pos.vz = pc->anim->frame->pos.vz;
+                pos.vx = pc->anim->frame->matrix.t[0];
+                pos.vy = pc->anim->frame->matrix.t[1];
+                pos.vz = pc->anim->frame->matrix.t[2];
                 pos.vy = -pos.vy;
                 SysPlaySong(0, 0xE, 0, (s32)&pos);
                 if (result == 1) {
@@ -1265,12 +1236,12 @@ void COMPUTERObjDispatch(SysMsg *msg) {
             }
         }
         break;
-    case 45:
-        if (gObjectMovieDoneCallback != NULL && (pc->flags0 & 0x20)) {
+    case MSG_MOVIE_DONE:
+        if (gObjectMovieDoneCallback != NULL && (pc->flags0 & GOBJ_FLAG0_USED)) {
             gObjectMovieDoneCallback(pc->id, type);
         }
         break;
-    case 2:
+    case MSG_INIT:
         COMPUTERObjInit(pc, type);
         break;
     }
@@ -1294,18 +1265,18 @@ void iDoorUpdate(Gobj *door, s32 type) {
             }
             door->flags0 = (door->flags0 ^ 1) & ~8;
             if (!(door->flags1 & 0x80)) {
-                door->unk20[0] |= 0x80;
+                door->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
             }
             iDoorStopMoveSound(door);
             iElevatorCheckLevelExit(door);
             return;
         } else {
-            VECTOR32 rot = { 0, !(door->flags0 & 2) ? -0xAA : 0xAA, 0 };
+            VECTOR rot = { 0, !(door->flags0 & GOBJ_FLAG0_ON) ? -0xAA : 0xAA, 0 };
             u8 wide;
 
             wide = IsWideDoor(door);
             if (wide) {
-                rot.vy = !(door->flags0 & 2) ? -0x44 : 0x44;
+                rot.vy = !(door->flags0 & GOBJ_FLAG0_ON) ? -0x44 : 0x44;
             }
             EGSFrameRotateLocalYXZ(door->anim->frame, &rot);
             {
@@ -1321,7 +1292,7 @@ void iDoorUpdate(Gobj *door, s32 type) {
             door->flags1 |= !wide ? 6 : 0xF;
         }
         if (!(door->flags1 & 0x80)) {
-            door->unk20[0] |= 0x80;
+            door->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         }
         iDoorStopMoveSound(door);
         iElevatorCheckLevelExit(door);
@@ -1341,9 +1312,9 @@ void iDoorUpdate(Gobj *door, s32 type) {
                     done = 0;
                     GOBJ_SET_TIMER(door, 0x48);
                 } else {
-                    door->flags0 &= ~8;
+                    door->flags0 &= ~GOBJ_FLAG0_MOVING;
                     if (!(door->flags1 & 0x80)) {
-                        door->unk20[0] |= 0x80;
+                        door->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
                     }
                     iElevatorCheckLevelExit(door);
                 }
@@ -1366,8 +1337,8 @@ void iDoorUpdate(Gobj *door, s32 type) {
         }
         return;
     case 0x3E: {
-        VECTOR32 rot = door->move->rot;
-        VECTOR32 vel;
+        VECTOR rot = door->move->rotation.cur.pos;
+        VECTOR vel;
         u8 done = 0;
 
         if ((door->flags1 & 7) == 2) {
@@ -1380,27 +1351,27 @@ void iDoorUpdate(Gobj *door, s32 type) {
                 rot.vz = 0;
                 rot.vx = -0x44444;
                 door->move->unk13C = 0xA66;
-                door->move->unkE0 = mDoorPanelZeroVelocity;
+                door->move->rotation.next.vel = mDoorPanelZeroVelocity;
                 door->flags1 = (door->flags1 & ~7) | 3;
             }
-            door->move->unkF0.vx += rot.vx;
-            door->move->unkF0.vy += rot.vy;
-            door->move->unkF0.vz += rot.vz;
+            door->move->rotation.next.accel.vx += rot.vx;
+            door->move->rotation.next.accel.vy += rot.vy;
+            door->move->rotation.next.accel.vz += rot.vz;
         } else if ((door->flags1 & 7) == 3) {
             if (rot.vx >= 0xE4) {
-                vel = door->move->unkA0;
+                vel = door->move->rotation.cur.vel;
                 vel.vx = -vel.vx;
-                door->move->unkE0 = vel;
+                door->move->rotation.next.vel = vel;
                 door->flags1 = (door->flags1 & ~7) | 4;
             }
         } else {
             if (rot.vx <= 0) {
-                vel = door->move->unkA0;
+                vel = door->move->rotation.cur.vel;
                 vel.vx = -vel.vx;
-                door->move->unkE0 = vel;
+                door->move->rotation.next.vel = vel;
                 door->move->unk13C = 0x1000;
             }
-            vel = door->move->unkA0;
+            vel = door->move->rotation.cur.vel;
             if (vel.vx > 0 && rot.vx > 0) {
                 door->flags0 ^= 1;
                 MovementRemoveGobj(door);
@@ -1416,11 +1387,11 @@ void iDoorUpdate(Gobj *door, s32 type) {
     default:
         return;
     }
-    SysPostMessage(0xA, 4, door->id, door->id, 0, 0, 0, 0);
+    SysPostMessage(MSG_UPDATE, 4, door->id, door->id, 0, 0, 0, 0);
 }
 
 void DOORObjDispatch(SysMsg *msg) {
-    VECTOR32 rot;
+    VECTOR rot;
     Gobj *door = gameObjectsInfo[msg->to].runtime;
     s32 type = GOBJ_TYPE(door->id);
     s32 ref;
@@ -1429,71 +1400,71 @@ void DOORObjDispatch(SysMsg *msg) {
     s32 *dst;
 
     switch (msg->id) {
-    case 10:
-        if (!(door->flags0 & 0x10)) {
+    case MSG_UPDATE:
+        if (!(door->flags0 & GOBJ_FLAG0_LOCKED)) {
             iDoorUpdate(door, type);
         }
         break;
-    case 6:
+    case MSG_ACTIVATE:
         if (!(door->flags1 & 0x80)) {
-            CobjAddBulletCollisionBoxGobj(door, 1, 0, (door->unk20[0] >> 4) & 1);
+            CobjAddBulletCollisionBoxGobj(door, 1, 0, (door->flags20 >> 4) & 1);
         }
         CobjAddCollisionBoxGobj(door, 1, 0, 1, 1);
         break;
-    case 5:
+    case MSG_DEACTIVATE:
         if (!(door->flags1 & 0x80)) {
             CobjRemoveBulletCollisionBoxGobj(door);
         }
         CobjRemoveCollisionBoxGobj(door);
         break;
-    case 26:
+    case MSG_TOUCH:
         if ((door->flags1 & 7) != 4) {
-            SysPostMessage(0x1A, 4, door->id, gPlayerOffset, 0, 0, 0, 0);
+            SysPostMessage(MSG_TOUCH, 4, door->id, gPlayerOffset, 0, 0, 0, 0);
         }
         break;
-    case 13:
-        if (door->healthInfo->health <= 0 && (door->unk20[0] & 0x10)) {
+    case MSG_DAMAGED:
+        if (door->healthInfo->health <= 0 && (door->flags20 & GOBJ_FLAG20_IGNORE_OBJECT_DAMAGE)) {
             if (door->anim->unk00[0xA] & 8) {
                 EGSAnimShowDetailDef(door->anim);
                 EGSDisplayRemoveDamage(door);
             } else {
-                door->flags23 |= 2;
+                door->flags23 |= GOBJ_FLAG23_DISABLED;
                 ObjectRemoveAndIgnoreBulletHoles(door);
             }
         }
         break;
-    case 18:
-        if (!(door->flags0 & 0x10)) {
-            if (!(door->flags0 & 0x20) && type != 0x61 && type != 0x54) {
-                SysPostMessage(0x18, 3, door->id, gPlayerOffset, 0, 0, 0, 0);
+    case MSG_TRIGGER:
+        if (!(door->flags0 & GOBJ_FLAG0_LOCKED)) {
+            if (!(door->flags0 & GOBJ_FLAG0_USED) && type != 0x61 && type != 0x54) {
+                SysPostMessage(MSG_OPEN, 3, door->id, gPlayerOffset, 0, 0, 0, 0);
             }
         } else {
             PickupAddUseMsg(door->id, 3);
         }
         break;
-    case 19:
-        if (!(door->flags0 & 0x20)) {
-            if (!(door->flags0 & 0x10)) {
+    case MSG_UNTRIGGER:
+        if (!(door->flags0 & GOBJ_FLAG0_USED)) {
+            if (!(door->flags0 & GOBJ_FLAG0_LOCKED)) {
                 if (type != 0x61 && type != 0x54) {
-                    SysPostMessage(0x19, 3, door->id, gPlayerOffset, 0, 0, 0, 0);
+                    SysPostMessage(MSG_USE_CANCEL, 3, door->id, gPlayerOffset, 0, 0, 0, 0);
                 }
             } else {
                 PickupRemoveUseMsg(door->id);
             }
         }
         break;
-    case 20:
-        if ((door->flags0 & 8) && (type == 7 || type == 0x3B)) {
+    case MSG_TOGGLE:
+        if ((door->flags0 & GOBJ_FLAG0_MOVING) && (type == 7 || type == 0x3B)) {
             break;
         }
         if (type == 0x61 || type == 0x54) {
-            door->flags0 &= ~0x10;
-            door->flags23 |= 2;
+            door->flags0 &= ~GOBJ_FLAG0_LOCKED;
+            door->flags23 |= GOBJ_FLAG23_DISABLED;
             door->healthInfo->health = -1;
             break;
         }
-    case 21:
-        door->flags0 |= 8;
+    case MSG_USE_COMPUTER:
+        door->flags0 |= GOBJ_FLAG0_MOVING;
         if (!(door->flags1 & 0x80)) {
             ObjectRemoveAndIgnoreBulletHoles(door);
         }
@@ -1502,8 +1473,8 @@ void DOORObjDispatch(SysMsg *msg) {
             iDoorUpdate(door, type);
             break;
         }
-    case 24:
-        if (door->flags0 & 0x10) {
+    case MSG_OPEN:
+        if (door->flags0 & GOBJ_FLAG0_LOCKED) {
             break;
         }
         iDoorPlayOpenSound(door);
@@ -1518,18 +1489,18 @@ void DOORObjDispatch(SysMsg *msg) {
             ref = door->id;
             while ((ref = gameObjectsInfo[ref].refId) != -1) {
                 linked = gameObjectsInfo[ref].runtime;
-                if (linked != NULL && linked->npcState == 9) {
+                if (linked != NULL && linked->kind == GOBJ_KIND_DOOR) {
                     linked->flags0 |= 0x28;
                     iDoorUpdateOpenerSide(linked, msg->from);
                     if (!(linked->flags1 & 0x80)) {
                         ObjectRemoveAndIgnoreBulletHoles(linked);
                     }
-                    SysPostMessage(0xA, 5, door->id, linked->id, 0, 0, 0, 0);
+                    SysPostMessage(MSG_UPDATE, 5, door->id, linked->id, 0, 0, 0, 0);
                 }
             }
             break;
         case 0x3E:
-            if (door->flags0 & 0x20) {
+            if (door->flags0 & GOBJ_FLAG0_USED) {
                 return;
             }
             door->flags1 = (door->flags1 & ~7) | 2;
@@ -1537,9 +1508,9 @@ void DOORObjDispatch(SysMsg *msg) {
             rot.vy = 0;
             rot.vz = 0;
             rot.vx = 0x44444;
-            door->move->unkF0.vx += rot.vx;
-            door->move->unkF0.vy += rot.vy;
-            door->move->unkF0.vz += rot.vz;
+            door->move->rotation.next.accel.vx += rot.vx;
+            door->move->rotation.next.accel.vy += rot.vy;
+            door->move->rotation.next.accel.vz += rot.vz;
             break;
         case 0x3B:
         case 0x54:
@@ -1550,17 +1521,17 @@ void DOORObjDispatch(SysMsg *msg) {
         if (!(door->flags1 & 0x80)) {
             ObjectRemoveAndIgnoreBulletHoles(door);
         }
-        if (msg->id == 0x18) {
-            SysPostMessage(0x19, 3, door->id, gPlayerOffset, 0, 0, 0, 0);
+        if (msg->id == MSG_OPEN) {
+            SysPostMessage(MSG_USE_CANCEL, 3, door->id, gPlayerOffset, 0, 0, 0, 0);
         }
         iDoorUpdate(door, type);
         break;
-    case 27:
-        if (door->flags0 & 0x10) {
-            door->flags0 &= ~0x10;
+    case MSG_UNLOCK:
+        if (door->flags0 & GOBJ_FLAG0_LOCKED) {
+            door->flags0 &= ~GOBJ_FLAG0_LOCKED;
         }
         break;
-    case 41:
+    case MSG_SAVE_STATE:
         state = (door->flags23 >> 1) & 1;
         dst = (s32 *)msg->data[0];
         if (door->move != NULL) {
@@ -1575,9 +1546,9 @@ void DOORObjDispatch(SysMsg *msg) {
             door->flags0 ^= 2;
         }
         break;
-    case 42:
+    case MSG_RESTORE_STATE:
         if (*(s16 *)msg->data[0] != 0) {
-            door->flags23 |= 2;
+            door->flags23 |= GOBJ_FLAG23_DISABLED;
         } else if (door->healthInfo->health <= 0 && (door->anim->unk00[0xA] & 8)) {
             EGSAnimShowDetailDef(door->anim);
         }
@@ -1588,15 +1559,15 @@ void DOORObjDispatch(SysMsg *msg) {
                 door->move->unk174 = ((s16 *)msg->data[0])[1];
                 door->move->unk17C = door->move->unk174 != 0;
                 PathSetPositionToPoint(door, door->move->unk174);
-                door->flags0 &= ~8;
+                door->flags0 &= ~GOBJ_FLAG0_MOVING;
             }
-            if ((door->flags0 & 8) ||
+            if ((door->flags0 & GOBJ_FLAG0_MOVING) ||
                 ((door->flags0 & 1) && (door->move == NULL || type == 7 || type == 0x3B))) {
-                SysPostMessage(0xA, 4, door->id, door->id, 0, 0, 0, 0);
+                SysPostMessage(MSG_UPDATE, 4, door->id, door->id, 0, 0, 0, 0);
             }
         } else if (door->flags0 & 1) {
             door->flags1 = (door->flags1 & ~7) | 4;
-            rot = door->move->rot;
+            rot = door->move->rotation.cur.pos;
             rot.vx += 0x3F4;
             if (rot.vx > 0x800) {
                 rot.vx -= 0x1000;
@@ -1606,7 +1577,7 @@ void DOORObjDispatch(SysMsg *msg) {
             EGSFrameSetRotationYXZ(door->anim->frame, 0, &rot);
         }
         break;
-    case 2:
+    case MSG_INIT:
         DOORObjInit(door, type);
         break;
     }
@@ -1619,42 +1590,42 @@ void iElevatorUpdate(Gobj *door, s32 type) {
     u8 recent; /* used again within a tick of the last use */
     s32 timer;
 
-    if (door->flags0 & 8) {
+    if (door->flags0 & GOBJ_FLAG0_MOVING) {
         if (type != 0x40) {
             ok = PathHandleEx(door, (s32)&gObjPathScaleVector, 1, 1, -1, -1, &done);
         } else {
             ok = PathHandleEx(door, (s32)&gObjPathScaleVector, 1, 1, 0,
-                              (door->flags0 & 0x80) ? (door->flags1 & 0x7F) - 1 : 1, &done);
+                              (door->flags0 & GOBJ_FLAG0_DEAD) ? (door->flags1 & 0x7F) - 1 : 1, &done);
         }
 #line 2510
         ASSERT(ok == 1);
         if (!done) {
-            SysPostMessage(0xA, 4, door->id, door->id, 0, 0, 0, 0);
-            recent = (u32)(door->unk04 + 1) >= (u32)gExeTick;
+            SysPostMessage(MSG_UPDATE, 4, door->id, door->id, 0, 0, 0, 0);
+            recent = (u32)(door->typeData + 1) >= (u32)gExeTick;
             if (recent) {
-                if (!(door->flags0 & 2) && (door->flags0 & 1)) {
-                    SysPostMessage(0x25, 5, door->id, gPlayerOffset, 0, 0, 0, 0);
-                    door->flags0 |= 2;
+                if (!(door->flags0 & GOBJ_FLAG0_ON) && (door->flags0 & 1)) {
+                    SysPostMessage(MSG_RIDE_START, 5, door->id, gPlayerOffset, 0, 0, 0, 0);
+                    door->flags0 |= GOBJ_FLAG0_ON;
                 }
-            } else if (door->flags0 & 2) {
-                SysPostMessage(0x26, 5, door->id, gPlayerOffset, 0, 0, 0, 0);
-                door->flags0 &= ~2;
+            } else if (door->flags0 & GOBJ_FLAG0_ON) {
+                SysPostMessage(MSG_RIDE_STOP, 5, door->id, gPlayerOffset, 0, 0, 0, 0);
+                door->flags0 &= ~GOBJ_FLAG0_ON;
             }
             SysSetSongVolPan(0, 0x15, door, -1, -1);
             return;
         }
-        if (door->flags0 & 2) {
-            recent = (u32)(door->unk04 + 1) >= (u32)gExeTick;
+        if (door->flags0 & GOBJ_FLAG0_ON) {
+            recent = (u32)(door->typeData + 1) >= (u32)gExeTick;
             if (recent) {
-                SysPostMessage(0x26, 5, door->id, gPlayerOffset, 0, 0, 0, 0);
-                door->flags0 &= ~2;
+                SysPostMessage(MSG_RIDE_STOP, 5, door->id, gPlayerOffset, 0, 0, 0, 0);
+                door->flags0 &= ~GOBJ_FLAG0_ON;
             }
         }
         SysStopSong(0, 0x15);
         SysPlaySong(0, 0x12, (s32)door, 0);
-        door->flags0 = (door->flags0 & ~8) | 1;
-        if ((door->flags0 & 0x80) && type == 0x40) {
-            door->flags0 &= ~0x80;
+        door->flags0 = (door->flags0 & ~GOBJ_FLAG0_MOVING) | 1;
+        if ((door->flags0 & GOBJ_FLAG0_DEAD) && type == 0x40) {
+            door->flags0 &= ~GOBJ_FLAG0_DEAD;
             door->move->unk174 = 0;
             return;
         }
@@ -1662,14 +1633,14 @@ void iElevatorUpdate(Gobj *door, s32 type) {
             door->flags0 ^= 4;
             if (door->flags0 & 4) {
                 door->flags1 = (door->flags1 & 0x80) | 0x3C;
-                SysPostMessage(0xA, 4, door->id, door->id, 0, 0, 0, 0);
+                SysPostMessage(MSG_UPDATE, 4, door->id, door->id, 0, 0, 0, 0);
             } else {
-                recent = (u32)(door->unk04 + 1) >= (u32)gExeTick;
+                recent = (u32)(door->typeData + 1) >= (u32)gExeTick;
                 if (recent && gObjPlayer->healthInfo->health > 0) {
                     LevelDoEOL(0);
                 }
             }
-            door->unk04 = gExeTick;
+            door->typeData = gExeTick;
         }
     } else if ((door->flags0 & 4) && type == 0xD) {
         timer = GOBJ_TIMER(door) - 1;
@@ -1679,8 +1650,8 @@ void iElevatorUpdate(Gobj *door, s32 type) {
 }
 
 void ELEVATORObjDispatch(SysMsg *msg) {
-    VECTOR32 pos;
-    VECTOR32 riderPos;
+    VECTOR pos;
+    VECTOR riderPos;
     Gobj *lift = gameObjectsInfo[msg->to].runtime;
     s32 type = GOBJ_TYPE(lift->id);
     Gobj *rider;
@@ -1689,44 +1660,44 @@ void ELEVATORObjDispatch(SysMsg *msg) {
     u8 recent; /* used again within a tick of the last use */
 
     switch (msg->id) {
-    case 10:
+    case MSG_UPDATE:
         if (lift->move != NULL && gObjPlayer->healthInfo->health > 0) {
             iElevatorUpdate(lift, type);
         }
         break;
-    case 6:
+    case MSG_ACTIVATE:
         CobjAddCollisionBoxGobj(lift, 1, 0, 1, 1);
         break;
-    case 5:
+    case MSG_DEACTIVATE:
         CobjRemoveCollisionBoxGobj(lift);
         break;
-    case 18:
+    case MSG_TRIGGER:
         if (PathObjectIsAtClosestPoint(lift, gObjPlayer, 0, 1, 1)) {
             PickupAddUseMsg(lift->id, 2);
-            SysPostMessage(0x23, 3, lift->id, gPlayerOffset, 0, 0, 0, 0);
+            SysPostMessage(MSG_CALL_ELEVATOR, 3, lift->id, gPlayerOffset, 0, 0, 0, 0);
         }
         break;
-    case 19:
-        SysPostMessage(0x19, 3, lift->id, gPlayerOffset, 0, 0, 0, 0);
+    case MSG_UNTRIGGER:
+        SysPostMessage(MSG_USE_CANCEL, 3, lift->id, gPlayerOffset, 0, 0, 0, 0);
         PickupRemoveUseMsg(lift->id);
         break;
-    case 26:
-        lift->unk04 = gExeTick;
-        if (type != 0xD && (lift->flags0 & 8)) {
+    case MSG_TOUCH:
+        lift->typeData = gExeTick;
+        if (type != 0xD && (lift->flags0 & GOBJ_FLAG0_MOVING)) {
             rider = gameObjectsInfo[msg->from].runtime;
             if (lift->flags0 & 1) {
-                pos.vx = lift->anim->frame->pos.vx;
-                pos.vy = lift->anim->frame->pos.vy;
-                pos.vz = lift->anim->frame->pos.vz;
+                pos.vx = lift->anim->frame->matrix.t[0];
+                pos.vy = lift->anim->frame->matrix.t[1];
+                pos.vz = lift->anim->frame->matrix.t[2];
                 pos.vy = -pos.vy;
-                riderPos.vx = rider->anim->frame->pos.vx;
-                riderPos.vy = rider->anim->frame->pos.vy;
-                riderPos.vz = rider->anim->frame->pos.vz;
+                riderPos.vx = rider->anim->frame->matrix.t[0];
+                riderPos.vy = rider->anim->frame->matrix.t[1];
+                riderPos.vz = rider->anim->frame->matrix.t[2];
                 riderPos.vy = -riderPos.vy;
                 if (riderPos.vy + 0x69 < pos.vy) {
                     MoveInfo *move = lift->move;
 
-                    lift->unk04 = 0;
+                    lift->typeData = 0;
                     lift->flags0 &= ~1;
                     if (move->unk17C == 0) {
                         move->unk174 = 0;
@@ -1739,17 +1710,17 @@ void ELEVATORObjDispatch(SysMsg *msg) {
             }
         }
         break;
-    case 27:
-        if (lift->flags0 & 0x10) {
-            lift->flags0 &= ~0x10;
+    case MSG_UNLOCK:
+        if (lift->flags0 & GOBJ_FLAG0_LOCKED) {
+            lift->flags0 &= ~GOBJ_FLAG0_LOCKED;
         }
         break;
-    case 20:
+    case MSG_TOGGLE:
         if (type != 0xD) {
-            if (lift->flags0 & 0x10) {
-                lift->flags0 &= ~0x10;
+            if (lift->flags0 & GOBJ_FLAG0_LOCKED) {
+                lift->flags0 &= ~GOBJ_FLAG0_LOCKED;
             }
-            if (!(lift->flags0 & 8) &&
+            if (!(lift->flags0 & GOBJ_FLAG0_MOVING) &&
                 !PathObjectIsAtClosestPoint(lift, gameObjectsInfo[msg->from].runtime, 0, 1, 0)) {
                 iElevatorStart(lift, type);
             }
@@ -1757,23 +1728,23 @@ void ELEVATORObjDispatch(SysMsg *msg) {
             iElevatorStart(lift, 0xD);
         }
         break;
-    case 35:
-    case 39:
-        if (!(lift->flags0 & 0x10)) {
-            if (!(lift->flags0 & 8)) {
+    case MSG_CALL_ELEVATOR:
+    case MSG_USE:
+        if (!(lift->flags0 & GOBJ_FLAG0_LOCKED)) {
+            if (!(lift->flags0 & GOBJ_FLAG0_MOVING)) {
                 UseObject(lift->id);
                 if (type == 0x40 && GOBJ_TYPE(msg->from) == 0x41) {
-                    lift->flags0 |= 0x80;
+                    lift->flags0 |= GOBJ_FLAG0_DEAD;
                     lift->move->unk17C = 0;
                     lift->move->unk174 = (lift->flags1 & 0x7F) - 1;
                 }
-                recent = (u32)(lift->unk04 + 1) >= (u32)gExeTick;
+                recent = (u32)(lift->typeData + 1) >= (u32)gExeTick;
                 if (recent) {
                     if (type == 0xD) {
                         SysPlayXA(0xA9, 0, 1);
                     }
-                    SysPostMessage(0x25, 5, lift->id, gPlayerOffset, 0, 0, 0, 0);
-                    lift->flags0 |= 2;
+                    SysPostMessage(MSG_RIDE_START, 5, lift->id, gPlayerOffset, 0, 0, 0, 0);
+                    lift->flags0 |= GOBJ_FLAG0_ON;
                     iElevatorStart(lift, type);
                 } else {
                     iElevatorStart(lift, type);
@@ -1791,18 +1762,18 @@ void ELEVATORObjDispatch(SysMsg *msg) {
             }
         }
         break;
-    case 41:
-        pos.vx = lift->anim->frame->pos.vx;
-        pos.vy = lift->anim->frame->pos.vy;
-        pos.vz = lift->anim->frame->pos.vz;
+    case MSG_SAVE_STATE:
+        pos.vx = lift->anim->frame->matrix.t[0];
+        pos.vy = lift->anim->frame->matrix.t[1];
+        pos.vz = lift->anim->frame->matrix.t[2];
         pos.vy = -pos.vy;
         *(s32 *)msg->data[0] = pos.vy;
         *(s16 *)msg->data[1] = lift->flags0 | (lift->move->unk174 << 8);
         break;
-    case 42:
-        pos.vx = lift->anim->frame->pos.vx;
-        pos.vy = lift->anim->frame->pos.vy;
-        pos.vz = lift->anim->frame->pos.vz;
+    case MSG_RESTORE_STATE:
+        pos.vx = lift->anim->frame->matrix.t[0];
+        pos.vy = lift->anim->frame->matrix.t[1];
+        pos.vz = lift->anim->frame->matrix.t[2];
         pos.vy = -pos.vy;
         pos.vy = *(s32 *)msg->data[0];
         EGSFrameSetPosition(lift->anim->frame, 0, &pos);
@@ -1812,19 +1783,19 @@ void ELEVATORObjDispatch(SysMsg *msg) {
         if (type == 0x40 && PathObjectIsAtPoint(lift, PathGetNumPoints(lift) - 1)) {
             lift->move->unk17C = 1;
         }
-        if (lift->flags0 & 8) {
-            SysPostMessage(0xA, 4, lift->id, lift->id, 0, 0, 0, 0);
+        if (lift->flags0 & GOBJ_FLAG0_MOVING) {
+            SysPostMessage(MSG_UPDATE, 4, lift->id, lift->id, 0, 0, 0, 0);
         }
         break;
-    case 2:
+    case MSG_INIT:
         ELEVATORObjInit(lift, type);
         break;
     }
 }
 
 void INTERACTObjDispatch(SysMsg *msg) {
-    VECTOR32 pos;
-    VECTOR32 other;
+    VECTOR pos;
+    VECTOR other;
     Gobj *obj = gameObjectsInfo[msg->to].runtime;
     s32 type = GOBJ_TYPE(obj->id);
     char *str;
@@ -1832,7 +1803,7 @@ void INTERACTObjDispatch(SysMsg *msg) {
     u8 show;
 
     switch (msg->id) {
-    case 10:
+    case MSG_UPDATE:
         if (obj->move != NULL) {
             if (type == 0x64) {
                 BunkerMissileAction(obj);
@@ -1841,32 +1812,32 @@ void INTERACTObjDispatch(SysMsg *msg) {
             }
         }
         break;
-    case 6:
+    case MSG_ACTIVATE:
         if (type == 0x59) {
             InterfaceAddBomb(obj->id);
-        } else if (type != 0x58 || (obj->flags0 & 0x20)) {
+        } else if (type != 0x58 || (obj->flags0 & GOBJ_FLAG0_USED)) {
             CobjAddBulletCollisionBoxGobj(obj, 1, 0, type == 0x58 || type == 0x64);
             CobjAddCollisionBoxGobj(obj, 1, 0, 1, 0);
         }
         break;
-    case 5:
+    case MSG_DEACTIVATE:
         if (type == 0x59) {
             InterfaceDeleteBomb();
-        } else if (type != 0x58 || (obj->flags0 & 0x20)) {
+        } else if (type != 0x58 || (obj->flags0 & GOBJ_FLAG0_USED)) {
             CobjRemoveBulletCollisionBoxGobj(obj);
             CobjRemoveCollisionBoxGobj(obj);
         }
         break;
-    case 18:
-        obj->flags0 |= 0x40;
-        if (!(obj->flags0 & 0x20)) {
+    case MSG_TRIGGER:
+        obj->flags0 |= GOBJ_FLAG0_ACTIVE;
+        if (!(obj->flags0 & GOBJ_FLAG0_USED)) {
             PickupAddUseMsg(obj->id, 3);
-            if (!(obj->flags0 & 0x10)) {
-                pos.vx = obj->anim->frame->pos.vx;
-                pos.vy = obj->anim->frame->pos.vy;
-                pos.vz = obj->anim->frame->pos.vz;
+            if (!(obj->flags0 & GOBJ_FLAG0_LOCKED)) {
+                pos.vx = obj->anim->frame->matrix.t[0];
+                pos.vy = obj->anim->frame->matrix.t[1];
+                pos.vz = obj->anim->frame->matrix.t[2];
                 pos.vy = -pos.vy;
-                other = gObjPlayer->move->unk10C;
+                other = gObjPlayer->move->lowest;
                 SysPostMessage((pos.vy < other.vy + 0x69 && type != 0x6C) ? 0x24 : 0x14, 4, obj->id, gPlayerOffset,
                                0, 0, 0, 0);
             } else if (mLockedStringCallback != NULL && type == 0x58) {
@@ -1877,24 +1848,24 @@ void INTERACTObjDispatch(SysMsg *msg) {
             }
         }
         break;
-    case 19:
-        obj->flags0 &= ~0x40;
-        if (!(obj->flags0 & 0x20)) {
+    case MSG_UNTRIGGER:
+        obj->flags0 &= ~GOBJ_FLAG0_ACTIVE;
+        if (!(obj->flags0 & GOBJ_FLAG0_USED)) {
             PickupRemoveUseMsg(obj->id);
-            if (!(obj->flags0 & 0x10)) {
-                SysPostMessage(0x19, 3, obj->id, gPlayerOffset, 0, 0, 0, 0);
+            if (!(obj->flags0 & GOBJ_FLAG0_LOCKED)) {
+                SysPostMessage(MSG_USE_CANCEL, 3, obj->id, gPlayerOffset, 0, 0, 0, 0);
             }
         }
         break;
-    case 20:
-    case 36:
-    case 39:
-        if (!(obj->flags0 & 0x20)) {
-            obj->flags0 |= 0x20;
+    case MSG_TOGGLE:
+    case MSG_USE_DEVICE:
+    case MSG_USE:
+        if (!(obj->flags0 & GOBJ_FLAG0_USED)) {
+            obj->flags0 |= GOBJ_FLAG0_USED;
             gObjectInteractionCallback(obj->id);
-            pos.vx = obj->anim->frame->pos.vx;
-            pos.vy = obj->anim->frame->pos.vy;
-            pos.vz = obj->anim->frame->pos.vz;
+            pos.vx = obj->anim->frame->matrix.t[0];
+            pos.vy = obj->anim->frame->matrix.t[1];
+            pos.vz = obj->anim->frame->matrix.t[2];
             pos.vy = -pos.vy;
             SysPlaySong(1, 0x14, 0, (s32)&pos);
             if (type != 0x58) {
@@ -1913,11 +1884,11 @@ void INTERACTObjDispatch(SysMsg *msg) {
             UseObject(obj->id);
         }
         break;
-    case 41:
+    case MSG_SAVE_STATE:
         if (obj->move != NULL && (type == 0x64 || type == 0x6C)) {
-            other.vx = obj->anim->frame->pos.vx;
-            other.vy = obj->anim->frame->pos.vy;
-            other.vz = obj->anim->frame->pos.vz;
+            other.vx = obj->anim->frame->matrix.t[0];
+            other.vy = obj->anim->frame->matrix.t[1];
+            other.vz = obj->anim->frame->matrix.t[2];
             other.vy = -other.vy;
             *(s32 *)msg->data[0] = other.vy;
         } else {
@@ -1925,7 +1896,7 @@ void INTERACTObjDispatch(SysMsg *msg) {
         }
         *(u16 *)msg->data[1] = obj->flags0;
         break;
-    case 42:
+    case MSG_RESTORE_STATE:
         flags = *(u16 *)msg->data[1];
         obj->flags0 = flags;
         if (obj->move != NULL) {
@@ -1933,20 +1904,20 @@ void INTERACTObjDispatch(SysMsg *msg) {
                 if (flags & 8) {
                     obj->move->unk174 = PathGetNumPoints(obj) - 1;
                     obj->move->unk17C = 0;
-                    SysPostMessage(0xA, 4, obj->id, obj->id, 0, 0, 0, 0);
+                    SysPostMessage(MSG_UPDATE, 4, obj->id, obj->id, 0, 0, 0, 0);
                 }
             } else if (type == 0x6C) {
                 if (flags & 8) {
                     SiloMissileStart(obj->id);
-                } else if (obj->unk04 <= other.vy) { /* reads other before it is set */
-                    obj->flags23 = (obj->flags23 & ~4) | 2;
+                } else if (obj->typeData <= other.vy) { /* reads other before it is set */
+                    obj->flags23 = (obj->flags23 & ~GOBJ_FLAG23_4) | 2;
                 }
             } else {
                 break;
             }
-            other.vx = obj->anim->frame->pos.vx;
-            other.vy = obj->anim->frame->pos.vy;
-            other.vz = obj->anim->frame->pos.vz;
+            other.vx = obj->anim->frame->matrix.t[0];
+            other.vy = obj->anim->frame->matrix.t[1];
+            other.vz = obj->anim->frame->matrix.t[2];
             other.vy = -other.vy;
             other.vy = *(s32 *)msg->data[0];
             EGSFrameSetPosition(obj->anim->frame, 0, &other);
@@ -1961,36 +1932,36 @@ void INTERACTObjDispatch(SysMsg *msg) {
             }
         }
         break;
-    case 2:
+    case MSG_INIT:
         INTERACTObjInit(obj, type);
         break;
     }
 }
 
 void PICKUPObjDispatch(SysMsg *msg) {
-    VECTOR32 pos;
-    VECTOR32 playerPos;
+    VECTOR pos;
+    VECTOR playerPos;
     Gobj *obj = gameObjectsInfo[msg->to].runtime;
 
     switch (msg->id) {
-    case 6:
+    case MSG_ACTIVATE:
         if (LevelGameObjectHasModel(msg->to)) {
             CobjAddBulletCollisionBoxGobj(obj, 1, 0, 0);
             CobjAddCollisionBoxGobj(obj, 1, 0, 1, 0);
         }
         break;
-    case 5:
+    case MSG_DEACTIVATE:
         if (LevelGameObjectHasModel(msg->to)) {
             CobjRemoveBulletCollisionBoxGobj(obj);
             CobjRemoveCollisionBoxGobj(obj);
         }
         break;
-    case 18:
-        if (!(obj->flags0 & 0x20)) {
+    case MSG_TRIGGER:
+        if (!(obj->flags0 & GOBJ_FLAG0_USED)) {
             if (LevelGameObjectHasModel(msg->to)) {
-                pos.vx = obj->anim->frame->pos.vx;
-                pos.vy = obj->anim->frame->pos.vy;
-                pos.vz = obj->anim->frame->pos.vz;
+                pos.vx = obj->anim->frame->matrix.t[0];
+                pos.vy = obj->anim->frame->matrix.t[1];
+                pos.vz = obj->anim->frame->matrix.t[2];
                 pos.vy = -pos.vy;
             } else {
                 GameObjectInfo *info = (GameObjectInfo *)(obj->id * sizeof(GameObjectInfo) + (u32)gameObjectsInfo);
@@ -1999,28 +1970,28 @@ void PICKUPObjDispatch(SysMsg *msg) {
                 pos.vy = info->matrix.t[1];
                 pos.vz = info->matrix.t[2];
             }
-            playerPos = gObjPlayer->move->unk10C;
+            playerPos = gObjPlayer->move->lowest;
             SysPostMessage(pos.vy < playerPos.vy + 0x69 ? 0x16 : 0x17, 4, obj->id, gPlayerOffset, 0, 0, 0, 0);
             PickupObjectAddUseMsgs(obj, obj->flags1);
         }
         break;
-    case 19:
-        if (!(obj->flags0 & 0x20)) {
+    case MSG_UNTRIGGER:
+        if (!(obj->flags0 & GOBJ_FLAG0_USED)) {
             PickupRemoveUseMsg(obj->id);
-            SysPostMessage(0x19, 4, obj->id, gPlayerOffset, 0, 0, 0, 0);
+            SysPostMessage(MSG_USE_CANCEL, 4, obj->id, gPlayerOffset, 0, 0, 0, 0);
         }
         break;
-    case 22:
-    case 23:
-    case 39:
-        if (!(obj->flags0 & 0x20) && msg->from == gPlayerOffset) {
+    case MSG_PICKUP_LOW:
+    case MSG_PICKUP_HIGH:
+    case MSG_USE:
+        if (!(obj->flags0 & GOBJ_FLAG0_USED) && msg->from == gPlayerOffset) {
             PickupObjectTake(1);
         }
         break;
-    case 41:
+    case MSG_SAVE_STATE:
         *(s32 *)msg->data[0] = obj->flags0;
         break;
-    case 42: {
+    case MSG_RESTORE_STATE: {
         s32 flags = *(s32 *)msg->data[0];
 
         obj->flags0 = flags;
@@ -2029,14 +2000,14 @@ void PICKUPObjDispatch(SysMsg *msg) {
         }
         break;
     }
-    case 2:
+    case MSG_INIT:
         PICKUPObjInit(obj, msg);
         break;
     }
 }
 
 void SWITCHObjDispatch(SysMsg *msg) {
-    VECTOR32 pos;
+    VECTOR pos;
     Gobj *sw = gameObjectsInfo[msg->to].runtime;
     s16 type = GOBJ_TYPE(sw->id);
     s32 ref;
@@ -2054,35 +2025,35 @@ void SWITCHObjDispatch(SysMsg *msg) {
     u16 flags;
 
     switch (msg->id) {
-    case 6:
+    case MSG_ACTIVATE:
         CobjAddBulletCollisionBoxGobj(sw, 1, 0, 1);
         CobjAddCollisionBoxGobj(sw, 1, 0, 1, 0);
         break;
-    case 5:
+    case MSG_DEACTIVATE:
         CobjRemoveBulletCollisionBoxGobj(sw);
         CobjRemoveCollisionBoxGobj(sw);
         break;
-    case 18:
-        sw->flags0 |= 0x40;
-        if (!(sw->flags0 & 0x20)) {
-            SysPostMessage(0x14, 3, sw->id, gPlayerOffset, 0, 0, 0, 0);
+    case MSG_TRIGGER:
+        sw->flags0 |= GOBJ_FLAG0_ACTIVE;
+        if (!(sw->flags0 & GOBJ_FLAG0_USED)) {
+            SysPostMessage(MSG_TOGGLE, 3, sw->id, gPlayerOffset, 0, 0, 0, 0);
             PickupAddUseMsg(sw->id, 4);
         }
         break;
-    case 19:
-        sw->flags0 &= ~0x40;
-        if (!(sw->flags0 & 0x20)) {
-            SysPostMessage(0x19, 3, sw->id, gPlayerOffset, 0, 0, 0, 0);
+    case MSG_UNTRIGGER:
+        sw->flags0 &= ~GOBJ_FLAG0_ACTIVE;
+        if (!(sw->flags0 & GOBJ_FLAG0_USED)) {
+            SysPostMessage(MSG_USE_CANCEL, 3, sw->id, gPlayerOffset, 0, 0, 0, 0);
             PickupRemoveUseMsg(sw->id);
         }
         break;
-    case 21:
-    case 27:
-        if (sw->flags0 & 0x10) {
-            sw->flags0 &= ~0x10;
+    case MSG_USE_COMPUTER:
+    case MSG_UNLOCK:
+        if (sw->flags0 & GOBJ_FLAG0_LOCKED) {
+            sw->flags0 &= ~GOBJ_FLAG0_LOCKED;
         }
         break;
-    case 13:
+    case MSG_DAMAGED:
         if (type == 0x1C || type == 0x7A || type == 0x24 || type == 0x7B || type == 0x79 || type == 0x7C ||
             type == 0x6A) {
             return;
@@ -2098,38 +2069,38 @@ void SWITCHObjDispatch(SysMsg *msg) {
                 if (ref != -1) {
                     other = gameObjectsInfo[ref].runtime;
                     if (other != NULL) {
-                        if (other->npcState == 4) {
+                        if (other->kind == GOBJ_KIND_LIGHT) {
                             more = 0;
-                        } else if (other->npcState == 9 && (other->anim->unk00[0xA] & 8)) {
+                        } else if (other->kind == GOBJ_KIND_DOOR && (other->anim->unk00[0xA] & 8)) {
                             EGSAnimShowDetailDef(other->anim);
                         }
                     }
-                    SysPostMessage(0x14, 3, sw->id, ref, 0, 0, 0, 0);
+                    SysPostMessage(MSG_TOGGLE, 3, sw->id, ref, 0, 0, 0, 0);
                 } else {
                     more = 0;
                 }
             } while (more);
             if (!(sw->anim->unk00[0xA] & 8)) {
-                sw->flags23 |= 2;
+                sw->flags23 |= GOBJ_FLAG23_DISABLED;
             } else {
                 EGSAnimShowDetailDef(sw->anim);
             }
             return;
         }
         /* other switches treat "use" as a press */
-    case 20:
-    case 39:
-        if (!(sw->flags0 & 0x10)) {
-            if (sw->flags0 & 0x20) {
+    case MSG_TOGGLE:
+    case MSG_USE:
+        if (!(sw->flags0 & GOBJ_FLAG0_LOCKED)) {
+            if (sw->flags0 & GOBJ_FLAG0_USED) {
                 break;
             }
-            sw->flags0 |= 0x20;
+            sw->flags0 |= GOBJ_FLAG0_USED;
             switch (type) {
             case 0x3A:
                 break;
             case 0x6A:
                 if (msg->from == gPlayerOffset) {
-                    sw->flags0 &= ~0x20;
+                    sw->flags0 &= ~GOBJ_FLAG0_USED;
                     break;
                 }
             case 0x1B:
@@ -2155,9 +2126,9 @@ void SWITCHObjDispatch(SysMsg *msg) {
                         WeaponRemove(0x17);
                     }
                 }
-                pos.vx = sw->anim->frame->pos.vx;
-                pos.vy = sw->anim->frame->pos.vy;
-                pos.vz = sw->anim->frame->pos.vz;
+                pos.vx = sw->anim->frame->matrix.t[0];
+                pos.vy = sw->anim->frame->matrix.t[1];
+                pos.vz = sw->anim->frame->matrix.t[2];
                 pos.vy = -pos.vy;
                 SysPlaySong(0, 0x14, 0, (s32)&pos);
                 result = 1;
@@ -2167,20 +2138,20 @@ void SWITCHObjDispatch(SysMsg *msg) {
                 if (mSwitchCallback != NULL) {
                     result = mSwitchCallback(sw->id);
                 }
-                if (sw->flags0 & 0x40) {
+                if (sw->flags0 & GOBJ_FLAG0_ACTIVE) {
                     UseObject(sw->id);
                 }
                 if (result & 1) {
                     ObjectRefMultiSYSPOSTMSG0(sw->id, 0x14, 3);
                 }
                 if (result & 2) {
-                    if (sw->flags0 & 0x40) {
+                    if (sw->flags0 & GOBJ_FLAG0_ACTIVE) {
                         SysExeTickQueueTimer(iSwitchReactivate, 0x14, sw);
                     }
-                    if (msg->id == 0xD) {
+                    if (msg->id == MSG_DAMAGED) {
                         sw->healthInfo->health = sw->healthInfo->armor;
                     }
-                    sw->flags0 &= ~0x20;
+                    sw->flags0 &= ~GOBJ_FLAG0_USED;
                 }
                 if (sw->anim->unk00[0xA] & 8) {
                     sw->anim->unk00[0xA] ^= 4;
@@ -2199,18 +2170,18 @@ void SWITCHObjDispatch(SysMsg *msg) {
             }
         }
         break;
-    case 41:
+    case MSG_SAVE_STATE:
         *(s32 *)msg->data[0] = (sw->flags23 >> 1) & 1;
         *(u16 *)msg->data[1] = sw->flags0;
         break;
-    case 42:
+    case MSG_RESTORE_STATE:
         flags = *(u16 *)msg->data[1];
         sw->flags0 = flags;
         if ((flags & 0x20) && (sw->anim->unk00[0xA] & 8)) {
             EGSAnimShowDetailDef(sw->anim);
         }
         if (*(s32 *)msg->data[0] != 0) {
-            sw->flags23 |= 2;
+            sw->flags23 |= GOBJ_FLAG23_DISABLED;
             if (type == 0x3A) {
                 ref = sw->id;
                 linked = 1;
@@ -2219,9 +2190,9 @@ void SWITCHObjDispatch(SysMsg *msg) {
                     if (ref != -1) {
                         other = gameObjectsInfo[ref].runtime;
                         if (other != NULL) {
-                            if (other->npcState == 4) {
+                            if (other->kind == GOBJ_KIND_LIGHT) {
                                 linked = 0;
-                            } else if (other->npcState == 9 && (other->anim->unk00[0xA] & 8)) {
+                            } else if (other->kind == GOBJ_KIND_DOOR && (other->anim->unk00[0xA] & 8)) {
                                 EGSAnimShowDetailDef(other->anim);
                             }
                         }
@@ -2232,7 +2203,7 @@ void SWITCHObjDispatch(SysMsg *msg) {
             }
         }
         break;
-    case 2:
+    case MSG_INIT:
         SWITCHObjInit(sw, type);
         break;
     }

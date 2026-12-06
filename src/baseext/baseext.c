@@ -1,4 +1,8 @@
 #include "common.h"
+#include "npc.h"
+/* overlay .rdata starts with this "" and then onevector.h's mOneVector */
+static const char mEmptyString[] = "";
+#include "onevector.h"
 #include "level.h"
 #include "system.h"
 #include "gobj.h"
@@ -8,6 +12,8 @@
 #include "joystick.h"
 #include "particle.h"
 #include "save.h"
+#include "camera.h"
+#include "gamecam.h"
 
 /*
  * baseext.ovl holds the level code for BASEEXT, BASEEXT2 and BUNKER (iBaseextInit,
@@ -32,29 +38,6 @@
 #define BASEEXT_TYPE_SWITCH_B 0x7C
 
 /* Object message ids (SysMsg.id), shared by every dispatcher */
-#define MSG_INIT 2
-#define MSG_DEACTIVATE 5     /* object's sector left the active set */
-#define MSG_ACTIVATE 6
-#define MSG_UPDATE 10        /* per-tick update, reposted by the object itself */
-#define MSG_KILLED 13
-#define MSG_TRIGGER 18       /* player in reach / triggered */
-#define MSG_TOGGLE 20
-#define MSG_UNLOCK 27
-#define MSG_RESTORE_STATE 42 /* reloading a continue */
-
-/* GameObjectRuntime.flags0 bits */
-#define GOBJ_ON 0x02
-#define GOBJ_LIT 0x08     /* sensor light lit; missile moving */
-#define GOBJ_USED 0x20    /* charge planted, missile cataloged */
-#define GOBJ_ACTIVE 0x40  /* between MSG_ACTIVATE and MSG_DEACTIVATE */
-#define GOBJ_DEAD 0x80
-/* GameObjectRuntime.flags23 bits */
-#define GOBJ_DESTROYED 0x02
-
-/* GameObjectRuntime.npcState */
-#define GOBJ_KIND_NPC 2
-#define GOBJ_KIND_9 9
-#define GOBJ_KIND_LIGHT 0xC
 
 /* BaseextAnim.lightAttr */
 #define ANIM_LIGHT_FIXED 0x10 /* low 4 bits: brightness */
@@ -89,18 +72,15 @@
 #define PARAM_MISSILES_INTACT 1
 #define PARAM_BEAT_TIMER 2
 
-#define LEVEL_BASEEXT2 10 /* gSysInfo.level */
 #define AMBIENT_SNOW 2    /* ambient zone setting (GameObjectInfo.pathStart) */
 #define XA_SENSORS_TRIPPED 0x25
 
-#define WEAPON_C4 0x18
 #define DAMAGE_EXPLOSION 0x11 /* DamageGOBJ kind */
 #define CAS_ACTION_WATCH 0x5B /* player stands still while a cut-scene XA plays */
 
 #define ALERT_DELAY_FIRST 0x2EE0 /* ticks from the first suspicious death to the alert */
 #define ALERT_DELAY_STEP 0x4B0   /* each further one brings it this much closer */
 #define PLAYER_LIT_LEVEL 0xF0B   /* r + g + b of the player's lighting that gets him seen */
-
 
 /* Mission briefing shown while the level loads (init.ovl reads it through gBriefings). */
 typedef struct Briefing {
@@ -119,9 +99,6 @@ typedef struct BaseextFogScrim {
     /* 0x10 */ s32 unk10;
     /* 0x14 */ u8 r, g, b, pad; /* fog colour */
 } BaseextFogScrim;
-
-static const char mEmptyString[] = "";
-static const VECTOR32 mOneVector = {1, 1, 1, 0}; /* starts every game TU's .rdata */
 
 static char *baseextBriefingText[2] = {
     "AGENCY DIRECTIVE:\n\nYou're objectives on this mission are threefold:\nplant C4 charges at key "
@@ -376,11 +353,6 @@ typedef struct BaseextFlashlight {
     /* 0x1C */ s32 color; /* 0xBBGGRR */
 } BaseextFlashlight;
 
-typedef struct BaseextCamera {
-    /* 0x00 */ u8 unk00[0x8C];
-    /* 0x8C */ EGSListNode *objects; /* BaseextDisplayObj in view */
-} BaseextCamera;
-
 typedef struct BaseextDisplayObj {
     /* 0x00 */ u8 unk00[0x14];
     /* 0x14 */ u16 id; /* low 10 bits object id, 0x2000 = game object */
@@ -390,7 +362,7 @@ s32 PathGetNumPoints(GameObjectRuntime *rt);
 u8 PathObjectIsAtPoint(GameObjectRuntime *rt, s32 point);
 void PathHandleEx(void *rt, void *scale, s32 b, s32 c, s32 d, s32 e, u8 *done);
 void PathSetupEX(LightRuntime *rt, s32 arg1);
-void PathGetPoint(LightRuntime *rt, s32 index, VECTOR32 *out);
+void PathGetPoint(LightRuntime *rt, s32 index, VECTOR *out);
 u8 UseObjectAlreadyInList(s16 id);
 void MovementAddGobj(LightRuntime *rt);
 void MovementRemoveGobj(LightRuntime *rt);
@@ -402,7 +374,7 @@ void CobjRemoveBulletCollisionBoxGobj(LightRuntime *rt);
 void TargetInitGobj(LightRuntime *rt, void *profile, s32 a, s32 b);
 void EGSAnimHideDetailDef(BaseextAnim *anim);
 void EGSAnimShowDetailDef(BaseextAnim *anim);
-void EGSFrameLookAtPoint(EGSFrame *frame, s32 arg1, VECTOR32 *point, s32 arg3);
+void EGSFrameLookAtPoint(EGSFrame *frame, s32 arg1, VECTOR *point, s32 arg3);
 BaseextTexAnim *EGSDisplayInitTextureAnimation(void *a, void *b, s32 c, s32 d, s32 e);
 void EGSDisplayFlashlightInit(BaseextFlashlight *light);
 void EGSDisplayFlashlightParams(BaseextFlashlight *light, s32 a, s32 b, s32 c);
@@ -438,7 +410,7 @@ static void BaseextDamagedCallback(s16 id, s16 by) {
 }
 
 void iBaseextDetonateExplosives(GameObjectRuntime *rt) {
-    VECTOR32 pos; /* never filled in */
+    VECTOR pos; /* never filled in */
     GameObjectHealth *health;
 
     ObjectBigExplosionFX(rt->id, &pos, 0x1000, 5, 10);
@@ -480,7 +452,7 @@ static u8 BaseextCheckChargeDestroyed(s16 id, s16 by, s16 reason) {
     ret = 1;
     type = GOBJ_TYPE(id);
     if (type == BASEEXT_TYPE_CHARGE) {
-        if (gameObjectsInfo[id].runtime->flags0 & GOBJ_USED) {
+        if (gameObjectsInfo[id].runtime->flags0 & GOBJ_FLAG0_USED) {
             ref = ObjectMatchToRefID(id, BASEEXT_TYPE_FUEL_TANK)->id;
             if (id != ref) {
                 BaseextDetonateTank(ref, reason);
@@ -507,7 +479,7 @@ static void BaseextDestroyedCallback(s16 id, s16 by) {
             return;
         }
         if (alertTime == 0 || !(alertTime < gSystemTick)) {
-            if (gameObjectsInfo[id].runtime->npcState == GOBJ_KIND_NPC || type == BASEEXT_TYPE_SPOTLIGHT) {
+            if (gameObjectsInfo[id].runtime->kind == GOBJ_KIND_NPC || type == BASEEXT_TYPE_SPOTLIGHT) {
                 if (alertTime == ALERTED) {
                     alertTime = gSystemTick + ALERT_DELAY_FIRST;
                 } else {
@@ -567,7 +539,7 @@ static void BaseextSetAlert(s32 quiet) {
     }
     for (i = 0; i < gLevelGameObjCount; i++) {
         type = GOBJ_TYPE(i);
-        if (type == BASEEXT_TYPE_SPOTLIGHT || (type == BASEEXT_TYPE_ALERT_LIGHT && !(gameObjectsInfo[i].runtime->flags0 & GOBJ_ON))) {
+        if (type == BASEEXT_TYPE_SPOTLIGHT || (type == BASEEXT_TYPE_ALERT_LIGHT && !(gameObjectsInfo[i].runtime->flags0 & GOBJ_FLAG0_ON))) {
             SysPostMessage(MSG_TOGGLE, 2, SYS_MSG_LEVEL, i, 0, 0, 0, 0);
         }
     }
@@ -587,7 +559,7 @@ void BaseextAlert(void) {
 
 /* Weapon fired: an unsilenced shot alerts the base. */
 static void BaseextWeaponFiredCallback(s16 id, s16 weapon) {
-    if (!((gWeaponInfo[weapon].flags >> 14) & 1) /* WEAPON_FLAG_SILENCED */ && !gLevelAlerted) {
+    if (!gWeaponInfo[weapon].silenced && !gLevelAlerted) {
         if (id != gPlayerOffset) {
             if (SysSoundIsXAPlaying()) {
                 SysStopXA();
@@ -644,7 +616,7 @@ static void BaseextMotionSensorLightOff(GameObjectRuntime *rt) {
     GameObjectRuntime *light;
 
     light = iObjectFindNearbyLight(rt, BASEEXT_TYPE_SENSOR_LIGHT);
-    if (light != NULL && light->healthInfo->health > 0 && (light->flags0 & GOBJ_LIT)) {
+    if (light != NULL && light->healthInfo->health > 0 && (light->flags0 & GOBJ_FLAG0_MOVING)) {
         SysPostMessage(MSG_TOGGLE, SYS_MSG_IMMEDIATE, rt->id, light->id, 0, 0, 0, 0);
     }
 }
@@ -673,7 +645,7 @@ static s32 BaseextSwitchCallback(s16 id) {
         return 1;
     }
     ref = gameObjectsInfo[id].refId;
-    if (ref != -1 && gameObjectsInfo[ref].runtime->npcState == GOBJ_KIND_9) {
+    if (ref != -1 && gameObjectsInfo[ref].runtime->kind == GOBJ_KIND_DOOR) {
         return 1;
     }
     return 3;
@@ -686,7 +658,7 @@ static s32 BaseextQuipObjectCallback(s16 id) {
     ref = gameObjectsInfo[id].refId;
     ok = 1;
     if (ref != -1) {
-        ok = (gameObjectsInfo[ref].runtime->flags0 >> 5) & 1; /* GOBJ_USED */
+        ok = (gameObjectsInfo[ref].runtime->flags0 >> 5) & 1; /* GOBJ_FLAG0_USED */
     }
     return ok;
 }
@@ -775,7 +747,7 @@ void iBaseextInit(s32 mode) {
     ParticleInitBreath();
     baseextObjectives.primaryTexts[0] = chargesObjectiveText;
     baseextObjectives.primaryTexts[4] = missilesObjectiveText;
-    SaveObjectivesNTimersReinit(&baseextObjectives, (s32)&alertTime);
+    SaveObjectivesNTimersReinit(&baseextObjectives, (s32 *)&alertTime);
     if (gObjectives->unk18 == 0) {
         LevelObjectiveAdd(OBJ_PLANT_CHARGES, -1);
         LevelObjectiveAdd(OBJ_ELIMINATE_GABREK, -1);
@@ -815,12 +787,12 @@ void iBaseextInit(s32 mode) {
             SysPostMessage(MSG_TOGGLE, 2, SYS_MSG_LEVEL, i, 0, 0, 0, 0);
         } else if (type == BASEEXT_TYPE_CHARGE) {
             chargesTotal++;
-            if (rt->flags0 & GOBJ_USED) {
+            if (rt->flags0 & GOBJ_FLAG0_USED) {
                 chargesPlanted++;
                 ((BaseextAnim *)rt->anim)->flags &= ~ANIM_HIDDEN;
             }
         } else if (type == BASEEXT_TYPE_MISSILE) {
-            indexed = (*(u32 *)rt & (GOBJ_LIT | GOBJ_USED)) == GOBJ_USED; /* word load of flags0 */
+            indexed = (*(u32 *)rt & (GOBJ_FLAG0_MOVING | GOBJ_FLAG0_USED)) == GOBJ_FLAG0_USED; /* word load of flags0 */
             missilesTotal++;
             if (indexed) {
                 if (rt->move != NULL && !PathObjectIsAtPoint(rt, PathGetNumPoints(rt) - 1)) {
@@ -833,7 +805,7 @@ void iBaseextInit(s32 mode) {
         } else if (type == BASEEXT_TYPE_AMBIENT_ZONE) {
             if (gameObjectsInfo[i].refId == -1) {
                 info = &gameObjectsInfo[(s16)i];
-                if (info->flags24 & 0x20) {
+                if (info->flags24 & GOBJ_INFO_USED) {
                     BaseextSpecialObjectCallback(i);
                 }
             }
@@ -870,7 +842,7 @@ static void Baseext2CountdownExpired(void) {
     GameObjectRuntime *rt;
 
     if (!gDeviceDetonated) {
-        for (node = ((BaseextCamera *)*gCamera)->objects; node != NULL; node = node->next) {
+        for (node = gCamera->display->anims; node != NULL; node = node->next) {
             id = ((BaseextDisplayObj *)node->data)->id;
             if ((id & 0x2000) && (id &= 0x3FF) != GOBJ_ID_666 &&
                 gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == BASEEXT_TYPE_CHARGE) {
@@ -898,7 +870,7 @@ void iBaseext2Init(s32 mode) {
     InterfaceStartCountdownAfterGameCam(0xB4, 0, Baseext2CountdownExpired);
     ParticleStartSnow();
     ParticleInitBreath();
-    SaveObjectivesNTimersReinit(&baseextObjectives, 0);
+    SaveObjectivesNTimersReinit(&baseextObjectives, NULL);
     skipIntroMovie = mode == 3;
     BaseextSetAlert((s32)gObjPlayer);
     LevelObjectiveAdd(OBJ_ESCAPE_GATE, -1);
@@ -913,7 +885,7 @@ void iBaseext2Init(s32 mode) {
         if (i != GOBJ_ID_666 && gameObjectsModelInfo[gameObjectsInfo[i].modelIndex].type == BASEEXT_TYPE_CHARGE) {
             rt = gameObjectsInfo[i].runtime;
             ((BaseextAnim *)rt->anim)->flags &= ~ANIM_HIDDEN;
-            rt->flags0 |= GOBJ_USED;
+            rt->flags0 |= GOBJ_FLAG0_USED;
         }
     }
     gDefaultLevelDmgFX = 11;
@@ -929,13 +901,13 @@ void BunkerMissileAction(GameObjectRuntime *rt) {
         SysPostMessage(MSG_UPDATE, 4, rt->id, rt->id, 0, 0, 0, 0);
     } else {
         flags = rt->flags0;
-        rt->flags0 = flags & ~(GOBJ_LIT | GOBJ_USED);
-        if ((flags & GOBJ_ACTIVE) && !UseObjectAlreadyInList(rt->id)) {
+        rt->flags0 = flags & ~(GOBJ_FLAG0_MOVING | GOBJ_FLAG0_USED);
+        if ((flags & GOBJ_FLAG0_ACTIVE) && !UseObjectAlreadyInList(rt->id)) {
             SysPostMessage(MSG_TRIGGER, SYS_MSG_IMMEDIATE, rt->id, rt->id, 0, 0, 0, 0);
         }
         ref = gameObjectsInfo[rt->id].refId;
         if (ref != -1) {
-            gameObjectsInfo[ref].runtime->flags0 |= GOBJ_LIT;
+            gameObjectsInfo[ref].runtime->flags0 |= GOBJ_FLAG0_MOVING;
             SysPostMessage(MSG_UPDATE, 4, rt->id, ref, 0, 0, 0, 0);
         }
     }
@@ -973,7 +945,7 @@ static void BunkerDamagedCallback(s16 id, s16 by) {
 
 /* A missile was destroyed: the warhead takes out the bunker. */
 static void BunkerDestroyedCallback(s16 id) {
-    VECTOR32 pos; /* never filled in */
+    VECTOR pos; /* never filled in */
 
     if (id != GOBJ_ID_666 && gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == BASEEXT_TYPE_MISSILE) {
         if (SysSoundIsXAPlaying()) {
@@ -1024,7 +996,7 @@ static s32 BunkerSwitchCallback(s16 id) {
             if (type == BASEEXT_TYPE_LASER) {
                 BaseextMotionSensorLightOff(gameObjectsInfo[id].runtime);
             } else if (type == BASEEXT_TYPE_MISSILE) {
-                gameObjectsInfo[ref].runtime->flags0 |= GOBJ_LIT;
+                gameObjectsInfo[ref].runtime->flags0 |= GOBJ_FLAG0_MOVING;
                 SysPostMessage(MSG_UPDATE, 4, id, ref, 0, 0, 0, 0);
                 TextStatusMessage(missileAccessInitiatedText, 0);
                 return 0;
@@ -1073,7 +1045,7 @@ void iBunkerInit(s32 mode) {
     missilesIndexed = 0;
     missileHitWarned = 0;
     baseextObjectives.primaryTexts[4] = missilesObjectiveText;
-    SaveObjectivesNTimersReinit(&baseextObjectives, (s32)&alertTime);
+    SaveObjectivesNTimersReinit(&baseextObjectives, (s32 *)&alertTime);
     SysStopSong(0, SND_WIND);
     skipIntroMovie = mode == 3;
     BaseextSetAlert((s32)gObjPlayer);
@@ -1101,7 +1073,7 @@ void iBunkerInit(s32 mode) {
         rt = gameObjectsInfo[i].runtime;
         type = GOBJ_TYPE(i);
         if (type == BASEEXT_TYPE_MISSILE) {
-            indexed = (*(u32 *)rt & (GOBJ_LIT | GOBJ_USED)) == GOBJ_USED; /* word load of flags0 */
+            indexed = (*(u32 *)rt & (GOBJ_FLAG0_MOVING | GOBJ_FLAG0_USED)) == GOBJ_FLAG0_USED; /* word load of flags0 */
             missilesTotal++;
             if (indexed) {
                 if (rt->move != NULL && !PathObjectIsAtPoint(rt, PathGetNumPoints(rt) - 1)) {
@@ -1128,13 +1100,13 @@ static void AlertLightInitFlashlight(LightRuntime *rt, BaseextFlashlight *light)
 
 /* Switch on: start spinning. */
 static void AlertLightStart(LightRuntime *rt) {
-    VECTOR32 spin;
+    VECTOR spin;
 
     MovementAddGobj(rt);
     spin.vz = 0;
     spin.vx = 0;
     spin.vy = 0xE38E3;
-    rt->move->unkE0 = spin;
+    rt->move->rotation.next.vel = spin;
     EGSDisplayFlashlightOn(gameObjectsInfo[rt->id].refId);
 }
 
@@ -1150,38 +1122,38 @@ void ALERTLIGHTObjDispatch(SysMsg *msg) {
     rt = (LightRuntime *)gameObjectsInfo[msg->to].runtime;
     switch (msg->id) {
     case MSG_ACTIVATE:
-        rt->flags0 |= GOBJ_ACTIVE;
-        if (rt->healthInfo->health > 0 && (rt->flags0 & GOBJ_ON)) {
+        rt->flags0 |= GOBJ_FLAG0_ACTIVE;
+        if (rt->healthInfo->health > 0 && (rt->flags0 & GOBJ_FLAG0_ON)) {
             AlertLightStart(rt);
         }
         CobjAddBulletCollisionBoxGobj(rt, 1, 0, 0);
         break;
     case MSG_DEACTIVATE:
-        rt->flags0 &= ~GOBJ_ACTIVE;
-        if (rt->healthInfo->health > 0 && (rt->flags0 & GOBJ_ON)) {
+        rt->flags0 &= ~GOBJ_FLAG0_ACTIVE;
+        if (rt->healthInfo->health > 0 && (rt->flags0 & GOBJ_FLAG0_ON)) {
             AlertLightStop(rt);
         }
         CobjRemoveBulletCollisionBoxGobj(rt);
         break;
-    case MSG_KILLED:
+    case MSG_DAMAGED:
     case MSG_RESTORE_STATE:
         if (rt->healthInfo->health <= 0) {
-            rt->flags23 |= GOBJ_DESTROYED;
-            rt->flags0 &= ~GOBJ_ON;
+            rt->flags23 |= GOBJ_FLAG23_DISABLED;
+            rt->flags0 &= ~GOBJ_FLAG0_ON;
             AlertLightStop(rt);
         }
         break;
     case MSG_TOGGLE:
         if (rt->healthInfo->health > 0) {
-            rt->flags0 ^= GOBJ_ON;
-            if (rt->flags0 & GOBJ_ON) {
+            rt->flags0 ^= GOBJ_FLAG0_ON;
+            if (rt->flags0 & GOBJ_FLAG0_ON) {
                 EGSAnimHideDetailDef(rt->anim);
-                if (rt->flags0 & GOBJ_ACTIVE) {
+                if (rt->flags0 & GOBJ_FLAG0_ACTIVE) {
                     AlertLightStart(rt);
                 }
             } else {
                 EGSAnimShowDetailDef(rt->anim);
-                if (rt->flags0 & GOBJ_ACTIVE) {
+                if (rt->flags0 & GOBJ_FLAG0_ACTIVE) {
                     AlertLightStop(rt);
                 }
             }
@@ -1189,17 +1161,17 @@ void ALERTLIGHTObjDispatch(SysMsg *msg) {
         break;
     case MSG_INIT:
         LevelCreateGOBJ(rt->id, 0);
-        rt->kind = GOBJ_KIND_LIGHT;
+        rt->kind = GOBJ_KIND_SPOTLIGHT;
         TargetInitGobj(rt, &lightTargetInfo, 0, 0);
         rt->cas = NULL;
         rt->drawRange = 0xA0;
         rt->anim->cachedLight = 0;
         rt->anim->lightAttr = ANIM_LIGHT_FIXED | 7;
-        rt->flags0 |= GOBJ_ON;
-        rt->flags0 &= ~(GOBJ_ACTIVE | GOBJ_DEAD);
+        rt->flags0 |= GOBJ_FLAG0_ON;
+        rt->flags0 &= ~(GOBJ_FLAG0_ACTIVE | GOBJ_FLAG0_DEAD);
         MovementGobjInit(rt, 0, 0, 0, 0);
         PhysicsGobjBasicInit(rt, 0x2000, 1);
-        CollisionGobjBasicInit(rt, rt->move->pos.vy, 0x666, 0x1000, 0x800, 0);
+        CollisionGobjBasicInit(rt, rt->move->translation.cur.pos.vy, 0x666, 0x1000, 0x800, 0);
         light = EGSMemMalloc(0x40);
         gameObjectsInfo[rt->id].refId = (s32)light;
         AlertLightInitFlashlight(rt, light);
@@ -1213,7 +1185,7 @@ void SPOTLIGHTObjDispatch(SysMsg *msg) {
     BaseextFlashlight *light;
     EGSFrame *frame;
     MoveInfo *move;
-    VECTOR32 saved;
+    VECTOR saved;
     u8 done;
     s32 timer;
 
@@ -1221,75 +1193,75 @@ void SPOTLIGHTObjDispatch(SysMsg *msg) {
     switch (msg->id) {
     case MSG_UPDATE:
         /* Sweep while switched on; once off, keep going until the timer runs out. */
-        if ((rt->healthInfo->health > 0 && (rt->flags0 & GOBJ_ON)) ||
+        if ((rt->healthInfo->health > 0 && (rt->flags0 & GOBJ_FLAG0_ON)) ||
             (timer = LIGHT_TIMER(rt) - 1, LIGHT_SET_TIMER(rt, timer), LIGHT_TIMER(rt) != 0)) {
             frame = rt->anim->frame;
             move = rt->move;
-            saved.vx = frame->pos.vx;
-            saved.vy = frame->pos.vy;
-            saved.vz = frame->pos.vz;
-            frame->pos.vx = move->pos.vx;
-            frame->pos.vy = move->pos.vy;
-            frame->pos.vz = move->pos.vz;
+            saved.vx = frame->matrix.t[0];
+            saved.vy = frame->matrix.t[1];
+            saved.vz = frame->matrix.t[2];
+            frame->matrix.t[0] = move->translation.cur.pos.vx;
+            frame->matrix.t[1] = move->translation.cur.pos.vy;
+            frame->matrix.t[2] = move->translation.cur.pos.vz;
             PathHandleEx(rt, gObjPathScaleVector, 1, 0, -1, -1, &done);
-            frame->pos.vx += rt->move->pendingMove.vx;
-            frame->pos.vy += rt->move->pendingMove.vy;
-            frame->pos.vz += rt->move->pendingMove.vz;
+            frame->matrix.t[0] += rt->move->pendingMove.vx;
+            frame->matrix.t[1] += rt->move->pendingMove.vy;
+            frame->matrix.t[2] += rt->move->pendingMove.vz;
             rt->move->pendingMove.vx = 0;
             rt->move->pendingMove.vy = 0;
             rt->move->pendingMove.vz = 0;
-            rt->move->pos.vx = frame->pos.vx;
-            rt->move->pos.vy = frame->pos.vy;
-            rt->move->pos.vz = frame->pos.vz;
-            frame->pos.vx = saved.vx;
-            frame->pos.vy = saved.vy;
-            frame->pos.vz = saved.vz;
-            EGSFrameLookAtPoint(frame, 0, &move->pos, 0);
-            if (rt->flags0 & GOBJ_ACTIVE) {
+            rt->move->translation.cur.pos.vx = frame->matrix.t[0];
+            rt->move->translation.cur.pos.vy = frame->matrix.t[1];
+            rt->move->translation.cur.pos.vz = frame->matrix.t[2];
+            frame->matrix.t[0] = saved.vx;
+            frame->matrix.t[1] = saved.vy;
+            frame->matrix.t[2] = saved.vz;
+            EGSFrameLookAtPoint(frame, 0, &move->translation.cur.pos, 0);
+            if (rt->flags0 & GOBJ_FLAG0_ACTIVE) {
                 SysPostMessage(MSG_UPDATE, 4, rt->id, rt->id, 0, 0, 0, 0);
             }
         }
         break;
     case MSG_ACTIVATE:
-        rt->flags0 |= GOBJ_ACTIVE;
-        if (rt->healthInfo->health > 0 && (rt->flags0 & GOBJ_ON)) {
+        rt->flags0 |= GOBJ_FLAG0_ACTIVE;
+        if (rt->healthInfo->health > 0 && (rt->flags0 & GOBJ_FLAG0_ON)) {
             EGSDisplayFlashlightOn(gameObjectsInfo[rt->id].refId);
             SysPostMessage(MSG_UPDATE, 4, rt->id, rt->id, 0, 0, 0, 0);
         }
         CobjAddBulletCollisionBoxGobj(rt, 1, 0, 0);
         break;
     case MSG_DEACTIVATE:
-        rt->flags0 &= ~GOBJ_ACTIVE;
-        if (rt->healthInfo->health > 0 && (rt->flags0 & GOBJ_ON)) {
+        rt->flags0 &= ~GOBJ_FLAG0_ACTIVE;
+        if (rt->healthInfo->health > 0 && (rt->flags0 & GOBJ_FLAG0_ON)) {
             EGSDisplayFlashlightOff(gameObjectsInfo[rt->id].refId);
         }
         CobjRemoveBulletCollisionBoxGobj(rt);
         break;
-    case MSG_KILLED:
+    case MSG_DAMAGED:
     case MSG_RESTORE_STATE:
         if (rt->healthInfo->health <= 0) {
             EGSAnimShowDetailDef(rt->anim);
             rt->anim->cachedLight = 0;
             rt->anim->lightAttr = ANIM_LIGHT_FIXED | 4;
-            if (rt->flags0 & GOBJ_ON) {
-                rt->flags0 &= ~GOBJ_ON;
+            if (rt->flags0 & GOBJ_FLAG0_ON) {
+                rt->flags0 &= ~GOBJ_FLAG0_ON;
                 EGSDisplayFlashlightOff(gameObjectsInfo[rt->id].refId);
             }
         }
         break;
     case MSG_TOGGLE:
         if (rt->healthInfo->health > 0) {
-            rt->flags0 ^= GOBJ_ON;
-            if (rt->flags0 & GOBJ_ON) {
+            rt->flags0 ^= GOBJ_FLAG0_ON;
+            if (rt->flags0 & GOBJ_FLAG0_ON) {
                 rt->anim->cachedLight = 0;
                 rt->anim->lightAttr = ANIM_LIGHT_FIXED | 0xC;
-                if (rt->flags0 & GOBJ_ACTIVE) {
+                if (rt->flags0 & GOBJ_FLAG0_ACTIVE) {
                     EGSDisplayFlashlightOn(gameObjectsInfo[rt->id].refId);
                 }
             } else {
                 rt->anim->cachedLight = 0;
                 rt->anim->lightAttr = ANIM_LIGHT_FIXED | 4;
-                if (rt->flags0 & GOBJ_ACTIVE) {
+                if (rt->flags0 & GOBJ_FLAG0_ACTIVE) {
                     EGSDisplayFlashlightOff(gameObjectsInfo[rt->id].refId);
                 }
             }
@@ -1297,21 +1269,21 @@ void SPOTLIGHTObjDispatch(SysMsg *msg) {
         break;
     case MSG_INIT:
         LevelCreateGOBJ(rt->id, 0);
-        rt->kind = GOBJ_KIND_LIGHT;
+        rt->kind = GOBJ_KIND_SPOTLIGHT;
         TargetInitGobj(rt, &lightTargetInfo, 0, 0);
         rt->cas = NULL;
         rt->drawRange = 0xC8;
         rt->anim->cachedLight = 0;
         rt->anim->lightAttr = ANIM_LIGHT_FIXED | 0xC;
-        rt->flags0 |= GOBJ_ON;
-        rt->flags0 &= ~(GOBJ_ACTIVE | GOBJ_DEAD);
+        rt->flags0 |= GOBJ_FLAG0_ON;
+        rt->flags0 &= ~(GOBJ_FLAG0_ACTIVE | GOBJ_FLAG0_DEAD);
         if (rt->anim->flags2 & 8) {
-            rt->flags20 |= 0x80;
+            rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         }
         PathSetupEX(rt, 1);
         if (rt->move != NULL) {
-            PathGetPoint(rt, 0, &rt->move->pos);
-            rt->move->pos.vy = -rt->move->pos.vy;
+            PathGetPoint(rt, 0, &rt->move->translation.cur.pos);
+            rt->move->translation.cur.pos.vy = -rt->move->translation.cur.pos.vy;
         }
         light = EGSMemMalloc(0x40);
         gameObjectsInfo[rt->id].refId = (s32)light;

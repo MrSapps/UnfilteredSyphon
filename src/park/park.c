@@ -1,5 +1,8 @@
 /* Washington Park: the level hooks of park.ovl. */
 #include "common.h"
+/* overlay .rdata starts with this "" and then onevector.h's mOneVector */
+static const char mEmptyString[] = "";
+#include "onevector.h"
 #include "level.h"
 #include "system.h"
 #include "egsdisp.h"
@@ -9,6 +12,8 @@
 #include "particle.h"
 #include "sound.h"
 #include "strings.h"
+#include "camera.h"
+#include "gamecam.h"
 
 /* Object types */
 #define TYPE_TERRORIST 0x01   /* enemy NPC; one holds a CBDC agent hostage */
@@ -54,11 +59,6 @@ enum {
 #define XA_BOMB_DESTROYED 0x82
 
 /* Game object flags */
-#define GOBJ_FLAG0_USED 0x20    /* flags0: used (bomb beaconed by the player) */
-#define GOBJ_FLAG1_DEFUSED 0x80 /* flags1 of a bomb: disarmed by the CBDC */
-#define GOBJ_FLAG23_INACTIVE 2
-#define GOBJ_FLAG23_DISABLE_OFFSCREEN 8
-#define GOBJ_NPC_STATE_NPC 2 /* GameObjectRuntime.unk20[2] of a live NPC */
 /* the runtime's first word: flags0 | flags1 << 8 | id << 16 */
 #define GOBJ_FLAGS_WORD(rt) (*(u32 *)(rt))
 
@@ -101,7 +101,6 @@ typedef struct FogScrim {
 } FogScrim;
 
 /* First .rdata word of every level overlay; being 0 it doubles as "". */
-static const s32 mEmptyString[5] = {0, 1, 1, 1, 0};
 
 static char *mParkBriefingText[2] = {
     "INCOMING FROM BENTON:\n\nYour new orders are to find the viral bombs in Washington Park, set "
@@ -240,12 +239,6 @@ static u8 mHostageLost;
 
 extern void *gHitNPCCallback;
 
-/* The camera's display and the anims in it (egsdisp.c). */
-typedef struct DisplayCamera {
-    /* 0x00 */ u8 unk00[0x8C];
-    /* 0x8C */ EGSListNode *objects;
-} DisplayCamera;
-
 typedef struct DisplayAnim {
     /* 0x00 */ u8 unk00[0x14];
     /* 0x14 */ u16 id; /* low 10 bits object id, 0x2000: a game object */
@@ -302,7 +295,7 @@ static void ParkCountdownEndCallback(void) {
     GameObjectRuntime *rt;
 
     if (gObjectives == NULL || !(gObjectives->unk20 & OBJ_BIT(PARAM_BOMBS_UNDAMAGED))) {
-        for (node = ((DisplayCamera *)*gCamera)->objects; node != NULL; node = node->next) {
+        for (node = gCamera->display->anims; node != NULL; node = node->next) {
             id = ((DisplayAnim *)node->data)->id;
             if ((id & 0x2000) && (id &= 0x3FF) != GOBJ_ID_666) {
                 if (gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == GOBJ_TYPE_BOMB) {
@@ -456,7 +449,7 @@ static void ParkBombCallback(s16 id, s16 by) {
 static s32 ParkComputerCallback(void) {
     if (gObjectives == NULL || !(gObjectives->unk20 & OBJ_BIT(PARAM_COMM_ARRAY))) {
         LevelObjectiveAdd(OBJ_KILL_MARCOS, -1);
-        gameObjectsInfo[gLevelSpecificNpcID].runtime->flags23 &= ~GOBJ_FLAG23_INACTIVE;
+        gameObjectsInfo[gLevelSpecificNpcID].runtime->flags23 &= ~GOBJ_FLAG23_DISABLED;
         SysSoundQueueXA(-1, XA_COMM_ARRAY_SECURED);
         GameSysSetLetterBoxMode(1);
         JoystickDeactivate();
@@ -539,7 +532,7 @@ void iParkInit(s32 mode) {
     InterfaceViralRadarInit();
     ParticleStartRain();
     parkObjectives.primaryTexts[OBJ_DISARM_BOMBS] = mBombsObjectiveText;
-    SaveObjectivesNTimersReinit(&parkObjectives, 0);
+    SaveObjectivesNTimersReinit(&parkObjectives, NULL);
     if (gObjectives->unk18 == 0) {
         LevelObjectiveAdd(OBJ_DISARM_BOMBS, -1);
         LevelObjectiveAdd(OBJ_FREEDOM_MEMORIAL, -1);
@@ -581,7 +574,7 @@ void iParkInit(s32 mode) {
                     do {
                         do { refType = GOBJ_TYPE(ref); } while (0);
                         if (refType == TYPE_CBDC) {
-                            gameObjectsInfo[ref].runtime->flags23 |= GOBJ_FLAG23_INACTIVE;
+                            gameObjectsInfo[ref].runtime->flags23 |= GOBJ_FLAG23_DISABLED;
                         }
                         ref = gameObjectsInfo[ref].refId;
                     } while (ref != -1);
@@ -607,7 +600,7 @@ void iParkInit(s32 mode) {
             /* a beaconed bomb not yet disarmed: its CBDC agent waits */
             if (cbdc->id != i && refType == TYPE_CBDC &&
                 (GOBJ_FLAGS_WORD(rt) & ((GOBJ_FLAG1_DEFUSED << 8) | GOBJ_FLAG0_USED)) != GOBJ_FLAG0_USED) {
-                cbdc->flags23 |= GOBJ_FLAG23_INACTIVE;
+                cbdc->flags23 |= GOBJ_FLAG23_DISABLED;
             }
             if (cbdc->healthInfo->health <= 0) {
                 gLevelInnocentsKilled++;
@@ -617,11 +610,11 @@ void iParkInit(s32 mode) {
     mBombCount--;
     ParkUpdateBombsText();
     if (gLevelSpecificNpcID != -1) {
-        if (gameObjectsInfo[gLevelSpecificNpcID].runtime->unk20[2] == GOBJ_NPC_STATE_NPC) {
+        if (gameObjectsInfo[gLevelSpecificNpcID].runtime->kind == GOBJ_KIND_NPC) {
             gLevelSpecificNpcName = mMarcosStr;
             gameObjectsInfo[gLevelSpecificNpcID].runtime->npc->nameMsgId = NAME_MSG_MARCOS;
             if (gObjectives == NULL || !(gObjectives->completed & OBJ_BIT(OBJ_SECURE_COMM_ARRAY))) {
-                gameObjectsInfo[gLevelSpecificNpcID].runtime->flags23 |= GOBJ_FLAG23_INACTIVE;
+                gameObjectsInfo[gLevelSpecificNpcID].runtime->flags23 |= GOBJ_FLAG23_DISABLED;
             }
         }
     }

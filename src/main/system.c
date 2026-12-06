@@ -1,4 +1,5 @@
 #include "common.h"
+#include "onevector.h"
 #include "system.h"
 #include "gameobj.h"
 #include "scratch.h"
@@ -13,7 +14,8 @@
 #include "text.h"
 #include "main.h"
 #include "egsdev.h"
-
+#include "egsdisp.h"
+#include "camera.h"
 
 void PLAYERObjDispatch(SysMsg *msg), NPCObjDispatch(SysMsg *msg), COMPUTERObjDispatch(SysMsg *msg);
 void DOORObjDispatch(SysMsg *msg), CAMERAObjDispatch(SysMsg *msg), ELEVATORObjDispatch(SysMsg *msg);
@@ -25,25 +27,35 @@ void EFFECTS2ObjDispatch(SysMsg *msg), EFFECTSObjDispatch(SysMsg *msg);
 void ROTATINGObjDispatch(SysMsg *msg), PICKUPObjDispatch(SysMsg *msg);
 static void SysMsgEnterOverlay(SysMsg *msg);
 void ENTEROverlay(SysMsg *msg); /* init.ovl */
+/* level overlays' object handlers */
+void CHOPPERObjDispatch(SysMsg *msg);    /* chopper.ovl */
+void FALLINGObjDispatch(SysMsg *msg);    /* cave.ovl */
+void SPOTLIGHTObjDispatch(SysMsg *msg);  /* baseext.ovl */
+void ALERTLIGHTObjDispatch(SysMsg *msg); /* baseext.ovl */
+void PLATFORMObjDispatch(SysMsg *msg);   /* whouse.ovl */
+void TRAINObjDispatch(SysMsg *msg);      /* subway.ovl */
+void BOSSObjDispatch(SysMsg *msg);       /* park2.ovl */
+void TGTMUSEUMObjDispatch(SysMsg *msg);  /* museum.ovl */
+void TGTMUSEUM2ObjDispatch(SysMsg *msg); /* museum.ovl */
 void TitleSaveScreen(void);     /* title.ovl */
 
 /* .data */
 SysMsgHandler gDispatchFunctions[125] = {
-    PLAYERObjDispatch, NPCObjDispatch, NPCObjDispatch, (SysMsgHandler)0x80144FA0,
+    PLAYERObjDispatch, NPCObjDispatch, NPCObjDispatch, CHOPPERObjDispatch,
     COMPUTERObjDispatch, COMPUTERObjDispatch, DOORObjDispatch, DOORObjDispatch, CAMERAObjDispatch,
     CAMERAObjDispatch, DOORObjDispatch, ELEVATORObjDispatch, ELEVATORObjDispatch,
-    ELEVATORObjDispatch, SPECIALObjDispatch, (SysMsgHandler)0x801435DC, FIREObjDispatch,
+    ELEVATORObjDispatch, SPECIALObjDispatch, FALLINGObjDispatch, FIREObjDispatch,
     GENObjDispatch, LASERObjDispatch, LIGHTObjDispatch, LIGHTObjDispatch, LIGHTObjDispatch,
-    (SysMsgHandler)0x801443E8, (SysMsgHandler)0x8014216C, SPECIALObjDispatch, GENObjDispatch,
+    SPOTLIGHTObjDispatch, PLATFORMObjDispatch, SPECIALObjDispatch, GENObjDispatch,
     INTERACTObjDispatch, SWITCHObjDispatch, SWITCHObjDispatch, SWITCHObjDispatch,
-    (SysMsgHandler)0x80144AF4, (SysMsgHandler)0x80144AF4, GLASSObjDispatch, TGTObjDispatch,
+    TRAINObjDispatch, TRAINObjDispatch, GLASSObjDispatch, TGTObjDispatch,
     SPECIALObjDispatch, LIGHTObjDispatch, SWITCHObjDispatch, FIREObjDispatch, NULL, FIREObjDispatch,
     LIGHTObjDispatch, ANIMATEDObjDispatch, NPCGenDispatch, NULL, TGTObjDispatch, GLASSObjDispatch,
     BOMBObjDispatch, EFFECTS2ObjDispatch, FIREObjDispatch, LIGHTObjDispatch, NULL, LIGHTObjDispatch,
     LIGHTObjDispatch, NPCObjDispatch, EFFECTSObjDispatch, GLASSObjDispatch, TGTObjDispatch,
-    EFFECTS2ObjDispatch, SWITCHObjDispatch, DOORObjDispatch, (SysMsgHandler)0x80141998,
+    EFFECTS2ObjDispatch, SWITCHObjDispatch, DOORObjDispatch, BOSSObjDispatch,
     TGTObjDispatch, DOORObjDispatch, ROTATINGObjDispatch, ELEVATORObjDispatch, SWITCHObjDispatch,
-    TGTObjDispatch, (SysMsgHandler)0x8014365C, TGTObjDispatch, TGTObjDispatch, LIGHTObjDispatch,
+    TGTObjDispatch, TGTMUSEUMObjDispatch, TGTObjDispatch, TGTObjDispatch, LIGHTObjDispatch,
     LIGHTObjDispatch, LIGHTObjDispatch, DOORObjDispatch, TGTObjDispatch, TGTObjDispatch,
     NPCObjDispatch, GLASSObjDispatch, GENObjDispatch, PICKUPObjDispatch, PICKUPObjDispatch,
     GLASSObjDispatch, GLASSObjDispatch, EFFECTSObjDispatch, DOORObjDispatch, GLASSObjDispatch,
@@ -52,8 +64,8 @@ SysMsgHandler gDispatchFunctions[125] = {
     SPECIALObjDispatch, DOORObjDispatch, DOORObjDispatch, TGTObjDispatch, AUTOPICKUPObjDispatch,
     INTERACTObjDispatch, NPCObjDispatch, TGTObjDispatch, TGTObjDispatch, SPECIALObjDispatch,
     SPECIALObjDispatch, SWITCHObjDispatch, LIGHTObjDispatch, INTERACTObjDispatch, LIGHTObjDispatch,
-    (SysMsgHandler)0x80144114, LIGHTObjDispatch, GLASSObjDispatch, DOORObjDispatch,
-    (SysMsgHandler)0x80143B9C, SPECIALObjDispatch, SPECIALObjDispatch, EFFECTSObjDispatch,
+    ALERTLIGHTObjDispatch, LIGHTObjDispatch, GLASSObjDispatch, DOORObjDispatch,
+    TGTMUSEUM2ObjDispatch, SPECIALObjDispatch, SPECIALObjDispatch, EFFECTSObjDispatch,
     DOORObjDispatch, CAMERAObjDispatch, ELEVATORObjDispatch, SWITCHObjDispatch, SWITCHObjDispatch,
     SWITCHObjDispatch, SWITCHObjDispatch,
 };
@@ -112,8 +124,6 @@ u16 TextReplaceString(u16 str, char *text);
 void TextRemoveWindow(u8 window);
 void EGSDisplayGetLoad(s16 *a, s16 *b, s32 *c, char **text);
 void FriendlyPreparePlayerAndCameraFaceListsBeforeUse(s32);
-void CameraUpdateAfterDisplay(void);
-void CameraUpdateBeforeDisplay(void);
 void MovementUpdateAfterDisplay(void);
 void MovementUpdateBeforeDisplay(void);
 void SysExeTickUpdate(void);
@@ -122,11 +132,9 @@ static void SysSortMsgQueue(SysMsgQueue *src, SysMsgQueue *dst);
 /* Functions missing from siphon.map were static in system.c. */
 static void SysEnterState(u32 state, int push);
 
-static const s32 mSysUnitScale[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
-
 void SysChangeLevel(u32 level) {
 #line 329
-    ASSERT(level < SYS_LEVEL_COUNT);
+    ASSERT(level < LEVEL_COUNT);
     gContinueLevel[0] = 0;
     SysHalt(SYS_HALT_CHANGE_LEVEL);
     gSysInfo.level = level;
@@ -178,7 +186,7 @@ void SysInit(u8 mode) {
         BreakDraw();
     }
 
-    SysLoadOverlay("INIT.OVL", D_80145BF0, 0);
+    SysLoadOverlay("INIT.OVL", _init_org, 0);
     SYSCasInit();
     SYSCameraInit();
     SYSMovementInit();
@@ -192,7 +200,7 @@ void SysInit(u8 mode) {
 
     GameSysTableHook();
     gLevelReady = 0;
-    SysPostMessage(SYS_MSG_INIT, SYS_MSG_IMMEDIATE, SYS_MSG_GLOBAL, SYS_MSG_GLOBAL, mode, 0, 0, 0);
+    SysPostMessage(MSG_START, SYS_MSG_IMMEDIATE, SYS_MSG_GLOBAL, SYS_MSG_GLOBAL, mode, 0, 0, 0);
     if (mode != SYS_HALT_BOOT) {
         TerrainUpdateActivation(1);
     } else {
@@ -236,7 +244,7 @@ void SysExecute(void) {
     SPAD_LEAVE();
     CameraUpdateAfterDisplay();
     SPAD_ENTER();
-    SysPostMessage(SYS_MSG_FRAME, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
+    SysPostMessage(MSG_FRAME, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
     SPAD_LEAVE();
     MovementUpdateAfterDisplay();
     SPAD_ENTER();
@@ -404,7 +412,7 @@ void SysSortMsgQueue(SysMsgQueue *src, SysMsgQueue *dst) {
         for (i = 0; i < n; i++) {
             if (src->msgs[i].priority == priority) {
                 id = src->msgs[i].id;
-                if (id != 0 && (gInEOLState == 0 || (id != SYS_MSG_OBJ_UPDATE && id != SYS_MSG_TERRAIN_ACTIVATE))) {
+                if (id != 0 && (gInEOLState == 0 || (id != MSG_UPDATE && id != MSG_TERRAIN_ACTIVATE))) {
                     EGSMiscMemcpy(&dst->msgs[count++], &src->msgs[i], sizeof(SysMsg) / 4);
                     src->msgs[i].id = 0;
                 }
@@ -485,7 +493,7 @@ s32 SysLoadOverlay(char *name, u8 *addr, u8 viaBuffer) {
 #line 1135
     ASSERT(EGSFileOpen(path, &file) == 0);
     EGSFileGetBufferSize(file, &len);
-    dst = D_801377E0;
+    dst = _tcache_org;
     if (!viaBuffer) {
         dst = addr;
     }
@@ -493,10 +501,10 @@ s32 SysLoadOverlay(char *name, u8 *addr, u8 viaBuffer) {
     ASSERT(EGSFileRead(file, dst, len, &nread) == 0);
     if (viaBuffer) {
         len = (len + 3) & ~3;
-        max = len < (u32)(D_80145BF0 - D_80140FE0) ? len : (u32)(D_80145BF0 - D_80140FE0);
+        max = len < (u32)(_init_org - _levspec_org) ? len : (u32)(_init_org - _levspec_org);
         len = max;
-        EGSMiscMemcpy(addr, D_801377E0, max >> 2);
-        EGSMemRegisterVariableOverlayEnd(D_80140FE0 + len);
+        EGSMiscMemcpy(addr, _tcache_org, max >> 2);
+        EGSMemRegisterVariableOverlayEnd(_levspec_org + len);
         tcOverlay[0] = 0;
     }
     EGSFileClose(&file);
@@ -509,7 +517,7 @@ void SysLoadTextureCacheOverlay(char *name, u8 arg1) {
         return;
     }
     if (strcmp(name, tcOverlay) != 0) {
-        SysLoadOverlay(name, D_801377E0, arg1);
+        SysLoadOverlay(name, _tcache_org, arg1);
         strcpy(tcOverlay, name);
     }
 }
@@ -523,7 +531,7 @@ void SysStreamTextureCacheOverlay(char *name, void (*done)(s32)) {
         done(0);
         return;
     }
-    StreamOverlay(path, D_801377E0, 0x9800, (u8)name[0] | 0xFF000000, done);
+    StreamOverlay(path, _tcache_org, 0x9800, (u8)name[0] | 0xFF000000, done);
     /* first byte stays cleared until the stream finishes */
     strcpy(tcOverlay + 1, name + 1);
     tcOverlay[0] = 0;
@@ -587,7 +595,7 @@ static void SysEnterState(u32 state, int push) {
             EGSDisplayStopLevel();
             DrawSync(0);
         }
-        SysLoadOverlay("TITLE.OVL", D_80140FE0, 1);
+        SysLoadOverlay("TITLE.OVL", _levspec_org, 1);
         SysLoadTextureCacheOverlay("MOVIE.OVL", 0);
         if (gLevelRestartHeap != NULL) {
             EGSMemSetHeap(gLevelRestartHeap);
@@ -663,7 +671,7 @@ u8 SysGetMovieStatus(void) {
     return gMovieInfo.playing;
 }
 
-/* SYS_MSG_INIT: run the init overlay (it reads the halt mode from msg->data[0]). */
+/* MSG_START: run the init overlay (it reads the halt mode from msg->data[0]). */
 static void SysMsgEnterOverlay(SysMsg *msg) {
     ENTEROverlay(msg);
 }
@@ -682,7 +690,7 @@ void SysStopMovie(void) {
 
     volume = SysSoundGetMasterVolume(2);
     SysSoundSetMasterVolume(2, 0);
-    camera = *gCamera;
+    camera = gCamera->display;
     gLevelReady = 1;
     EGSDisplayDeleteMovie(camera);
     EGSDeviceGraphicsSetResolution(384, 240);
@@ -694,7 +702,7 @@ void SysStopMovie(void) {
 
     if (gMovieInfo.playing) {
         EGSDisplayFlush();
-        if (gSystemState != SYS_STATE_TITLE && gMovieInfo.doneMsgId != SYS_MSG_END_OF_LEVEL) {
+        if (gSystemState != SYS_STATE_TITLE && gMovieInfo.doneMsgId != MSG_END_OF_LEVEL) {
             /* the decoder used these pages; stream their textures back in */
             for (i = 0; i < SYS_MOVIE_VRAM_PAGES; i++) {
                 page = mMovieVramPages[i];
@@ -711,7 +719,7 @@ void SysStopMovie(void) {
     }
 
     gMovieInfo.playing = 0;
-    if (gMovieInfo.doneMsgId == SYS_MSG_END_OF_LEVEL) {
+    if (gMovieInfo.doneMsgId == MSG_END_OF_LEVEL) {
         EGSDisplayQueueInterrupt(GameSysEOL, 2, 0);
     } else if (gMovieInfo.doneMsgId != 0) {
         SysPostMessage(gMovieInfo.doneMsgId, 3, gMovieInfo.doneMsgFrom, gMovieInfo.doneMsgTo, 0, 0, 0, 0);
@@ -727,7 +735,7 @@ void SysStopMovie(void) {
 }
 
 void SysPlayMovieCB(void) {
-    EGSDisplayMovieMalloc(D_80145BF0, gMovieInfo.bufferSize + 0x11000);
+    EGSDisplayMovieMalloc(_init_org, gMovieInfo.bufferSize + 0x11000);
     if (gSystemState != SYS_STATE_TITLE) {
         SysStatePush(SYS_STATE_MOVIE);
         SysSetMusicExciteLevel(1);
@@ -735,7 +743,7 @@ void SysPlayMovieCB(void) {
     gMovieInfo.playing = 1;
     EGSDisplayFlush();
     EGSDeviceGraphicsSetResolution(gMovieInfo.width, gMovieInfo.height);
-    EGSDisplayAddMovie(*gCamera, 1);
+    EGSDisplayAddMovie(gCamera->display, 1);
     PrepareMovieSound();
 }
 
@@ -745,7 +753,7 @@ void SysPlayMovie(MovieInfo *info) {
     u8 *buf;
     s32 err;
 
-    buf = D_80145BF0;
+    buf = _init_org;
     err = 5;
     if (!StreamLock()) {
         if (SysSoundIsXAPlaying()) {

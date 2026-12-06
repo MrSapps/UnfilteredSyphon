@@ -1,4 +1,7 @@
 #include "common.h"
+/* overlay .rdata starts with this "" and then onevector.h's mOneVector */
+static const char mEmptyString[] = "";
+#include "onevector.h"
 #include "system.h"
 #include "level.h"
 #include "gobj.h"
@@ -203,13 +206,8 @@ enum {
 #define MENU_LINES 132    /* gMenuLines */
 
 /* InterfaceSetMode modes */
-#define IFACE_MODE_OFF 0
-#define IFACE_MODE_HUD 1
-#define IFACE_MODE_MENU 4
 
 /* Weapon ids (gWeaponInfo) */
-#define WEAPON_GLOCK_SILENCED 1 /* GLOKSIL: first in the selection order */
-#define WEAPON_DEVICE 24        /* DEVICE.ZZZ */
 
 /* Display characters / sprites allocated by MenuOpen */
 #define ITEM_CHARS 300
@@ -217,7 +215,6 @@ enum {
 #define HELP_CHARS 25
 #define MENU_SPRITES 16 /* map images, or weapon icons */
 #define WORK_BUFFER_SIZE 0xF000
-#define WEAPON_COUNT 26 /* weapon ids; WEAPDESC.TXT has a description for each */
 
 /* SysHalt mode: back to the title screen */
 #define HALT_TO_TITLE 5
@@ -258,7 +255,6 @@ enum {
 /* color plus primitive code, as one word */
 #define setColorCode(p, c) (*(u32 *)&(p)->r = (c))
 
-
 /* The highlight rectangle words hold two s16 halves (x, y; 10.6 fixed point) */
 #define XY(v) (*(ScreenPos *)&(v))
 /* Moves cur a quarter of the way to target, snapping once within half a step */
@@ -282,23 +278,8 @@ enum {
 #define setSemiTrans(p, abe) ((abe) ? ((p)->code |= 2) : ((p)->code &= ~2))
 
 typedef struct {
-    s16 x, y, w, h;
-} RECT;
-
-typedef struct {
     s16 x, y;
 } ScreenPos;
-
-/* libgs GsIMAGE */
-typedef struct {
-    /* 0x00 */ u32 pmode;
-    /* 0x04 */ s16 px, py;
-    /* 0x08 */ u16 pw, ph;
-    /* 0x0C */ u32 *pixel;
-    /* 0x10 */ s16 cx, cy;
-    /* 0x14 */ u16 cw, ch;
-    /* 0x18 */ u32 *clut;
-} GsIMAGE;
 
 typedef struct {
     /* 0x00 */ u32 *tim;
@@ -366,7 +347,6 @@ typedef struct Briefings {
     /* 0x10 */ char **texts;
 } Briefings;
 
-
 /* One displayed character / icon: a GsSPRITE plus two words (0x2C bytes, see text.c) */
 typedef struct TextChar {
     /* 0x00 */ u32 attribute;
@@ -382,17 +362,6 @@ typedef struct TextChar {
     /* 0x24 */ s32 pri;         /* OT depth */
     /* 0x28 */ EGSListNode *node; /* display list node, NULL while not displayed */
 } TextChar;
-
-/* The EGS display camera (egsdisp.c's EGSCamera, 0xF4 bytes): the members used here */
-typedef struct EGSCamera {
-    /* 0x00 */ EGSFrame *frame;
-    /* 0x04 */ u16 projection;
-    /* 0x06 */ u16 flags; /* CAMERA_DISPLAYED */
-    /* 0x08 */ u8 unk08[0x88];
-    /* 0x90 */ EGSListNode *sprites;
-} EGSCamera;
-
-#define CAMERA_DISPLAYED 1
 
 /* What MenuOpen allocates from the display packet area: MenuChars, the work buffer
  * (WORK_BUFFER_SIZE), MenuPrims */
@@ -437,13 +406,11 @@ typedef struct MapLocation {
 
 /* main.exe */
 extern s32 gAmbientLight;
-extern ScreenPos POSITION;
 extern EGSCamera gCameraArray[];
 extern MenuLine *gMenuLines;
 extern MenuQuad *gMenuPolys;
 extern Briefings *gBriefings;
 void SysChangeLevel(u32 level);
-void InterfaceSetMode(s32 mode);
 void TextSetStringIntensity(u16 str, s32 r, s32 g, s32 b);
 u16 TextAddString(u8 window, char *str, s32 ticks, TextChar *chars);
 s32 TextStringLength(u16 str, s32 all);
@@ -497,26 +464,26 @@ void JoystickSetFlightControls(u8 enable);
 static inline void MenuShowGameView(void) {
     EGSCamera *camera = gCameraArray;
 
-    camera->flags |= CAMERA_DISPLAYED;
+    camera->flags |= EGS_CAMERA_DISPLAYED;
 }
 
 static inline void MenuHideGameView(void) {
     EGSCamera *camera = gCameraArray;
 
-    camera->flags &= ~CAMERA_DISPLAYED;
+    camera->flags &= ~EGS_CAMERA_DISPLAYED;
 }
 
 /* this file */
-s32 MapLocateSubway(s32 map, VECTOR32 *pos, u32 *xy);
-s32 MapLocatePark(s32 map, VECTOR32 *pos, u32 *xy);
-s32 MapLocateMuseum(s32 map, VECTOR32 *pos, u32 *xy);
-s32 MapLocateMuseum2(s32 map, VECTOR32 *pos, u32 *xy);
-s32 MapLocateBaseExt(s32 map, VECTOR32 *pos, u32 *xy);
-s32 MapLocateChurch(s32 map, VECTOR32 *pos, u32 *xy);
-s32 MapLocateChurch2(s32 map, VECTOR32 *pos, u32 *xy);
-s32 MapLocateWhouse(s32 map, VECTOR32 *pos, u32 *xy);
-s32 MapLocateInWhouse(s32 map, VECTOR32 *pos, u32 *xy);
-s32 MapLocateSilo(s32 map, VECTOR32 *pos, u32 *xy);
+s32 MapLocateSubway(s32 map, VECTOR *pos, u32 *xy);
+s32 MapLocatePark(s32 map, VECTOR *pos, u32 *xy);
+s32 MapLocateMuseum(s32 map, VECTOR *pos, u32 *xy);
+s32 MapLocateMuseum2(s32 map, VECTOR *pos, u32 *xy);
+s32 MapLocateBaseExt(s32 map, VECTOR *pos, u32 *xy);
+s32 MapLocateChurch(s32 map, VECTOR *pos, u32 *xy);
+s32 MapLocateChurch2(s32 map, VECTOR *pos, u32 *xy);
+s32 MapLocateWhouse(s32 map, VECTOR *pos, u32 *xy);
+s32 MapLocateInWhouse(s32 map, VECTOR *pos, u32 *xy);
+s32 MapLocateSilo(s32 map, VECTOR *pos, u32 *xy);
 void MenuMapPulseMarkers(void);
 void MenuSetHelp(s32 help);
 void MenuSetHighlight(s32 x, s32 y, s32 w, s32 h);
@@ -590,9 +557,6 @@ void MenuOpen(void);
 void MenuReset(void);
 void MenuClose(void);
 void MenuBuild(void);
-
-/* .rdata starts with "" (word padded) and an unused {1, 1, 1, 0}: one object here */
-static const s32 mEmptyString[5] = {0, 1, 1, 1, 0};
 
 /* .bss */
 static struct {
@@ -877,7 +841,7 @@ const MapLocation *mObjectiveMapLocations[19] = {
     mMuseumMapLocations, mMuseum2MapLocations, mBaseExtMapLocations, 0, 0,
     mBaseExtMapLocations, 0, 0, 0, mWhouseMapLocations, 0, 0, 0, mSiloMapLocations,
 };
-typedef s32 (*MapLocator)(s32 map, VECTOR32 *pos, u32 *xy);
+typedef s32 (*MapLocator)(s32 map, VECTOR *pos, u32 *xy);
 static MapLocator mMapLocators[LEVEL_COUNT] = {
     MapLocateSubway,   MapLocateSubway,   0,
     MapLocatePark,     MapLocatePark,     MapLocateMuseum,
@@ -985,7 +949,7 @@ void iMenuVolumeMusicStop(void) {
 
 /* Map position (MAP_XY, relative to the map image) of a world position on map image
  * `map` of the level, if it is on that map. */
-s32 MapLocateSubway(s32 map, VECTOR32 *pos, u32 *xy) {
+s32 MapLocateSubway(s32 map, VECTOR *pos, u32 *xy) {
     s32 ret = 0;
 
     if (pos->vy >= 0x79F) {
@@ -1010,22 +974,22 @@ s32 MapLocateSubway(s32 map, VECTOR32 *pos, u32 *xy) {
     return ret;
 }
 
-s32 MapLocatePark(s32 map, VECTOR32 *pos, u32 *xy) {
+s32 MapLocatePark(s32 map, VECTOR *pos, u32 *xy) {
     *xy = MAP_XY(pos->vx / 276 - 1, pos->vz / -280 + 3);
     return 1;
 }
 
-s32 MapLocateMuseum(s32 map, VECTOR32 *pos, u32 *xy) {
+s32 MapLocateMuseum(s32 map, VECTOR *pos, u32 *xy) {
     *xy = MAP_XY(pos->vx / 95 + 0x45, pos->vz / -95 - 0x12);
     return 1;
 }
 
-s32 MapLocateMuseum2(s32 map, VECTOR32 *pos, u32 *xy) {
+s32 MapLocateMuseum2(s32 map, VECTOR *pos, u32 *xy) {
     *xy = MAP_XY(pos->vx / 51 + 0x22, pos->vz / -61 - 0xD6);
     return 1;
 }
 
-s32 MapLocateBaseExt(s32 map, VECTOR32 *pos, u32 *xy) {
+s32 MapLocateBaseExt(s32 map, VECTOR *pos, u32 *xy) {
     if (pos->vy < -0x63) {
         return 0;
     }
@@ -1033,27 +997,27 @@ s32 MapLocateBaseExt(s32 map, VECTOR32 *pos, u32 *xy) {
     return 1;
 }
 
-s32 MapLocateChurch(s32 map, VECTOR32 *pos, u32 *xy) {
+s32 MapLocateChurch(s32 map, VECTOR *pos, u32 *xy) {
     *xy = MAP_XY(pos->vz / 144 + 0x1B, pos->vx / 120 - 0xB);
     return 1;
 }
 
-s32 MapLocateChurch2(s32 map, VECTOR32 *pos, u32 *xy) {
+s32 MapLocateChurch2(s32 map, VECTOR *pos, u32 *xy) {
     *xy = MAP_XY(pos->vz / 133 + 0x36, pos->vx / 133 + 0x26);
     return 1;
 }
 
-s32 MapLocateWhouse(s32 map, VECTOR32 *pos, u32 *xy) {
+s32 MapLocateWhouse(s32 map, VECTOR *pos, u32 *xy) {
     *xy = MAP_XY(pos->vx / 123 - 2, pos->vz / -150 + 0xE);
     return 1;
 }
 
-s32 MapLocateInWhouse(s32 map, VECTOR32 *pos, u32 *xy) {
+s32 MapLocateInWhouse(s32 map, VECTOR *pos, u32 *xy) {
     *xy = MAP_XY(pos->vx / 77 - 0x1B, pos->vz / -94 + 0x2A);
     return 1;
 }
 
-s32 MapLocateSilo(s32 map, VECTOR32 *pos, u32 *xy) {
+s32 MapLocateSilo(s32 map, VECTOR *pos, u32 *xy) {
     *xy = MAP_XY(pos->vx / 27 - 0x108, pos->vy / -33 + 0x1D);
     return 1;
 }
@@ -1196,21 +1160,21 @@ void MenuPop(void) {
 
 void MenuQuitGame(void) {
     MenuClose();
-    InterfaceSetMode(IFACE_MODE_OFF);
+    InterfaceSetMode(IFACE_MODE_NONE);
     MenuHideGameView();
     SysHalt(HALT_TO_TITLE);
 }
 
 void MenuRestartCheckpoint(void) {
     MenuClose();
-    InterfaceSetMode(IFACE_MODE_OFF);
+    InterfaceSetMode(IFACE_MODE_NONE);
     LevelDoRestart();
 }
 
 void MenuRestartMission(void) {
     SaveReturnToSOL();
     MenuClose();
-    InterfaceSetMode(IFACE_MODE_OFF);
+    InterfaceSetMode(IFACE_MODE_NONE);
     SysChangeLevel(gSysInfo.level);
 }
 
@@ -1385,7 +1349,6 @@ void MenuBriefingSelect(void) {
     MenuBriefingPage(mCursor + 1);
 }
 
-
 void MenuCheatsSelect(void) {
     Gobj *player;
     s32 v;
@@ -1534,8 +1497,8 @@ void MenuGammaSelect(void) {
 }
 
 void MenuCenteringSelect(void) {
-    ((ScreenPos *)&mCursor)->x = POSITION.x;
-    ((ScreenPos *)&mCursor)->y = POSITION.y;
+    ((ScreenPos *)&mCursor)->x = POSITION.offx;
+    ((ScreenPos *)&mCursor)->y = POSITION.offy;
     MenuPop();
 }
 
@@ -1824,7 +1787,7 @@ void MenuWeaponsMove(s32 cursor) {
             weapon = WeaponGetNextID(weapon);
         }
         EGSDisplayAddSprite(gInterfaceWindow, &mMap[mCursor]);
-        if (weapon == WEAPON_DEVICE || gWeaponInfo[weapon].clipSize * ((gWeaponInfo[weapon].flags & 7) + 1) != 0) {
+        if (weapon == WEAPON_C4 || gWeaponInfo[weapon].clipSize * (gWeaponInfo[weapon].spareClips + 1) != 0) {
             TextAddStringMulti(mMiniWindow, 2, mAmmoStrings, -1, &mItemChars[ITEM_CHARS - 15], ids);
             WeaponMakeRoundsString(ids[1], weapon);
         }
@@ -1888,8 +1851,8 @@ void MenuCenteringLeave(void) {
     for (i = 0; i < MAIN_ROWS; i++) {
         TextSetStringIntensity(mMainMenuTextIds[i], RGB_ITEM);
     }
-    POSITION.x = ((ScreenPos *)&mCursor)->x;
-    POSITION.y = ((ScreenPos *)&mCursor)->y;
+    POSITION.offx = ((ScreenPos *)&mCursor)->x;
+    POSITION.offy = ((ScreenPos *)&mCursor)->y;
     MenuHideGameView();
 }
 
@@ -2028,11 +1991,11 @@ void MenuSoundTestDone() {
 
 /* Plays SFX sound 0 at the player to try the SFX volume. */
 void MenuSfxTest(void) {
-    VECTOR32 pos;
+    VECTOR pos;
 
     SysPauseSound(0);
     if (mSfxSampleCanBePlayedAgain) {
-        pos = gObjPlayer->move->pos;
+        pos = gObjPlayer->move->translation.cur.pos;
         SysPlaySong(SOUND_BLOCK_SFX, 0, 0, (s32)&pos);
         mSfxSampleCanBePlayedAgain = 0;
         EGSDisplayQueueInterrupt(MenuSoundTestDone, TEST_SOUND_TICKS, 0xE0C00000);
@@ -2198,8 +2161,6 @@ s32 MenuControllerChanged(void) {
     return 0;
 }
 
-
-
 /* Bit-string access tolerant of an unaligned base (the pad buttons are tested
  * through the address of a u16).  The two test variants differ only in whether
  * the bit index is a fresh local or the parameter itself, which changes how the
@@ -2250,7 +2211,6 @@ static inline void BitSet(void *base, s32 n) {
     mask = 1 << (bit & 0x1F);
     words[word] |= mask;
 }
-
 
 /* Controller menu input: vibration and flight-control toggles, preset layouts,
  * button assignment and the accept/default/cancel row. */
@@ -2517,23 +2477,23 @@ void MenuInput(void) {
                     case MENU_DIR_NONE:
                         break;
                     case MENU_DIR_UP:
-                        if (POSITION.y > CENTER_Y_MIN) {
-                            POSITION.y--;
+                        if (POSITION.offy > CENTER_Y_MIN) {
+                            POSITION.offy--;
                         }
                         break;
                     case MENU_DIR_DOWN:
-                        if (POSITION.y < CENTER_Y_MAX) {
-                            POSITION.y++;
+                        if (POSITION.offy < CENTER_Y_MAX) {
+                            POSITION.offy++;
                         }
                         break;
                     case MENU_DIR_LEFT:
-                        if (POSITION.x > CENTER_X_MIN) {
-                            POSITION.x--;
+                        if (POSITION.offx > CENTER_X_MIN) {
+                            POSITION.offx--;
                         }
                         break;
                     case MENU_DIR_RIGHT:
-                        if (POSITION.x < CENTER_X_MAX) {
-                            POSITION.x++;
+                        if (POSITION.offx < CENTER_X_MAX) {
+                            POSITION.offx++;
                         }
                         break;
                 }
@@ -2635,7 +2595,7 @@ void MenuWeaponStreamDone(u32 tag) {
         icon = &mMap[tag];
         tex.tim = mWorkBuffer;
         EGSTextureCreate(&tex);
-        EGSTextureCreateSprite(&tex, icon, POSITION.x + 99, POSITION.y - 45, 0, 0);
+        EGSTextureCreateSprite(&tex, icon, POSITION.offx + 99, POSITION.offy - 45, 0, 0);
         if (weapon == WEAPON_GLOCK_SILENCED) {
             MenuSaveClut(&tex);
             mImagesMenu = MENU_WEAPONS;
@@ -2714,7 +2674,7 @@ void MenuMapBuild(void) {
     char name[24];
     EGSTexture tex;
     ScreenPos pt[2];
-    VECTOR32 pos;
+    VECTOR pos;
     s32 arrow[6];
     MenuItem *item = mListItems;
     char **row = mObjectiveRows[0];
@@ -2757,7 +2717,7 @@ void MenuMapBuild(void) {
             if (StreamHogBlock(name, mWorkBuffer, WORK_BUFFER_SIZE, 0, NULL) == 0) {
                 StreamSynchronous();
                 EGSTextureCreate(&tex);
-                EGSTextureCreateSprite(&tex, &mMap[i], POSITION.x + PANEL_X, POSITION.y + PANEL_Y, 0, 0);
+                EGSTextureCreateSprite(&tex, &mMap[i], POSITION.offx + PANEL_X, POSITION.offy + PANEL_Y, 0, 0);
                 if (i == 0) {
                     MenuSaveClut(&tex);
                 } else {
@@ -2774,13 +2734,13 @@ void MenuMapBuild(void) {
         mImagesMenu = MENU_MAP;
         if (maps > 0 && mMapLocators[gSysInfo.level] != NULL) {
             for (i = 0; i < maps; i++) {
-                pos = gObjPlayer->move->pos;
+                pos = gObjPlayer->move->translation.cur.pos;
                 quad = mMapArrow;
                 if (mMapLocators[gSysInfo.level](i, &pos, (u32 *)&pt[0])) {
                     mPlayerMapLocation.map = i;
                     frame = gObjPlayer->anim->frame;
-                    pos.vx += frame->m[0][2];
-                    pos.vz += frame->m[2][2];
+                    pos.vx += frame->matrix.m[0][2];
+                    pos.vz += frame->matrix.m[2][2];
                     mMapLocators[gSysInfo.level](i, &pos, (u32 *)&pt[1]);
                     pos.vy = pt[1].y - pt[0].y;
                     pos.vx = pt[1].x - pt[0].x;
@@ -2989,7 +2949,7 @@ void MenuCenteringBuild(void) {
     u16 id;
     RECT *rect;
 
-    InterfaceSetMode(IFACE_MODE_HUD);
+    InterfaceSetMode(IFACE_MODE_NORMAL);
     MenuSetHelp(HELP_NONE);
     for (i = 1; i < BACKGROUND_QUADS; i++) {
         EGSDisplayDeletePoly(gInterfaceWindow, &mBackground[i]);
@@ -3006,8 +2966,8 @@ void MenuCenteringBuild(void) {
     *(s32 *)&mBackground->x2 = MAP_XY(rect->x - 5, rect->y + rect->h + 4);
     *(s32 *)&mBackground->x3 = MAP_XY(rect->x + rect->w + 5, rect->y + rect->h + 4);
     mTextIds.status = id;
-    ((ScreenPos *)&mCursor)->x = POSITION.x;
-    ((ScreenPos *)&mCursor)->y = POSITION.y;
+    ((ScreenPos *)&mCursor)->x = POSITION.offx;
+    ((ScreenPos *)&mCursor)->y = POSITION.offy;
     MenuShowGameView();
 }
 
@@ -3276,7 +3236,7 @@ void MenuClose(void) {
     gMenuPolys = NULL;
     gMenuLines = NULL;
     TextActivateAllWindows(1);
-    InterfaceSetMode(IFACE_MODE_HUD);
+    InterfaceSetMode(IFACE_MODE_NORMAL);
     EGSDisplayPacketAreaFree();
     InterfaceWeaponChange();
     SysStatePop();
@@ -3363,7 +3323,7 @@ void MenuExecute(void) {
         mIncomingInterfaceMode = 0;
         MenuReset();
         if (gPacketAreaMallocSize != 0) {
-            InterfaceSetMode(IFACE_MODE_OFF);
+            InterfaceSetMode(IFACE_MODE_NONE);
         }
     }
     if (gPacketAreaMallocSize == 0) {

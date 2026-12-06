@@ -1,4 +1,5 @@
 #include "common.h"
+#include "onevector.h"
 #include "game.h"
 #include "system.h"
 #include "terrain.h"
@@ -70,12 +71,10 @@ void FlushStreamReqList(EGSListNode **list);
 #define STREAM_LIST() (gSystemState == SYS_STATE_GAME ? &gStreamReqListRun : &gStreamReqListPause)
 #define STREAM_LIST_HEAD() (gSystemState != SYS_STATE_GAME ? gStreamReqListPause : gStreamReqListRun)
 
-static const s32 mStreamUnitScale[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
-
 void InitStreamRequests(void) {
     s32 i;
 
-    gTextureCache = D_801377E0;
+    gTextureCache = _tcache_org;
     gCurrentStreamReq = NULL;
     gStreamReqListRun = NULL;
     gStreamReqListPause = NULL;

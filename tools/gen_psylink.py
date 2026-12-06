@@ -481,6 +481,9 @@ def main():
             continue
         if mod == "main" and n in alldefs:
             continue
+        if re.match(r"_\w+_(org|obj|orgend|objend)$", n):
+            # group/section address symbols (_init_org ...): psylink defines them
+            continue
         if n in alldefs and n not in clashes:
             # defined by exactly one other overlay: psylink resolves it by name
             # (e.g. init.ovl's tables of the level overlays' briefings and hooks)

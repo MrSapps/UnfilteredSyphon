@@ -1,4 +1,5 @@
 #include "common.h"
+#include "onevector.h"
 #include "system.h"
 #include "level.h"
 #include "gameobj.h"
@@ -8,13 +9,14 @@
 #include "strings.h"
 #include "text.h"
 #include "main.h"
+#include "egsdisp.h"
+#include "camera.h"
+#include "gamecam.h"
 
 /* LevelMissionFailed xa argument */
 #define LEVEL_XA_NONE -1    /* no voice-over */
 #define LEVEL_XA_DEFAULT -2 /* the generic mission-failed voice-over */
 #define XA_MISSION_FAILED 0x16C
-
-static const s32 mLevelUnitScale[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 /* .sdata */
 static u8 (*mEOLCallback)() = NULL; /* level overlay hook: nonzero allows the end of level */
@@ -89,7 +91,7 @@ void SavePlayerPreserve(void);
 void JoystickDeactivateMenu(s32);
 u16 ObjectDoQuip(s16 id);
 
-s32 LevelGetGameObjectMatrix(s32 id, GOBJ_MATRIX *out) {
+s32 LevelGetGameObjectMatrix(s32 id, MATRIX *out) {
     if (id >= gLevelGameObjCount || id < 0) {
         return 0;
     }
@@ -165,7 +167,7 @@ s32 LevelGameObjectHasModel(s32 id) {
 void LevelSetupLights(void) {
     void *camera;
 
-    camera = *gCamera;
+    camera = gCamera->display;
     if (gLevData->fogOn) {
         EGSDisplayFogOn(camera);
         EGSDisplaySetFogColor(camera, gLevData->fogColor);
@@ -225,7 +227,7 @@ void LevelDoEOLMovie(s32 unused) {
     info.height = 240;
     info.halfSize = 40;
     info.trueColor = 1;
-    info.doneMsgId = SYS_MSG_END_OF_LEVEL;
+    info.doneMsgId = MSG_END_OF_LEVEL;
     info.unk84 = 0;
     info.doneMsgFrom = SYS_MSG_LEVEL;
     info.doneMsgTo = SYS_MSG_LEVEL;
@@ -274,7 +276,7 @@ s32 LevelDoEOL(u8 force) {
         if (!mGameOverMsgFlag && !mMissionFailedMsgFlag) {
             mMissionFailedMsgFlag = 1;
             mGameOverMsgFlag = 1;
-            InterfaceSetMode(0);
+            InterfaceSetMode(IFACE_MODE_NONE);
             SavePlayerPreserve();
             if (!force) {
                 StringMissionCompletedMsg(buf);
@@ -313,7 +315,7 @@ static void LevelGameOverNow(s32 how) {
     if (!mGameOverMsgFlag) {
         mGameOverMsgFlag = 1;
         InterfaceDeleteBomb();
-        InterfaceSetMode(0);
+        InterfaceSetMode(IFACE_MODE_NONE);
         LevelMissionCtrMsg(gGameOverMsg, (how == -1) * 16);
         EGSDisplayFade(1, 4, LevelDoRestart);
     }

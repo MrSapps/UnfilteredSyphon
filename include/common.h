@@ -85,6 +85,8 @@ typedef unsigned short u16;
 typedef signed int s32;
 typedef unsigned int u32;
 
+#include "psyq.h"
+
 #ifndef NULL
 #define NULL ((void *)0)
 #endif

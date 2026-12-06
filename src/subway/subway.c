@@ -1,4 +1,7 @@
 #include "common.h"
+/* overlay .rdata starts with this "" and then onevector.h's mOneVector */
+static const char mEmptyString[] = "";
+#include "onevector.h"
 #include "weapon.h"
 #include "level.h"
 #include "system.h"
@@ -7,11 +10,14 @@
 #include "sniper.h"
 #include "sound.h"
 #include "strings.h"
+#include "egsdisp.h"
+#include "camera.h"
+#include "gamecam.h"
 
 /*
  * subway.ovl holds the level code for SUBWAY (iSubwayInit) and SUBWAY3 (iSubway3Init),
  * plus the subway train dispatcher (TRAINObjDispatch). A train is a chain of cars: the
- * head car (type 0x1E/0x1F) and the cars linked to it via refId (npcState 7).
+ * head car (type 0x1E/0x1F) and the cars linked to it via refId (kind 7).
  */
 
 /* Object types used by this overlay (index into gDispatchFunctions) */
@@ -33,34 +39,11 @@
 #define SUBWAY_TYPE_POWER_SWITCH2 0x7C /* SWITCH: terminal power, second model */
 
 /* Object messages (SysMsg.id) */
-#define MSG_INIT 2
-#define MSG_DEACTIVATE 5 /* left the active range */
-#define MSG_ACTIVATE 6   /* entered the active range */
-#define MSG_UPDATE 10    /* per-frame tick, the object re-posts it to itself */
-#define MSG_TRIGGER 18
-#define MSG_TOUCH 26     /* the player touched the object */
-#define MSG_SAVE 41
-#define MSG_RESTORE 42
 
-/* GameObjectRuntime.flags0 */
-#define GOBJ_FLAG_RUNNING 0x08 /* trains: running on their path */
-#define GOBJ_FLAG_USED 0x20    /* switch thrown / comm array marked */
-#define GOBJ_FLAG_ACTIVE 0x40  /* inside the active range (MSG_ACTIVATE) */
-#define GOBJ_FLAG_DEAD 0x80
 /* SubwayAnim.flags8 */
 #define ANIM_FLAG_HIDDEN 0x08
-/* GameObjectRuntime.flags1 of a bomb */
-#define BOMB_FLAG_DEFUSED 0x80
-/* GameObjectRuntime.flags23 */
-#define GOBJ_F23_KEEP_ACTIVE 0x01 /* never deactivated by distance */
-#define GOBJ_F23_DISABLED 0x02    /* not drawn or updated */
-/* GameObjectInfo.flags24 */
-#define GOBJ_INFO_ACTIVATED 0x20
 /* LevelObjectives.unk1C */
 #define OBJECTIVES_QUIET 0x10 /* don't announce added objectives */
-/* GameObjectRuntime.npcState */
-#define NPC_STATE_NPC 2
-#define NPC_STATE_TRAIN_CAR 7
 
 /* Objectives */
 #define OBJ_KRAVITCH_COMM_ARRAY 0
@@ -88,10 +71,6 @@
 #define NAME_MSG_ARAMOV 9
 #define NAME_MSG_KRAVITCH 0x5A
 
-#define WEAPON_SHOTGUN 6 /* BERELLI; 7 is the ITHICA37 */
-#define WEAPON_M79 0x10
-#define WEAPON_GRENADE 0x13
-#define WEAPON_GAS_GRENADE 0x14
 #define WEAPON_KIND_EXPLOSIVE 1 /* GameWeaponInfo.flags bits 8-10 */
 /* GameObjectInfo.flags24 of an NPC: low byte its weapon, plus what it throws */
 #define NPC_INFO_GRENADE_MASK 0x3000
@@ -171,7 +150,7 @@ typedef struct SubwayFlashlight {
     /* 0x14 */ s32 shift;
     /* 0x18 */ s32 unk18;
     /* 0x1C */ s32 color;
-    /* 0x20 */ GOBJ_MATRIX ws;
+    /* 0x20 */ MATRIX ws;
 } SubwayFlashlight; /* size 0x40 */
 
 /* Camera shake (GameCamShake in gamecam.c) */
@@ -179,13 +158,13 @@ typedef struct SubwayCamShake {
     /* 0x00 */ u8 active;
     /* 0x04 */ s32 magnitude;
     /* 0x08 */ s32 rate;
-    /* 0x0C */ VECTOR32 axis;
+    /* 0x0C */ VECTOR axis;
     /* 0x1C */ EGSFrame *frame;
     /* 0x20 */ EGSFrame ownFrame;
 } SubwayCamShake; /* size 0x44 */
 
 typedef struct SubwayMove {
-    /* 0x000 */ VECTOR32 pos;
+    /* 0x000 */ VECTOR pos;
     /* 0x010 */ u8 unk10[0x180];
     /* 0x190 */ s32 speed; /* path speed */
 } SubwayMove;
@@ -204,7 +183,7 @@ typedef struct SubwayNPC {
 typedef struct SubwayFrame {
     /* 0x00 */ u8 unk00[4];
     /* 0x04 */ s16 rot[8]; /* rotation matrix rows (rot[0], rot[3], rot[6]: facing) */
-    /* 0x14 */ VECTOR32 pos; /* y grows downwards */
+    /* 0x14 */ VECTOR pos; /* y grows downwards */
 } SubwayFrame;
 
 typedef struct SubwayLevData {
@@ -243,7 +222,7 @@ typedef struct SubwayRuntime {
     /* 0x1C */ SubwayNPC *npc;
     /* 0x20 */ u8 unk20;
     /* 0x21 */ u8 unk21;
-    /* 0x22 */ u8 npcState;
+    /* 0x22 */ u8 kind;
     /* 0x23 */ u8 flags23;
 } SubwayRuntime;
 
@@ -269,8 +248,6 @@ typedef struct Briefing {
     /* 0x0C */ s32 count;
     /* 0x10 */ char **objectives;
 } Briefing;
-
-static const s32 subwayHeader[5] = {0, 1, 1, 1, 0}; /* its first word doubles as the comm array use string "" */
 
 static char *mSubwayBriefingText[2] = {
     "AGENCY DIRECTIVE:\n\nOur FBI informant has pinpointed the terrorist viral attack in the DC "
@@ -316,14 +293,14 @@ static s16 mTexAnim1Dest[2] = {0x280, 0x60};
 static s16 mTexAnim1Frames[8] = {0x2A0, 0x20, 0x290, 0x60, 0x280, 0x40, 0x290, 0x40};
 static LevelObjectives mSubwayObjectives = {5, mSubwayPrimaryObjectives, 2, mSubwaySecondaryObjectives};
 static LevelObjectives mSubway3Objectives = {1, mSubway3PrimaryObjectives, 1, mSubway3SecondaryObjectives};
-static VECTOR32 mChaseBox[2] = { /* SUBWAY3: Aramov is through once he is in here */
+static VECTOR mChaseBox[2] = { /* SUBWAY3: Aramov is through once he is in here */
     {-0x4E76, 0x75, -0x461F}, {-0x4D8D, 0x75, -0x455C},
 };
-static VECTOR32 mPlatformLine[5] = { /* SUBWAY3 platform line points */
+static VECTOR mPlatformLine[5] = { /* SUBWAY3 platform line points */
     {-0x2C40, 0x70, -0x1183}, {-0x2D55, 0x70, -0x1385}, {-0x2B63, 0x70, -0x14B4},
     {-0x2D9D, 0x70, -0x12EB}, {-0x2FCA, 0x70, -0x1240},
 };
-static VECTOR32 mTrainShakeAxis = {0, 2, 0, 0};
+static VECTOR mTrainShakeAxis = {0, 2, 0, 0};
 static s32 mAramovTaunts[3] = {0x121, 0x127, 0x12A}; /* XA lines */
 
 static SubwayTexAnim *mTexAnim0;
@@ -331,9 +308,9 @@ static SubwayTexAnim *mTexAnim1;
 static u8 mTexAnim0On;
 static u8 mTexAnim1On;
 static SubwayFlashlight mHeadlight; /* train headlight */
-static VECTOR32 mPlatformNormal;    /* SUBWAY3 platform line normal */
+static VECTOR mPlatformNormal;    /* SUBWAY3 platform line normal */
 static SubwayCamShake mTrainShake;
-static VECTOR32 mCarStartPos[TRAIN_MAX][TRAIN_MAX_CARS];
+static VECTOR mCarStartPos[TRAIN_MAX][TRAIN_MAX_CARS];
 static SubwayFrame *mHeadlightFrame;
 static SubwayRuntime *mAramov;
 static s32 mTauntsLeft;
@@ -343,7 +320,7 @@ static s32 mTrainFarDist;
 static u16 mCarIds[TRAIN_MAX][TRAIN_MAX_CARS];
 static u16 mHeadIds[TRAIN_MAX];
 static u8 mCarCounts[TRAIN_MAX];
-static VECTOR32 mCommArrayPos;
+static VECTOR mCommArrayPos;
 static SubwayRuntime *mCommArray;
 static SubwayFlags mSubwayFlags;
 static ChaseFlags mChase;
@@ -365,16 +342,15 @@ void EGSDisplayFlashlightFrame(SubwayFlashlight *light, SubwayFrame *frame, s32 
 void EGSDisplayFlashlightOn(SubwayFlashlight *light);
 void EGSDisplayFlashlightOff(SubwayFlashlight *light);
 void EGSDisplaySetTerrainFog(s32 dist, s32 arg1);
-void EGSFrameSetPosition(SubwayFrame *frame, s32 arg1, VECTOR32 *pos);
-s32 GameSysFuzzyMathXZDistance(VECTOR32 *a, VECTOR32 *b);
-void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR32 *a, VECTOR32 *b, s32 *dist);
-void EGSGeometry_GetFuzzyXZDistancePoint2Point(VECTOR32 *a, VECTOR32 *b, s32 *dist);
-void EGSGeometry_IsIntersectXZPoint2UnrotBox(VECTOR32 *pt, VECTOR32 *box, s32 arg2, u8 *out);
-void GameCameraShakeStart(SubwayCamShake *shake, s32 magnitude, s32 rate, VECTOR32 *axis, EGSFrame *frame, VECTOR32 *pos);
+void EGSFrameSetPosition(SubwayFrame *frame, s32 arg1, VECTOR *pos);
+s32 GameSysFuzzyMathXZDistance(VECTOR *a, VECTOR *b);
+void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
+void EGSGeometry_GetFuzzyXZDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
+void EGSGeometry_IsIntersectXZPoint2UnrotBox(VECTOR *pt, VECTOR *box, s32 arg2, u8 *out);
+void GameCameraShakeStart(SubwayCamShake *shake, s32 magnitude, s32 rate, VECTOR *axis, EGSFrame *frame, VECTOR *pos);
 void GameCameraShakeStop(SubwayCamShake *shake);
 void GameCameraSetScrimOnFlag(s32 on);
 void GameCameraSetScrimScrollRate(s32 rate);
-void CameraGetDisplay(void *camera, SubwayDisplay **display);
 u16 TextAddMarker(u16 id, void *msg, s32 ticks, s32 arg3);
 void DamageGOBJ(s32 arg0, s16 by, s16 id, s16 amount, s32 kind);
 void DamageKillAllPeople(s32 by, s32 kind);
@@ -388,7 +364,7 @@ void ObjectDoQuip(s16 id, s32 type);
 void NPCSetChaseStopFlag(s16 id, s32 stop);
 void NPCSetAwarenessLevel(SubwayRuntime *rt, s32 a, s32 b, s32 c);
 void SysSoundSetChaseExciteLevel(s32 level);
-void GTEMath_VectorNormal(VECTOR32 *in, VECTOR32 *out);
+void GTEMath_VectorNormal(VECTOR *in, VECTOR *out);
 s32 LevelDoEOL(u8 force);
 int rand(void);
 void CobjAddBulletCollisionBoxGobj(SubwayRuntime *rt, s32 a, s32 b, s32 c);
@@ -422,14 +398,14 @@ static s32 SubwayQuipObjectCallback(s16 id);
 static void SubwaySpecialObjectCallback(s16 id);
 static void SubwaySpecialAmbientCallback(s16 id, s32 type);
 static void *SubwayLockedStringCallback(s16 id, s16 type);
-static void SubwayCommArrayCheckFacing(SubwayRuntime *rt, VECTOR32 *pos);
+static void SubwayCommArrayCheckFacing(SubwayRuntime *rt, VECTOR *pos);
 static void *SubwayUseStringCallback(s16 id, s16 kind);
 static void TrainRealign(s32 train);
 static void TrainSetSpeed(s32 train, u8 fast);
 static void TrainLaunch(s32 train, u8 notify);
 static void TrainPark(s32 train);
 static u8 TrainIsInactive(s32 train);
-static u8 TrainBlocksAramov(s32 train, VECTOR32 *pt);
+static u8 TrainBlocksAramov(s32 train, VECTOR *pt);
 static void ChaseResetWait(void);
 static void ChaseWait(void);
 static void Subway3DestroyedCallback(s16 id, s16 by);
@@ -493,7 +469,7 @@ static void TrainBuild(SubwayRuntime *rt) {
         info = gameObjectsInfo;
         for (i = 0; i < gLevelGameObjCount; i++, info++) {
             other = (SubwayRuntime *)info->runtime;
-            if (other != NULL && other->npcState == NPC_STATE_TRAIN_CAR) {
+            if (other != NULL && other->kind == GOBJ_KIND_TRAIN_CAR) {
                 ref = gameObjectsInfo[other->id].refId;
                 if (ref != -1 && RT(ref) == rt) {
                     rt = other;
@@ -518,7 +494,7 @@ static void TrainRestart(s32 train) {
     for (i = 0; i < mCarCounts[train]; i++) {
         id = mCarIds[train][i];
         rt = RT(id);
-        rt->flags0 |= GOBJ_FLAG_RUNNING;
+        rt->flags0 |= GOBJ_FLAG0_MOVING;
         EGSFrameSetPosition(rt->anim->frame, 0, &mCarStartPos[train][i]);
         SysPostMessage(MSG_UPDATE, 4, id, id, 0, 0, 0, 0);
     }
@@ -555,8 +531,8 @@ static void TrainsDisable(void) {
 
 /* Closest active car of a train to an object. */
 static SubwayRuntime *TrainNearestCar(s32 train, SubwayRuntime *obj) {
-    VECTOR32 pos;
-    VECTOR32 carPos;
+    VECTOR pos;
+    VECTOR carPos;
     SubwayRuntime *car;
     SubwayRuntime *best;
     s32 bestDist;
@@ -570,7 +546,7 @@ static SubwayRuntime *TrainNearestCar(s32 train, SubwayRuntime *obj) {
     pos = obj->move->pos;
     for (i = 0; i < count; i++) {
         car = RT(mCarIds[train][i]);
-        if (car->flags0 & GOBJ_FLAG_ACTIVE) {
+        if (car->flags0 & GOBJ_FLAG0_ACTIVE) {
             carPos.vx = car->anim->frame->pos.vx;
             carPos.vy = car->anim->frame->pos.vy;
             carPos.vz = car->anim->frame->pos.vz;
@@ -587,8 +563,8 @@ static SubwayRuntime *TrainNearestCar(s32 train, SubwayRuntime *obj) {
 
 /* Train whose head car is level with the player. */
 static s32 TrainAtPlayerLevel(void) {
-    VECTOR32 pos;
-    VECTOR32 heads[TRAIN_MAX];
+    VECTOR pos;
+    VECTOR heads[TRAIN_MAX];
     SubwayRuntime *head;
     SubwayRuntime *best;
     s32 bestDist;
@@ -619,7 +595,7 @@ static s32 TrainAtPlayerLevel(void) {
 
 /* Objective of a bomb: OBJ_UPPER_BOMB on the upper level, OBJ_TERMINAL_BOMB below. */
 static s16 SubwayBombObjective(s32 id) {
-    VECTOR32 pos;
+    VECTOR pos;
     s32 ret;
 
     if (id == -1) {
@@ -638,7 +614,7 @@ static s16 SubwayBombObjective(s32 id) {
 
 static void SubwayDamagedCallback(s16 id, s16 by) {
     if (by == gPlayerOffset) {
-        if (!mSubwayFlags.agentMarked && gSysInfo.level == 0 && GOBJ_TYPE(id) == GOBJ_TYPE_COP) {
+        if (!mSubwayFlags.agentMarked && gSysInfo.level == LEVEL_SUBWAY && GOBJ_TYPE(id) == GOBJ_TYPE_COP) {
             mSubwayFlags.agentMarked = 1;
             TextAddMarker(id, gCBCDAgentMsg, 0x28, 0);
         }
@@ -649,8 +625,8 @@ static void SubwayDamagedCallback(s16 id, s16 by) {
 
 /* A pane blown up by an explosive or a shotgun shatters the intact panes right next to it. */
 static void SubwayShatterNearbyGlass(SubwayRuntime *rt, s16 by) {
-    VECTOR32 pos;
-    VECTOR32 other;
+    VECTOR pos;
+    VECTOR other;
     SubwayDisplay *display;
     s32 dist;
     EGSListNode *node;
@@ -660,7 +636,7 @@ static void SubwayShatterNearbyGlass(SubwayRuntime *rt, s16 by) {
     s32 id;
     u16 flags;
 
-    if (!(rt->flags0 & GOBJ_FLAG_DEAD)) {
+    if (!(rt->flags0 & GOBJ_FLAG0_DEAD)) {
         pos.vx = rt->anim->frame->pos.vx;
         pos.vy = rt->anim->frame->pos.vy;
         pos.vz = rt->anim->frame->pos.vz;
@@ -674,15 +650,15 @@ static void SubwayShatterNearbyGlass(SubwayRuntime *rt, s16 by) {
                 gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == SUBWAY_TYPE_GLASS) {
                 pane = RT(id);
                 if (pane->healthInfo->health > 0) {
-                    other.vx = frame->pos.vx;
-                    other.vy = frame->pos.vy;
-                    other.vz = frame->pos.vz;
+                    other.vx = frame->matrix.t[0];
+                    other.vy = frame->matrix.t[1];
+                    other.vz = frame->matrix.t[2];
                     other.vy = -other.vy;
                     EGSGeometry_GetFuzzyDistancePoint2Point(&other, &pos, &dist);
-                    if (dist < 0x20 && !(pane->flags0 & GOBJ_FLAG_DEAD)) {
-                        pane->flags0 |= GOBJ_FLAG_DEAD;
+                    if (dist < 0x20 && !(pane->flags0 & GOBJ_FLAG0_DEAD)) {
+                        pane->flags0 |= GOBJ_FLAG0_DEAD;
                         DamageGOBJ(-1, by, id, pane->healthInfo->health, DAMAGE_TYPE_GENERIC);
-                        pane->flags23 |= GOBJ_F23_DISABLED;
+                        pane->flags23 |= GOBJ_FLAG23_DISABLED;
                     }
                 }
             }
@@ -694,7 +670,7 @@ static void SubwayShatterNearbyGlass(SubwayRuntime *rt, s16 by) {
 #define INFO_FLAGS(info) (*(u32 *)&(info)->flags24)
 
 static void SubwayDestroyedCallback(s16 id, s16 by, s32 arg2, s32 arg3) {
-    VECTOR32 pos;
+    VECTOR pos;
     SubwayRuntime *rt;
     SubwayRuntime *attacker;
     s32 type;
@@ -724,7 +700,7 @@ static void SubwayDestroyedCallback(s16 id, s16 by, s32 arg2, s32 arg3) {
         if (by != -1) {
             if (by != gPlayerOffset) {
                 attacker = RT(by);
-                if (rt->npcState == NPC_STATE_NPC) {
+                if (rt->kind == GOBJ_KIND_NPC) {
                     type = attacker->id;
                     weapon = *(u8 *)&gameObjectsInfo[type].flags24;
                     if (*(u8 *)&gameObjectsInfo[type].flags24 == 0) {
@@ -741,12 +717,12 @@ static void SubwayDestroyedCallback(s16 id, s16 by, s32 arg2, s32 arg3) {
             } else {
                 weapon = gCurrentWeapon;
             }
-            if (((gWeaponInfo[(s16)weapon].flags >> 8) & 7) == WEAPON_KIND_EXPLOSIVE || (u16)(weapon - WEAPON_SHOTGUN) < 2) {
+            if (gWeaponInfo[(s16)weapon].fireMode == WEAPON_KIND_EXPLOSIVE || (u16)(weapon - WEAPON_SHOTGUN_BENELLI) < 2) {
                 SubwayShatterNearbyGlass(rt, by);
             }
         }
     } else if (type == GOBJ_TYPE_BOMB) {
-        if (!(rt->flags1 & BOMB_FLAG_DEFUSED)) {
+        if (!(rt->flags1 & GOBJ_FLAG1_DEFUSED)) {
             ObjectBombDeath(1, XA_BOMB_DETONATED, 0, arg3);
         }
     } else if (type == SUBWAY_TYPE_VIRUS) {
@@ -815,18 +791,18 @@ static s32 SubwaySwitchCallback(s16 id) {
 
 /* Polls whether the player walks past the comm array. */
 static void SubwayCommArrayPoll(SubwayRuntime *rt) {
-    VECTOR32 pos;
+    VECTOR pos;
     s32 dist;
 
-    if (!(rt->flags0 & GOBJ_FLAG_USED) && rt->healthInfo->health > 0) {
-        if (rt->flags0 & GOBJ_FLAG_ACTIVE) {
+    if (!(rt->flags0 & GOBJ_FLAG0_USED) && rt->healthInfo->health > 0) {
+        if (rt->flags0 & GOBJ_FLAG0_ACTIVE) {
             pos = ((SubwayRuntime *)gObjPlayer)->move->pos;
             EGSGeometry_GetFuzzyXZDistancePoint2Point(&pos, &mCommArrayPos, &dist);
             if (dist < 0xA0) {
                 SubwayCommArrayCheckFacing(rt, &pos);
             }
         }
-        if (!(rt->flags0 & GOBJ_FLAG_USED)) {
+        if (!(rt->flags0 & GOBJ_FLAG0_USED)) {
             SysExeTickQueueTimer(SubwayCommArrayPoll, 5, (s32)rt);
         }
     }
@@ -915,26 +891,25 @@ static void *SubwayLockedStringCallback(s16 id, s16 type) {
 }
 
 /* Mark the comm array once the player faces it. */
-static void SubwayCommArrayCheckFacing(SubwayRuntime *rt, VECTOR32 *pos) {
-    VECTOR32 dir;
+static void SubwayCommArrayCheckFacing(SubwayRuntime *rt, VECTOR *pos) {
+    VECTOR dir;
     s32 dot;
 
-    if (!(rt->flags0 & GOBJ_FLAG_USED)) {
+    if (!(rt->flags0 & GOBJ_FLAG0_USED)) {
         dir.vx = ((SubwayRuntime *)gObjPlayer)->anim->frame->rot[0];
         dir.vy = ((SubwayRuntime *)gObjPlayer)->anim->frame->rot[3];
         dir.vz = ((SubwayRuntime *)gObjPlayer)->anim->frame->rot[6];
         dir.vy = -dir.vy;
         dot = (mCommArrayPos.vx - pos->vx) * dir.vx + (mCommArrayPos.vz - pos->vz) * dir.vz;
         if (dot >= 0) {
-            rt->flags0 |= GOBJ_FLAG_USED;
+            rt->flags0 |= GOBJ_FLAG0_USED;
             TextAddMarker(rt->id, gCommArrayMsg, 60, 0);
         }
     }
 }
 
-
 static void *SubwayUseStringCallback(s16 id, s16 kind) {
-    VECTOR32 pos;
+    VECTOR pos;
     s32 ref;
 
     if (kind == USE_KIND_SWITCH) {
@@ -947,7 +922,7 @@ static void *SubwayUseStringCallback(s16 id, s16 kind) {
     if (kind == USE_KIND_COMPUTER) {
         pos = ((SubwayRuntime *)gObjPlayer)->move->pos;
         SubwayCommArrayCheckFacing(mCommArray, &pos);
-        return (void *)subwayHeader;
+        return (void *)mEmptyString;
     }
     return NULL;
 }
@@ -986,7 +961,7 @@ void iSubwayInit(void) {
     fogOut = -1;
     InterfaceViralRadarInit();
     TrainSystemInit(0x1680, 0x1680, 0x78, 0xD, 6);
-    SaveObjectivesNTimersReinit(&mSubwayObjectives, 0);
+    SaveObjectivesNTimersReinit(&mSubwayObjectives, NULL);
     i = 0;
     if (gObjectives->unk18 == 0) {
         LevelObjectiveAdd(OBJ_KRAVITCH_COMM_ARRAY, -1);
@@ -1035,28 +1010,28 @@ void iSubwayInit(void) {
         } else if (type == SUBWAY_TYPE_TARGET_2C && !bumped) {
             bumped = 1;
             rt->anim->model->unk14 += 0x20;
-        } else if (rt->npcState == NPC_STATE_TRAIN_CAR && gameObjectsInfo[i].refId == -1) {
+        } else if (rt->kind == GOBJ_KIND_TRAIN_CAR && gameObjectsInfo[i].refId == -1) {
             TrainBuild(rt);
         } else if (type == SUBWAY_TYPE_POWER_SWITCH || type == SUBWAY_TYPE_POWER_SWITCH2) {
-            if (rt->flags0 & GOBJ_FLAG_USED) {
+            if (rt->flags0 & GOBJ_FLAG0_USED) {
                 mSubwayFlags.powerOff = 1;
             }
         } else if (type == SUBWAY_TYPE_QUIP_TRIGGER) {
-            if (XA_SUBWAY_COMM_ARRAY_DONE - xaLevelStartIndex[gSysInfo.level] == i && ((info = &gameObjectsInfo[(s16)i])->flags24 & GOBJ_INFO_ACTIVATED) &&
+            if (XA_SUBWAY_COMM_ARRAY_DONE - xaLevelStartIndex[gSysInfo.level] == i && ((info = &gameObjectsInfo[(s16)i])->flags24 & GOBJ_INFO_USED) &&
                 (gObjectives == NULL || !(gObjectives->completed & 1))) {
                 SysExeTickQueueTimer(SubwayCommArrayPoll, 5, (s32)mCommArray);
             }
         } else if (type == SUBWAY_TYPE_OBJ_TRIGGER) {
             ref = gameObjectsInfo[i].refId;
-            if (ref != -1 && GOBJ_TYPE(ref) != GOBJ_TYPE_BOMB && ((info = &gameObjectsInfo[(s16)i])->flags24 & GOBJ_INFO_ACTIVATED)) {
+            if (ref != -1 && GOBJ_TYPE(ref) != GOBJ_TYPE_BOMB && ((info = &gameObjectsInfo[(s16)i])->flags24 & GOBJ_INFO_USED)) {
                 mSubwayFlags.powerOff = 1;
             }
         } else if (type == SUBWAY_TYPE_VIRUS) {
             rt->anim->flags8 &= ~ANIM_FLAG_HIDDEN;
-            rt->flags0 |= GOBJ_FLAG_USED;
+            rt->flags0 |= GOBJ_FLAG0_USED;
         } else if (type == SUBWAY_TYPE_COMM_ARRAY) {
             mCommArray = rt;
-            rt->flags0 |= GOBJ_FLAG_RUNNING;
+            rt->flags0 |= GOBJ_FLAG0_MOVING;
             mCommArrayPos.vx = mCommArray->anim->frame->pos.vx;
             mCommArrayPos.vy = mCommArray->anim->frame->pos.vy;
             mCommArrayPos.vz = mCommArray->anim->frame->pos.vz;
@@ -1077,11 +1052,11 @@ void iSubwayInit(void) {
         }
     }
     rt = RT(mCarIds[0][0]);
-    if (rt != NULL && (rt->flags0 & GOBJ_FLAG_RUNNING)) {
+    if (rt != NULL && (rt->flags0 & GOBJ_FLAG0_MOVING)) {
         TrainsEnable();
     }
     if (fogIn != -1 && fogOut != -1) {
-        if (!((info = &gameObjectsInfo[(s16)fogOut])->flags24 & GOBJ_INFO_ACTIVATED)) {
+        if (!((info = &gameObjectsInfo[(s16)fogOut])->flags24 & GOBJ_INFO_USED)) {
             fog = fogIn;
         } else {
             fog = fogOut;
@@ -1090,7 +1065,7 @@ void iSubwayInit(void) {
         SubwaySpecialAmbientCallback(fog, SUBWAY_TYPE_FOG);
     }
     if (gLevelSpecificNpcID != -1) {
-        if (RT(gLevelSpecificNpcID)->npcState == NPC_STATE_NPC) {
+        if (RT(gLevelSpecificNpcID)->kind == GOBJ_KIND_NPC) {
             gLevelSpecificNpcName = mKravitchName;
             RT(gLevelSpecificNpcID)->npc->nameMsgId = NAME_MSG_KRAVITCH;
         }
@@ -1100,8 +1075,8 @@ void iSubwayInit(void) {
 
 /* Line the cars of a train up behind its head car again. */
 static void TrainRealign(s32 train) {
-    VECTOR32 head;
-    VECTOR32 pos;
+    VECTOR head;
+    VECTOR pos;
     SubwayRuntime *car;
     int i;
 
@@ -1139,7 +1114,7 @@ static void TrainSetSpeed(s32 train, u8 fast) {
 
 /* Start a train from its start position (SUBWAY3). */
 static void TrainLaunch(s32 train, u8 notify) {
-    VECTOR32 pos;
+    VECTOR pos;
     SubwayRuntime *rt;
     int i;
     u16 id;
@@ -1148,9 +1123,9 @@ static void TrainLaunch(s32 train, u8 notify) {
     for (i = 0; i < mCarCounts[train]; i++) {
         id = mCarIds[train][i];
         rt = RT(id);
-        rt->flags0 |= GOBJ_FLAG_RUNNING;
+        rt->flags0 |= GOBJ_FLAG0_MOVING;
         EGSFrameSetPosition(rt->anim->frame, 0, &mCarStartPos[train][i]);
-        rt->flags23 &= ~GOBJ_F23_DISABLED;
+        rt->flags23 &= ~GOBJ_FLAG23_DISABLED;
         if (notify) {
             SysPostMessage(MSG_UPDATE, 4, id, id, 0, 0, 0, 0);
         }
@@ -1180,9 +1155,9 @@ static void TrainPark(s32 train) {
     }
     for (i = 0; i < mCarCounts[train]; i++) {
         rt = RT(mCarIds[train][i]);
-        rt->flags0 &= ~GOBJ_FLAG_RUNNING;
+        rt->flags0 &= ~GOBJ_FLAG0_MOVING;
         EGSFrameSetPosition(rt->anim->frame, 0, &mCarStartPos[train][i]);
-        rt->flags23 |= GOBJ_F23_DISABLED;
+        rt->flags23 |= GOBJ_FLAG23_DISABLED;
     }
 }
 
@@ -1193,7 +1168,7 @@ static u8 TrainIsInactive(s32 train) {
 
     count = mCarCounts[train];
     for (i = 0; i < count; i++) {
-        if (RT(mCarIds[train][i])->flags0 & GOBJ_FLAG_ACTIVE) {
+        if (RT(mCarIds[train][i])->flags0 & GOBJ_FLAG0_ACTIVE) {
             return 0;
         }
     }
@@ -1201,8 +1176,8 @@ static u8 TrainIsInactive(s32 train) {
 }
 
 /* Aramov is not at the last car of the train, or the last car is close to a point. */
-static u8 TrainBlocksAramov(s32 train, VECTOR32 *pt) {
-    VECTOR32 pos;
+static u8 TrainBlocksAramov(s32 train, VECTOR *pt) {
+    VECTOR pos;
     s32 dist;
     SubwayRuntime *last;
     u8 ret;
@@ -1244,8 +1219,8 @@ static void ChaseWait(void) {
 
 /* SUBWAY3: Aramov's taunts and his chase along the platforms, switching trains. */
 static void Subway3ChaseUpdate(void) {
-    VECTOR32 pos;
-    VECTOR32 player;
+    VECTOR pos;
+    VECTOR player;
     u8 through; /* Aramov is in mChaseBox */
     int n;
     int i;
@@ -1327,7 +1302,7 @@ static void Subway3ChaseUpdate(void) {
         }
         if (TrainIsInactive(train)) {
             TrainPark(train);
-            if (!(RT(mCarIds[other][0])->flags0 & GOBJ_FLAG_RUNNING)) {
+            if (!(RT(mCarIds[other][0])->flags0 & GOBJ_FLAG0_MOVING)) {
                 TrainLaunch(other, 1);
             }
             if (mChase.trainBlock) {
@@ -1414,7 +1389,7 @@ void iSubway3Init(s32 mode) {
     mPlatformNormal.vy = 0;
     mPlatformNormal.vz = 0x7C8C;
     GTEMath_VectorNormal(&mPlatformNormal, &mPlatformNormal);
-    SaveObjectivesNTimersReinit(&mSubway3Objectives, 0);
+    SaveObjectivesNTimersReinit(&mSubway3Objectives, NULL);
     LevelObjectiveAdd(OBJ_ELIMINATE_ARAMOV, -1);
     if (gObjectives != NULL) {
         gObjectives->unk24 |= 1 << OBJ_ELIMINATE_ARAMOV;
@@ -1430,7 +1405,7 @@ void iSubway3Init(s32 mode) {
     for (i = 0; i < gLevelGameObjCount; i++) {
         rt = RT(i);
         type = GOBJ_TYPE(i);
-        if (rt != NULL && rt->npcState == NPC_STATE_TRAIN_CAR && gameObjectsInfo[rt->id].refId == -1) {
+        if (rt != NULL && rt->kind == GOBJ_KIND_TRAIN_CAR && gameObjectsInfo[rt->id].refId == -1) {
             TrainBuild(rt);
         } else if (type == SUBWAY_TYPE_BOSS) {
             mAramov = rt;
@@ -1442,7 +1417,7 @@ void iSubway3Init(s32 mode) {
         gLevelSpecificNpcName = gAramovMsg;
         mAramov->npc->nameMsgId = NAME_MSG_ARAMOV;
         NPCSetAwarenessLevel(mAramov, 2, 1, 0);
-        mAramov->flags23 |= GOBJ_F23_KEEP_ACTIVE;
+        mAramov->flags23 |= GOBJ_FLAG23_ALWAYS_ACTIVE;
         mTauntsLeft = 3;
     }
     gDefaultLevelDmgFX = 11;
@@ -1455,9 +1430,9 @@ void iSubway3Init(s32 mode) {
      (v).vy = -(v).vy)
 
 void TRAINObjDispatch(SysMsg *msg) {
-    VECTOR32 player;
-    VECTOR32 car;
-    VECTOR32 end;
+    VECTOR player;
+    VECTOR car;
+    VECTOR end;
     u8 done;
     SubwayRuntime *rt;
     SubwayRuntime *last;
@@ -1473,7 +1448,7 @@ void TRAINObjDispatch(SysMsg *msg) {
     type = GOBJ_TYPE(rt->id);
     switch (msg->id) {
     case MSG_UPDATE:
-        if (rt->move == NULL || !(rt->flags0 & GOBJ_FLAG_RUNNING)) {
+        if (rt->move == NULL || !(rt->flags0 & GOBJ_FLAG0_MOVING)) {
             break;
         }
         if ((type == SUBWAY_TYPE_TRAIN3 && rt->flags1 == mTrains.current) || rt->flags1 == TrainAtPlayerLevel()) {
@@ -1577,19 +1552,19 @@ void TRAINObjDispatch(SysMsg *msg) {
                 }
             }
         }
-        if (rt->flags0 & GOBJ_FLAG_RUNNING) {
+        if (rt->flags0 & GOBJ_FLAG0_MOVING) {
             SysPostMessage(MSG_UPDATE, 4, rt->id, rt->id, 0, 0, 0, 0);
         }
         break;
     case MSG_ACTIVATE:
         CobjAddBulletCollisionBoxGobj(rt, 1, 0, 0);
         CobjAddCollisionBoxGobj(rt, 1, 0, 1, gameObjectsInfo[rt->id].refId != -1);
-        rt->flags0 |= GOBJ_FLAG_ACTIVE;
+        rt->flags0 |= GOBJ_FLAG0_ACTIVE;
         break;
     case MSG_DEACTIVATE:
         CobjRemoveBulletCollisionBoxGobj(rt);
         CobjRemoveCollisionBoxGobj(rt);
-        rt->flags0 &= ~GOBJ_FLAG_ACTIVE;
+        rt->flags0 &= ~GOBJ_FLAG0_ACTIVE;
         break;
     case MSG_TOUCH:
         health = ((SubwayRuntime *)gObjPlayer)->healthInfo;
@@ -1599,23 +1574,23 @@ void TRAINObjDispatch(SysMsg *msg) {
         }
         break;
     case MSG_TRIGGER:
-        if (!(rt->flags0 & GOBJ_FLAG_RUNNING) && type == SUBWAY_TYPE_TRAIN) {
+        if (!(rt->flags0 & GOBJ_FLAG0_MOVING) && type == SUBWAY_TYPE_TRAIN) {
             TrainsEnable();
         }
         break;
-    case MSG_SAVE:
+    case MSG_SAVE_STATE:
         *(u16 *)msg->data[1] = rt->flags0;
         break;
-    case MSG_RESTORE:
+    case MSG_RESTORE_STATE:
         rt->flags0 = *(u16 *)msg->data[1];
         break;
     case MSG_INIT:
-        rt->npcState = NPC_STATE_TRAIN_CAR;
+        rt->kind = GOBJ_KIND_TRAIN_CAR;
         LevelCreateGOBJ(rt->id, 0);
         PathSetupEX(rt, 1);
         rt->anim->flagsA |= 0x20;
         rt->anim->model->flags |= 0x8000;
-        rt->flags0 &= ~(GOBJ_FLAG_ACTIVE | GOBJ_FLAG_RUNNING);
+        rt->flags0 &= ~(GOBJ_FLAG0_ACTIVE | GOBJ_FLAG0_MOVING);
         rt->anim->unk09 = 0x80;
         if (type == SUBWAY_TYPE_TRAIN) {
             rt->unk21 = 0x96;

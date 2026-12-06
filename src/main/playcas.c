@@ -1,4 +1,6 @@
 #include "common.h"
+#include "npc.h"
+#include "onevector.h"
 #include "level.h"
 #include "gobj.h"
 
@@ -843,11 +845,9 @@ void PlayerCASInit(Gobj *gobj, s32 mode) {
     }
 }
 
-static const s32 D_800102D0[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
-
 /* CAS callback: an NPC finished an action. */
 void NPCActionDoneCAS(s16 id, s32 action) {
-    NPCInfo *npc;
+    NPC *npc;
 
     if (id != gPlayerOffset) {
         switch (action) {

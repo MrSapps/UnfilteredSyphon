@@ -8,19 +8,9 @@
 #include "friendly.h"
 #include "joystick.h"
 #include "movement.h"
-
-/* Same layout as movement.c's MovementState/MovementBasicInfo. */
-typedef struct MovementState {
-    /* 0x00 */ VECTOR32 pos;
-    /* 0x10 */ VECTOR32 delta;
-    /* 0x20 */ VECTOR32 vel;
-    /* 0x30 */ VECTOR32 accel;
-} MovementState;
-
-typedef struct MovementBasicInfo {
-    /* 0x00 */ MovementState cur;
-    /* 0x40 */ MovementState next;
-} MovementBasicInfo;
+#include "egsdisp.h"
+#include "camera.h"
+#include "gamecam.h"
 
 /* A terrain polygon as the collision probes see it. */
 typedef struct CollPoly {
@@ -37,14 +27,14 @@ typedef struct CollPoly {
 /* A polygon flattened onto its dominant plane (x/z hold the two kept axes). */
 typedef struct CollPoly2D {
     /* 0x00 */ s32 count;
-    /* 0x04 */ VECTOR32 v[5];
+    /* 0x04 */ VECTOR v[5];
 } CollPoly2D;
 
 /* A moving sphere tested against one polygon. */
 typedef struct CollisionProbe {
-    /* 0x00 */ VECTOR32 pos;
+    /* 0x00 */ VECTOR pos;
     /* 0x10 */ s32 radius;
-    /* 0x14 */ VECTOR32 move;
+    /* 0x14 */ VECTOR move;
     /* 0x24 */ CollPoly *poly;
     /* 0x28 */ s32 unk28;
     /* 0x2C */ s32 unk2C;
@@ -53,16 +43,16 @@ typedef struct CollisionProbe {
     /* 0x38 */ u8 hit;
     /* 0x3C */ s32 dist;      /* signed distance of pos from the plane, << 12 */
     /* 0x40 */ s32 planeDist; /* -(move . normal) */
-    /* 0x44 */ VECTOR32 contact;
-    /* 0x54 */ VECTOR32 unk54;
-    /* 0x64 */ VECTOR32 unk64;
-    /* 0x74 */ VECTOR32 unk74;
+    /* 0x44 */ VECTOR contact;
+    /* 0x54 */ VECTOR unk54;
+    /* 0x64 */ VECTOR unk64;
+    /* 0x74 */ VECTOR unk74;
 } CollisionProbe;
 
 /* CollisionDetectorCreate request (0x3C bytes). */
 typedef struct CollisionDetectorParams {
     /* 0x00 */ EGSFrame *frame;
-    /* 0x04 */ VECTOR32 offset; /* in frame space */
+    /* 0x04 */ VECTOR offset; /* in frame space */
     /* 0x14 */ s32 unk14;
     /* 0x18 */ s32 unk18;
     /* 0x1C */ s32 unk1C;
@@ -78,7 +68,7 @@ typedef struct CollisionDetectorParams {
 /* A collision probe (0x178 bytes); objects keep lists of them for pushing/grabbing. */
 typedef struct CollisionDetector {
     /* 0x000 */ EGSFrame *frame;
-    /* 0x004 */ VECTOR32 offset;
+    /* 0x004 */ VECTOR offset;
     /* 0x014 */ s32 unk14;
     /* 0x018 */ s32 unk18;
     /* 0x01C */ s32 unk1C;
@@ -91,9 +81,9 @@ typedef struct CollisionDetector {
     /* 0x038 */ s32 unk38;
     /* 0x03C */ MovementBasicInfo translation;
     /* 0x0BC */ MovementBasicInfo rotation;
-    /* 0x13C */ VECTOR32 unk13C;
-    /* 0x14C */ VECTOR32 unk14C;
-    /* 0x15C */ VECTOR32 unk15C;
+    /* 0x13C */ VECTOR unk13C;
+    /* 0x14C */ VECTOR unk14C;
+    /* 0x15C */ VECTOR unk15C;
     /* 0x16C */ s32 unk16C;
     /* 0x170 */ struct CollRecord **records; /* contacts found by CollisionDetectorCollideFaces */
     /* 0x174 */ struct CollisionDetector *next;
@@ -102,11 +92,11 @@ typedef struct CollisionDetector {
 /* Grab request (MoveInfo.coll->grab): pulls the object towards a bone-relative target. */
 typedef struct CollisionGrab {
     /* 0x00 */ s32 bone; /* -1: the model frame */
-    /* 0x04 */ VECTOR32 offset; /* bone space, added to the target every tick */
+    /* 0x04 */ VECTOR offset; /* bone space, added to the target every tick */
     /* 0x14 */ s32 duration; /* ticks, < 0: until released */
     /* 0x18 */ u8 keepTarget; /* keep the preset target on the first tick */
     /* 0x19 */ u8 pad19[3];
-    /* 0x1C */ VECTOR32 target;
+    /* 0x1C */ VECTOR target;
     /* 0x2C */ s32 ticks;
 } CollisionGrab;
 
@@ -134,42 +124,11 @@ typedef struct CollisionInfo {
     /* 0x3D */ u8 pad3D[3];
 } CollisionInfo; /* size 0x40 */
 
-/* Full view of MoveInfo (gobj.h), same layout as movement.c's MovementInfo. */
-typedef struct CollMoveInfo {
-    /* 0x000 */ MovementBasicInfo translation;
-    /* 0x080 */ MovementBasicInfo rotation;
-    /* 0x100 */ u8 frozen;
-    /* 0x101 */ u8 gravity;
-    /* 0x102 */ u8 unk102[2];
-    /* 0x104 */ s32 mass; /* 0x1000: 1.0 */
-    /* 0x108 */ u8 moved;
-    /* 0x109 */ u8 collides;
-    /* 0x10A */ u8 unk10A[2];
-    /* 0x10C */ VECTOR32 lowest;
-    /* 0x11C */ VECTOR32 unk11C;
-    /* 0x12C */ s32 height;
-    /* 0x130 */ s32 unk130;
-    /* 0x134 */ s32 unk134;
-    /* 0x138 */ s32 unk138;
-    /* 0x13C */ s32 unk13C;
-    /* 0x140 */ VECTOR32 edgeBase;   /* nearest end of the ground edge */
-    /* 0x150 */ VECTOR32 edgeNormal; /* normal of the ground edge plane */
-    /* 0x160 */ VECTOR32 unk160; /* added to attached detectors positions */
-    /* 0x170 */ u8 unk170[0x24];
-    /* 0x194 */ VECTOR32 pendingMove;
-    /* 0x1A4 */ u32 collFlags;
-    /* 0x1A8 */ void *charMove;
-    /* 0x1AC */ s32 physics;
-    /* 0x1B0 */ CollisionInfo *coll;
-    /* 0x1B4 */ Gobj *next;
-} CollMoveInfo;
-
-#define CMOVE(obj) ((CollMoveInfo *)(obj)->move)
 /* Ledge found by the edge probes (lives at charMove + 0x7C). */
 typedef struct CollEdge {
-    VECTOR32 pt;
-    VECTOR32 dir;
-    VECTOR32 normal;
+    VECTOR pt;
+    VECTOR dir;
+    VECTOR normal;
 } CollEdge;
 /* Edge grab request (0x48 bytes, tables in the player code). */
 typedef struct CollEdgeGrab {
@@ -182,20 +141,19 @@ typedef struct CollEdgeGrab {
     u8 pad41[3];
     s32 face;    /* 0x44: 0 keep, 1 against the edge normal, 2 along it */
 } CollEdgeGrab;
-s32 EGSFrameSetPosition(EGSFrame *frame, EGSFrame *ref, VECTOR32 *pos);
-s32 EGSFrameSetOrientation(EGSFrame *frame, s32 arg1, VECTOR32 *dir, s32 roll);
-s32 EGSMathINT_SolveLinear2VectorEquationForParameters(VECTOR32 *v, s32 *out);
+s32 EGSFrameSetPosition(EGSFrame *frame, EGSFrame *ref, VECTOR *pos);
+s32 EGSFrameSetOrientation(EGSFrame *frame, s32 arg1, VECTOR *dir, s32 roll);
+s32 EGSMathINT_SolveLinear2VectorEquationForParameters(VECTOR *v, s32 *out);
 
 /* The camera frame. */
-#define CAM_FRAME (*(EGSFrame **)*gCamera)
+#define CAM_FRAME gCamera->display->frame
 /* 12.12 fixed point dot product. */
 #define DOT_FIX(a, b) (EGSMathFIXMul((a).vx, (b).vx) + EGSMathFIXMul((a).vy, (b).vy) + EGSMathFIXMul((a).vz, (b).vz))
 
-s32 EGSMathFIX_VectorClipToLength(VECTOR32 *v, s32 length, VECTOR32 *out);
+s32 EGSMathFIX_VectorClipToLength(VECTOR *v, s32 length, VECTOR *out);
 #define HALVE(x) ((x) >= 0 ? (x) >> 1 : -(-(x) >> 1))
 /* libgte.h */
 #define copyVector(v0, v1) (v0)->vx = (v1)->vx, (v0)->vy = (v1)->vy, (v0)->vz = (v1)->vz
-
 
 /* MIN(m, 0) - r, written so that it does not fold to a MIN_EXPR */
 #define EXTEND_DOWN(m, r) ((m) <= 0 ? (m) - (r) : -(r))
@@ -206,38 +164,36 @@ s32 EGSMathFIX_VectorClipToLength(VECTOR32 *v, s32 length, VECTOR32 *out);
 
 /* Axis-aligned box swept by a probe. */
 typedef struct CollBox {
-    VECTOR32 min;
-    VECTOR32 max;
+    VECTOR min;
+    VECTOR max;
 } CollBox;
-
 
 /* A surface hit handed to the detector-motion helpers (only the normal is known). */
 typedef struct CollHit {
     /* 0x00 */ u8 unk0[0x44];
-    /* 0x44 */ VECTOR32 normal;
+    /* 0x44 */ VECTOR normal;
     /* 0x54 */ u8 unk54[0x14];
-    /* 0x68 */ VECTOR32 push;   /* share of the motion this hit stops */
+    /* 0x68 */ VECTOR push;   /* share of the motion this hit stops */
     /* 0x78 */ s32 weight;      /* 0x1000: all of it */
 } CollHit;
 
 /* Scratch for the 2/3-plane solve in CollisionSolveContactPlanes (bss). */
-static VECTOR32 mSolvePlanes[4];
+static VECTOR mSolvePlanes[4];
 static s32 mSolveParams[6];
-s32 EGSMathINT_SolveLinear3VectorEquationForParameters(VECTOR32 *v, s32 *out);
-s32 EGSMath_VectorModulus(VECTOR32 *v, s32 *out);
-
+s32 EGSMathINT_SolveLinear3VectorEquationForParameters(VECTOR *v, s32 *out);
+s32 EGSMath_VectorModulus(VECTOR *v, s32 *out);
 
 /* MoveInfo.charMove as collision.c sees it. */
 typedef struct CollCharMove {
     /* 0x000 */ u8 unk0[0x2C];
-    /* 0x02C */ VECTOR32 grabFace; /* facing while edge grabbing */
+    /* 0x02C */ VECTOR grabFace; /* facing while edge grabbing */
     /* 0x03C */ u8 unk3C[8];
     /* 0x044 */ u8 edgeDirty;      /* edge0/edge1 changed, recompute the ground edge */
     /* 0x045 */ u8 pad45[3];
-    /* 0x048 */ VECTOR32 edge0;    /* ground edge (or point) being stood on */
-    /* 0x058 */ VECTOR32 edge1;
+    /* 0x048 */ VECTOR edge0;    /* ground edge (or point) being stood on */
+    /* 0x058 */ VECTOR edge1;
     /* 0x068 */ s32 edgeLen;       /* << 12 */
-    /* 0x06C */ VECTOR32 edgeDir;
+    /* 0x06C */ VECTOR edgeDir;
     /* 0x07C */ u8 ledge[0x30];    /* CollEdge */
     /* 0x0AC */ s32 pushZ;
     /* 0x0B0 */ s32 pushY;
@@ -248,8 +204,7 @@ typedef struct CollCharMove {
     /* 0x108 */ MATRIX shadow;     /* shadow projection onto the ground edge plane */
 } CollCharMove;
 #define GOBJ_GRABBING(obj) \
-    ((obj) != NULL && CMOVE(obj) != NULL && CMOVE(obj)->coll != NULL && CMOVE(obj)->coll->mode == 1)
-
+    ((obj) != NULL && (obj)->move != NULL && (obj)->move->coll != NULL && (obj)->move->coll->mode == 1)
 
 #define FIX_TO_INT(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
 #define IABS(x) ((x) >= 0 ? (x) : -(x)) /* folds to an abs insn */
@@ -273,20 +228,20 @@ typedef struct CollCharMove {
     sum_;                                       \
 })
 
-static const VECTOR32 sCollisionZeroVector = { 0, 0, 0, 0 }; /* this TU's whole .rdata */
+static const VECTOR sCollisionZeroVector = { 0, 0, 0, 0 }; /* this TU's whole .rdata */
 
-void EGSFrameTransformPoint(VECTOR32 *in, EGSFrame *frame, EGSFrame *ref, VECTOR32 *out);
-s32 MovementBasicInfoReset(MovementBasicInfo *info, VECTOR32 *pos);
+void EGSFrameTransformPoint(VECTOR *in, EGSFrame *frame, EGSFrame *ref, VECTOR *out);
+s32 MovementBasicInfoReset(MovementBasicInfo *info, VECTOR *pos);
 void CollisionProbeTestPlane(CollisionProbe *p);
-static u8 CollPolyContainsPoint(VECTOR32 *pt, CollPoly *poly, s32 arg2);
+static u8 CollPolyContainsPoint(VECTOR *pt, CollPoly *poly, s32 arg2);
 void CollisionProbeGetResponse(CollisionProbe *p);
 s8 *CASGetHipMotion(s16 id);
 u8 JoystickGobjIsInFullRetreat(Gobj *gobj);
-s32 EGSFrameTransformVector(VECTOR32 *in, EGSFrame *frame, EGSFrame *ref, VECTOR32 *out);
-s32 MovementBasicInfoUpdate(MovementBasicInfo *info, VECTOR32 *pos);
+s32 EGSFrameTransformVector(VECTOR *in, EGSFrame *frame, EGSFrame *ref, VECTOR *out);
+s32 MovementBasicInfoUpdate(MovementBasicInfo *info, VECTOR *pos);
 s32 MovementBasicInfoUpdateCurrent(MovementBasicInfo *info);
-s32 EGSMath_VectorModulus(VECTOR32 *v, s32 *out);
-s32 EGSMathINT_VectorScaleToLength(VECTOR32 *v, s32 length, VECTOR32 *out);
+s32 EGSMath_VectorModulus(VECTOR *v, s32 *out);
+s32 EGSMathINT_VectorScaleToLength(VECTOR *v, s32 length, VECTOR *out);
 void CollisionPhysicsGobj_DetectorMotion(Gobj *obj, s32 arg1, CollisionDetector *det, struct CollRecord **records, s32 arg4, void *arg5);
 s32 CollisionGobjUpdateDetectorPositions(Gobj *obj);
 s32 CollisionGobjUpdateHoldDetector(Gobj *obj, u8 attach);
@@ -303,9 +258,9 @@ s32 CollisionDetectorRemoveFromList(CollisionDetector *det, CollisionDetector **
 s32 CollisionGobjSetModeGrab(Gobj *obj, CollisionGrab *grab);
 s32 CollisionGobjSetMode(Gobj *obj, s32 *mode);
 u8 CollisionGobjGetInfo(Gobj *obj, CollisionInfo **out);
-void OuterProduct0(VECTOR32 *a, VECTOR32 *b, VECTOR32 *out);
-void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR32 *a, VECTOR32 *b, s32 *dist);
-u8 ShadowCalculateProjectionMatrix(VECTOR32 *normal, void *out);
+void OuterProduct0(VECTOR *a, VECTOR *b, VECTOR *out);
+void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
+u8 ShadowCalculateProjectionMatrix(VECTOR *normal, void *out);
 
 /* A terrain face gathered into GameObjectAnim.faceList. */
 typedef struct CollFace {
@@ -317,8 +272,8 @@ typedef struct CollFace {
 /* Face recorded for the physics solver (same layout as the head of CollHit). */
 typedef struct CollRecord {
     s32 count;
-    VECTOR32 verts[4];
-    VECTOR32 normal;
+    VECTOR verts[4];
+    VECTOR normal;
     u8 kind;
 } CollRecord;
 
@@ -344,11 +299,11 @@ static inline CollisionDetector *CollisionInfoActiveDetector(CollisionInfo *info
 }
 
 void CollisionProbeTestPlane(CollisionProbe *p) {
-    VECTOR32 n;
-    VECTOR32 m;
-    VECTOR32 rel;
-    VECTOR32 a;
-    VECTOR32 b;
+    VECTOR n;
+    VECTOR m;
+    VECTOR rel;
+    VECTOR a;
+    VECTOR b;
     s32 planeDist;
     s32 dist;
     s32 ratio;
@@ -390,7 +345,7 @@ void CollisionProbeTestPlane(CollisionProbe *p) {
                 ratio = EGSMathFIXDiv(dist, planeDist);
                 b.vx = EGSMathFIXMul(p->move.vx, ratio);
                 /* the const read lets the b.vx store sink past this load, as in the original */
-                b.vy = EGSMathFIXMul(((const VECTOR32 *)&p->move)->vy, ratio);
+                b.vy = EGSMathFIXMul(((const VECTOR *)&p->move)->vy, ratio);
                 b.vz = EGSMathFIXMul(p->move.vz, ratio);
             }
             p->contact.vx = rel.vx + b.vx;
@@ -400,9 +355,9 @@ void CollisionProbeTestPlane(CollisionProbe *p) {
     }
 }
 
-static s32 CollPoly2DContainsPoint(VECTOR32 *pt, CollPoly2D *poly, s32 tol) {
-    VECTOR32 edge;
-    VECTOR32 rel;
+static s32 CollPoly2DContainsPoint(VECTOR *pt, CollPoly2D *poly, s32 tol) {
+    VECTOR edge;
+    VECTOR rel;
     s32 dot;
     s32 len;
     s32 i;
@@ -429,8 +384,8 @@ static s32 CollPoly2DContainsPoint(VECTOR32 *pt, CollPoly2D *poly, s32 tol) {
 }
 
 /* Flattens poly onto its dominant axis plane and tests pt against it. */
-static u8 CollPolyContainsPoint(VECTOR32 *pt, CollPoly *poly, s32 tol) {
-    VECTOR32 p;
+static u8 CollPolyContainsPoint(VECTOR *pt, CollPoly *poly, s32 tol) {
+    VECTOR p;
     CollPoly2D flat;
     s32 ax;
     s32 ay;
@@ -514,7 +469,7 @@ void CollisionProbeGetResponse(CollisionProbe *p) {
     s32 dist = p->dist;
 
     if (p->unk34 >= plane) {
-        VECTOR32 n;
+        VECTOR n;
 
         n.vx = nrm->vx;
         n.vy = nrm->vy;
@@ -529,12 +484,12 @@ void CollisionProbeGetResponse(CollisionProbe *p) {
         p->unk74.vy = p->unk54.vy - p->unk64.vy;
         p->unk74.vz = p->unk54.vz - p->unk64.vz;
     } else {
-        VECTOR32 t;
-        VECTOR32 d;
+        VECTOR t;
+        VECTOR d;
 
         d.vx = EGSMathFIXDiv(p->move.vx, plane);
         /* the const read lets the previous store sink past this load, as in the original */
-        d.vy = EGSMathFIXDiv(((const VECTOR32 *)&p->move)->vy, plane);
+        d.vy = EGSMathFIXDiv(((const VECTOR *)&p->move)->vy, plane);
         d.vz = EGSMathFIXDiv(p->move.vz, plane);
         t.vx = EGSMathFIXMul(d.vx, dist - r);
         t.vy = EGSMathFIXMul(d.vy, dist - r);
@@ -560,7 +515,7 @@ void CollisionProbeTestPoly(CollisionProbe *p) {
 }
 
 /* Box covering a sphere of radius rad/radY moving by move (<< 12), grown by r. */
-void CollisionGetSweptBox(VECTOR32 *pos, s32 r, s32 bottom, s32 top, VECTOR32 *move, s32 rad, s32 radY, CollBox *box) {
+void CollisionGetSweptBox(VECTOR *pos, s32 r, s32 bottom, s32 top, VECTOR *move, s32 rad, s32 radY, CollBox *box) {
     box->min.vx = pos->vx + FIX_TO_INT(EXTEND_DOWN(move->vx, rad)) - r;
     box->min.vy = bottom + FIX_TO_INT(EXTEND_DOWN(move->vy, radY));
     box->min.vz = pos->vz + FIX_TO_INT(EXTEND_DOWN(move->vz, rad)) - r;
@@ -621,16 +576,16 @@ u8 CollBoxOverlapsPoly(CollBox *box, CollPoly *poly) {
 }
 
 void CollisionDetectorCollideFaces(Gobj *obj, CollisionDetector *det, s32 arg2, CollRecord **records, s32 *count) {
-    VECTOR32 lo;
-    VECTOR32 hi;
-    VECTOR32 mv;
-    VECTOR32 lowPos;
-    VECTOR32 highPos;
+    VECTOR lo;
+    VECTOR hi;
+    VECTOR mv;
+    VECTOR lowPos;
+    VECTOR highPos;
     CollBox box;
     CollisionProbe probe;
-    VECTOR32 sum;
-    VECTOR32 d;
-    VECTOR32 a;
+    VECTOR sum;
+    VECTOR d;
+    VECTOR a;
     u8 collect;
     u8 onGround;
     u8 onSteep;
@@ -817,29 +772,29 @@ void CollisionDetectorCollideFaces(Gobj *obj, CollisionDetector *det, s32 arg2, 
         *(s16 *)&face->poly.flags &= ~0xE; /* signed HImode and: li -15 hoisted, not andi 0xFFF1 */
     }
     if (onSteep) {
-        CMOVE(obj)->collFlags |= 0x100000;
+        (obj)->move->edgeFlags |= 0x100000;
     }
     if (onGround) {
-        CMOVE(obj)->collFlags |= 4;
+        (obj)->move->edgeFlags |= 4;
     }
     if (onWall) {
-        CMOVE(obj)->collFlags |= 2;
+        (obj)->move->edgeFlags |= 2;
     }
 }
 
 s32 CollisionGobjPhysicsStep(Gobj *obj) {
-    VECTOR32 pos;
-    VECTOR32 delta;
+    VECTOR pos;
+    VECTOR delta;
     CollisionInfo *info;
     CollisionDetector *det;
     CollisionDetector *cur;
     u8 blocked = 0; /* never set: the delta is always applied */
 
-    info = CMOVE(obj)->coll;
+    info = (obj)->move->coll;
     CollisionGobjUpdateDetectorPositions(obj);
     CollisionGobjUpdateHoldDetector(obj, 1);
     det = info->unk20;
-    if (det != NULL && CMOVE(obj)->coll->mode == 3) {
+    if (det != NULL && (obj)->move->coll->mode == 3) {
         CollisionPhysicsGobj_DetectorMotion(obj, 0, det, det->records, det->unk16C, &info->unk3C);
     }
     det = info->unk30;
@@ -848,7 +803,7 @@ s32 CollisionGobjPhysicsStep(Gobj *obj) {
     }
     MovementGobjUpdateVelocity(obj, 1, 0);
     MovementGobjUpdateMovement(obj, 1, 0);
-    if (CMOVE(obj)->coll->mode == 3) {
+    if ((obj)->move->coll->mode == 3) {
         if (info->push == NULL) {
             CollisionGobjSetPushDetector(obj, -1);
         }
@@ -856,8 +811,8 @@ s32 CollisionGobjPhysicsStep(Gobj *obj) {
         CollisionGobjSetPushDetector(obj, 0);
     }
     CollisionGobjUpdateHoldDetector(obj, 0);
-    pos = CMOVE(obj)->translation.cur.pos;
-    delta = CMOVE(obj)->translation.next.delta;
+    pos = (obj)->move->translation.cur.pos;
+    delta = (obj)->move->translation.next.delta;
     det = CollisionInfoActiveDetector(info);
     cur = info->unk20;
     if (det != NULL) {
@@ -880,7 +835,7 @@ s32 CollisionGobjPhysicsStep(Gobj *obj) {
             delta.vx += det->unk15C.vx;
             delta.vy += det->unk15C.vy;
             delta.vz += det->unk15C.vz;
-            CMOVE(obj)->translation.next.delta = delta;
+            (obj)->move->translation.next.delta = delta;
         }
     }
     return 1;
@@ -916,18 +871,18 @@ void CollisionGobjSetPushDetector(Gobj *obj, s32 which) {
 }
 
 s32 CollisionGobjUpdateDetectorPositions(Gobj *obj) {
-    VECTOR32 pos;
-    VECTOR32 off;
-    VECTOR32 world;
-    VECTOR32 rel;
-    VECTOR32 d;
+    VECTOR pos;
+    VECTOR off;
+    VECTOR world;
+    VECTOR rel;
+    VECTOR d;
     s32 len;
     CollisionInfo *info;
     CollisionDetector *det;
 
-    info = CMOVE(obj)->coll;
-    pos = CMOVE(obj)->translation.cur.pos;
-    off = CMOVE(obj)->unk160;
+    info = (obj)->move->coll;
+    pos = (obj)->move->translation.cur.pos;
+    off = (obj)->move->unk160;
     det = info->unk20;
     if (det != NULL) {
         EGSFrameTransformPoint(&det->offset, det->frame, NULL, &world);
@@ -939,7 +894,7 @@ s32 CollisionGobjUpdateDetectorPositions(Gobj *obj) {
         rel.vz += off.vz;
         MovementBasicInfoUpdateCurrent(&det->translation);
         MovementBasicInfoUpdate(&det->translation, &rel);
-        if (CMOVE(obj)->coll->mode == 3) {
+        if ((obj)->move->coll->mode == 3) {
             d.vx = det->translation.next.pos.vx - det->translation.cur.pos.vx;
             d.vy = det->translation.next.pos.vy - det->translation.cur.pos.vy;
             d.vz = det->translation.next.pos.vz - det->translation.cur.pos.vz;
@@ -979,15 +934,15 @@ s32 CollisionGobjUpdateDetectorPositions(Gobj *obj) {
 }
 
 s32 CollisionGobjUpdateHoldDetector(Gobj *obj, u8 attach) {
-    VECTOR32 v;
-    VECTOR32 unused1; /* unused locals, they only size the frame */
+    VECTOR v;
+    VECTOR unused1; /* unused locals, they only size the frame */
     SVECTOR unused2;
     CollisionInfo *info;
     CollisionDetector *det;
     s8 *hip;
     s32 i;
 
-    info = CMOVE(obj)->coll;
+    info = (obj)->move->coll;
     hip = CASGetHipMotion(obj->id);
     if (hip != NULL) {
         if (attach == 1) {
@@ -1026,7 +981,7 @@ s32 CollisionGobjUpdateHoldDetector(Gobj *obj, u8 attach) {
                 info->unk1C = 0;
                 info->unk1D = 0;
                 info->unk1E = 0;
-                det->unk18 = CMOVE(obj)->unk11C.vy - CMOVE(obj)->lowest.vy;
+                det->unk18 = (obj)->move->highest.vy - (obj)->move->lowest.vy;
             }
         }
     } else if (attach == 0) {
@@ -1042,7 +997,7 @@ s32 CollisionGobjUpdateHoldDetector(Gobj *obj, u8 attach) {
             v.vy = info->unk20->translation.next.pos.vy - info->unk20->unk14 + det->unk14;
             MovementBasicInfoUpdateCurrent(&det->translation);
             MovementBasicInfoUpdate(&det->translation, &v);
-            det->unk18 = CMOVE(obj)->unk11C.vy - CMOVE(obj)->lowest.vy;
+            det->unk18 = (obj)->move->highest.vy - (obj)->move->lowest.vy;
         }
     }
     return 1;
@@ -1102,8 +1057,8 @@ s32 CollisionGobjBasicInit(Gobj *obj, s32 height, s32 a, s32 b, s32 c, s32 d) {
         if (move == NULL) {
             return 0;
         }
-        move->unk109 = 2;
-        move->unk12C = height;
+        move->collides = 2;
+        move->height = height;
         if (a < 0) {
             a = 0;
         }
@@ -1120,7 +1075,7 @@ s32 CollisionGobjBasicInit(Gobj *obj, s32 height, s32 a, s32 b, s32 c, s32 d) {
         move->unk134 = b;
         move->unk138 = c;
         move->unk13C = d;
-        move->collFlags = 0;
+        move->edgeFlags = 0;
         ok = 1;
     }
     return ok;
@@ -1154,9 +1109,9 @@ s32 CollisionGobjInit(Gobj *obj, s32 *mode) {
 }
 
 s32 CollisionDetectorInitParams(CollisionDetector *det, CollisionDetectorParams *params, Gobj *ref) {
-    VECTOR32 pos;
-    VECTOR32 refPos;
-    VECTOR32 zero = sCollisionZeroVector;
+    VECTOR pos;
+    VECTOR refPos;
+    VECTOR zero = sCollisionZeroVector;
 
     if (det == NULL) {
         return 0;
@@ -1311,27 +1266,27 @@ s32 CollisionGobjSetModeGrab(Gobj *obj, CollisionGrab *grab) {
 }
 
 static s32 CollisionGobjUpdateModeGrab(Gobj *obj) {
-    VECTOR32 pos;
-    VECTOR32 d;
-    VECTOR32 fpos;
-    VECTOR32 off;
+    VECTOR pos;
+    VECTOR d;
+    VECTOR fpos;
+    VECTOR off;
     s32 len;
     EGSFrame *frame;
     CollisionGrab *grab;
 
-    if (obj == NULL || CMOVE(obj) == NULL) {
+    if (obj == NULL || (obj)->move == NULL) {
         return 0;
     }
-    if (CMOVE(obj)->coll == NULL) {
+    if ((obj)->move->coll == NULL) {
         return 0;
     }
     CollisionGobjUpdateDetectorPositions(obj);
     CollisionGobjUpdateHoldDetector(obj, 1);
     CollisionGobjUpdateHoldDetector(obj, 0);
-    CMOVE(obj)->coll->hold->unk13C.vx = CMOVE(obj)->translation.cur.pos.vx + CMOVE(obj)->coll->hold->translation.cur.pos.vx;
-    CMOVE(obj)->coll->hold->unk13C.vy = CMOVE(obj)->translation.cur.pos.vy + CMOVE(obj)->coll->hold->translation.cur.pos.vy;
-    CMOVE(obj)->coll->hold->unk13C.vz = CMOVE(obj)->translation.cur.pos.vz + CMOVE(obj)->coll->hold->translation.cur.pos.vz;
-    grab = CMOVE(obj)->coll->grab;
+    (obj)->move->coll->hold->unk13C.vx = (obj)->move->translation.cur.pos.vx + (obj)->move->coll->hold->translation.cur.pos.vx;
+    (obj)->move->coll->hold->unk13C.vy = (obj)->move->translation.cur.pos.vy + (obj)->move->coll->hold->translation.cur.pos.vy;
+    (obj)->move->coll->hold->unk13C.vz = (obj)->move->translation.cur.pos.vz + (obj)->move->coll->hold->translation.cur.pos.vz;
+    grab = (obj)->move->coll->grab;
     if (grab == NULL) {
         return 0;
     }
@@ -1340,17 +1295,17 @@ static s32 CollisionGobjUpdateModeGrab(Gobj *obj) {
             CollisionGobjSetModeGrab(obj, NULL);
             return 1;
         }
-        MovementBasicInfoReset(&CMOVE(obj)->translation, NULL);
-        MovementBasicInfoReset(&CMOVE(obj)->rotation, NULL);
-        pos = CMOVE(obj)->translation.cur.pos;
+        MovementBasicInfoReset(&(obj)->move->translation, NULL);
+        MovementBasicInfoReset(&(obj)->move->rotation, NULL);
+        pos = (obj)->move->translation.cur.pos;
         if (grab->bone == -1) {
             frame = obj->anim->frame;
         } else {
             frame = obj->anim->frames[grab->bone];
         }
-        fpos.vx = frame->pos.vx;
-        fpos.vy = frame->pos.vy;
-        fpos.vz = frame->pos.vz;
+        fpos.vx = frame->matrix.t[0];
+        fpos.vy = frame->matrix.t[1];
+        fpos.vz = frame->matrix.t[2];
         fpos.vy = -fpos.vy;
         if (grab->ticks == 0) {
             if (!grab->keepTarget) {
@@ -1381,32 +1336,32 @@ static s32 CollisionGobjUpdateModeGrab(Gobj *obj) {
         } else {
             EGSMathFIX_VectorClipToLength(&d, 0xB320, &d);
         }
-        CMOVE(obj)->translation.next.delta.vx += d.vx;
-        CMOVE(obj)->translation.next.delta.vy += d.vy;
-        CMOVE(obj)->translation.next.delta.vz += d.vz;
+        (obj)->move->translation.next.delta.vx += d.vx;
+        (obj)->move->translation.next.delta.vy += d.vy;
+        (obj)->move->translation.next.delta.vz += d.vz;
         grab->ticks++;
         return 1;
     }
 }
 
 s32 CollisionGobjSetModeEdgeGrab(Gobj *obj, CollEdgeGrab *eg) {
-    VECTOR32 n;
-    VECTOR32 p;
-    VECTOR32 fp;
+    VECTOR n;
+    VECTOR p;
+    VECTOR fp;
     EGSFrame local;
-    VECTOR32 d;
-    VECTOR32 eq[3];
+    VECTOR d;
+    VECTOR eq[3];
     s32 res[4];
-    VECTOR32 along;
-    VECTOR32 target;
+    VECTOR along;
+    VECTOR target;
     CollEdge *edge;
     EGSFrame *frame;
     s32 zero;
 
-    if (eg == NULL || obj == NULL || CMOVE(obj) == NULL) {
+    if (eg == NULL || obj == NULL || (obj)->move == NULL) {
         return 0;
     }
-    edge = (CollEdge *)((u8 *)CMOVE(obj)->charMove + 0x7C);
+    edge = (CollEdge *)((u8 *)(obj)->move->charMove + 0x7C);
     if (eg->face != 0) {
         if (eg->face == 1) {
             n.vx = -edge->normal.vx;
@@ -1420,18 +1375,18 @@ s32 CollisionGobjSetModeEdgeGrab(Gobj *obj, CollEdgeGrab *eg) {
         frame = obj->anim->frames[eg->grab.bone];
         zero = eg->grab.offset.vx == 0 && eg->grab.offset.vy == 0 && eg->grab.offset.vz == 0;
         if (zero == 1) {
-            p.vx = frame->pos.vx;
-            p.vy = frame->pos.vy;
-            p.vz = frame->pos.vz;
+            p.vx = frame->matrix.t[0];
+            p.vy = frame->matrix.t[1];
+            p.vz = frame->matrix.t[2];
             p.vy = -p.vy;
         } else {
             EGSFrameTransformPoint(&eg->grab.offset, frame, NULL, &p);
         }
         if (eg->face != 0) {
-            local.pos.pad = 0;
-            fp.vx = obj->anim->frame->pos.vx;
-            fp.vy = obj->anim->frame->pos.vy;
-            fp.vz = obj->anim->frame->pos.vz;
+            local.node = NULL;
+            fp.vx = obj->anim->frame->matrix.t[0];
+            fp.vy = obj->anim->frame->matrix.t[1];
+            fp.vz = obj->anim->frame->matrix.t[2];
             fp.vy = -fp.vy;
             EGSFrameSetPosition(&local, NULL, &fp);
             EGSFrameSetOrientation(&local, 0, &n, 0);
@@ -1463,15 +1418,15 @@ s32 CollisionGobjSetModeEdgeGrab(Gobj *obj, CollEdgeGrab *eg) {
             t = EGSMathFIXDiv(res[3], res[2]);
             along.vx = EGSMathFIXMul(edge->dir.vx, t);
             /* the const read lets the previous store sink past this load, as in the original */
-            along.vy = EGSMathFIXMul(((const VECTOR32 *)&edge->dir)->vy, t);
+            along.vy = EGSMathFIXMul(((const VECTOR *)&edge->dir)->vy, t);
             along.vz = EGSMathFIXMul(edge->dir.vz, t);
             target.vx = edge->pt.vx + along.vx;
             target.vy = edge->pt.vy + along.vy;
             target.vz = edge->pt.vz + along.vz;
             target.vy += eg->up;
             if (eg->side != 0 || eg->out != 0) {
-                VECTOR32 dirn;
-                VECTOR32 tmp;
+                VECTOR dirn;
+                VECTOR tmp;
 
                 dirn = edge->dir;
                 dirn.vy = 0;
@@ -1484,8 +1439,8 @@ s32 CollisionGobjSetModeEdgeGrab(Gobj *obj, CollEdgeGrab *eg) {
                 target.vy += tmp.vy;
                 target.vz += tmp.vz;
                 if (eg->out != 0) {
-                    VECTOR32 perp;
-                    VECTOR32 tmp2;
+                    VECTOR perp;
+                    VECTOR tmp2;
 
                     perp.vx = -dirn.vz;
                     perp.vy = 0;
@@ -1503,8 +1458,8 @@ s32 CollisionGobjSetModeEdgeGrab(Gobj *obj, CollEdgeGrab *eg) {
         eg->grab.target = target;
         eg->grab.keepTarget = 1;
     }
-    if (eg->face != 0 && obj != NULL && CMOVE(obj) != NULL && CMOVE(obj)->charMove != NULL) {
-        *(VECTOR32 *)((u8 *)CMOVE(obj)->charMove + 0x2C) = n;
+    if (eg->face != 0 && obj != NULL && (obj)->move != NULL && (obj)->move->charMove != NULL) {
+        *(VECTOR *)((u8 *)(obj)->move->charMove + 0x2C) = n;
     }
     CollisionGobjSetModeGrab(obj, &eg->grab);
     return 1;
@@ -1520,8 +1475,8 @@ static s32 CollisionGobjUpdateModePhysics(Gobj *obj) {
 }
 
 s32 CollisionGobjUpdateFallFlags(Gobj *obj) {
-    VECTOR32 vel;
-    VECTOR32 low;
+    VECTOR vel;
+    VECTOR low;
     u32 flags;
     u8 b9;
     u8 b19;
@@ -1529,82 +1484,82 @@ s32 CollisionGobjUpdateFallFlags(Gobj *obj) {
     s32 groundY;
     s32 drop;
 
-    flags = CMOVE(obj)->collFlags;
-    CMOVE(obj)->collFlags &= ~0x200;
-    CMOVE(obj)->collFlags &= ~0x400;
-    CMOVE(obj)->collFlags &= ~0x800;
-    CMOVE(obj)->collFlags &= ~0x200000;
+    flags = (obj)->move->edgeFlags;
+    (obj)->move->edgeFlags &= ~0x200;
+    (obj)->move->edgeFlags &= ~0x400;
+    (obj)->move->edgeFlags &= ~0x800;
+    (obj)->move->edgeFlags &= ~0x200000;
     b9 = (flags >> 9) & 1;
     b19 = (flags >> 19) & 1;
-    vel = CMOVE(obj)->translation.cur.vel;
+    vel = (obj)->move->translation.cur.vel;
     b21 = (flags >> 21) & 1;
-    groundY = ((CollCharMove *)CMOVE(obj)->charMove)->groundY;
-    low = CMOVE(obj)->lowest;
+    groundY = ((CollCharMove *)(obj)->move->charMove)->groundY;
+    low = (obj)->move->lowest;
     if (GOBJ_GRABBING(obj) || groundY == 0x80000001) {
         drop = 0;
     } else {
         drop = groundY - low.vy;
     }
     if (b9 || (drop > 0x288 && b21 && !b19)) {
-        if (CMOVE(obj)->collFlags & 0x100000) {
-            CMOVE(obj)->collFlags |= 0x400;
+        if ((obj)->move->edgeFlags & 0x100000) {
+            (obj)->move->edgeFlags |= 0x400;
         } else {
-            CMOVE(obj)->collFlags |= 0x200000;
+            (obj)->move->edgeFlags |= 0x200000;
             if (drop > 0x510) {
-                CMOVE(obj)->collFlags |= 0x200;
+                (obj)->move->edgeFlags |= 0x200;
             }
         }
     } else if (b21 || vel.vy < -0x1D709) {
-        if ((CMOVE(obj)->collFlags & 0x100000) && drop > 0x120) {
-            CMOVE(obj)->collFlags |= 0x800;
+        if (((obj)->move->edgeFlags & 0x100000) && drop > 0x120) {
+            (obj)->move->edgeFlags |= 0x800;
         } else {
-            CMOVE(obj)->collFlags |= 0x200000;
+            (obj)->move->edgeFlags |= 0x200000;
         }
     }
-    if ((CMOVE(obj)->collFlags & 0x100000) || GOBJ_GRABBING(obj) || groundY == 0x80000001) {
-        ((CollCharMove *)CMOVE(obj)->charMove)->groundY = low.vy;
+    if (((obj)->move->edgeFlags & 0x100000) || GOBJ_GRABBING(obj) || groundY == 0x80000001) {
+        ((CollCharMove *)(obj)->move->charMove)->groundY = low.vy;
     }
     return 1;
 }
 
 void CollisionGobjUpdateSpeedFlags(Gobj *obj, s32 speed) {
-    if (obj->move->collFlags & 4) {
-        obj->move->collFlags &= ~0x100;
+    if (obj->move->edgeFlags & 4) {
+        obj->move->edgeFlags &= ~0x100;
     }
-    if (obj->move->collFlags & 0x100000) {
-        obj->move->collFlags &= ~0x80000;
+    if (obj->move->edgeFlags & 0x100000) {
+        obj->move->edgeFlags &= ~0x80000;
     }
-    if (speed <= 0x40000 || (obj->move->collFlags & 4)) {
-        if (!(obj->move->collFlags & 0x100000)) {
-            obj->move->collFlags |= 0x80000;
+    if (speed <= 0x40000 || (obj->move->edgeFlags & 4)) {
+        if (!(obj->move->edgeFlags & 0x100000)) {
+            obj->move->edgeFlags |= 0x80000;
         }
     }
     if (speed > 0x40000) {
-        if (!(obj->move->collFlags & 4)) {
-            obj->move->collFlags |= 0x100;
+        if (!(obj->move->edgeFlags & 4)) {
+            obj->move->edgeFlags |= 0x100;
         }
     }
 }
 
 void CollisionGobjApplyAngularFriction(Gobj *obj) {
-    VECTOR32 v;
-    VECTOR32 w;
+    VECTOR v;
+    VECTOR w;
     s32 f;
 
-    if (obj->npcState == 1 || obj->npcState == 2) {
-        v = CMOVE(obj)->rotation.cur.vel;
+    if (obj->kind == GOBJ_KIND_PLAYER || obj->kind == GOBJ_KIND_NPC) {
+        v = (obj)->move->rotation.cur.vel;
         v.vx = 0;
         v.vz = 0;
         v.vy = -v.vy;
-        CMOVE(obj)->rotation.next.accel.vx += v.vx;
-        CMOVE(obj)->rotation.next.accel.vy += v.vy;
-        CMOVE(obj)->rotation.next.accel.vz += v.vz;
-    } else if (CMOVE(obj)->collFlags & 4) {
-        v.vx = CMOVE(obj)->rotation.next.vel.vx + CMOVE(obj)->rotation.next.accel.vx;
-        v.vy = CMOVE(obj)->rotation.next.vel.vy + CMOVE(obj)->rotation.next.accel.vy;
-        v.vz = CMOVE(obj)->rotation.next.vel.vz + CMOVE(obj)->rotation.next.accel.vz;
+        (obj)->move->rotation.next.accel.vx += v.vx;
+        (obj)->move->rotation.next.accel.vy += v.vy;
+        (obj)->move->rotation.next.accel.vz += v.vz;
+    } else if ((obj)->move->edgeFlags & 4) {
+        v.vx = (obj)->move->rotation.next.vel.vx + (obj)->move->rotation.next.accel.vx;
+        v.vy = (obj)->move->rotation.next.vel.vy + (obj)->move->rotation.next.accel.vy;
+        v.vz = (obj)->move->rotation.next.vel.vz + (obj)->move->rotation.next.accel.vz;
         w = v;
-        f = CMOVE(obj)->unk13C;
+        f = (obj)->move->unk13C;
         if (f != 0x1000) {
             if (f != 0) {
                 w.vx = EGSMathFIXMul(w.vx, f);
@@ -1616,7 +1571,7 @@ void CollisionGobjApplyAngularFriction(Gobj *obj) {
                 w.vz = 0;
             }
         }
-        f = CMOVE(obj)->unk138;
+        f = (obj)->move->unk138;
         if (f != 0) {
             if (f != 0x1000) {
                 f += 0x1000;
@@ -1632,35 +1587,35 @@ void CollisionGobjApplyAngularFriction(Gobj *obj) {
         w.vx = -w.vx;
         w.vy = -w.vy;
         w.vz = -w.vz;
-        CMOVE(obj)->rotation.next.accel.vx += w.vx;
-        CMOVE(obj)->rotation.next.accel.vy += w.vy;
-        CMOVE(obj)->rotation.next.accel.vz += w.vz;
+        (obj)->move->rotation.next.accel.vx += w.vx;
+        (obj)->move->rotation.next.accel.vy += w.vy;
+        (obj)->move->rotation.next.accel.vz += w.vz;
     }
 }
 
 void CollisionGobjBasicUpdate_Human(Gobj *obj) {
-    VECTOR32 pos;
-    VECTOR32 push;
-    VECTOR32 e0;
-    VECTOR32 e1;
-    VECTOR32 base;
-    VECTOR32 nrm;
-    VECTOR32 dir;
-    VECTOR32 tmp;
-    VECTOR32 d;
-    VECTOR32 q;
+    VECTOR pos;
+    VECTOR push;
+    VECTOR e0;
+    VECTOR e1;
+    VECTOR base;
+    VECTOR nrm;
+    VECTOR dir;
+    VECTOR tmp;
+    VECTOR d;
+    VECTOR q;
     s32 dist0;
     s32 dist1;
     s32 len;
-    CollMoveInfo *move;
+    MoveInfo *move;
     CollCharMove *cm;
     s8 *hip;
     s32 k;
     s32 y;
 
     push = sCollisionZeroVector;
-    if (obj != NULL && CMOVE(obj) != NULL && CMOVE(obj)->charMove != NULL) {
-        move = CMOVE(obj);
+    if (obj != NULL && (obj)->move != NULL && (obj)->move->charMove != NULL) {
+        move = (obj)->move;
         cm = move->charMove;
         pos = move->translation.cur.pos;
         hip = CASGetHipMotion(obj->id);
@@ -1728,23 +1683,23 @@ void CollisionGobjBasicUpdate_Human(Gobj *obj) {
             dir = cm->edgeDir;
         }
         {
-        VECTOR32 acc;
-        VECTOR32 fwd;
-        VECTOR32 right;
-        VECTOR32 tmp2;
+        VECTOR acc;
+        VECTOR fwd;
+        VECTOR right;
+        VECTOR tmp2;
         s32 dot;
         s32 dot2;
         s32 h;
         s32 h2;
 
-        if (CMOVE(obj)->collFlags & 4) {
+        if ((obj)->move->edgeFlags & 4) {
             acc = sCollisionZeroVector;
-            if (CMOVE(obj)->collFlags & 0x100000) {
+            if ((obj)->move->edgeFlags & 0x100000) {
                 push.vz -= cm->pushZ;
                 push.vy -= cm->pushY;
-                fwd.vx = obj->anim->frame->m[0][2];
-                fwd.vy = obj->anim->frame->m[1][2];
-                fwd.vz = obj->anim->frame->m[2][2];
+                fwd.vx = obj->anim->frame->matrix.m[0][2];
+                fwd.vy = obj->anim->frame->matrix.m[1][2];
+                fwd.vz = obj->anim->frame->matrix.m[2][2];
                 fwd.vy = -fwd.vy;
                 right.vx = fwd.vz;
                 right.vy = 0;
@@ -1788,7 +1743,7 @@ void CollisionGobjBasicUpdate_Human(Gobj *obj) {
             if (dot2 < 0) {
                 if (cm->pushY == 0) {
                     k = 0xCCCC;
-                    if (CMOVE(obj)->collFlags & 0x100000) {
+                    if ((obj)->move->edgeFlags & 0x100000) {
                         fwd.vx = EGSMathFIXMul(nrm.vx, 0xCCCC);
                         fwd.vy = EGSMathFIXMul(nrm.vy, 0xCCCC);
                         fwd.vz = EGSMathFIXMul(nrm.vz, 0xCCCC);
@@ -1804,18 +1759,18 @@ void CollisionGobjBasicUpdate_Human(Gobj *obj) {
                 acc.vx = -acc.vx;
                 acc.vy = -acc.vy;
                 acc.vz = -acc.vz;
-                CMOVE(obj)->translation.next.accel.vx += acc.vx;
-                CMOVE(obj)->translation.next.accel.vy += acc.vy;
-                CMOVE(obj)->translation.next.accel.vz += acc.vz;
+                (obj)->move->translation.next.accel.vx += acc.vx;
+                (obj)->move->translation.next.accel.vy += acc.vy;
+                (obj)->move->translation.next.accel.vz += acc.vz;
             }
         }
         MovementGobjUpdateVelocity(obj, 1, 0);
         MovementGobjUpdateMovement(obj, 1, 0);
-        CMOVE(obj)->collFlags &= ~0x100;
-        CMOVE(obj)->collFlags &= ~4;
-        CMOVE(obj)->collFlags &= ~0x100000;
+        (obj)->move->edgeFlags &= ~0x100;
+        (obj)->move->edgeFlags &= ~4;
+        (obj)->move->edgeFlags &= ~0x100000;
         right = sCollisionZeroVector;
-        fwd = CMOVE(obj)->translation.next.delta;
+        fwd = (obj)->move->translation.next.delta;
         tmp.vx = pos.vx - base.vx;
         tmp.vy = pos.vy - base.vy;
         tmp.vz = pos.vz - base.vz;
@@ -1830,30 +1785,30 @@ void CollisionGobjBasicUpdate_Human(Gobj *obj) {
         if (h <= 0x4CC0) {
             (void)&h2;
             h2 = -DOT_FIX(fwd, nrm);
-            CMOVE(obj)->collFlags |= 4;
+            (obj)->move->edgeFlags |= 4;
             if (nrm.vy >= 0xB50) {
-                CMOVE(obj)->collFlags |= 0x100000;
+                (obj)->move->edgeFlags |= 0x100000;
             }
             right.vx = EGSMathFIXMul(nrm.vx, -h);
             right.vy = EGSMathFIXMul(nrm.vy, -h);
             right.vz = EGSMathFIXMul(nrm.vz, -h);
         }
-        CMOVE(obj)->translation.next.delta.vx += right.vx;
-        CMOVE(obj)->translation.next.delta.vy += right.vy;
-        CMOVE(obj)->translation.next.delta.vz += right.vz;
+        (obj)->move->translation.next.delta.vx += right.vx;
+        (obj)->move->translation.next.delta.vy += right.vy;
+        (obj)->move->translation.next.delta.vz += right.vz;
         cm->pushZ = 0;
         cm->pushY = 0;
         {
-        VECTOR32 dl;
-        VECTOR32 p;
-        VECTOR32 r;
-        VECTOR32 perp;
+        VECTOR dl;
+        VECTOR p;
+        VECTOR r;
+        VECTOR perp;
         s32 cross;
         s32 side;
 
         if (len != 0 || e0.vy == e1.vy) {
             tmp2 = sCollisionZeroVector;
-            dl = CMOVE(obj)->translation.next.delta;
+            dl = (obj)->move->translation.next.delta;
             dl.vx = FIX_TO_INT(dl.vx);
             dl.vy = FIX_TO_INT(dl.vy);
             dl.vz = FIX_TO_INT(dl.vz);
@@ -1871,18 +1826,18 @@ void CollisionGobjBasicUpdate_Human(Gobj *obj) {
                     tmp2.vy = r.vy > 0 ? 0 : -(r.vy << 12);
                     tmp2.vz = -(r.vz << 12);
                     if (nrm.vy < 0xB50 && e0.vy <= e1.vy) {
-                        ((CollCharMove *)CMOVE(obj)->charMove)->edgeDirty = 1;
-                        ((CollCharMove *)CMOVE(obj)->charMove)->edge0 = e0;
-                        ((CollCharMove *)CMOVE(obj)->charMove)->edge1 = e0;
+                        ((CollCharMove *)(obj)->move->charMove)->edgeDirty = 1;
+                        ((CollCharMove *)(obj)->move->charMove)->edge0 = e0;
+                        ((CollCharMove *)(obj)->move->charMove)->edge1 = e0;
                     }
                 } else if (cross > len + 6) {
                     tmp2.vx = (e1.vx - p.vx) << 12;
                     tmp2.vy = MAXF(e1.vy - p.vy, 0) << 12;
                     tmp2.vz = (e1.vz - p.vz) << 12;
                     if (nrm.vy < 0xB50 && e0.vy >= e1.vy) {
-                        ((CollCharMove *)CMOVE(obj)->charMove)->edgeDirty = 1;
-                        ((CollCharMove *)CMOVE(obj)->charMove)->edge0 = e1;
-                        ((CollCharMove *)CMOVE(obj)->charMove)->edge1 = e1;
+                        ((CollCharMove *)(obj)->move->charMove)->edgeDirty = 1;
+                        ((CollCharMove *)(obj)->move->charMove)->edge0 = e1;
+                        ((CollCharMove *)(obj)->move->charMove)->edge1 = e1;
                     }
                 } else {
                     perp.vx = dir.vz;
@@ -1901,12 +1856,12 @@ void CollisionGobjBasicUpdate_Human(Gobj *obj) {
                 tmp2.vy = 0;
                 tmp2.vz = -(r.vz << 12);
             }
-            CMOVE(obj)->translation.next.delta.vx += tmp2.vx;
-            CMOVE(obj)->translation.next.delta.vy += tmp2.vy;
-            CMOVE(obj)->translation.next.delta.vz += tmp2.vz;
+            (obj)->move->translation.next.delta.vx += tmp2.vx;
+            (obj)->move->translation.next.delta.vy += tmp2.vy;
+            (obj)->move->translation.next.delta.vz += tmp2.vz;
         }
         MovementGobjUpdatePosition(obj, 1, 0);
-        dl = CMOVE(obj)->translation.cur.pos;
+        dl = (obj)->move->translation.cur.pos;
         p.vx = e1.vx - e0.vx;
         p.vy = e1.vy - e0.vy;
         p.vz = e1.vz - e0.vz;
@@ -1919,7 +1874,7 @@ void CollisionGobjBasicUpdate_Human(Gobj *obj) {
                 y = e0.vy + p.vy * (dl.vz - e0.vz) / p.vz;
             }
         }
-        CMOVE(obj)->height = y;
+        (obj)->move->height = y;
         CollisionGobjUpdateFallFlags(obj);
         CollisionGobjUpdateSpeedFlags(obj, h);
         CollisionGobjApplyAngularFriction(obj);
@@ -1929,20 +1884,20 @@ void CollisionGobjBasicUpdate_Human(Gobj *obj) {
 }
 
 void CollisionGobjBasicUpdate_NonHuman(Gobj *obj) {
-    VECTOR32 push;
-    VECTOR32 base;
-    VECTOR32 v;
-    VECTOR32 vel;
-    VECTOR32 acc;
+    VECTOR push;
+    VECTOR base;
+    VECTOR v;
+    VECTOR vel;
+    VECTOR acc;
     s32 t;
     s32 k;
-    CollMoveInfo *move;
+    MoveInfo *move;
 
     (void)&t;
-    move = CMOVE(obj);
+    move = (obj)->move;
     push = sCollisionZeroVector;
-    CMOVE(obj)->collFlags &= ~4;
-    CMOVE(obj)->collFlags &= ~0x100000;
+    (obj)->move->edgeFlags &= ~4;
+    (obj)->move->edgeFlags &= ~0x100000;
     if (move->collides == 3) {
         base = move->lowest;
     } else {
@@ -1952,17 +1907,17 @@ void CollisionGobjBasicUpdate_NonHuman(Gobj *obj) {
     if (IABS(push.vy) <= 0x7FFFE) {
         push.vy <<= 12;
         if (push.vy >= -0x4CC0 && move->translation.next.delta.vy <= 0x54C0) {
-            v.vx = CMOVE(obj)->translation.next.vel.vx + CMOVE(obj)->translation.next.accel.vx;
-            v.vy = CMOVE(obj)->translation.next.vel.vy + CMOVE(obj)->translation.next.accel.vy;
-            v.vz = CMOVE(obj)->translation.next.vel.vz + CMOVE(obj)->translation.next.accel.vz;
+            v.vx = (obj)->move->translation.next.vel.vx + (obj)->move->translation.next.accel.vx;
+            v.vy = (obj)->move->translation.next.vel.vy + (obj)->move->translation.next.accel.vy;
+            v.vz = (obj)->move->translation.next.vel.vz + (obj)->move->translation.next.accel.vz;
             if (v.vy <= 0x54C0) {
-                CMOVE(obj)->collFlags |= 4;
-                CMOVE(obj)->collFlags |= 0x100000;
+                (obj)->move->edgeFlags |= 4;
+                (obj)->move->edgeFlags |= 0x100000;
             }
             move->translation.next.delta.vx += push.vx;
             move->translation.next.delta.vy += push.vy;
             move->translation.next.delta.vz += push.vz;
-            if (CMOVE(obj)->collFlags & 4) {
+            if ((obj)->move->edgeFlags & 4) {
                 v = sCollisionZeroVector;
                 vel = move->translation.next.vel;
                 acc = move->translation.next.accel;
@@ -2002,15 +1957,15 @@ void CollisionGobjBasicUpdate_NonHuman(Gobj *obj) {
 
 s32 CollisionGobjUpdate(Gobj *obj) {
     CollisionInfo *info;
-    VECTOR32 *pm;
+    VECTOR *pm;
 
-    if (obj == NULL || CMOVE(obj) == NULL || CMOVE(obj)->coll == NULL) {
+    if (obj == NULL || (obj)->move == NULL || (obj)->move->coll == NULL) {
         return 0;
     }
-    CMOVE(obj)->collFlags &= ~0x100000;
-    CMOVE(obj)->collFlags &= ~4;
-    CMOVE(obj)->collFlags &= ~2;
-    switch (CMOVE(obj)->coll->mode) {
+    (obj)->move->edgeFlags &= ~0x100000;
+    (obj)->move->edgeFlags &= ~4;
+    (obj)->move->edgeFlags &= ~2;
+    switch ((obj)->move->coll->mode) {
         case 1:
             CollisionGobjUpdateModeGrab(obj);
             break;
@@ -2021,21 +1976,21 @@ s32 CollisionGobjUpdate(Gobj *obj) {
             return 0;
     }
     CollisionGobjUpdateFallFlags(obj);
-    info = CMOVE(obj)->coll;
+    info = (obj)->move->coll;
     info->unk0C = 0;
     info->unk10 = 0;
     info->unk14 = 0;
     info->unk1C = 1;
     info->unk1D = 1;
     info->unk1E = 1;
-    pm = &CMOVE(obj)->pendingMove;
+    pm = &(obj)->move->pendingMove;
     if (pm->vx != 0 || pm->vy != 0 || pm->vz != 0) {
         pm->vx <<= 12;
         pm->vy <<= 12;
         pm->vz <<= 12;
-        CMOVE(obj)->translation.next.delta.vx += pm->vx;
-        CMOVE(obj)->translation.next.delta.vy += pm->vy;
-        CMOVE(obj)->translation.next.delta.vz += pm->vz;
+        (obj)->move->translation.next.delta.vx += pm->vx;
+        (obj)->move->translation.next.delta.vy += pm->vy;
+        (obj)->move->translation.next.delta.vz += pm->vz;
         pm->vx = 0;
         pm->vy = 0;
         pm->vz = 0;
@@ -2047,12 +2002,12 @@ s32 CollisionGobjUpdate(Gobj *obj) {
 
 /* Also called from cobj.c (CollisionPhysicsGobj_DetectorMotion). The first (.vx) stores of b and of
  * each push go through `*(s32 *)&` (non-struct MEMs, so sched orders them like the original). */
-s32 CollisionSolveContactPlanes(VECTOR32 *v, VECTOR32 *rest, VECTOR32 *axis, s32 *lenOut, CollHit **hits, s32 *count) {
-    VECTOR32 a;
-    VECTOR32 b;
-    VECTOR32 cur;
-    VECTOR32 n;
-    VECTOR32 planes[3];
+s32 CollisionSolveContactPlanes(VECTOR *v, VECTOR *rest, VECTOR *axis, s32 *lenOut, CollHit **hits, s32 *count) {
+    VECTOR a;
+    VECTOR b;
+    VECTOR cur;
+    VECTOR n;
+    VECTOR planes[3];
     s32 dot;
     s32 dot2;
     s32 len;
@@ -2242,24 +2197,24 @@ s32 CollisionSolveContactPlanes(VECTOR32 *v, VECTOR32 *rest, VECTOR32 *axis, s32
 }
 
 /* Also called from cobj.c (CollisionPhysicsGobj_DetectorMotion). */
-s32 CollisionGetRelativeMotion(Gobj *a, Gobj *b, VECTOR32 *rel, VECTOR32 *out) {
-    VECTOR32 va;
-    VECTOR32 vb;
-    VECTOR32 aa;
-    VECTOR32 ab;
-    VECTOR32 pa;
-    VECTOR32 pb;
-    VECTOR32 sum;
-    VECTOR32 vc;
-    VECTOR32 dv;
+s32 CollisionGetRelativeMotion(Gobj *a, Gobj *b, VECTOR *rel, VECTOR *out) {
+    VECTOR va;
+    VECTOR vb;
+    VECTOR aa;
+    VECTOR ab;
+    VECTOR pa;
+    VECTOR pb;
+    VECTOR sum;
+    VECTOR vc;
+    VECTOR dv;
     s32 ratio;
     s32 ma;
     s32 mb;
 
     (void)&ratio;
-    va = CMOVE(a)->translation.next.vel;
-    aa = CMOVE(a)->translation.next.accel;
-    ma = CMOVE(a)->mass;
+    va = (a)->move->translation.next.vel;
+    aa = (a)->move->translation.next.accel;
+    ma = (a)->move->mass;
     if (ma == 0x1000) {
         pa = va;
     } else {
@@ -2267,13 +2222,13 @@ s32 CollisionGetRelativeMotion(Gobj *a, Gobj *b, VECTOR32 *rel, VECTOR32 *out) {
         pa.vy = EGSMathFIXMul(va.vy, ma);
         pa.vz = EGSMathFIXMul(va.vz, ma);
     }
-    if (b != NULL && CMOVE(b) != NULL) {
-        vb = CMOVE(b)->translation.next.vel;
-        ab = CMOVE(b)->translation.next.accel;
+    if (b != NULL && (b)->move != NULL) {
+        vb = (b)->move->translation.next.vel;
+        ab = (b)->move->translation.next.accel;
         rel->vx = va.vx - vb.vx;
         rel->vy = va.vy - vb.vy;
         rel->vz = va.vz - vb.vz;
-        mb = CMOVE(b)->mass;
+        mb = (b)->move->mass;
         if (mb > 0) {
             if (mb == 0x1000) {
                 pb = vb;
@@ -2321,17 +2276,17 @@ s32 CollisionGetRelativeMotion(Gobj *a, Gobj *b, VECTOR32 *rel, VECTOR32 *out) {
     return 1;
 }
 
-s32 CollisionGobjGetDriveMotion(Gobj *obj, CollisionDetector *det, VECTOR32 *vel, VECTOR32 *out) {
-    VECTOR32 fwd;
-    VECTOR32 right;
-    VECTOR32 t;
-    VECTOR32 g;
+s32 CollisionGobjGetDriveMotion(Gobj *obj, CollisionDetector *det, VECTOR *vel, VECTOR *out) {
+    VECTOR fwd;
+    VECTOR right;
+    VECTOR t;
+    VECTOR g;
     s8 free[3];
     s32 mass;
     CollisionInfo *info;
 
-    mass = CMOVE(obj)->mass;
-    info = CMOVE(obj)->coll;
+    mass = (obj)->move->mass;
+    info = (obj)->move->coll;
     vel->vx = 0;
     vel->vy = 0;
     vel->vz = 0;
@@ -2339,9 +2294,9 @@ s32 CollisionGobjGetDriveMotion(Gobj *obj, CollisionDetector *det, VECTOR32 *vel
     out->vy = 0;
     out->vz = 0;
     if (det == info->unk20) {
-        fwd.vx = obj->anim->frame->m[0][2];
-        fwd.vy = obj->anim->frame->m[1][2];
-        fwd.vz = obj->anim->frame->m[2][2];
+        fwd.vx = obj->anim->frame->matrix.m[0][2];
+        fwd.vy = obj->anim->frame->matrix.m[1][2];
+        fwd.vz = obj->anim->frame->matrix.m[2][2];
         fwd.vy = -fwd.vy;
         right.vx = fwd.vz;
         right.vy = 0;
@@ -2453,23 +2408,23 @@ s32 CollisionGobjGetDriveMotion(Gobj *obj, CollisionDetector *det, VECTOR32 *vel
         }
     }
     if (JoystickGobjIsInPureStrafe(obj)) {
-        VECTOR32 axis;
-        VECTOR32 proj;
+        VECTOR axis;
+        VECTOR proj;
         MATRIX cam;
         s32 d5;
         s32 d6;
 
         (void)&d5;
         (void)&d6;
-        cam.m[0][0] = CAM_FRAME->m[0][0];
-        cam.m[0][1] = -CAM_FRAME->m[0][1];
-        cam.m[0][2] = CAM_FRAME->m[0][2];
-        cam.m[1][0] = -CAM_FRAME->m[1][0];
-        cam.m[1][1] = CAM_FRAME->m[1][1];
-        cam.m[1][2] = -CAM_FRAME->m[1][2];
-        cam.m[2][0] = CAM_FRAME->m[2][0];
-        cam.m[2][1] = -CAM_FRAME->m[2][1];
-        cam.m[2][2] = CAM_FRAME->m[2][2];
+        cam.m[0][0] = CAM_FRAME->matrix.m[0][0];
+        cam.m[0][1] = -CAM_FRAME->matrix.m[0][1];
+        cam.m[0][2] = CAM_FRAME->matrix.m[0][2];
+        cam.m[1][0] = -CAM_FRAME->matrix.m[1][0];
+        cam.m[1][1] = CAM_FRAME->matrix.m[1][1];
+        cam.m[1][2] = -CAM_FRAME->matrix.m[1][2];
+        cam.m[2][0] = CAM_FRAME->matrix.m[2][0];
+        cam.m[2][1] = -CAM_FRAME->matrix.m[2][1];
+        cam.m[2][2] = CAM_FRAME->matrix.m[2][2];
         proj.vx = cam.m[0][0];
         proj.vy = cam.m[1][0];
         proj.vz = cam.m[2][0];
@@ -2495,8 +2450,8 @@ s32 CollisionGobjGetDriveMotion(Gobj *obj, CollisionDetector *det, VECTOR32 *vel
 }
 
 /* Also called from cobj.c (CollisionPhysicsGobj_DetectorMotion). */
-void CollisionProjectOnContacts(VECTOR32 *v, CollHit **hit, s32 mode, VECTOR32 *axis, VECTOR32 *out, s32 *len) {
-    VECTOR32 n;
+void CollisionProjectOnContacts(VECTOR *v, CollHit **hit, s32 mode, VECTOR *axis, VECTOR *out, s32 *len) {
+    VECTOR n;
     s32 dot;
     s32 dot2;
 
@@ -2531,6 +2486,4 @@ void CollisionProjectOnContacts(VECTOR32 *v, CollHit **hit, s32 mode, VECTOR32 *
         }
     }
 }
-
-
 

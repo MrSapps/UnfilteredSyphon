@@ -1,4 +1,5 @@
 #include "common.h"
+#include "onevector.h"
 #include "system.h"
 #include "gameobj.h"
 #include "gobj.h"
@@ -20,19 +21,19 @@ static void GameSysMsg3(SysMsg *msg);
 
 /* .data: the message table installed as gSysInfo.levelMsgTable (level overlays post to it) */
 static SysMsgDesc mGameMsgTable[46] = {
-    { 0, NULL, NULL }, { SYS_MSG_INIT, GameSysLevelStart, NULL }, { 2, NULL, NULL },
-    { 3, GameSysMsg3, NULL }, { SYS_MSG_FRAME, (SysMsgHandler)GameSysJoystick, NULL },
+    { 0, NULL, NULL }, { MSG_START, GameSysLevelStart, NULL }, { 2, NULL, NULL },
+    { 3, GameSysMsg3, NULL }, { MSG_FRAME, (SysMsgHandler)GameSysJoystick, NULL },
     { 5, NULL, NULL }, { 6, NULL, NULL }, { 7, NULL, NULL }, { 8, NULL, NULL }, { 9, NULL, NULL },
     { 10, NULL, NULL }, { 11, NULL, NULL }, { 12, NULL, NULL }, { 13, NULL, NULL },
-    { SYS_MSG_INTERFACE_UPDATE, (SysMsgHandler)InterfaceUpdate, NULL },
-    { SYS_MSG_COUNTDOWN_UPDATE, (SysMsgHandler)InterfaceCountdownUpdate, NULL },
-    { SYS_MSG_PARTICLE_UPDATE, (SysMsgHandler)ParticleUpdate, NULL },
-    { SYS_MSG_TERRAIN_ACTIVATE, GameSysTerrainActivate, NULL },
+    { MSG_INTERFACE_UPDATE, (SysMsgHandler)InterfaceUpdate, NULL },
+    { MSG_COUNTDOWN_UPDATE, (SysMsgHandler)InterfaceCountdownUpdate, NULL },
+    { MSG_PARTICLE_UPDATE, (SysMsgHandler)ParticleUpdate, NULL },
+    { MSG_TERRAIN_ACTIVATE, GameSysTerrainActivate, NULL },
     { 18, NULL, NULL }, { 19, NULL, NULL }, { 20, NULL, NULL }, { 21, NULL, NULL },
     { 22, NULL, NULL }, { 23, NULL, NULL }, { 24, NULL, NULL }, { 25, NULL, NULL },
     { 26, NULL, NULL }, { 27, NULL, NULL }, { 28, NULL, NULL }, { 29, NULL, NULL },
-    { 30, NULL, NULL }, { SYS_MSG_TEXT_UPDATE, (SysMsgHandler)TextUpdate, NULL }, { 32, NULL, NULL },
-    { SYS_MSG_END_OF_LEVEL, (SysMsgHandler)GameSysEOL, NULL }, { 34, NULL, NULL }, { 35, NULL, NULL },
+    { 30, NULL, NULL }, { MSG_TEXT_UPDATE, (SysMsgHandler)TextUpdate, NULL }, { 32, NULL, NULL },
+    { MSG_END_OF_LEVEL, (SysMsgHandler)GameSysEOL, NULL }, { 34, NULL, NULL }, { 35, NULL, NULL },
     { 36, NULL, NULL }, { 37, NULL, NULL }, { 38, NULL, NULL }, { 39, NULL, NULL },
     { 40, NULL, NULL }, { 41, NULL, NULL }, { 42, NULL, NULL }, { 43, NULL, NULL },
     { 44, NULL, NULL }, { 45, NULL, NULL },
@@ -49,13 +50,11 @@ static s32 mUnused8010F650 = 0;  /* unreferenced */
 static Gobj mGobjPool[GOBJ_POOL_SIZE]; /* gobj pool */
 static Gobj *mMoveRequests[GOBJ_MOVE_REQUEST_MAX];
 
-
 extern s32 gExeTick;
 
 int ratan2(int y, int x);
-void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR32 *pos, VECTOR32 *move);
+void EGSFrameSetPosition(EGSFrame *frame, s32 arg1, VECTOR *pos, VECTOR *move);
 void SysChangeLevel(u32 level);
-void InterfaceSetMode(s32 mode);
 void EGSDisplayFromLetterbox(void (*done)(void));
 void EGSDisplayToLetterbox(void (*done)(void));
 static void GameSysLetterboxDone(void);
@@ -90,7 +89,7 @@ void GameSysTableHook(void) {
 }
 
 /* Octagonal approximation of the XZ distance between two points. */
-s32 GameSysFuzzyMathXZDistance(VECTOR32 *a, VECTOR32 *b) {
+s32 GameSysFuzzyMathXZDistance(VECTOR *a, VECTOR *b) {
     s32 dx;
     s32 dz;
     s32 dist;
@@ -125,7 +124,7 @@ s32 GameSysFuzzyMathXZDistance(VECTOR32 *a, VECTOR32 *b) {
 /* Re-activate terrain for the current level (on the scratchpad stack), then notify the level. */
 static void GameSysTerrainActivate(SysMsg *msg) {
     SCRATCH_CALL_DS(TerrainUpdateActivation, "addu $4, $0, $0");
-    SysPostMessage(SYS_MSG_TERRAIN_ACTIVATE, SYS_MSG_PRIORITY_HIGH, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
+    SysPostMessage(MSG_TERRAIN_ACTIVATE, SYS_MSG_PRIORITY_HIGH, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
 }
 
 void GameSysEOL(void) {
@@ -139,8 +138,6 @@ void GameSysEOL(void) {
     }
     SysHalt(SYS_HALT_TITLE);
 }
-
-static const s32 mGameUnitScale[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 /* Level loaded: set up the player either fresh, from the continue point, or carried over. */
 static void GameSysLevelStart(SysMsg *msg) {
@@ -167,13 +164,13 @@ static void GameSysLevelStart(SysMsg *msg) {
             break;
         }
     }
-    SysPostMessage(SYS_MSG_TERRAIN_ACTIVATE, SYS_MSG_PRIORITY_HIGH, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
+    SysPostMessage(MSG_TERRAIN_ACTIVATE, SYS_MSG_PRIORITY_HIGH, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
 }
 
 static void GameSysMsg3(SysMsg *msg) {
 }
 
-s32 GameSysGetYRotationFromZ(VECTOR32 *dir, s32 *rotY) {
+s32 GameSysGetYRotationFromZ(VECTOR *dir, s32 *rotY) {
     *rotY = ratan2(dir->vx, dir->vz);
     return 0;
 }
@@ -188,20 +185,20 @@ void GameSysRequestMove(Gobj *gobj) {
 }
 
 /* follows "s/game.c" in .rdata, so it comes after the first assert */
-static const VECTOR32 mZeroVector = { 0, 0, 0, 0 }; /* zero vector */
+static const VECTOR mZeroVector = { 0, 0, 0, 0 }; /* zero vector */
 
 static void GameSysApplyPendingMove(Gobj *gobj) {
-    VECTOR32 pos;
+    VECTOR pos;
     MoveInfo *move;
-    VECTOR32 *pending;
+    VECTOR *pending;
     EGSFrame *frame;
 
     move = gobj->move;
     if (move != NULL && ((pending = &move->pendingMove, move->pendingMove.vx != 0) || move->pendingMove.vy != 0 || move->pendingMove.vz != 0)) {
         frame = gobj->anim->frame;
-        pos.vx = frame->pos.vx;
-        pos.vy = frame->pos.vy;
-        pos.vz = frame->pos.vz;
+        pos.vx = frame->matrix.t[0];
+        pos.vy = frame->matrix.t[1];
+        pos.vz = frame->matrix.t[2];
         pos.vy = -pos.vy;
         pos.vx += pending->vx;
         pos.vy += pending->vy;
@@ -219,7 +216,7 @@ void GameSysProcessMoveRequests(void) {
 }
 
 void GameSysClearMoveRequests(void) {
-    VECTOR32 zero;
+    VECTOR zero;
     s16 i;
 
     zero = mZeroVector;
@@ -271,21 +268,21 @@ static void GameSysLetterboxDone(void) {
 void GameSysSetLetterBoxMode(u32 mode) {
     switch (mode) {
     case LETTERBOX_OFF:
-        InterfaceSetMode(1);
+        InterfaceSetMode(IFACE_MODE_NORMAL);
         EGSDisplayFromLetterbox(GameSysLetterboxDone);
         break;
     case LETTERBOX_ON:
-        InterfaceSetMode(0);
+        InterfaceSetMode(IFACE_MODE_NONE);
         EGSDisplayToLetterbox(GameSysLetterboxDone);
         break;
     case LETTERBOX_ON_NOW:
-        InterfaceSetMode(0);
+        InterfaceSetMode(IFACE_MODE_NONE);
         EGSDisplayToLetterbox(NULL);
         break;
     case LETTERBOX_OFF_NOW:
         EGSDisplayFromLetterbox(NULL);
-        if (gInterfaceCurrentMode == 0) {
-            InterfaceSetMode(1);
+        if (gInterfaceCurrentMode == IFACE_MODE_NONE) {
+            InterfaceSetMode(IFACE_MODE_NORMAL);
         }
         break;
     }
