@@ -6,7 +6,7 @@
 #   tools/gen_psylink.py && tools/psyq_link.sh [--no-compare] [OUTDIR]   (default build/psyq)
 #
 # Writes OUTDIR/scus_942.40 and OUTDIR/bin/<ovl>.ovl (plus siphon.cpe/.map/.sym and
-# the raw siphon.exe).  --no-compare skips the comparison (build_psyq.ninja checks
+# the raw siphon.exe).  --no-compare skips the comparison (build.ninja checks
 # SHA1s instead).  Uses tools/psyq_wine.sh (honours PSYQ_WINEPREFIX).
 # Exit status 0 = linked (and, unless --no-compare, all identical).
 set -e

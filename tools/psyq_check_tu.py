@@ -40,6 +40,9 @@ sys.path.insert(0, TOOLS)
 from psyq_obj import read_lib  # noqa: E402
 from psyq_libmatch import masks_for  # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from configure import ASPSX_DEFAULT, ASPSX_VERSION  # noqa: E402  (the per-TU aspsx version)
+
 EXE_DELTA = 0x8000F800      # vram - file offset for scus_942.40
 YAML_TO_SN = {"c": ".text", ".rodata": ".rdata", ".data": ".data", ".sdata": ".sdata",
               ".sbss": ".sbss", ".bss": ".bss"}
@@ -144,7 +147,8 @@ def compare(sec, orig, lo, hi, delta=EXE_DELTA):
     size = len(sec.data) or sec.bss
     want = hi - lo
     aligned = (size + 3) & ~3
-    if aligned != want and size != want:
+    # psylink 8-aligns each object's .sbss/.bss contribution
+    if aligned != want and size != want and not (not sec.data and (size + 7) & ~7 == want):
         return "DIFF", "size 0x%x vs orig 0x%x" % (size, want)
     if not sec.data:
         return "OK", "size 0x%x" % size
@@ -190,7 +194,8 @@ def main():
         known = known_addresses(tu) if ovl else known_main
         flags = (args.flags or ("-O2 -G0" if ovl else "-O2 -G8")).split()
         obj = os.path.join(work, tu + ".obj")
-        cmd = [sys.executable, os.path.join(TOOLS, "psyq_cc.py")] + flags + [
+        cmd = [sys.executable, os.path.join(TOOLS, "psyq_cc.py")] + flags + ASPSX_VERSION.get(
+            tu + ".c", ASPSX_DEFAULT).split() + [
             "-I" + os.path.join(ROOT, "include"), "-I" + os.path.join(ROOT, "src"),
             "-c", "%s/%s.c" % (sdir, tu), "-o" + obj]
         if os.path.exists(obj):

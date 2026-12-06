@@ -1,40 +1,39 @@
 # Building with the original Psy-Q toolchain
 
-The whole game builds byte-identical with the original **Psy-Q 4.3** toolchain: every C
-TU with ccpsx (cpppsx + cc1psx `2.7.2.SN32.3.7`) and **aspsx 2.77**, the link with
-**psylink 2.73** and the real 4.3 libraries (libcd from the 4.3.1 patch), the PS-X EXE
-with **cpe2exe**. The exe and all 15 overlays come out identical to `orig/`. The tools
-run under wine.
+The game is built only with the original **Psy-Q 4.3** toolchain, under wine: every C TU
+with ccpsx (cpppsx + cc1psx `2.7.2.SN32.3.7`) and **aspsx 2.56** (the assembler the game
+was built with; egsdisp.c alone uses 4.3's 2.77, see below), the link with **psylink
+2.73** and the real 4.3 libraries (libcd from the 4.3.1 patch), the PS-X EXE with
+**cpe2exe**. The exe and all 15 overlays come out identical to `orig/`.
 
 ## One command
 
 ```
-python3 configure.py --psyq        # (= --toolchain=psyq) runs splat, writes build_psyq.ninja
-ninja -f build_psyq.ninja          # -> build/psyq/scus_942.40, build/psyq/bin/*.ovl, SHA1 check
+python3 configure.py               # runs splat, writes build.ninja
+ninja                              # -> build/psyq/scus_942.40, build/psyq/bin/*.ovl, SHA1 check
+tools/check_all.sh [--no-split]    # both, in the 500 MB systemd slice, under a lock
 ```
 
-`build.ninja` (the modern build) is not touched, and `--psyq` does not need it: from an
-empty `build/`, the commands above give 16/16 identical in about 25 s (including the
-creation of the wine prefix). `--no-split` skips splat as usual. What
-`build_psyq.ninja` does:
+`--no-split` skips splat. What `build.ninja` does:
 
 | step | rule | output |
 |---|---|---|
-| every C TU (51 main, 14 overlays): `tools/psyq_cc.py -O2 -G8` (main) / `-G0` (overlays), compiled as `s/<tu>.c` | `psyqcc` | `build/psyq/cc/<tu>.obj` |
+| every C TU (51 main, 14 overlays): `tools/psyq_cc.py -O2 -G8` (main) / `-G0` (overlays) `--aspsx 2.56`, compiled as `s/<tu>.c` | `psyqcc` | `build/psyq/cc/<tu>.obj` |
 | hand-written asm (losgte, egsgte, egssort*, egshmdgte, movie's DecDCTvlc2 and libraries, ...), splat data blobs, data-in-text, the hog and tcache binaries: GNU as | `as`, `bin` | `build/psyq/gnu/<path>.o` |
-| C TUs listed in `config/psyq_fallback.txt`: the modern cc1 + maspsx + GNU as pipeline | `cc` | `build/psyq/gnu/src/.../<tu>.c.o` |
-| `tools/gen_psylink.py --libs --gnu-dir build/psyq/gnu --obj <tu>=build/psyq/cc/<tu>.obj ...`: converts the GNU objects with `elf2psyq.py`, extracts the library modules, writes the command file and `equates.txt` | `psylnk` | `build/psyq/siphon.lnk`, `build/psyq/obj/`, `build/psyq/lib/` |
+| `tools/gen_psylink.py --libs --gnu-dir build/psyq/gnu --obj <tu>=build/psyq/cc/<tu>.obj ...`: converts the GNU-as objects with `elf2psyq.py`, extracts the library modules, writes the command file and `equates.txt` | `psylnk` | `build/psyq/siphon.lnk`, `build/psyq/obj/`, `build/psyq/lib/` |
 | `tools/psyq_link.sh --no-compare`: psylink + `cpe2exe -CJ` | `psylink` | `build/psyq/scus_942.40`, `build/psyq/bin/*.ovl`, `siphon.map/.cpe/.sym` |
 | `sha1sum -c build/psyq/SHA1SUMS` (written by configure from `orig/SHA1SUMS`) | `sha1` | `build/psyq/.sha1ok` |
 
-`build_psyq.ninja` keeps its own `.ninja_log`/`.ninja_deps` in `build/psyq` (`builddir`),
-apart from build.ninja's. ccpsx compiles get depfiles (from cpppsx's line markers) plus
-the INCLUDE_ASM'd `.s` files, as in the modern build.
+ninja keeps its `.ninja_log`/`.ninja_deps` in `build/psyq` (`builddir`). ccpsx compiles get
+depfiles (from cpppsx's line markers) plus the INCLUDE_ASM'd `.s` files.
 
-**Fallbacks.** `config/psyq_fallback.txt` lists C TUs to build with the modern compiler
-instead (converted by `elf2psyq.py`, like the asm). It is empty: all 65 C TUs match under
-ccpsx. Add a TU there if one stops compiling or matching under ccpsx, and remove it once it
-does again (`tools/psyq_check_tu.py <tu>`).
+**aspsx 2.56.** The game TUs were assembled with aspsx 2.56, not 4.3's 2.77: 2.56
+word-aligns every `.lcomm`, so plain C statics declared in address order reproduce the
+original `.bss`/`.sbss` layout (2.77 aligns by size). 2.56 has no `%hi`/`%lo`;
+`psyq_cc.py --aspsx 2.56` folds `lui`/`%lo` pairs back into macro instructions or
+`(sym+0x8000)>>16` style expressions. 2.56 gp-converts any symbol defined earlier in the
+file (or `.extern`'d), and has no directive to turn that off: egsdisp.c stays on 2.77
+because its INCLUDE_ASM'd SortGs reaches the TU's small data with `lui`/`lw`.
 
 **What it still depends on.**
 
@@ -44,8 +43,8 @@ does again (`tools/psyq_check_tu.py <tu>`).
 * The SDK at `/home/snake/dev/psyq_sdk` (`psyq_4.3` bin/lib, `psyq_4.4/lib/patches/libcd.lib`;
   `PSYQ_SDK` overrides the 4.3 dir for the tools) and `wine`.
 * `orig/siphon.map`, for the names and sizes of the commons (`commons.obj`, see below).
-* No linked ELF and no map of the modern build: equate values come from the config text
-  files (see [Equates](#equates)), the blob cuts from the blob file names.
+* Equate values come from the config text files (see [Equates](#equates)), the blob cuts
+  from the blob file names.
 
 **Wine.** `tools/psyq_wine.sh` uses a private prefix, `build/wineprefix` (or
 `PSYQ_WINEPREFIX`). It is created on first use under a lock (`build/wineprefix.lock`,
@@ -65,40 +64,34 @@ prefix's server: `WINEPREFIX=$PWD/build/wineprefix wineserver -k` (never a bare
 psylink needs a value for every name some object references but no object defines.
 `gen_psylink.py` writes them as `name equ $value` and lists them in
 `build/psyq/equates.txt` (name, value, referencing module, source of the value). The values
-come from the files the GNU link is given (`config/undefined_{syms,funcs}_auto.<mod>.txt`,
+come from (`config/undefined_{syms,funcs}_auto.<mod>.txt`,
 `config/<mod>.syms.ld`, `config/syms.d/<mod>/*.ld`; for an overlay also main's), then
 `config/symbols/<mod>[.manual].txt`, and for splat's address labels (`D_80123456`,
 `func_...`, `jtbl_...`) the address in the name. Nothing is taken from a linked ELF any more,
 and since every C TU is a ccpsx object, no equate stands in for a global a C object
-defines (a name an object defines is never an equate). With all 65 TUs from ccpsx there
-are 697 (2026-10-31):
-
-| count | what | why it is still an equate |
-|---|---|---|
-| 178 + 23 + 26 + 5 | main: `D_<addr>` of static data or interior addresses of C objects (`D_8011EB50` = `D_8011EB40+0x10`, `D_8010F7FE` = `&gSniperView[1]`, `D_80105F55` = `&gWeaponInfo[0].clipSize`, ...): splat labels, `config/undefined_syms_auto.main.txt`, `config/main.syms.ld`, `config/syms.d/main/*.ld` | referenced by INCLUDE_ASM'd (NON_MATCHING) functions, or by another TU's C through the splat name. The C object defines the data, but as a static or as part of a larger object, so it has no global of that name. They go away as those functions are decompiled and the references become `&array[i]`/field accesses. |
-| 82 | main: `D_<addr>` inside the commons (0x80110230.., 0x80127C58..) | interior addresses of commons (arrays/structs) used by name; `commons.obj` only declares the map names |
-| 248 + 2 | init.ovl (`config/undefined_syms_auto.init.txt`): main bss/commons addresses (0x8012xxxx), `D_5EE8` (= `_init_size`), and the hog bases `gINTRFACEHog`/`gSPFXHog` | init reaches main data by address; the hog binaries are sections (`INTRFACEHog`, `SPFXHog`, group `load`) without symbols |
-| 52 + 2 | `func_<addr>` calls from main and overlays into overlay code (`MenuExecute`, `TitleExecute`, `*ObjInit`, ...; `config/undefined_funcs_auto.*`), title's calls into movie.ovl's MemCard code (renamed `title_MemCardStart`...), `gMovieOpenFlag`, `gLoadingString` | overlays share addresses, so the callee is referenced by address; the original referenced them by name |
-| 4 | `D_801377E0`, `D_80140FE0`, `D_80145BF0`, `D_8014BAD8` | psylink's section boundary symbols (`_bss_orgend`, `_tcache_orgend`, `_init_org`, `_init_bss_org`) used by address |
-| 71 | overlay-internal `D_<addr>` of menu/chopper/subway/park/museum | static data or interior labels of the overlay's own C object, referenced by its INCLUDE_ASM'd functions |
-| 10 | overlays' `undefined_syms_auto`: main data interiors (`D_80106215`...), movie's `D_A000DF80`/`D_A000DFAC` (uncached KSEG1 addresses) | as above |
-| 5 | scratchpad `D_1F80xxxx` | hardware addresses (losgte/egs asm) |
+defines (a name an object defines is never an equate). A name exactly one other module
+defines (main calling `MenuExecute` in menu.ovl, a level overlay calling init.ovl's
+`LevelCreateGOBJ`) is linked by name, as in the original. The remaining equates are interior
+addresses of objects still referenced by splat asm (INCLUDE_ASM'd functions, splat data
+blobs), psylink's section boundary symbols used by address (`D_80140FE0`, ...), the hog
+bases, scratchpad/KSEG1 hardware addresses, and the few names listed as TODOs in the
+sources.
 
 ## Running the steps by hand
 
 ```
-python3 configure.py && ninja                 # or ninja -f build_psyq.ninja (then add --gnu-dir build/psyq/gnu)
+python3 configure.py && ninja                 # then add --gnu-dir build/psyq/gnu below
 tools/psyq_check_tu.py --keep build/psyqtu main system ...    # ccpsx objects, checked per TU
 tools/gen_psylink.py --libs [--obj TU=build/psyqtu/TU.obj ...]   # build/psyq/siphon.lnk
 tools/psyq_link.sh                            # psylink + cpe2exe + compare -> 16x OK
 tools/psyq_mapdiff.py                         # optional: our map vs orig/siphon.map
 ```
 
-`gen_psylink.py` reads the GNU objects from `build/` by default (the modern build), or
-from `--gnu-dir`. With `--obj TU=file.obj`, a ccpsx-compiled object replaces
+`gen_psylink.py` reads the GNU-as objects from `--gnu-dir` (`build.ninja` builds them in
+`build/psyq/gnu`). With `--obj TU=file.obj`, a ccpsx-compiled object replaces
 `build/src/main/<TU>.c.o` (for an overlay TU, `build/src/<TU>/<TU>.c.o`; its sections
 are renamed to `<ovl>.text` etc. and its clashing symbols to `<ovl>_<name>`, as for a
-converted object); the GNU object of such a TU is not needed. Without `--libs`, the
+converted object). Without `--libs`, the
 `lib_*.s` asm objects are used instead of the real library modules, and the result is
 also 16x OK. `tools/psyq_objeq.py A.obj B.obj` compares two SN objects ignoring the
 source path record (aspsx writes the absolute path of the source it assembled).
@@ -299,6 +292,5 @@ Status as of 2026-10-31:
 * **Overlay symbols.** splat's overlay symbols repeat between overlays, so
   `gen_psylink.py` renames clashing ones to `<ovl>_<name>`. Equates (`name equ $addr`)
   cover names that no object defines.
-* **ccpsx TUs.** All 65 C TUs are built by ccpsx in `build_psyq.ninja`
-  (`config/psyq_fallback.txt` is empty). movie.ovl's libpress/libmcrd/libcard code is still the GNU asm, including DecDCTvlc2,
+* **ccpsx TUs.** All 65 C TUs are built by ccpsx. movie.ovl's libpress/libmcrd/libcard code is still the GNU asm, including DecDCTvlc2,
   which must stay asm.

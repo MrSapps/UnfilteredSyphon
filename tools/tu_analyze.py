@@ -41,7 +41,7 @@ def functions(elf="build/scus_942.40.elf"):
             # cc1 2.7.2 doesn't mark C functions with .type, so accept untyped text symbols too
             if nm and (styp == 2 or (styp == 0 and in_text)):
                 name = data[strtab + nm : data.index(b"\0", strtab + nm)].decode()
-                if name.startswith(("__maspsx", ".", "$", "jtbl_", "gcc2_compiled")) or "NON_MATCHING" in name:
+                if name.startswith((".", "$", "jtbl_", "gcc2_compiled")) or "NON_MATCHING" in name:
                     continue
                 if linker_marker.search(name):
                     continue

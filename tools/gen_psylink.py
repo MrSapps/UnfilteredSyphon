@@ -31,7 +31,7 @@ Inputs:
 --obj TU=FILE  use FILE (e.g. a ccpsx-compiled OBJ) for TU <TU> instead of
            converting build/src/main/<TU>.c.o (or, for an overlay TU, build/src/<TU>/<TU>.c.o;
            its sections and clashing symbols are renamed like a converted object's)
---gnu-dir DIR  read the GNU objects from DIR instead of build/ (build_psyq.ninja
+--gnu-dir DIR  read the GNU-as objects from DIR instead of build/ (build.ninja
            builds its own under build/psyq/gnu)
 
 Writes <out>/siphon.lnk; link with tools/psyq_link.sh.
