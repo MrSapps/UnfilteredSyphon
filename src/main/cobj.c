@@ -1258,7 +1258,6 @@ extern u8 losFrame[];
 extern u8 gInvWSMatrix[];
 MATRIX *losInvMatrix; /* common */
 u16 losGCount; /* common */
-void GsSetProjection(s32 h);
 s16 EGSFastCalculateZ(s16 x, s16 y, s16 z);
 
 /* GTELOSFinish(q, w, z) called on the scratchpad stack */

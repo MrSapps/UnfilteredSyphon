@@ -185,27 +185,6 @@ static u8 mMarkOp[32] = { 0 };  /* per-SEQ mark state: pending opcode */
 static u8 mMarkOperand[32] = { 0 };  /* per-SEQ mark state: operand */
 
 /* libsnd / libspu / libcd / libapi */
-void SsInit(void);
-void SsSetTableSize(void *table, s16 s_max, s16 t_max);
-void SsSetMVol(s16 left, s16 right);
-void SsSetSerialAttr(s8 s_num, s8 attr, s8 mode);
-void SsSetSerialVol(s8 s_num, s16 left, s16 right);
-void SsUtReverbOff(void);
-s16 SsUtSetReverbType(s16 type);
-void SsUtSetReverbDepth(s16 ldepth, s16 rdepth);
-void SsSetTickMode(s32 mode);
-void SsStart(void);
-void SsEnd(void);
-void SsQuit(void);
-void SsSetStereo(void);
-void SsSetMono(void);
-void SsVabClose(s16 vab);
-s16 SsVabTransCompleted(s16 mode);
-s16 SsVabTransBodyPartly(u8 *addr, u32 bufsize, s16 vab);
-void SpuClearReverbWorkArea(s32 mode);
-s32 CdControlF(u8 com, u8 *param);
-s32 CdControlB(u8 com, u8 *param, u8 *result);
-s32 CdReadyCallback(s32 func);
 
 SoundBlock *FindSoundBlockByID(s32 id);
 SoundBlock *SoundRegisterVABPartly(SoundBlock *vh, u8 *vb, s32 size);
@@ -219,42 +198,19 @@ static void iXACdReadyCB(s32 status);
 extern u8 gSeqTable[];
 s16 AddPan(s16 pan, s16 add);
 s32 GetXAPos(void);
-s16 SsVoiceCheck(s32 voice, s32 vab_pro, s16 note);
-s32 SsVoKeyOn(s32 vab_pro, s32 pitch, u16 volL, u16 volR);
-void SsUtChangeADSR(s16 vc, s16 vab, s16 prog, s16 old_note, u16 adsr1, u16 adsr2);
-void SsUtKeyOffV(s16 voice);
-void SsSeqSetVol(s16 access_num, s16 voll, s16 volr);
-void SsSeqPlay(s16 access_num, s8 play_mode, s16 l_count);
-void SsSepPlay(s16 access_num, s16 seq_num, s8 play_mode, s16 l_count);
 MIDIDesc *FindMIDIDesc(s32 id);
 SoundBlock *FindSoundBlockByNum(s32 num);
 void ReverbSet(s16 type, s16 depth);
-void SsSeqSetCrescendo(s16 access_num, s16 vol, s32 v_time);
-void SsSepSetCrescendo(s16 access_num, s16 seq_num, s16 vol, s32 v_time);
 void SetLoopingVolume(SoundEntry *s, s16 vol, s16 pan);
-void SsUtChangePitch(s16 voice, s16 vab, s16 prog, s16 old_note, s16 old_fine, s16 new_note, s16 new_fine);
 s16 GetPanChange(s16 flags, s16 from, s16 to);
 SoundEvent *GetUnusedEvent(void);
 void ResetMIDICallback(void);
-s16 SsIsEos(s16 access_num, s16 seq_num);
-void SsSepPause(s16 access_num, s16 seq_num);
-void SsSepReplay(s16 access_num, s16 seq_num);
-s32 EnterCriticalSection(void);
-void ExitCriticalSection(void);
 extern u8 gMusicPID[]; /* SEPs paused by PauseMusicUnderscore */
 void PlayXA(s32 pos, s32 chan, s32 force, s32 arg3);
 void PrepareXA(void);
-s32 CdGetSector(void *madr, s32 size);
 void AdjustRunningMusicVol(void);
-void SsSeqClose(s16 access_num);
-void SsSepClose(s16 access_num);
-void SsUtAllKeyOff(s16 mode);
 s32 FindMIDIByID(s16 id);
 s32 NextFreeMIDI(void);
-s16 SsSeqOpen(u8 *addr, s16 vab);
-s16 SsSepOpen(u8 *addr, s16 vab, s16 seq_num);
-void SsSetMarkCallback(s16 access_num, s16 seq_num, void (*func)());
-void SsSepSetVol(s16 access_num, s16 seq_num, s16 voll, s16 volr);
 void GetVolumesFromPan(s16 vol, s16 pan, s16 *left, s16 *right, s16 which);
 void SetMIDIVolPan(s16 vol, s16 pan);
 XABlock *FindXAByID(s32 id);
@@ -265,13 +221,6 @@ SoundEvent *NewSoundEvent(s16 kind, SoundBlock *block, s16 id);
 SoundEvent *RemoveSoundEvent(SoundEvent *ev);
 void GetVoiceVolume(SoundBlock *block, s16 prog, s16 tone, s16 vol, s16 pan, s16 *left, s16 *right);
 s16 GetVoiceFromField(s32 field, s16 n);
-void SsVoKeyOff(s32 vab_pro, s32 pitch);
-void SsSeqStop(s16 access_num);
-void SsSepStop(s16 access_num, s16 seq_num);
-void SsUtReverbOn(void);
-void SsUtSetDetVVol(s16 vc, s16 voll, s16 volr);
-s16 SsVabTransBody(u8 *addr, s16 vab);
-s16 SsVabOpenHeadSticky(u8 *addr, s16 vab, u32 sbaddr);
 
 void SetStereoMode(s16 mode);
 s32 SetupSound(s32 hasCD) {

@@ -95,8 +95,6 @@ typedef struct InitRuntime {
 /* main.exe */
 extern u8 initOvlSize[]; /* linker constant: size of init.ovl */
 
-int strlen(const char *);
-int strcmp(const char *, const char *);
 extern u8 gINTRFACEHog[];
 extern u8 gSPFXHog[];
 
@@ -107,7 +105,6 @@ extern void *gGameCamScriptEndCallback;
 extern void *gHitNPCCallback;
 
 
-char *strcat(char *, const char *);
 void EGSFrameUpdateHierarchy(void *frame);
 
 void UseObjectTeleportCameraSetup(InitRuntime *rt);
@@ -552,16 +549,11 @@ void ClearHeapBelow(s32 *top) {
     }
 }
 
-typedef struct InitRect {
-    s16 x, y, w, h;
-} InitRect;
-
 extern u8 gPCHan[];
 extern EGSHog gFakeHanHog;
 extern EGSHog hanLvlHogFile;
 extern EGSHog permHogFile;
 extern s16 gGabeSector;
-void LoadImage(InitRect *rect, void *data);
 void CASAnimInit(void);
 
 u16 TextAddPersistentString(char *str, TextChar *sprites, s32 x, s32 y);
@@ -641,7 +633,7 @@ void ENTEROverlay(SysMsg *msg) {
         page = 0;
         data = (u32 *)hog->header;
         do {
-            InitRect rect = { 0, 0, 64, 256 };
+            RECT rect = { 0, 0, 64, 256 };
 
             if (pages & 1) {
                 i = page;
@@ -663,7 +655,7 @@ void ENTEROverlay(SysMsg *msg) {
             pages >>= 1;
         } while (page < 32);
         {
-            InitRect rect = { 0x300, 0x1E0, 0x100, 0x20 };
+            RECT rect = { 0x300, 0x1E0, 0x100, 0x20 };
 
             LoadImage(&rect, data);
             DrawSync(0);

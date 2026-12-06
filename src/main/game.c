@@ -55,7 +55,6 @@ static Gobj mGobjPool[GOBJ_POOL_SIZE]; /* gobj pool */
 static Gobj *mMoveRequests[GOBJ_MOVE_REQUEST_MAX];
 
 
-int ratan2(int y, int x);
 static void GameSysLetterboxDone(void);
 
 void SYSGameInit(void) {

@@ -23,8 +23,6 @@
 
 extern u8 gElectricFenceFlag;
 extern u8 gPlayerOnFireFlag;
-void printf();
-int rand(void);
 
 void HotboxInit(void *sector) {
     u32 count;

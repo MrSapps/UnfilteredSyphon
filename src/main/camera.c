@@ -85,7 +85,6 @@ void CameraUpdateLeadFrame(Camera *cam);
 void CameraUpdateWatchFrame(Camera *cam);
 void CameraMotionUpdate(CameraMotion *m, VECTOR *value, u8 full);
 
-void *memset(void *dst, s32 c, u32 n);
 void EGSCameraCreate(EGSFrame *parent, VECTOR *pos, u16 dist, void *region, u8 priority, s32 otShift, s32 unused, EGSCamera **out);
 extern MATRIX gCameraOriginalMatrices[CAMERA_COUNT];
 extern s32 gCameraOriginalProjections[CAMERA_COUNT];

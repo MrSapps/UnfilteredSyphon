@@ -86,7 +86,6 @@ s32 CollisionDetectorRemoveFromList(CollisionDetector *det, CollisionDetector **
 s32 CollisionGobjSetModeGrab(Gobj *obj, CollisionGrab *grab);
 s32 CollisionGobjSetMode(Gobj *obj, s32 *mode);
 u8 CollisionGobjGetInfo(Gobj *obj, CollisionInfo **out);
-void OuterProduct0(VECTOR *a, VECTOR *b, VECTOR *out);
 
 /* Tests mask in the aligned word holding the (possibly unaligned) halfword at p. */
 static inline s32 FlagWordTest(void *p, u32 mask) {

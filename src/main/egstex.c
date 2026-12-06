@@ -13,11 +13,6 @@ typedef struct {
     s16 x, y;
 } ScreenPos;
 
-int DrawSync(int);
-void GsGetTimInfo();
-void LoadImage();
-void MoveImage();
-int GetTPage();
 
 s32 EGSTextureCreate(EGSTexture *tex) {
     GsIMAGE *image = &tex->image;

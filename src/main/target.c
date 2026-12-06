@@ -94,7 +94,6 @@ extern s32 gCASJoystickGobjID;
 
 
 #define CAMERA_DISPLAY gCamera->display
-int ratan2(int y, int x);
 
 extern u16 gActivationDistance;
 extern s32 npcList[6];

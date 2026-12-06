@@ -57,7 +57,6 @@ static inline int FlipY(MATRIX *mat)
     return 0;
 }
 
-MATRIX *MatrixNormal_0(MATRIX *m0, MATRIX *m1);
 
 /* .data: the last game data before the libraries' (egsmath.c, linked just before, has none
  * in .data, so which of the two defined it is a guess; egsframe is its main user) */

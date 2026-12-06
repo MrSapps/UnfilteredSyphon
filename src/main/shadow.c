@@ -15,10 +15,6 @@
 /* This TU's data is defined in C (docs/data_layout.md): .rdata mOneVector and
  * sShadowUpVector; mShadowRequestList (.sbss) and the pools (.bss) are commons. */
 
-typedef struct ShadowRect {
-    s16 x, y, w, h;
-} ShadowRect;
-
 /* One shadow polygon (0x30 bytes); data is nonzero while it is in the display list */
 typedef struct ShadowPoly {
     /* 0x00 */ s32 data;
@@ -39,7 +35,6 @@ EGSListNode *mShadowRequestList; /* common */
 extern Shadow mShadowPool[SHADOW_POOL_SIZE];
 extern u16 mShadowTexture[32][16]; /* 16x32 15-bit shadow blob, built by ShadowInit */
 
-void LoadImage(ShadowRect *rect, void *data);
 #define SHADOW_MAX(a, b) ((a) > (b) ? (a) : (b))
 #define SHADOW_MIN(a, b) ((a) > (b) ? (b) : (a))
 #define SHADOW_MAX3(a, b, c) ((a) < SHADOW_MAX2(b, c) ? (s16)SHADOW_MAX2(b, c) : (a))
@@ -57,7 +52,7 @@ static void iShadowBuildPoly(Shadow *shadow, VECTOR *center, VECTOR *points, s32
 typedef struct ShadowTex {
     /* 0x00 */ u8 unk00[0xC];
     /* 0x0C */ s32 mode;
-    /* 0x10 */ ShadowRect rect;
+    /* 0x10 */ RECT rect;
     /* 0x18 */ u8 unk18[4];
     /* 0x1C */ s16 clutX;
     /* 0x1E */ s16 clutY;
@@ -76,9 +71,6 @@ typedef struct ShadowPlane {
 
 static const VECTOR sShadowUpVector; /* {0, 0x1000, 0}: up, shared with ShadowGetFootprint */
 
-void SetRotMatrix(MATRIX *m);
-void SetTransMatrix(MATRIX *m);
-void ApplyRotMatrix(SVECTOR *in, VECTOR *out);
 
 #define SHADOW_HALF(x) ((x) >= 0 ? (x) >> 1 : -(-(x) >> 1))
 /* Mirror a footprint corner through the centre (y kept) */
@@ -423,7 +415,7 @@ static void iShadowHidePolys(ShadowPoly *polys) {
 }
 
 void ShadowProcess(void) {
-    ShadowRect rect;
+    RECT rect;
     EGSListNode *node;
     EGSListNode *next;
     Shadow *shadow;

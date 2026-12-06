@@ -17,7 +17,7 @@ typedef struct EGSSprite {
     /* 0x20 */ s32 rotate;
     /* 0x24 */ u32 pri; /* OT depth */
     /* 0x28 */ struct EGSListNode *node; /* in EGSCamera.sprites, NULL while not displayed */
-} EGSSprite; /* size 0x2C */
+} EGSSprite; /* size 0x2C: a GsSPRITE, then the OT depth and display list node */
 
 /* A VRAM location an animated texture is moved to (pool of 50). */
 typedef struct VramSlot {

@@ -235,10 +235,7 @@ VECTOR chopperPos; /* common: psylink lays it out after the .bss */
 /* main.exe */
 
 
-int rand(void);
-s32 ratan2(s32 y, s32 x);
 void EGSFrameUpdateHierarchy(EGSFrame *frame);
-void *memset(void *, int, unsigned int);
 
 /* gPlayerOffset read as a halfword */
 #define PLAYER_ID (*(s16 *)&gPlayerOffset)

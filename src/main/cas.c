@@ -34,7 +34,6 @@ CASSequence gNullSequence = { -1, 0, 0, 0, { 0xFF, 0xFF, 0xFF }, { 0, 0, 0 }, 0x
 
 
 void EGSFrameUpdateHierarchy(void *frame);
-int rcos(int a);
 static void iCASFinishSlots();
 
 static void iCASRunRequests();

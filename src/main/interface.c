@@ -140,8 +140,6 @@ void iInterfaceRadarAdd(void);
 void iDeleteTargetCursor(void);
 void InterfaceMetersUpdate(void);
 void InterfaceCountdownDisplay(void);
-void *memcpy(void *dst, void *src, s32 n);
-int rand(void);
 
 u8 InterfaceModeNormalAnimate(u8 active);
 u8 InterfaceModeScopeAnimate(u8 active);
@@ -191,7 +189,6 @@ static IfaceMulti mWeaponSelectIcons[7];   /* weapon select icons, [3] is the cu
 /* The sniffer gauge reuses the cursor lines with their x halves addressed */
 #define SNIFFER_LINES ((IfaceSnifferLine *)mCursorLines)
 
-int ratan2(int y, int x);
 #define FIX12(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
 static const IfaceIconDef mWeaponIconDefs[24];
 void InterfaceTargetCursorUpdate(void);
@@ -202,7 +199,6 @@ void InterfaceScannerFillerText(void);
 
 static const s32 mMenuVertices[62]; /* menu background vertices, (y << 16) | x */
 static const u8 mMenuQuads[7][4];    /* menu background quads (indices into mMenuVertices) */
-s32 SquareRoot0(s32 x);
 EGSLineF *InterfaceShowLines(EGSLineF *lines, s32 count, s32 color, s32 trans);
 
 /* Returns the previous callback. */
@@ -261,7 +257,6 @@ typedef union IfaceColor {
 } IfaceColor;
 
 extern u8 gTargetModeFlag;
-int rcos(int a);
 
 #define SET_SEMI_TRANS(p) (((P_TAG *)(p))->code |= 2)
 #define CLR_SEMI_TRANS(p) (((P_TAG *)(p))->code &= ~2)
@@ -293,7 +288,6 @@ void InterfaceTargetCursorClampMove(VECTOR *pos);
 void InterfaceWeaponSelectDestroyIcons(void);
 void InterfaceWeaponSelectScroll(s32 weapon, s32 dir);
 
-int sprintf(char *buf, const char *fmt, ...);
 
 #include "onevector.h"
 
@@ -418,7 +412,6 @@ static inline s32 iRadarOrigin(void) {
 
 const VECTOR mIfaceZeroVector = {0, 0, 0};
 void EGSCameraCreate(s32 arg0, VECTOR *pos, s32 arg2, void *arg3, s32 arg4, s32 arg5, s32 arg6, void **out);
-void LoadImage(RECT *rect, void *pixels);
 
 #define OFFSCREEN 0x04000400
 
@@ -724,7 +717,6 @@ typedef struct IfaceT3 {
 
 static const IfaceT3 mRadarScaleTrans = { { 0, 0, 0 } };
 
-int rsin(int a);
 
 /* Radar blip for NPC slot at radar-space pos (vx, vy): corner box, target box, threat arrow. */
 void InterfaceRadarPlaceNPC(s32 slot, VECTOR *pos) {
@@ -1089,9 +1081,6 @@ typedef struct IfaceRows {
     IfaceSV3 r[3];
 } IfaceRows;
 
-void MatrixNormal_0(MATRIX *in, MATRIX *out);
-MATRIX *TransposeMatrix(MATRIX *m0, MATRIX *m1);
-MATRIX *MulMatrix0(MATRIX *m0, MATRIX *m1, MATRIX *m2);
 void InterfaceRadarUpdatePlayerArrow(MATRIX *m);
 void InterfaceRadarPulseThreatArrows(void);
 

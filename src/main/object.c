@@ -52,7 +52,6 @@ VECTOR gExploDir = { 0, -0x1000, 0, 0 };
 
 extern MovieInfo gObjectMovieInfo;
 
-void MatrixNormal_0(void *in, void *out);
 void GENObjInit(Gobj *gobj);
 
 typedef struct ActivationList {
@@ -63,7 +62,6 @@ typedef struct ActivationList {
 
 void ROTATINGObjInit(Gobj *gobj);
 void ObjectSetLightState(Gobj *gobj, s32 state);
-int rand(void);
 
 
 

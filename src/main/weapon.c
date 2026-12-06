@@ -90,7 +90,6 @@ static u8 mTaserReady;
 static EGSMasterAnim *mVestMasterAnim; /* body armour (VEST.GMD) */
 
 extern WeaponState gWeaponState[];
-int rand(void);
 
 /* Bit-string access that tolerates an unaligned base. */
 #define BITS_WORD(arr, n, w, b)                    \
@@ -152,7 +151,6 @@ EGSAnim *iWeaponAllocateAnim(s32 owner, s32 *slotOut);
 
 
 
-void MatrixNormal_0(void *in, void *out);
 
 
 void WeaponInit(void) {

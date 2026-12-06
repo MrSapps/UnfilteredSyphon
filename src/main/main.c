@@ -14,7 +14,6 @@
 #include "title.h"
 #include "egsmem.h"
 
-void ResetCallback(void);
 
 
 /* .sdata; MainLoop reads the "" with lui/addiu */

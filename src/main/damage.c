@@ -44,8 +44,6 @@ static struct {
     s32 bones[2];
     VECTOR holeScale;
 } mHitBonesFrontBack = { { 14, 13 }, { 0x1000, 0, 0, 0 } };
-int rand(void);
-int rcos(int a);
 
 extern VECTOR gExplosionPosition;
 static VECTOR mDamageHitPos; /* .bss: position of the hit being applied */

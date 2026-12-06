@@ -26,20 +26,7 @@ typedef struct TILE {
     /* 0x0C */ s16 w, h;
 } TILE;
 
-typedef struct DISPENV {
-    /* 0x00 */ s16 dispX;
-    /* 0x02 */ u8 dispY; /* low byte tested: 0 = upper field */
-    /* 0x03 */ u8 dispYHi;
-    /* 0x04 */ s16 dispW, dispH;
-    /* 0x08 */ s16 screen[4];
-    /* 0x10 */ u8 isinter, isrgb24, pad0, pad1;
-} DISPENV;
-
 /* libgs/libgpu calls on psyq.h's drawing primitives */
-void GsSortBoxFill(GsBOXF *box, GsOT *ot, u16 pri);
-void SetDrawArea(DR_AREA *p, RECT *r);
-void SetDrawMode(DR_MODE *p, s32 dfe, s32 dtd, u16 tpage, RECT *tw);
-void SetDrawTPage(DR_TPAGE *p, s32 dfe, s32 dtd, u16 tpage);
 
 #define POLY_W(p, o) (*(s32 *)((p) + (o)))
 #define POLY_H(p, o) (*(u16 *)((p) + (o)))
@@ -189,20 +176,12 @@ extern s32 gFlashlightIntensity;
 extern s32 gFlashlightShift;
 extern s32 gEmergencyRA;
 
-void DrawSync(s32 mode);
-s32 VSync(s32 mode);
-void DrawSyncCallback(void (*func)());
-void ResetGraph(s32 mode);
 s32 EGSDisplayClear();
 EGSAnim *EGSDisplayGetHMDSector(EGSAnim *anim);
 void iEGSDisplayFromLetterbox(void (*done)());
 void iEGSDisplayToLetterbox(void (*done)());
 void EGSFaceListInit(EGSFaceNode *faces, s16 count);
-void ClearImage(RECT *rect, u8 r, u8 g, u8 b);
-void GsSetProjection(u16 h);
 void EGSDisplaySetupGTE();
-void GsSetView2(void *view);
-void MoveImage(RECT *rect, s32 x, s32 y);
 void EGSHAnimationInit(void);
 void EGSDisplayOnScreen();
 void EndFlash(EGSAnim *anim);
@@ -212,20 +191,13 @@ void DCallback(void);
 void EGSDisplaySortFade(GsOT *ot);
 void EGSDisplaySortFogScrim(GsOT *ot);
 s32 iEGSDisplaySort(EGSCamera *camera, u8 sortHMDs, s32 tick);
-void GsSortFastSprite(EGSSprite *sp, GsOT *ot, u16 pri);
-void GsSortSprite(EGSSprite *sp, GsOT *ot, u16 pri);
-void GsSortGLine(void *line, GsOT *ot, u16 pri);
 void InitPointSources(void *anim);
 void FinalizePointSources(void);
 void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer);
-void GetDispEnv(DISPENV *env);
-void AddPrim(void *ot, void *p);
 s32 EGSFrameLinkParent(EGSFrame *frame, EGSFrame *parent);
 void EGSFastInitFaceList(void);
 void a_prim(u32 *ot, void *prim);
-void GsInitCoordinate2(GsCOORDINATE2 *super, GsCOORDINATE2 *base);
 HAnimation *FindFreeHAnimation(void);
-int GetTPage(int tp, int abr, int x, int y);
 void EGSDisplayFlushCamera(EGSCamera *camera);
 void InitGabeDamage(void);
 void InitDamagePolys(void);
@@ -818,13 +790,13 @@ s32 iEGSDisplaySort(EGSCamera *camera, u8 sortHMDs, s32 tick) {
         }
         if (sp->tpage < 0x20) {
             if (camera->index == 1) {
-                GsSortFastSprite(sp, &gOtbl[gSortBuffer], sp->pri);
+                GsSortFastSprite((GsSPRITE *)sp, &gOtbl[gSortBuffer], sp->pri);
             } else {
                 spkt[3] = 1;
                 ((u32 *)spkt)[1] = 0xE1000200;
                 a_prim((u32 *)gOtbl[gSortBuffer].org + sp->pri, spkt);
                 GsOUT_PACKET_P = spkt + 8;
-                GsSortSprite(sp, &gOtbl[gSortBuffer], sp->pri);
+                GsSortSprite((GsSPRITE *)sp, &gOtbl[gSortBuffer], sp->pri);
             }
         }
     }
@@ -1428,7 +1400,7 @@ s32 EGSDisplayDraw(void) {
     } else {
         cleared = 0;
         GetDispEnv(&env);
-        lace = env.dispY;
+        lace = (u8)env.disp.y; /* low byte: 0 = upper field */
         for (pri = 0; pri < 5; pri++) {
             for (i = 0; i < gCameraID; i++) {
                 camera = &gCameraArray[i];

@@ -84,11 +84,9 @@ s32 gLevelKeycards;
 s32 gLevelKeycardsTaken;
 u32 gNextTickAllowMsgLongText;
 
-s32 strlen(char *str);
 
 
 void iPickupObjectTakenMsg(char *msg, s32 idx);
-void MatrixNormal_0(MATRIX *in, MATRIX *out);
 void iElevatorUpdate(Gobj *door, s32 type);
 void PICKUPObjInit(Gobj *obj, SysMsg *msg); /* init.ovl */
 void SWITCHObjInit(Gobj *obj, s16 type); /* init.ovl */

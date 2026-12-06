@@ -117,7 +117,6 @@ static inline s32 WeaponOfGobj(Gobj *gobj) {
 
 extern s32 gCASJoystickGobjID;
 
-int ratan2(int y, int x);
 void iWeaponShootCB(void);
 void PlayerFootCB(s16 id, s32 arg1, s32 arg2, u8 right);
 void PlayerJumpFeet(Gobj *gobj, u32 action);

@@ -87,11 +87,6 @@ typedef struct GameCamState {
     /* 0x208 */ GameCamSlot slots[GAMECAM_SLOT_MAX];
 } GameCamState; /* size 0x258 */
 
-/* PsyQ RECT */
-typedef struct GameCamRect {
-    s16 x, y, w, h;
-} GameCamRect;
-
 /* Scrim VRAM-scroll primitive: a DR_MOVE behind egsdisp's poly header (0x20 bytes). */
 typedef struct GameCamPMI {
     /* 0x00 */ EGSListNode *node; /* in the display's poly list */
@@ -133,13 +128,7 @@ typedef struct GameCamPathState {
 /* A move's goal, or its current value (only .vx when the move is scalar). */
 /* externals */
 extern GameCamPMI mPMI[GAMECAM_PMI_COUNT];
-extern GameCamRect mPMIRect[GAMECAM_PMI_COUNT];
-void SetDrawMove(void *p, GameCamRect *rect, int x, int y);
-int rcos(int a);
-int rand(void);
-int rsin(int a);
-int SquareRoot0(int a);
-void *memset(void *p, int c, int n);
+extern RECT mPMIRect[GAMECAM_PMI_COUNT];
 /* The camera's anim block (egsdisp.c); its face list sits where EGSAnim keeps one. */
 extern EGSAnim gCameraAnim;
 extern s32 gCASJoystickGobjID;
@@ -190,9 +179,9 @@ static GameCamState mGameCam;
  * gCamera are gamecam.c's; the unreferenced rest up to player.c's .sdata is taken as
  * this file's too) */
 Camera *gCamera = &mGameCamera;
-static GameCamRect mGameCameraRect = { 0, 0, 0x180, 0xF0 }; /* display region of the game camera */
-GameCamRect gMainCameraRect = { 0, 0, 0x200, 0xF0 };
-GameCamRect gSniperCameraRect = { 0xA0, 0x50, 0xC0, 0x50 };
+static RECT mGameCameraRect = { 0, 0, 0x180, 0xF0 }; /* display region of the game camera */
+RECT gMainCameraRect = { 0, 0, 0x200, 0xF0 };
+RECT gSniperCameraRect = { 0xA0, 0x50, 0xC0, 0x50 };
 s32 gMainCamera = 0;
 s32 gSniperCamera[2] = { 0, 0 };
 static u8 mGameCamUnusedByte = 0;
@@ -3277,8 +3266,8 @@ void GameCameraScrimInit(void) {
         mGameCam.scrimOn = -1;
     }
     if (gLevData->scrimSrcX != 0) {
-        GameCamRect src;
-        GameCamRect dst;
+        RECT src;
+        RECT dst;
 
         src.x = gLevData->scrimSrcX;
         src.y = gLevData->scrimSrcY;

@@ -56,7 +56,6 @@ u32 mNextTickAllowMsgIncompleteObjectives;
 u32 mNextTickAllowMsgMissionFailed;
 LevelLoadHeader *levelLoadHeader; /* common, $gp */
 
-int strlen(const char *);
 void LevelDoEOLMovie(s32 unused);
 static void LevelGameOverNow(s32 how);
 static void LevelEOLFadeDone(void);

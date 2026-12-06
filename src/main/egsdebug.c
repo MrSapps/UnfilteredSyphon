@@ -4,7 +4,6 @@
 static u8 mDebugLevel = 0;               /* debug output level */
 static void (*mAssertCallback)(void) = NULL; /* assert callback */
 
-void printf();
 
 register s32 __sp asm("$29");
 

@@ -8,24 +8,8 @@
 
 /* EGS streaming movie player (MDEC via libpress, CD streaming via libcd's St* calls). */
 
-typedef struct MovieRect {
-    s16 x, y, w, h;
-} MovieRect;
-
-/* STR sector header */
-typedef struct StHeader {
-    /* 0x00 */ u16 status;
-    /* 0x02 */ u16 type;    /* ST_TYPE_VIDEO */
-    /* 0x04 */ u16 sector;  /* sector index within the frame */
-    /* 0x06 */ u16 sectors; /* sectors per frame */
-    /* 0x08 */ u32 frame;
-    /* 0x0C */ u32 frameSize;
-    /* 0x10 */ u16 width;
-    /* 0x12 */ u16 height;
-} StHeader;
-
 typedef struct DrawEnv {
-    /* 0x00 */ MovieRect clip;
+    /* 0x00 */ RECT clip;
 } DrawEnv;
 
 /* STR sector type of a video frame sector */
@@ -77,19 +61,11 @@ static u32 mMovieFrameCount = 0x7FFFFFFF;
 static u32 mMovieCurFrame = 0;
 static u32 mMovieDecodeBufferSize;
 static s32 mMovieSliceSize;         /* in words */
-static MovieRect mMovieRect;        /* on screen */
-static MovieRect mMovieSliceRect;   /* slice being uploaded */
+static RECT mMovieRect;        /* on screen */
+static RECT mMovieSliceRect;   /* slice being uploaded */
 u32 *gHuffmanTable;                 /* a common: laid out after the libraries' .bss */
 extern s32 StCdIntrFlag;
 
-void StSetMask(s32 mask, s32 start, s32 end);
-void StClearRing(void);
-void StUnSetRing(void);
-void StSetRing(u32 *ring, s32 sectors);
-void StSetStream(s32 trueColor, s32 start, s32 end, void *func1, void *func2);
-s32 StGetNext(u32 **addr, StHeader **header);
-s32 StFreeRing(u32 *base);
-void StCdInterrupt(void);
 void DecDCTReset(s32 mode);
 s32 DecDCTBufSize(u32 *bs);
 void DecDCTvlc2(u32 *bs, u32 *buf, u32 *table);
@@ -97,7 +73,6 @@ void DecDCTvlcBuild(u32 *table);
 void DecDCTin(u32 *buf, s32 mode);
 void DecDCTout(u32 *buf, s32 size);
 void DecDCToutCallback(void (*func)(void));
-void LoadImage(MovieRect *rect, u32 *p);
 s32 MovieStreamRewind();
 s32 MovieStreamStart(void);
 void MovieSliceDoneCallback(void);
@@ -130,9 +105,9 @@ s32 MovieStreamStart(void) {
 
 /* Work out the on-screen rect and carve the slice and decode buffers out of the work buffer. */
 s32 MovieSetupBuffers(StHeader *hdr, s32 x, s32 y, u8 *buf, s32 bufSize, s32 numDecode, s32 trueColor,
-                  MovieRect *rect, MovieRect *slice, u8 **slices, s32 *sliceSize, u8 **decode, s32 *decodeSize) {
+                  RECT *rect, RECT *slice, u8 **slices, s32 *sliceSize, u8 **decode, s32 *decodeSize) {
     DrawEnv *env;
-    MovieRect clip;
+    RECT clip;
     s32 i;
 
     EGSDeviceGraphicsGetDrawingEnvironment(&env);
@@ -298,7 +273,7 @@ fail:
 
 s32 MovieDrawFrame(void) {
     DrawEnv *env;
-    MovieRect clip;
+    RECT clip;
     s32 err;
 
     EGSDeviceGraphicsGetDrawingEnvironment(&env);

@@ -132,7 +132,6 @@ typedef struct SubObjectiveInfo {
 extern char gEliminateRhoemerMsg[];
 extern SubObjectiveInfo mStringSubObjectiveInfo[STRING_SUB_OBJECTIVE_MAX];
 
-int sprintf(char *, const char *, ...);
 
 char *StringSetUseMsg(s16 id) {
     char *msg = gUseMsgs[id];

@@ -105,12 +105,9 @@ extern SectorMapEntry *gSectorMap;
 extern s16 gGabeSector;
 extern VramMapEntry gVRAMMap[2][33];
 extern char gVramFileName[];
-void CdIntToPos(s32 sector, void *pos);
 void EGSDisplayGetSectorBox(EMDHeader *emd, EGSMasterAnim *master);
-void LoadImage(RECT *rect, void *pixels);
 void SectorActivated(s32 sector);
 
-s32 CdPosToInt(void *pos);
 void SHReq(s32 id, u8 activate);
 u8 FindSectorInNewMap(s16 sector, u8 *map, u8 includeFar);
 void DeactivateSector(s32 sector);
@@ -233,8 +230,6 @@ typedef struct TerrCdlFILE {
 extern char gTerrainFileName[];
 extern s32 gActivationDistance;
 void TerrainStreamCallback(StreamReq *req);
-u32 strlen(const char *s);
-char *strchr(const char *s, int c);
 
 /* Build the sector map from the level's WLDEMD.HOG and set up the stream cache. */
 void SetupTerrain(s32 sectorsPerBlock, u8 preload) {

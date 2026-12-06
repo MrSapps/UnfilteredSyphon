@@ -47,7 +47,6 @@ static s32 mMovementUnused = 0; /* unreferenced; that it is movement.c's is a gu
 extern s32 gCASJoystickGobjID;
 
 s32 MovementGobjLookAtFrame(Gobj *gobj, EGSFrame *target, s32 roll);
-s32 ratan2(s32 y, s32 x);
 void MovementGobjReset(Gobj *gobj, MovementResetInfo *info);
 s32 MovementCharacterUpdateBounds(Gobj *gobj);
 s32 MovementCharacterRelative(s16 id, s32 arg1);

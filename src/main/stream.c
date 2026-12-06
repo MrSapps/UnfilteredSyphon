@@ -39,14 +39,6 @@ StreamReq gStreamReqs[STREAM_REQ_MAX];
 /* commons defined (and $gp-addressed) elsewhere */
 extern u8 cdResult[];
 
-int CdControlF(u8 com, u8 *param);
-int CdControl(u8 com, u8 *param, u8 *result);
-int CdReadSync(int mode, u8 *result);
-int CdSync(int mode, u8 *result);
-int CdReset(int mode);
-int CdPosToInt(CdlLOC *p);
-CdlLOC *CdIntToPos(int i, CdlLOC *p);
-int CdRead(int sectors, void *buf, int mode);
 void DataStreamCallback(StreamReq *req);
 void DataStream(void *addr, s32 sector, s32 numSectors, s32 arg, void (*done)(s32));
 void FlushStreamReqList(EGSListNode **list);

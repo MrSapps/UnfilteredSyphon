@@ -239,7 +239,6 @@ static TrainState mTrains;
 #define gExeTickU ((u32)gExeTick)
 extern u8 gEliminateRhoemerMsg[];
 
-int rand(void);
 
 static void SubwayStartTexAnims(void);
 static void SubwayStopTexAnims(void);

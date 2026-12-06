@@ -81,21 +81,15 @@ extern s32 npcList[6];
 
 /* system.h's SysInfo (system.h's sound prototypes disagree with this file) */
 
-int printf(const char *fmt, ...);
 void iSndXACB(void);
 void iSndExciteShootCB(void);
 static void SysSoundPeriodicSongCB(void);
-char *strcpy(char *dst, const char *src);
-int strlen(const char *s);
-int strcmp(const char *a, const char *b);
 void SoundSetupFootsteps(void);
 
 /* The bank file names; the .VB name is copied over the .VH one in place. */
 typedef struct SoundFileName {
     char s[20];
 } SoundFileName;
-int rand(void);
-int ratan2(int y, int x);
 void iSndCalcVolPan(s32 type, s32 song, GameObjectRuntime *src, VECTOR *pos, s16 *volOut, s16 *panOut);
 
 /* .data */

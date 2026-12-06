@@ -781,7 +781,6 @@ void iJoyClearTurnOverride(JoyController *joy) {
 
 
 
-s32 ratan2(s32 y, s32 x);
 
 #define JOY_FIX_TO_INT(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
 

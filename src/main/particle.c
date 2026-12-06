@@ -204,8 +204,6 @@ static VECTOR mWind; /* wind (x, z used) */
 
 
 
-int rand(void);
-int rsin(int);
 void ParticleFree(ParticleGroup *g, Particle *p, s32 prev, s32 index);
 void ParticleGroupFree(ParticleGroup *g);
 ParticleGroup *ParticleFindGroup(s32 id);
@@ -220,7 +218,6 @@ void ParticleInitDirection(VECTOR *dir, s32 range, s32 speed);
 void ParticleInitNegativeDirection(VECTOR *dir, s32 range, s32 speed);
 void particleGroupDelete(ParticleGroup *g);
 void particleGroupAdd(ParticleGroup *g);
-int rcos(int);
 void ParticleGroupUpdateWind(ParticleGroup *g);
 void ParticleInitLifeColorNoInfrared(s32 life, s32 color);
 void ParticleInitLifeColor(s32 life, s32 color);
@@ -2558,8 +2555,6 @@ typedef struct GlassShard {
     /* 0x62 */ s16 spin;
 } GlassShard;
 
-int ratan2(int y, int x);
-int SquareRoot0(int a);
 
 void ParticleBuildGlass(GlassShard *shard, VECTOR *a, VECTOR *b, VECTOR *c, s32 plane, s32 textured) {
     s32 tx, ty, tz;
@@ -2634,7 +2629,6 @@ s32 ParticleRangeMask(s32 x) {
     return ret;
 }
 
-u16 GetTPage(int tp, int abr, int x, int y);
 void ParticleInitEmitterXZPlane(VECTOR *min, VECTOR *max, VECTOR *size);
 
 

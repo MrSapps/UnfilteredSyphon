@@ -11,8 +11,6 @@
 
 /* .sdata: only the literal "" (D_8010FF64), shared by the three path checks */
 
-int strcmp(const char *, const char *);
-int CdPosToInt(CdlLOC *p);
 
 s32 EGSHogOpen_Common(s32 file, s32 unused, EGSHog **hog, HogHeader *buffer, u32 bufferSize) {
     u32 size;

@@ -10,10 +10,6 @@
 #define CALLBACK_FREE 0xCACACACA
 #define CALLBACK_COUNT 5
 
-typedef struct EGSRect {
-    s16 x, y, w, h;
-} EGSRect;
-
 typedef struct EGSPoint {
     s16 x, y;
 } EGSPoint;
@@ -67,7 +63,7 @@ s32 HANGsp = 0;
 u8 HANG = 0;
 u8 HANGwarn = 0;                      /* unreferenced */
 static char mCrashNumFmt[] = "%8lX";
-static EGSRect mCrashClearRect = { 0, 0, 384, 512 };
+static RECT mCrashClearRect = { 0, 0, 384, 512 };
 /* .data */
 static u8 mCrashDigitUV[10][2] = { /* debug font uv of 0-9 */
     { 0x00, 0x00 }, { 0x08, 0x00 }, { 0x10, 0x00 }, { 0x18, 0x00 }, { 0x00, 0x08 },
@@ -89,24 +85,8 @@ static void EGSDeviceControllerDecode(Controller *c, u8 *buf, s32 port);
 Callback *FindFreeCallback(void);
 s32 EGSDeviceGraphicsClearScreen(u8 *rgb);
 static void EGSDeviceControllerVibrateStop(s32 motor);
-void GsInitGraph(u16 w, u16 h, s32 mode, s32 dither, s32 vram);
-void GsInitGraph2(u16 w, u16 h, s32 mode, s32 dither, s32 vram);
-void GsDefDispBuff(s32 x0, s32 y0, s32 x1, s32 y1);
-void GsInit3D(void);
-void VSync(s32 mode);
-void ClearImage(EGSRect *rect, u8 r, u8 g, u8 b);
 
-void DrawPrim(void *p);
 s32 EGSDeviceGraphicsReInit(s32 w, s32 h, u32 mode);
-void PadStopCom(void);
-void PadStartCom(void);
-void PadInitDirect(u8 *a, u8 *b);
-s32 GetVideoMode(void);
-void SetVideoMode(s16 mode);
-void CdInit(void);
-void CdControl(s32 com, s32 param, s32 result);
-void VSyncCallback(void (*fn)(void));
-void ResetGraph();
 
 void MemCardInit(s32 shared); /* movie.ovl */
 
@@ -196,7 +176,7 @@ s32 EGSDeviceGraphicsReInit(s32 w, s32 h, u32 mode) {
 }
 
 s32 EGSDeviceGraphicsClearScreen(u8 *rgb) {
-    EGSRect rect;
+    RECT rect;
 
     rect.x = 0;
     rect.y = 0;
@@ -241,7 +221,7 @@ s32 EGSDeviceGraphicsReset(s32 mode) {
     if (mode >= 4 || mode == 2) {
         return 1;
     }
-    ResetGraph();
+    ResetGraph(mode); /* the original passed no argument: mode is already in a0 */
     return 0;
 }
 
@@ -253,10 +233,6 @@ s32 EGSDeviceControllerInit(void) {
     return 0;
 }
 
-s32 PadGetState(s32 port);
-s32 PadInfoMode(s32 port, s32 term, s32 offs);
-s32 PadSetActAlign(s32 port, u8 *table);
-void PadSetAct(s32 port, u8 *table, s32 len);
 
 #define PAD_ABS(x) ((x) >= 0 ? (x) : -(x))
 
@@ -481,11 +457,6 @@ typedef struct EGSThreadContext {
 /* Current thread's context, kept by the BIOS at 0x110 */
 #define CURRENT_THREAD_CONTEXT (*(EGSThreadContext **)0x110)
 
-void GsSwapDispBuff(void);
-void SetSprt(void *p);
-u16 GetClut(s32 x, s32 y);
-u16 GetTPage(s32 tp, s32 abr, s32 x, s32 y);
-void SetDrawMode(DR_MODE *p, s32 dfe, s32 dtd, s32 tpage, RECT *tw);
 
 /*
  * VSync IRQ handler: counts the system tick and runs the periodic callbacks. If the
@@ -495,7 +466,7 @@ void SetDrawMode(DR_MODE *p, s32 dfe, s32 dtd, s32 tpage, RECT *tw);
 void ServiceCallbacks(void) {
     EGSThreadContext *tc = CURRENT_THREAD_CONTEXT;
     u32 elapsed;
-    EGSRect rect;
+    RECT rect;
     Controller *ctrl;
     Callback *cb;
     Callback *next;

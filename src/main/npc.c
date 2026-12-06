@@ -213,10 +213,6 @@ void NPCNavigateActionPath(Gobj *obj);
 void NPCPathDeltaToAction(PathPoint *path, Gobj *obj, VECTOR *target, VECTOR *out);
 s32 getPointActionLink(PathPoint *points, Gobj *obj);
 s32 NPCGetGrenadeLink(Gobj *obj);
-s32 rcos(s32 a);
-s32 rsin(s32 a);
-s32 ratan2(s32 y, s32 x);
-int rand(void);
 void NPCHazmatKill(s32 id, s32 by);
 u8 NPCGetMoveMode(Gobj *obj);
 

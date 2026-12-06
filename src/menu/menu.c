@@ -375,11 +375,7 @@ extern s32 gAmbientLight;
 extern MenuLine *gMenuLines;
 extern MenuQuad *gMenuPolys;
 void InterfacePlaceQuad(MenuQuad *quad, s32 xy, s32 arg2, s32 arg3);
-void LoadImage(RECT *rect, u32 *p);
-void StoreImage(RECT *rect, u32 *p);
-s32 ratan2(s32 y, s32 x);
 void InterfaceBuildMenuBackgroundPolys(MenuQuad *polys);
-s32 rcos(s32 a);
 
 /* The game view (display camera 0) behind the menu.  Through a pointer, the flags
  * access keeps its constant address (gCameraArray[0].flags gets it cse'd into a register). */

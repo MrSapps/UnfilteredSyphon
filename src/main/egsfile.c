@@ -7,16 +7,7 @@
 #include "egsmisc.h"
 #include "egsdebug.h"
 
-int CdControl(u8 com, u8 *param, u8 *result);
-int CdPosToInt(CdlLOC *p);
-CdlLOC *CdIntToPos(int i, CdlLOC *p);
-CdlFILE *CdSearchFile(CdlFILE *fp, char *name);
 
-char *strcpy(char *, const char *);
-char *strcat(char *, const char *);
-char *strchr(const char *, int);
-char *strrchr(const char *, int);
-int strcmp(const char *, const char *);
 
 
 #define EGS_FILE_MAX 5
@@ -55,14 +46,9 @@ static EGSFile mFiles[EGS_FILE_MAX];
 
 static void EGSFileStreamTick(void);
 static void EGSFileStreamCheckEnd(void);
-int CdSync(int mode, u8 *result);
-int CdRead2(long mode);
 static void EGSFileError(int err);
 static int EGSFileSeek(EGSFile *file);
 EGSFile *FindFreeFile(void);
-int PClseek(int fd, int offset, int whence);
-int CdRead(int sectors, void *buf, int mode);
-int CdReadSync(int mode, u8 *result);
 
 CdlFILE *EGSFileSearchCD(CdlFILE *fp, char *name)
 {

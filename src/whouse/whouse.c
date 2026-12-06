@@ -384,7 +384,6 @@ void iWhouseInit(void) {
  */
 #define MOVE(gobj) ((MoveInfo *)(gobj)->move)
 
-void MatrixNormal_0(EGSFrame *in, EGSFrame *out);
 
 /* Platform state: GameObjectRuntime.flags1 bits 0-2, flags0 counts the shake ticks. */
 enum {

@@ -9,8 +9,6 @@
 #define MAX(a, b) ((a) < (b) ? (b) : (a))
 
 /* libgte */
-SVECTOR *ApplyMatrixSV(MATRIX *m, SVECTOR *v0, SVECTOR *v1);
-MATRIX *ScaleMatrix(MATRIX *m, VECTOR *v);
 
 
 static inline void EGSMathFIX_ValueMultiply(s32 a, s32 b, s32 *out)
