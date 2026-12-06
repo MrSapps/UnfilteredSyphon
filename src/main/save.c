@@ -9,6 +9,7 @@
 #include "weapon.h"
 #include "save.h"
 #include "level.h"
+#include "egsdev.h"
 #include "main.h"
 
 /* .sdata */
@@ -218,35 +219,6 @@ s32 SavePlayerRestore(void) {
 #define SAVE_OBJECT_MAX 0x280
 #define SAVE_GENERATOR_MAX 100
 
-/* Bit n of a bit array that may start at any byte (the code allows for an unaligned base). */
-#define BITARRAY_SET(base, n)                               \
-    {                                                       \
-        u8 *p_ = (u8 *)(base);                              \
-        s32 b_ = (n);                                       \
-        s32 w_;                                             \
-        u32 m_;                                             \
-        if ((u32)p_ & 3) {                                  \
-            b_ = (n) + ((u32)p_ & 3) * 8;                   \
-            p_ = (u8 *)((u32)p_ & ~3);                      \
-        }                                                   \
-        w_ = b_ >> 5;                                       \
-        m_ = 1 << (b_ & 0x1F);                              \
-        ((u32 *)p_)[w_] |= m_;                              \
-    }
-#define BITARRAY_CLEAR(base, n)                             \
-    {                                                       \
-        u8 *p_ = (u8 *)(base);                              \
-        s32 b_ = (n);                                       \
-        s32 w_;                                             \
-        u32 m_;                                             \
-        if ((u32)p_ & 3) {                                  \
-            b_ = (n) + ((u32)p_ & 3) * 8;                   \
-            p_ = (u8 *)((u32)p_ & ~3);                      \
-        }                                                   \
-        w_ = b_ >> 5;                                       \
-        m_ = 1 << (b_ & 0x1F);                              \
-        ((u32 *)p_)[w_] &= ~m_;                             \
-    }
 
 extern u8 gMissionFailed;
 extern s16 gGabeSector;
@@ -311,9 +283,9 @@ void SaveStoreContinue(void) {
         ASSERT(saved < CONTINUE_OBJECTS_MAX);
         if (obj != NULL) {
             if (obj->healthInfo->health > 0) {
-                BITARRAY_SET(mContinueData.objAlive, i);
+                SetBit((u8 *)mContinueData.objAlive, i);
             } else {
-                BITARRAY_CLEAR(mContinueData.objAlive, i);
+                ClearBit((u8 *)mContinueData.objAlive, i);
             }
         }
         SysPostMessage(MSG_SAVE_STATE, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, i, (s32)&entry->data1, (s32)&entry->data0, 0, 0);
@@ -341,22 +313,6 @@ void SaveStoreContinue(void) {
     gContinueLevel = 1;
 }
 
-/* Bit n of a bit array that may start at any byte (see BITARRAY_SET). */
-static inline u32 BitArrayTest(void *base, s32 n) {
-    u8 *p = base;
-    s32 b = n;
-    s32 w;
-    u32 m;
-
-    if ((u32)p & 3) {
-        b = n + ((u32)p & 3) * 8;
-        p = (u8 *)((u32)p & ~3);
-    }
-    w = b >> 5;
-    m = 1 << (b & 0x1F);
-    return ((u32 *)p)[w] & m;
-}
-
 s32 SaveRestoreContinue(void) {
     s32 saved = 0;
     s32 dummy = 0;
@@ -380,7 +336,7 @@ s32 SaveRestoreContinue(void) {
     for (i = 0; i < gLevelGameObjCount; i++) {
         obj = gameObjectsInfo[i].runtime;
         if (obj != NULL) {
-            if (!BitArrayTest(mContinueData.objAlive, i)) {
+            if (!TestBit((u8 *)mContinueData.objAlive, i)) {
                 obj->healthInfo->health = -1;
             }
         }
