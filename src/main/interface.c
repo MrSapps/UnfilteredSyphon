@@ -193,15 +193,15 @@ static IfaceMulti mWeaponSelectIcons[7];   /* weapon select icons, [3] is the cu
 
 int ratan2(int y, int x);
 #define FIX12(x) ((x) >= 0 ? (x) >> 12 : -(-(x) >> 12))
-extern const IfaceIconDef mWeaponIconDefs[];
+static const IfaceIconDef mWeaponIconDefs[24];
 void InterfaceTargetCursorUpdate(void);
 void InterfaceRadarUpdate(void);
 void iInterfaceDoSniffer(void);
 void InterfaceScopeNoiseUpdate(void);
 void InterfaceScannerFillerText(void);
 
-extern const s32 mMenuVertices[];          /* menu background vertices, (y << 16) | x */
-extern const u8 mMenuQuads[7][4];       /* menu background quads (indices into mMenuVertices) */
+static const s32 mMenuVertices[62]; /* menu background vertices, (y << 16) | x */
+static const u8 mMenuQuads[7][4];    /* menu background quads (indices into mMenuVertices) */
 s32 SquareRoot0(s32 x);
 EGSLineF *InterfaceShowLines(EGSLineF *lines, s32 count, s32 color, s32 trans);
 
@@ -295,13 +295,20 @@ void InterfaceWeaponSelectScroll(s32 weapon, s32 dir);
 
 int sprintf(char *buf, const char *fmt, ...);
 
-INCLUDE_RODATA("asm/main/nonmatchings/interface", sIfaceRdataOnes);
+#include "onevector.h"
 
-INCLUDE_RODATA("asm/main/nonmatchings/interface", mWeaponIconDefs);
+/* Weapon select icons: first sprite and sprite count, by GameWeaponInfo.sprite */
+static const IfaceIconDef mWeaponIconDefs[24] = {
+    { 0xFF, 0x00 }, { 0x00, 0x02 }, { 0x02, 0x02 }, { 0x04, 0x02 }, { 0x06, 0x03 }, { 0x09, 0x03 },
+    { 0x0C, 0x03 }, { 0x0F, 0x03 }, { 0x12, 0x03 }, { 0x15, 0x02 }, { 0x17, 0x02 }, { 0x19, 0x03 },
+    { 0x1C, 0x03 }, { 0x1F, 0x02 }, { 0x21, 0x02 }, { 0x23, 0x02 }, { 0x25, 0x03 }, { 0x2B, 0x02 },
+    { 0x28, 0x02 }, { 0x2A, 0x01 }, { 0x3B, 0x02 }, { 0x3D, 0x01 }, { 0x3E, 0x02 }, { 0x00, 0x00 },
+};
 
-INCLUDE_RODATA("asm/main/nonmatchings/interface", mMeterColors);
+static const s32 mMeterColors[4] = { 0x00FF9696, 0x006464FF, 0x0064FF64, 0x006464FF }; /* meter colours */
 
-INCLUDE_RODATA("asm/main/nonmatchings/interface", mMeterOrigins);
+/* meter origins */
+static const IfacePoint mMeterOrigins[5] = { { -0xAE, -0x5E }, { -0xAE, -0x5E }, { -0xAE, -0x40 }, { -0xAE, -0x4F }, { 0, 0 } };
 
 /* Per-mode animation steps, called every tick while a mode change is in progress. */
 static u8 (*const mModeAnimateFuncs[])(u8) = {
@@ -336,11 +343,39 @@ void InterfaceSetRadarWorldRadius(s32 radius) {
     mRadarScaleZ = -0x14000 / (radius << 5);
 }
 
-INCLUDE_RODATA("asm/main/nonmatchings/interface", mModeKeepsCursor);
+/* Interface modes (IFACE_MODE_*) that keep the target cursor (declared unsized first, so cc1
+ * does not treat it as small data) */
+static const u8 mModeKeepsCursor[];
+static const u8 mModeKeepsCursor[] = { 1, 0, 0, 0, 1, 0, 1, 1 };
 
-INCLUDE_RODATA("asm/main/nonmatchings/interface", mMenuVertices);
+static const s32 mMenuVertices[62] = {
+    XY(39, -90), XY(35, -86), XY(28, -101), XY(25, -96),
+    XY(-163, -101), XY(-150, -96), XY(-175, -89), XY(-157, -89),
+    XY(-175, -36), XY(-157, -24), XY(-163, -24), XY(-148, -15),
+    XY(-163, 45), XY(-148, 55), XY(-175, 57), XY(-148, 63),
+    XY(-175, 84), XY(-148, 83), XY(-165, 94), XY(-142, 89),
+    XY(-58, 94), XY(-55, 89), XY(-49, 103), XY(-38, 89),
+    XY(25, 103), XY(27, 89), XY(41, 87), XY(35, 81),
+    XY(41, 22), XY(35, 20), XY(41, -12), XY(35, -10),
+    XY(41, -80), XY(35, -86), XY(47, -86), XY(39, -90),
+    XY(115, -86), XY(109, -90), XY(130, -86), XY(117, -98),
+    XY(152, -86), XY(151, -98), XY(157, -81), XY(163, -86),
+    XY(157, -45), XY(163, -49), XY(157, -37), XY(175, -37),
+    XY(157, -12), XY(175, -4), XY(149, -4), XY(163, 8),
+    XY(121, -4), XY(119, 8), XY(111, -4), XY(111, 0),
+    XY(66, -4), XY(63, 0), XY(49, -4), XY(49, 14),
+    XY(41, -12), XY(41, 22),
+};
 
-INCLUDE_RODATA("asm/main/nonmatchings/interface", mMenuQuads);
+static const u8 mMenuQuads[7][4] = {
+    { 7, 5, 9, 11 },
+    { 5, 5, 17, 19 },
+    { 5, 3, 19, 25 },
+    { 3, 1, 25, 27 },
+    { 32, 34, 60, 58 },
+    { 34, 40, 58, 50 },
+    { 40, 42, 50, 48 },
+};
 
 static inline void iPointAdd(IfacePointW *pt, IfacePointW *d) {
     pt->p.vx += d->p.vx;
@@ -382,8 +417,6 @@ static inline s32 iRadarOrigin(void) {
  * at sp+0x48. */
 
 const VECTOR mIfaceZeroVector = {0, 0, 0};
-extern const IfacePoint mMeterOrigins[];   /* meter origins */
-extern const s32 mMeterColors[];          /* meter colours */
 void EGSCameraCreate(s32 arg0, VECTOR *pos, s32 arg2, void *arg3, s32 arg4, s32 arg5, s32 arg6, void **out);
 void LoadImage(RECT *rect, void *pixels);
 
@@ -684,7 +717,12 @@ void InterfaceRadarSetNPCThreat(s32 slot, s32 level) {
     }
 }
 
-INCLUDE_RODATA("asm/main/nonmatchings/interface", mRadarScaleTrans);
+/* Translation of the radar view matrix */
+typedef struct IfaceT3 {
+    s32 t[3];
+} IfaceT3;
+
+static const IfaceT3 mRadarScaleTrans = { { 0, 0, 0 } };
 
 int rsin(int a);
 
@@ -1051,11 +1089,6 @@ typedef struct IfaceRows {
     IfaceSV3 r[3];
 } IfaceRows;
 
-typedef struct IfaceT3 {
-    s32 t[3];
-} IfaceT3;
-
-extern const IfaceT3 mRadarScaleTrans;
 void MatrixNormal_0(MATRIX *in, MATRIX *out);
 MATRIX *TransposeMatrix(MATRIX *m0, MATRIX *m1);
 MATRIX *MulMatrix0(MATRIX *m0, MATRIX *m1, MATRIX *m2);
@@ -1282,7 +1315,6 @@ s32 InterfaceMeterBracketResize(s32 idx, u8 grow) {
     }
 }
 
-extern const u8 mModeKeepsCursor[];
 
 /* Moves a meter quad's left or right edge (xy[0]/xy[2] or xy[1]/xy[3]). */
 static inline void iMeterEdge(IfacePoint *xy, s16 top, s16 bottom) {

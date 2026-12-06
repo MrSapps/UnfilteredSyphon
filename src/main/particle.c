@@ -127,8 +127,8 @@ u8 particleFireWaveFlag;
 
 static const VECTOR mOriginVector; /* {0, 0, 0}: defined below */
 static const VECTOR mUpVector; /* {0, 0x1000, 0} */
-extern VECTOR mSmallMask; /* {7, 7, 7} */
-extern VECTOR mWeatherMask; /* {0x3FF, 0x1FF, 0x3FF} */
+static const VECTOR mSmallMask;   /* defined below, where cc1 emitted it */
+static const VECTOR mWeatherMask;
 
 void ParticleUpdateFragmentMeterFrictionFloor(ParticleGroup *g);
 void ParticleUpdateExplosion(ParticleGroup *g);
@@ -231,7 +231,7 @@ s32 ParticleRangeMask(s32 x);
 void debug(void) {
 }
 
-INCLUDE_RODATA("asm/main/nonmatchings/particle", D_80011FE0);
+#include "onevector.h" /* its mOneVector lands here in .rdata, so the original included it here */
 
 void EGSDisplayPointSourceParams(void *source, s32 radius, s32 color);
 void ParticleInit(void) {
@@ -2395,7 +2395,7 @@ ParticleGroup *ParticleElectricalSpark(s32 arg0, VECTOR *pos, s32 color) {
 void ParticleGunFlash(s32 id, VECTOR *pos) {
 }
 
-INCLUDE_RODATA("asm/main/nonmatchings/particle", mSmallMask);
+static const VECTOR mSmallMask = { 7, 7, 7, 0 }; /* range mask of the small particles */
 
 ParticleGroup *ParticleGlassPoint(s32 unused, s32 id, VECTOR *pos) {
     VECTOR dir = mUpVector;
@@ -3519,7 +3519,7 @@ void ParticleDisplayPolyFlat4(ParticleGroup *g) {
     }
 }
 
-INCLUDE_RODATA("asm/main/nonmatchings/particle", mWeatherMask);
+static const VECTOR mWeatherMask = { 0x3FF, 0x1FF, 0x3FF, 0 }; /* range mask of the weather particles */
 
 /* Falling glass: shatters into shards when it reaches the floor */
 void ParticleUpdateGlass(ParticleGroup *g) {

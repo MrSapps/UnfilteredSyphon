@@ -2123,7 +2123,7 @@ void doPointAction(Gobj *obj, s32 kind) {
     }
 }
 
-INCLUDE_RODATA("asm/main/nonmatchings/npc", D_80012070);
+#include "onevector.h" /* its mOneVector lands here in .rdata, so the original included it here */
 
 /* gameObjectsInfo[].flags24 read as a struct member: the load may then move above the
  * grenadeWeaponRestore store */
