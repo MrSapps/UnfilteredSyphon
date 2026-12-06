@@ -201,10 +201,7 @@ static u8 D_8011FAB0_bss[0x1824];
 __asm__(".set D_8011FAB0, D_8011FAB0_bss\n"
         ".set D_80120BE0, D_8011FAB0_bss+0x1130\n"
         ".set D_80121158, D_8011FAB0_bss+0x16A8\n"
-        ".set D_801211E4, D_8011FAB0_bss+0x1734\n"
-        /* folded font addresses func_80086474 (asm) uses */
-        ".set D_800123D8, D_800123C8+0x10\n"
-        ".set D_80012448, D_80012418+0x30\n");
+        ".set D_801211E4, D_8011FAB0_bss+0x1734\n");
 #endif
 
 /* Justify each line (run of glyphs with increasing x) of a string. */

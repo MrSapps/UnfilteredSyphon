@@ -693,19 +693,7 @@ void iMenuVolumeMusicStop(void) {
 
 #ifndef _PSYQ
 /* addresses inside the data above that the asm functions use */
-__asm__(".set D_8013F7D4, D_8013F7D0+4\n"
-        ".set D_8013F7D8, D_8013F7D0+8\n"
-        ".set D_8013FB9C, D_8013FB98+4\n"
-        ".set D_8013FBE0, D_8013FBD8+8\n"
-        ".set D_8013FBF8, D_8013FBD8+0x20\n"
-        ".set D_8013FCC8, D_8013FCC0+8\n"
-        ".set D_8013FCCC, D_8013FCC0+12\n"
-        ".set D_8013FE26, D_8013FE20+6\n"
-        ".set D_8013FE64, D_8013FE20+0x44\n"
-        ".set D_8013FE96, D_8013FE94+2\n"
-        ".set D_8013FE9A, D_8013FE98+2\n"
-        ".set D_8013FEA6, D_8013FEA4+2\n"
-        ".set D_8013FEAA, D_8013FEA8+2\n");
+__asm__(".set D_8013FE26, D_8013FE20+6\n");
 #endif
 
 s32 MapLocateSubway(s32 map, VECTOR32 *pos, u32 *out) {

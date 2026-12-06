@@ -220,16 +220,6 @@ static u8 D_80107930[32] = { 0 };  /* per-SEQ mark state: argument bytes still e
 static u8 D_80107950[32] = { 0 };  /* per-SEQ mark state: pending opcode */
 static u8 D_80107970[32] = { 0 };  /* per-SEQ mark state: operand */
 
-#ifndef _PSYQ
-/* labels the asm functions use inside the arrays above */
-__asm__(".set D_801101DF, D_801101E0-1\n"
-        ".set D_801221EA, D_801221E8+0x2\n"
-        ".set D_801221FA, D_801221E8+0x12\n"
-        ".set D_8012220A, D_801221E8+0x22\n"
-        ".set D_8012221A, D_801221E8+0x32\n"
-        ".set D_8012221B, D_801221E8+0x33\n");
-#endif
-
 /* libsnd / libspu / libcd / libapi */
 void SsInit(void);
 void SsSetTableSize(void *table, s16 s_max, s16 t_max);

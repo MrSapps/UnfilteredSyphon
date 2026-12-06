@@ -479,8 +479,6 @@ count:
 #ifndef _PSYQ
 /* INCLUDE_ASM functions still address these through their splat labels */
 __asm__(
-        ".set D_8010521D, D_8010521C+0x1\n"
-        ".set D_80105220, D_8010521C+0x4\n"
         ".set D_80115670, D_80115638+0x38\n");
 #endif
 

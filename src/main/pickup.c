@@ -214,13 +214,7 @@ __asm__("\t.bss\nD_80121978:\t.space\t24\nD_80121990:\t.space\t32\n"
         "D_801219B0:\t.space\t56\nD_801219E8:\t.space\t27\n\t.text");
 #else
 __asm__(".set D_80121978, D_80121978_bss\n"
-        ".set D_8012197A, D_80121978_bss+0x2\n"
-        ".set D_8012197C, D_80121978_bss+0x4\n"
         ".set D_80121990, D_80121978_bss+0x18\n"
-        ".set D_80121992, D_80121978_bss+0x1A\n"
-        ".set D_80121993, D_80121978_bss+0x1B\n"
-        ".set D_80121994, D_80121978_bss+0x1C\n"
-        ".set D_80121996, D_80121978_bss+0x1E\n"
         ".set D_801219B0, D_80121978_bss+0x38\n"
         ".set D_801219E8, D_80121978_bss+0x70\n"
         /* snddrv's SoundSeqCallback indexes its own array from this

@@ -445,11 +445,6 @@ static void func_801420B8(void) {
     SysSoundPlayPeriodicSong(0, 0x17);
 }
 
-#ifndef _PSYQ
-/* iParkInit's asm names the objectives' text list pointer by its own label */
-__asm__(".set D_8014289C, parkObjectives+4\n");
-#endif
-
 /*
  * The original keeps `move v1,v0` after ObjectMatchToRefIDByCatID: something stopped combine from
  * folding the copy into the healthInfo load. A named label (deleted by jump.c), asm_input(""),

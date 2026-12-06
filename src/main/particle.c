@@ -594,24 +594,6 @@ void ParticleInitNegativeDirection(VECTOR32 *dir, s32 range, s32 speed) {
     D_801100C8 = speed;
     D_8011D180.vz = -dir->vz - half;
 }
-#ifndef _PSYQ
-/* splat labels inside the .bss objects above, used by the INCLUDE_ASM functions */
-__asm__(".set D_80118FC4, D_80118FC0+4\n"
-        ".set D_80118FC8, D_80118FC0+8\n"
-        ".set D_80118FD4, D_80118FD0+4\n"
-        ".set D_80118FD8, D_80118FD0+8\n"
-        ".set D_80119044, D_80119040+4\n"
-        ".set D_80119048, D_80119040+8\n"
-        ".set D_8011904C, D_80119040+0xC\n"
-        ".set D_80119060, D_80119040+0x20\n"
-        ".set D_80119064, D_80119040+0x24\n"
-        ".set D_80119066, D_80119040+0x26\n"
-        ".set D_8011D194, D_8011D190+4\n"
-        ".set D_8011D198, D_8011D190+8\n"
-        ".set D_8011D1A4, D_8011D1A0+4\n"
-        ".set D_8011D1C8, D_8011D1C0+8\n");
-#endif
-
 /* Particle sprite textures (0x80105E1C..) */
 typedef struct ParticleTextures {
     /* 0x00 */ void *sprite;
