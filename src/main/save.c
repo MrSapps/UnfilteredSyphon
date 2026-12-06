@@ -133,11 +133,11 @@ void SaveObjectivesNTimersReinit(LevelObjectives *objectives, s32 *timer) {
     gObjectives = objectives;
     if (objectives != NULL) {
         objectives->completed = mContinueData.objectives[0];
-        objectives->unk14 = mContinueData.objectives[1];
-        objectives->unk18 = mContinueData.objectives[2];
-        objectives->unk1C = mContinueData.objectives[3];
-        objectives->unk20 = mContinueData.objectives[4];
-        objectives->unk24 = mContinueData.objectives[5];
+        objectives->objectivesFailed = mContinueData.objectives[1];
+        objectives->objectivesAdded = mContinueData.objectives[2];
+        objectives->objectivesOnMap = mContinueData.objectives[3];
+        objectives->parametersFailed = mContinueData.objectives[4];
+        objectives->parametersAdded = mContinueData.objectives[5];
     }
     if (mContinueData.countdown == 0) {
         InterfaceCountdownAbort();
@@ -248,14 +248,9 @@ s32 SavePlayerRestore(void) {
         ((u32 *)p_)[w_] &= ~m_;                             \
     }
 
-typedef struct LevData {
-    /* 0x00 */ u8 unk00[0x7C];
-    /* 0x7C */ s32 sector;
-} LevData;
-
 extern u8 gMissionFailed;
 extern s16 gGabeSector;
-extern LevData *gLevData;
+extern LevelData *gLevData;
 extern s32 gNPCGeneratorCount;
 extern u16 *generatorInfo; /* 0x10-byte records, id first */
 extern s32 gSaveLevelData[1];
@@ -289,7 +284,7 @@ void SaveStoreContinue(void) {
     ASSERT(gLevelGameObjCount < SAVE_OBJECT_MAX);
 #line 311
     ASSERT(gNPCGeneratorCount < SAVE_GENERATOR_MAX);
-    gLevData->sector = mContinueData.sector = gGabeSector;
+    gLevData->sectors.gabeSector = mContinueData.sector = gGabeSector;
     mContinueData.orient[0] = gObjPlayer->anim->frame->matrix.m[0][2];
     mContinueData.orient[1] = gObjPlayer->anim->frame->matrix.m[1][2];
     mContinueData.orient[2] = gObjPlayer->anim->frame->matrix.m[2][2];
@@ -299,11 +294,11 @@ void SaveStoreContinue(void) {
 #line 325
     ASSERT(gObjectives != NULL);
     mContinueData.objectives[0] = gObjectives->completed;
-    mContinueData.objectives[1] = gObjectives->unk14;
-    mContinueData.objectives[2] = gObjectives->unk18;
-    mContinueData.objectives[3] = gObjectives->unk1C;
-    mContinueData.objectives[4] = gObjectives->unk20;
-    mContinueData.objectives[5] = gObjectives->unk24;
+    mContinueData.objectives[1] = gObjectives->objectivesFailed;
+    mContinueData.objectives[2] = gObjectives->objectivesAdded;
+    mContinueData.objectives[3] = gObjectives->objectivesOnMap;
+    mContinueData.objectives[4] = gObjectives->parametersFailed;
+    mContinueData.objectives[5] = gObjectives->parametersAdded;
     mContinueData.countdown = InterfaceCountdownGet();
     mContinueData.objects[0].id = -1;
     mContinueData.objects[0].data0 = 0;
@@ -377,7 +372,7 @@ s32 SaveRestoreContinue(void) {
     ASSERT(mContinueData.objCount == gLevelGameObjCount);
 #line 467
     ASSERT(mContinueData.generatorCount == gNPCGeneratorCount);
-    gGabeSector = gLevData->sector = mContinueData.sector;
+    gGabeSector = gLevData->sectors.gabeSector = mContinueData.sector;
     TerrainZoomAndOrient(mContinueData.position, mContinueData.orient, mContinueData.sector);
     GameCameraRequestCutToBehind();
     WeaponRestoreSaveInfo(mContinueData.weaponInfo);

@@ -269,7 +269,7 @@ enum {
 #define OBJECTIVE_INDEX(row) ((mListItems[row].textIds - &mTextIds.item[1]) / 2)
 #define MAP_LOCATION(row) \
     ((row) != 0 ? &mObjectiveMapLocations[gSysInfo.level][OBJECTIVE_INDEX(row)] : &mPlayerMapLocation)
-#define OBJECTIVE_ON_MAP(row) (gObjectives != NULL && (gObjectives->unk1C & (1 << OBJECTIVE_INDEX(row))))
+#define OBJECTIVE_ON_MAP(row) (gObjectives != NULL && (gObjectives->objectivesOnMap & (1 << OBJECTIVE_INDEX(row))))
 
 /* 20.12 fixed point to int, rounding toward zero */
 #define FIXED_INT(x) ((x) < 0 ? -(-(x) >> 12) : (x) >> 12)
@@ -340,12 +340,6 @@ typedef struct MenuStackEntry {
     u8 cursor;
 } MenuStackEntry;
 
-/* Mission briefing text of the current level */
-typedef struct Briefings {
-    /* 0x00 */ char *names[3];
-    /* 0x0C */ s32 count; /* pages */
-    /* 0x10 */ char **texts;
-} Briefings;
 
 /* One displayed character / icon: a GsSPRITE plus two words (0x2C bytes, see text.c) */
 typedef struct TextChar {
@@ -409,7 +403,6 @@ extern s32 gAmbientLight;
 extern EGSCamera gCameraArray[];
 extern MenuLine *gMenuLines;
 extern MenuQuad *gMenuPolys;
-extern Briefings *gBriefings;
 void SysChangeLevel(u32 level);
 void TextSetStringIntensity(u16 str, s32 r, s32 g, s32 b);
 u16 TextAddString(u8 window, char *str, s32 ticks, TextChar *chars);
@@ -1361,8 +1354,8 @@ void MenuCheatsSelect(void) {
         case CHEAT_ZOOM_POINT:
         case CHEAT_COMPLETE_OBJECTIVES:
             v = 0xFF; /* all objectives */
-            gObjectives->unk24 = gObjectives->completed = gObjectives->unk18 = gObjectives->unk1C = v;
-            gObjectives->unk20 = gObjectives->unk14 = gMissionFailed = 0;
+            gObjectives->parametersAdded = gObjectives->completed = gObjectives->objectivesAdded = gObjectives->objectivesOnMap = v;
+            gObjectives->parametersFailed = gObjectives->objectivesFailed = gMissionFailed = 0;
             if (mCursor == CHEAT_ZOOM_POINT && LevelZoom(0) && gSysInfo.level == LEVEL_CATACOMBS) {
                 CatacombRescueCheatZoomPoint();
             }
@@ -1649,7 +1642,7 @@ void MenuObjectivesMove(s32 cursor) {
 
 void MenuBriefingPage(s32 page) {
     if (mBuildTick < gSystemTick) {
-        if (page < 0 || page >= gBriefings->count) {
+        if (page < 0 || page >= gBriefings->pageCount) {
             MenuPop();
             return;
         }
@@ -1657,7 +1650,7 @@ void MenuBriefingPage(s32 page) {
         TextRemoveString(*mListItems[mItemCounts[MENU_BRIEFING] - 1].textIds);
         mItemCounts[MENU_BRIEFING] = 1;
         mBuildTick = gSystemTick + MENU_BUILD_DELAY;
-        mListItems[0].strings = &gBriefings->texts[mCursor];
+        mListItems[0].strings = &gBriefings->pages[mCursor];
         SysPlaySong(SOUND_BLOCK_MENU, MENU_SOUND_MOVE, 0, 0);
     } else {
         MenuSetHelp(HELP_NEXT_BACK);
@@ -2694,7 +2687,7 @@ void MenuMapBuild(void) {
     item->textIds = mTextIds.item;
     item++;
     ASSERT_MENU(gObjectives != NULL, 3666);
-    ASSERT_MENU(gObjectives->primaryCount <= MAP_MARKERS, 3667);
+    ASSERT_MENU(gObjectives->objectiveCount <= MAP_MARKERS, 3667);
     if (mImagesMenu != MENU_MAP) {
         for (i = 0; i < MENU_SPRITES; i++) {
             mMap[i].h = 0;
@@ -2780,10 +2773,10 @@ void MenuMapBuild(void) {
         setColorCode(mMapArrow, CODE_POLY_F4 | BGR_ARROW);
     }
     if (mObjectiveMapLocations[gSysInfo.level] != NULL) {
-        for (i = 0; i < gObjectives->primaryCount; i++) {
-            if (gObjectives != NULL && (gObjectives->unk18 & (1 << i)) && !(gObjectives->completed & (1 << i)) &&
-                !(gObjectives->unk14 & (1 << i))) {
-                row[1] = gObjectives->primaryTexts[i];
+        for (i = 0; i < gObjectives->objectiveCount; i++) {
+            if (gObjectives != NULL && (gObjectives->objectivesAdded & (1 << i)) && !(gObjectives->completed & (1 << i)) &&
+                !(gObjectives->objectivesFailed & (1 << i))) {
+                row[1] = gObjectives->objectiveTexts[i];
                 item->count = 2;
                 item->strings = row;
                 row += 2;
@@ -2814,10 +2807,10 @@ void MenuObjectivesBuild(void) {
     item->textIds = ids++;
     item->strings = &mObjectivesHeading;
     item++;
-    for (i = 0; i < gObjectives->primaryCount; i++) {
-        if (gObjectives != NULL && (gObjectives->unk18 & (1 << i)) && !(gObjectives->completed & (1 << i)) &&
-            !(gObjectives->unk14 & (1 << i))) {
-            mObjectiveRows[i][1] = gObjectives->primaryTexts[i];
+    for (i = 0; i < gObjectives->objectiveCount; i++) {
+        if (gObjectives != NULL && (gObjectives->objectivesAdded & (1 << i)) && !(gObjectives->completed & (1 << i)) &&
+            !(gObjectives->objectivesFailed & (1 << i))) {
+            mObjectiveRows[i][1] = gObjectives->objectiveTexts[i];
             item->count = 2;
             item->strings = mObjectiveRows[i];
             item->textIds = ids;
@@ -2826,9 +2819,9 @@ void MenuObjectivesBuild(void) {
         }
     }
     done = 0;
-    for (i = 0; i < gObjectives->primaryCount; i++) {
-        if (gObjectives != NULL && (gObjectives->unk18 & (1 << i)) && (gObjectives->completed & (1 << i)) &&
-            !(gObjectives->unk14 & (1 << i))) {
+    for (i = 0; i < gObjectives->objectiveCount; i++) {
+        if (gObjectives != NULL && (gObjectives->objectivesAdded & (1 << i)) && (gObjectives->completed & (1 << i)) &&
+            !(gObjectives->objectivesFailed & (1 << i))) {
             if (done == 0) {
                 item->count = 1;
                 item->textIds = ids++;
@@ -2836,7 +2829,7 @@ void MenuObjectivesBuild(void) {
                 item++;
             }
             done++;
-            mObjectiveRows[i][1] = gObjectives->primaryTexts[i];
+            mObjectiveRows[i][1] = gObjectives->objectiveTexts[i];
             item->count = 2;
             item->strings = mObjectiveRows[i];
             item->textIds = ids;
@@ -2845,8 +2838,8 @@ void MenuObjectivesBuild(void) {
         }
     }
     done = 0;
-    for (i = 0; i < gObjectives->primaryCount; i++) {
-        if (gObjectives != NULL && (gObjectives->unk18 & (1 << i)) && (gObjectives->unk14 & (1 << i))) {
+    for (i = 0; i < gObjectives->objectiveCount; i++) {
+        if (gObjectives != NULL && (gObjectives->objectivesAdded & (1 << i)) && (gObjectives->objectivesFailed & (1 << i))) {
             if (done == 0) {
                 item->count = 1;
                 item->textIds = ids++;
@@ -2854,7 +2847,7 @@ void MenuObjectivesBuild(void) {
                 item++;
             }
             done++;
-            mObjectiveRows[i][1] = gObjectives->primaryTexts[i];
+            mObjectiveRows[i][1] = gObjectives->objectiveTexts[i];
             item->count = 2;
             item->strings = mObjectiveRows[i];
             item->textIds = ids;
@@ -2875,9 +2868,9 @@ void MenuParametersBuild(void) {
     item->textIds = ids++;
     item->strings = &mParametersHeading;
     item++;
-    for (i = 0; i < gObjectives->count; i++) {
-        if (gObjectives != NULL && (gObjectives->unk24 & (1 << i)) && !(gObjectives->unk20 & (1 << i))) {
-            mObjectiveRows[i][1] = gObjectives->texts[i];
+    for (i = 0; i < gObjectives->parameterCount; i++) {
+        if (gObjectives != NULL && (gObjectives->parametersAdded & (1 << i)) && !(gObjectives->parametersFailed & (1 << i))) {
+            mObjectiveRows[i][1] = gObjectives->parameterTexts[i];
             item->count = 2;
             item->strings = mObjectiveRows[i];
             item->textIds = ids;
@@ -2886,8 +2879,8 @@ void MenuParametersBuild(void) {
         }
     }
     done = 0;
-    for (i = 0; i < gObjectives->count; i++) {
-        if (gObjectives != NULL && (gObjectives->unk24 & (1 << i)) && (gObjectives->unk20 & (1 << i))) {
+    for (i = 0; i < gObjectives->parameterCount; i++) {
+        if (gObjectives != NULL && (gObjectives->parametersAdded & (1 << i)) && (gObjectives->parametersFailed & (1 << i))) {
             if (done == 0) {
                 item->count = 1;
                 item->textIds = ids++;
@@ -2895,7 +2888,7 @@ void MenuParametersBuild(void) {
                 item++;
             }
             done++;
-            mObjectiveRows[i][1] = gObjectives->texts[i];
+            mObjectiveRows[i][1] = gObjectives->parameterTexts[i];
             item->count = 2;
             item->strings = mObjectiveRows[i];
             item->textIds = ids;
@@ -2912,7 +2905,7 @@ void MenuParametersBuild(void) {
     mItemCounts[MENU_PARAMETERS] = item - mListItems;
 }
 
-/* Briefing menu: the three name lines and the current page. */
+/* Briefing menu: the three heading lines and the current page. */
 void MenuBriefingBuild(void) {
     MenuItem *items = mListItems;
     u16 *ids;
@@ -2925,7 +2918,7 @@ void MenuBriefingBuild(void) {
         i = 0;
         one = 1;
         ids = mTextIds.item;
-        names = gBriefings->names;
+        names = gBriefings->heading;
         mHighlightSize = 0;
         mHighlightPos = 0;
         mHighlightSizeDelta = 0;
@@ -2936,7 +2929,7 @@ void MenuBriefingBuild(void) {
             items[i].count = one;
         }
         items[3].count = 1;
-        items[3].strings = &gBriefings->texts[mCursor];
+        items[3].strings = &gBriefings->pages[mCursor];
         items[3].textIds = &mTextIds.item[3];
         mItemCounts[MENU_BRIEFING] = 4;
     }

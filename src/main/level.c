@@ -13,9 +13,6 @@
 #include "camera.h"
 #include "gamecam.h"
 
-/* LevelMissionFailed xa argument */
-#define LEVEL_XA_NONE -1    /* no voice-over */
-#define LEVEL_XA_DEFAULT -2 /* the generic mission-failed voice-over */
 #define XA_MISSION_FAILED 0x16C
 
 /* .sdata */
@@ -51,23 +48,7 @@ GameObjectModelInfo *gameObjectsModelInfo;
 s32 mLastTickAddedObjectives;
 u32 mNextTickAllowMsgIncompleteObjectives;
 u32 mNextTickAllowMsgMissionFailed;
-typedef struct LevelLoadHeader {
-    /* 0x00 */ u8 unk00[0x30];
-    /* 0x30 */ u8 *base;
-    /* 0x34 */ u8 unk34[0x34];
-    /* 0x68 */ s32 menuHogOffset;
-} LevelLoadHeader;
 LevelLoadHeader *levelLoadHeader; /* common, $gp */
-#define LEVEL_ZOOM_POINTS 4
-
-/* Level data header (gLevData; terrain.c, player.c and gamecam.c read other fields of it). */
-typedef struct LevelData {
-    /* 0x00 */ u8 fogOn;
-    /* 0x01 */ u8 pad01[3];
-    /* 0x04 */ u8 fogColor[4];
-    /* 0x08 */ u8 flashlightColor[4];
-    /* 0x0C */ s32 zoomPoints[LEVEL_ZOOM_POINTS][4]; /* x, y, z, sector */
-} LevelData;
 extern LevelData *gLevData;
 extern s32 gExeTick;
 
@@ -327,24 +308,24 @@ void LevelGameOver(s32 how) {
     }
 }
 
-void LevelMissionFailed(s16 reason, s32 xa, u8 secondary) {
+void LevelMissionFailed(s16 reason, s32 xa, u8 isObjective) {
     char buf[32];
 
     if (gObjPlayer->healthInfo->health <= 0) {
         return;
     }
-    if (!secondary) {
+    if (!isObjective) {
         if (gObjectives != NULL) {
-            if (gObjectives->unk20 & (1 << reason)) {
+            if (gObjectives->parametersFailed & (1 << reason)) {
                 return;
             }
-            gObjectives->unk20 |= 1 << reason;
+            gObjectives->parametersFailed |= 1 << reason;
         }
     } else if (gObjectives != NULL) {
-        if (gObjectives->unk14 & (1 << reason)) {
+        if (gObjectives->objectivesFailed & (1 << reason)) {
             return;
         }
-        gObjectives->unk14 |= 1 << reason;
+        gObjectives->objectivesFailed |= 1 << reason;
     }
     if (!gMissionFailed) {
         gMissionFailed = 1;
@@ -362,7 +343,7 @@ void LevelMissionFailed(s16 reason, s32 xa, u8 secondary) {
     } else if (xa != LEVEL_XA_NONE) {
         SysPlayXA(xa, 0, 1);
     }
-    StringObjectiveMsg(buf, reason, secondary, 0);
+    StringObjectiveMsg(buf, reason, isObjective, 0);
     if ((u32)gExeTick > mNextTickAllowMsgMissionFailed) {
         mNextTickAllowMsgMissionFailed = gExeTick + LevelMissionCtrMsg(buf, 0) + 16;
         SetNextTickAllowMsgLongText(mNextTickAllowMsgMissionFailed);
@@ -377,7 +358,7 @@ void LevelObjectiveComplete(s16 objective) {
     if (gObjPlayer->healthInfo->health > 0) {
         if (gObjectives != NULL) {
             bit = 1 << objective;
-            if (!(gObjectives->unk18 & bit)) {
+            if (!(gObjectives->objectivesAdded & bit)) {
                 LevelObjectiveAdd(objective, -1);
             }
             gObjectives->completed |= bit;
@@ -431,10 +412,10 @@ void LevelObjectiveAdd(s32 objective, s32 quipFrom) {
 
     if (gObjectives != NULL) {
         bit = 1 << objective;
-        added = gObjectives->unk18;
+        added = gObjectives->objectivesAdded;
         if (!(added & bit)) {
-            gObjectives->unk18 = added | bit;
-            gObjectives->unk1C |= bit;
+            gObjectives->objectivesAdded = added | bit;
+            gObjectives->objectivesOnMap |= bit;
             if (mLastTickAddedObjectives != gExeTick) {
                 gAddingObjectiveViaQuip = 0;
                 if ((s16)quipFrom != -1) {
@@ -474,10 +455,10 @@ s16 LevelObjectiveID2DisplayedObjectiveID(s16 objective) {
     int i;
     s32 count;
 
-    count = gObjectives->primaryCount;
+    count = gObjectives->objectiveCount;
     shown = 0;
     for (i = 0; i < count; i++) {
-        if (gObjectives != NULL && (gObjectives->unk18 & (1 << i))) {
+        if (gObjectives != NULL && (gObjectives->objectivesAdded & (1 << i))) {
             if (i == objective) {
                 break;
             }
@@ -492,10 +473,10 @@ s16 LevelParameterID2DisplayedParameterID(s16 param) {
     int i;
     s32 count;
 
-    count = gObjectives->count;
+    count = gObjectives->parameterCount;
     shown = 0;
     for (i = 0; i < count; i++) {
-        if (gObjectives != NULL && (gObjectives->unk24 & (1 << i))) {
+        if (gObjectives != NULL && (gObjectives->parametersAdded & (1 << i))) {
             if (i == param) {
                 break;
             }

@@ -199,13 +199,6 @@ typedef struct SVec3 {
     s16 vx, vy, vz;
 } SVec3;
 
-/* Mission briefing shown while the level loads (init.ovl reads it through gBriefings). */
-typedef struct Briefing {
-    /* 0x00 */ char *lines[3];
-    /* 0x0C */ s32 count;
-    /* 0x10 */ char **objectives;
-} Briefing;
-
 static char *mPreSwitchBriefingText[2] = {
     "INCOMING FROM LIAN:\n\nGabe, they've found me, and I'm under heavy fire.  These woods are "
     "swarming with troops.  But I can't take off until you disable the base's radar tracking "
@@ -318,7 +311,7 @@ VECTOR chopperPos; /* common: psylink lays it out after the .bss */
 /* main.exe */
 extern s32 gExeTick;
 extern VECTOR gExploDir;
-extern void *gBriefings;
+
 extern LOSBlocker *losBlocker;
 
 int rand(void);
@@ -1400,7 +1393,7 @@ static void ChopperDestroyedCallback(s16 id) {
             SysExeTickQueueTimer((void (*)(s32))ChopperActivateAfterRadio, 0x1CC, 0);
             mActivationPending = 1;
             if (gObjectives != NULL) {
-                if (!(gObjectives->unk18 & (1 << OBJ_DISABLE_RADAR))) {
+                if (!(gObjectives->objectivesAdded & (1 << OBJ_DISABLE_RADAR))) {
                     LevelObjectiveAdd(OBJ_DISABLE_RADAR, -1);
                 }
                 gObjectives->completed |= 1 << OBJ_DISABLE_RADAR;
@@ -1484,7 +1477,7 @@ void iChopperLevelInit(void) {
     ParticleInitBreath();
     gBriefings = &chopperPreSwitchBriefings;
     SaveObjectivesNTimersReinit(&mObjectives, NULL);
-    if (gObjectives->unk18 == 0) {
+    if (gObjectives->objectivesAdded == 0) {
         LevelObjectiveAdd(OBJ_DISABLE_RADAR, -1);
     }
     if (gObjectives != NULL && (gObjectives->completed & (1 << OBJ_DISABLE_RADAR))) {
@@ -1575,7 +1568,7 @@ void CHOPPERObjDispatch(SysMsg *msg) {
             mChopper->flags0 |= GOBJ_FLAG0_DEAD;
             mChopper->state = CHOPPER_DESTROYED;
             if (gObjectives != NULL) {
-                if (!(gObjectives->unk18 & (1 << OBJ_SHOOT_DOWN_CHOPPER))) {
+                if (!(gObjectives->objectivesAdded & (1 << OBJ_SHOOT_DOWN_CHOPPER))) {
                     LevelObjectiveAdd(OBJ_SHOOT_DOWN_CHOPPER, -1);
                 }
                 gObjectives->completed |= 1 << OBJ_SHOOT_DOWN_CHOPPER;

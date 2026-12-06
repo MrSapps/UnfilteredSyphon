@@ -41,13 +41,6 @@ static const char mEmptyString[] = "";
 
 #define LEVEL_INIT_RESTART 3 /* init mode: restarting the level, no intro movie */
 
-/* Mission briefing shown while the level loads (init.ovl reads it through gBriefings). */
-typedef struct Briefing {
-    /* 0x00 */ char *lines[3];
-    /* 0x0C */ s32 count;
-    /* 0x10 */ char **objectives;
-} Briefing;
-
 static char *mBriefingText[2] = {
     "INCOMING FROM BENTON:\n\nYou're lucky to be alive. Ten square blocks of downtown D.C. "
     "just sank 20 feet into the ground.  It looks like Rhoemer had the entire subway wired to "
@@ -267,10 +260,10 @@ static void Subway2SpecialObjectCallback(s16 id) {
         LevelObjectiveAdd(OBJ_FIND_EXPLOSIVES, id);
         LevelObjectiveAdd(OBJ_BLOW_PASSAGE, -1);
         if (gObjectives != NULL) {
-            count = gObjectives->count;
+            count = gObjectives->parameterCount;
             for (i = 0; i < count; i++) {
                 if (gObjectives != NULL) {
-                    gObjectives->unk24 |= 1 << i;
+                    gObjectives->parametersAdded |= 1 << i;
                 }
             }
         }
@@ -313,7 +306,7 @@ void iSubway2Init(s32 mode) {
     mHazmatActive = 0;
     InterfaceViralRadarInit();
     SaveObjectivesNTimersReinit(&mObjectives, NULL);
-    if (gObjectives->unk18 == 0) {
+    if (gObjectives->objectivesAdded == 0) {
         LevelObjectiveAdd(OBJ_ELIMINATE_RHOEMER, -1);
     }
     if (mode == LEVEL_INIT_RESTART) {
@@ -322,7 +315,7 @@ void iSubway2Init(s32 mode) {
         gSysMovieDoneCallback = Subway2StartAmbience;
     }
     gUsingSndBigFire = 1;
-    mObjectives.primaryTexts[OBJ_ELIMINATE_RHOEMER] = (char *)gEliminateRhoemerMsg;
+    mObjectives.objectiveTexts[OBJ_ELIMINATE_RHOEMER] = (char *)gEliminateRhoemerMsg;
     SysStopSong(0, SONG_TRAIN);
 
     DamageSetDamagedCallback(Subway2DamagedCallback);

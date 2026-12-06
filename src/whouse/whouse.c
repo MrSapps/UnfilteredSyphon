@@ -26,14 +26,11 @@ enum {
     OBJ_FIND_WAREHOUSE,
     OBJ_FIND_ELEVATOR /* inwhouse */
 };
-#define OBJ_BIT(n) (1 << (n))
 
 /* Mission parameters */
 #define WHOUSE_PARAM_ERIKSON 0   /* do not kill Erikson */
 #define INWHOUSE_PARAM_ESCAPE 0  /* out before the building collapses */
 
-/* LevelMissionFailed(): what failed */
-#define FAILED_PARAM 0
 
 /* XA speech */
 #define XA_ERIKSON_HIT 0xA1
@@ -53,13 +50,6 @@ enum {
 #define DMGFX_FIRE 20
 #define DAMAGE_KIND_FIRE 0x11
 #define INWHOUSE_SECONDS 900
-
-/* Mission briefing shown while the level loads (init.ovl reads it through gBriefings). */
-typedef struct Briefing {
-    /* 0x00 */ char *lines[3];
-    /* 0x0C */ s32 count;
-    /* 0x10 */ char **text;
-} Briefing;
 
 /* VRAM position of a texture animation frame */
 typedef struct VramXY {
@@ -154,7 +144,7 @@ void InwhouseTimerEndCallback(void) {
     ParticleFireWaveDeath();
     DamageKillAllPeople(gPlayerOffset, DAMAGE_KIND_FIRE);
     if (!gMissionFailed) {
-        LevelMissionFailed(INWHOUSE_PARAM_ESCAPE, -1, FAILED_PARAM);
+        LevelMissionFailed(INWHOUSE_PARAM_ESCAPE, LEVEL_XA_NONE, FAILED_PARAM);
     }
 }
 
@@ -174,10 +164,10 @@ void iInwhouseInit(s32 mode) {
     SaveObjectivesNTimersReinit(&mInwhouseObjectives, NULL);
     LevelObjectiveAdd(OBJ_FIND_ELEVATOR, -1);
     if (gObjectives != NULL) {
-        count = gObjectives->count;
+        count = gObjectives->parameterCount;
         for (i = 0; i < count; i++) {
             if (gObjectives != NULL) {
-                gObjectives->unk24 |= 1 << i;
+                gObjectives->parametersAdded |= 1 << i;
             }
         }
     }
@@ -210,7 +200,7 @@ static void WhouseDestroyedCallback(s16 id, s16 by) {
             SysStopXA();
         }
         if (gObjectives != NULL) {
-            gObjectives->unk14 |= OBJ_BIT(OBJ_INTERROGATE_ERIKSON);
+            gObjectives->objectivesFailed |= OBJ_BIT(OBJ_INTERROGATE_ERIKSON);
         }
         LevelMissionFailed(WHOUSE_PARAM_ERIKSON, XA_ERIKSON_KILLED, FAILED_PARAM);
     }
@@ -335,18 +325,18 @@ void iWhouseInit(void) {
     mEriksonHitReported = 0;
     gLevelAlerted = 1;
     npcSetLevelAlert();
-    mWhouseObjectives.primaryTexts[OBJ_TAG_CACHES] = mCachesObjectiveText;
+    mWhouseObjectives.objectiveTexts[OBJ_TAG_CACHES] = mCachesObjectiveText;
     SaveObjectivesNTimersReinit(&mWhouseObjectives, NULL);
-    if (gObjectives->unk18 == 0) {
+    if (gObjectives->objectivesAdded == 0) {
         LevelObjectiveAdd(OBJ_INTERROGATE_ERIKSON, -1);
         LevelObjectiveAdd(OBJ_FENCES_OFF, -1);
         LevelObjectiveAdd(OBJ_TAG_CACHES, -1);
         LevelObjectiveAdd(OBJ_FIND_WAREHOUSE, -1);
         if (gObjectives != NULL) {
-            count = gObjectives->count;
+            count = gObjectives->parameterCount;
             for (bit = 0; bit < count; bit++) {
                 if (gObjectives != NULL) {
-                    gObjectives->unk24 |= 1 << bit;
+                    gObjectives->parametersAdded |= 1 << bit;
                 }
             }
         }

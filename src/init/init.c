@@ -104,38 +104,16 @@ typedef struct CASAction {
     /* 0x1C */ void (*events)(); /* event list (playcas.c iCallback* tables) */
 } CASAction; /* size 0x20 */
 
-/* Level data loaded from \<LEVEL>\<LEVEL>.DAT */
-typedef struct LevelData {
-    /* 0x00 */ u8 unk00;
-    /* 0x01 */ u8 fogColor;
-    /* 0x02 */ s16 fogDist;
-    /* 0x04 */ u8 unk04[7];
-    /* 0x0B */ u8 terrain;
-    /* 0x0C */ u8 unk0C[0x42];
-    /* 0x4E */ s16 collideX;
-    /* 0x50 */ s16 collideZ;
-    /* 0x52 */ u8 unk52[0x2A];
-    /* 0x7C */ s32 gabeSector;
-} LevelData;
-
 void InterfaceAnimate(void);
 void EGSDisplaySort(s32 arg0, s32 arg1);
 void TextSetStringIntensity(u16 str, s32 r, s32 g, s32 b);
 
 /* main.exe */
 extern u8 initOvlSize[]; /* linker constant: size of init.ovl */
-/* Mission briefing shown while the level loads. */
-typedef struct Briefing {
-    /* 0x00 */ char *lines[3];
-    /* 0x0C */ s32 count;
-    /* 0x10 */ char **objectives;
-} Briefing;
-
 typedef struct EGSSprite {
     u8 unk00[0x2C];
 } EGSSprite;
 
-extern Briefing *gBriefings;
 extern EGSSprite *gInitHeap;
 u8 LevelGameObjectIsInvisibleClass(s16 id);
 u8 TextAddWindow(s32 x, s32 y, s32 w, s32 h);
@@ -274,18 +252,6 @@ typedef struct WorldBin {
     /* 0x28 */ s32 generatorActivation;
 } WorldBin;
 
-/* Header of \<LEVEL>\DLF.RFF (the level's data file); the fields are offsets from its start. */
-typedef struct LevelLoadHeader {
-    /* 0x00 */ s32 permHog;     /* permanent hog; everything from here on is freed on restart */
-    /* 0x04 */ s32 hanHog;      /* level animations hog ... */
-    /* 0x08 */ s32 hanHogEnd;   /* ... and its end (equal: none) */
-    /* 0x0C */ s32 worldOffset; /* <LEVEL>.BIN */
-    /* 0x10 */ s32 levData;     /* <LEVEL>.DAT */
-    /* 0x14 */ u8 unk14[0x18];
-    /* 0x2C */ s32 headerCopy;  /* where the header is kept once loaded */
-    /* 0x30 */ s32 base;        /* set when loaded: address of the file */
-} LevelLoadHeader;
-
 /* GameObjectModelInfo as relocated at load time. */
 typedef struct InitModelRelocs {
     /* 0x00 */ s32 unk00;
@@ -395,7 +361,7 @@ static void LevelLoadDataAndOverlay(void) {
     name = gLevelNames[gSysInfo.level];
     sprintf(path, "\\%s\\%s.DAT;1", name, name);
     gLevData = &levdata;
-    SysLoadData(path, &gLevData, 0x800);
+    SysLoadData(path, &gLevData, sizeof(LevelData));
     sprintf(ovl, "%s.OVL", mLevelOverlayNames[gSysInfo.level]);
     SysLoadOverlay(ovl, _levspec_org, 1);
     EGSDisplaySetCollideXZ(gLevData->collideX, gLevData->collideZ);
@@ -648,21 +614,21 @@ static void LevelShowBriefing(void) {
     gSpareTextWindow = TextAddWindow(-150, -100, 300, 200);
     TextSetWindowColor(gSpareTextWindow, 0x50, 0x82, 0xF0);
     for (i = 0; i < 3; i++) {
-        TextAddString(gSpareTextWindow, gBriefings->lines[i], -1, NULL);
+        TextAddString(gSpareTextWindow, gBriefings->heading[i], -1, NULL);
     }
     if (gInitHeap != NULL) {
-        count = gBriefings->count;
+        count = gBriefings->pageCount;
         len = 0;
         if (count >= 3) {
             count = 2;
         }
         for (i = 0; i < count; i++) {
-            len += strlen(gBriefings->objectives[i]);
+            len += strlen(gBriefings->pages[i]);
         }
         sprites = gInitHeap;
         TextSpriteInitialize(sprites, len);
         for (i = 0; i < count; i++) {
-            sprites += TextStringLength(TextAddString(gSpareTextWindow, gBriefings->objectives[i], -1, sprites), 0);
+            sprites += TextStringLength(TextAddString(gSpareTextWindow, gBriefings->pages[i], -1, sprites), 0);
         }
         gInitHeap = sprites;
     }
@@ -820,14 +786,14 @@ void ENTEROverlay(SysMsg *msg) {
         }
         file = (LevelLoadHeader *)hog->data;
         levelLoadHeader = (LevelLoadHeader *)((u8 *)file + file->headerCopy);
-        EGSMiscMemcpy(levelLoadHeader, file, 0x2E);
-        levelLoadHeader->base = (s32)file;
-        EGSMiscMemcpy(&levdata, (u8 *)file + file->levData, 0x200);
+        EGSMiscMemcpy(levelLoadHeader, file, sizeof(LevelLoadHeader) / 4);
+        levelLoadHeader->base = (u8 *)file;
+        EGSMiscMemcpy(&levdata, (u8 *)file + file->levData, sizeof(LevelData) / 4);
         gLevData = &levdata;
         EGSDisplaySetCollideXZ(levdata.collideX, levdata.collideZ);
         permHogFile.data = (u8 *)file + file->permHog;
         gPermHogFile = (s32)&permHogFile;
-        if (file->hanHog != file->hanHogEnd) {
+        if (file->hanHog != file->cacheOffset) {
             hanLvlHogFile.data = (u8 *)file + file->hanHog;
             gHanLvlHogFile = &hanLvlHogFile;
             LoadPlayerAnimations(0);
@@ -835,7 +801,7 @@ void ENTEROverlay(SysMsg *msg) {
         gLevelRestartHeap = (void *)(levelLoadHeader->base + levelLoadHeader->permHog);
         EGSMemFree(gLevelRestartHeap);
     }
-    EGSDisplaySetTerrainFog(gLevData->fogDist != 0 ? gLevData->fogDist : 0x7FF, gLevData->fogColor);
+    EGSDisplaySetTerrainFog(gLevData->terrainFogStart != 0 ? gLevData->terrainFogStart : 0x7FF, gLevData->terrainFogShift);
     if (mode != ENTER_FRONT_END) {
         if (mode == ENTER_RESTART) {
             ClearHeapBelow(gLevelRestartHeap);
@@ -856,7 +822,7 @@ void ENTEROverlay(SysMsg *msg) {
         if (mode == ENTER_RESTART) {
             FixupTerrain();
         }
-        gGabeSector = gLevData->gabeSector;
+        gGabeSector = gLevData->sectors.gabeSector;
         CobjInit(0);
         gExeTick = 0;
         SysExeTickQueueInit();

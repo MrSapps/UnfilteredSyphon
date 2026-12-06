@@ -142,13 +142,6 @@ typedef struct CaveRuntime {
 #define FALLING_STATE(rt) ((rt)->flags1 & 7)
 #define FALLING_SET_STATE(rt, s) ((rt)->flags1 = ((rt)->flags1 & 0xF8) | (s))
 
-/* Mission briefing shown while the level loads (init.ovl reads it through gBriefings). */
-typedef struct Briefing {
-    /* 0x00 */ char *lines[3];
-    /* 0x0C */ s32 count;
-    /* 0x10 */ char **objectives;
-} Briefing;
-
 static char *caveBriefingText[2] = {
     "INCOMING FROM LIAN:\n\nGabe, you're almost there.  According to Aramov, there's a series of mining "
     "tunnels you'll have to find your way through to reach the silo.\n",
@@ -386,7 +379,7 @@ void iCaveInit(void) {
     powerRerouted = 0;
     lockedHintPlayed = 0;
     SaveObjectivesNTimersReinit(&caveObjectives, NULL);
-    if (gObjectives->unk18 == 0) {
+    if (gObjectives->objectivesAdded == 0) {
         LevelObjectiveAdd(OBJ_FIND_SILO, -1);
     }
     UseSetComputerCallback(CaveComputerCallback);
@@ -434,7 +427,7 @@ void iCave2Init(void) {
 
 static void SiloCountdownExpired(void) {
     if (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_ACCESS_COMPUTER))) {
-        LevelMissionFailed(PARAM_COMPUTER_IN_TIME, XA_COMPUTER_TOO_LATE, 0);
+        LevelMissionFailed(PARAM_COMPUTER_IN_TIME, XA_COMPUTER_TOO_LATE, FAILED_PARAM);
     }
 }
 
@@ -538,7 +531,7 @@ static void SiloMissileLaunch(void) {
         }
         missileLaunched = 1;
         if (gObjectives == NULL || !(gObjectives->completed & (1 << OBJ_RETRIEVE_CODES))) {
-            LevelMissionFailed(PARAM_CODES_BEFORE_LAUNCH, XA_LAUNCHED_WITHOUT_CODES, 0);
+            LevelMissionFailed(PARAM_CODES_BEFORE_LAUNCH, XA_LAUNCHED_WITHOUT_CODES, FAILED_PARAM);
         } else if (!burned) {
             InterfaceStartCountdown(COMPUTER_COUNTDOWN, 0, SiloCountdownExpired);
         }
@@ -595,7 +588,7 @@ static void SiloDestroyedCallback(s16 id) {
     }
     if (id != GOBJ_ID_666 && gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == CAVE_TYPE_MISSILE) {
         gDeviceDetonated = 1;
-        LevelMissionFailed(PARAM_DONT_SHOOT_MISSILE, -1, 0);
+        LevelMissionFailed(PARAM_DONT_SHOOT_MISSILE, LEVEL_XA_NONE, FAILED_PARAM);
         ParticleFireWaveDeath();
         ObjectBigExplosionFX(id, &pos, 0x1000, 5, 10);
         health = ((CaveRuntime *)gObjPlayer)->healthInfo;
@@ -722,15 +715,15 @@ void iSiloInit(void) {
     commandDoorId = -1;
     bossDeathCamId = -1;
     SaveObjectivesNTimersReinit(&siloObjectives, &timer);
-    if (gObjectives->unk18 == 0) {
+    if (gObjectives->objectivesAdded == 0) {
         LevelObjectiveAdd(OBJ_RETRIEVE_CODES, -1);
         LevelObjectiveAdd(OBJ_ACCESS_COMPUTER, -1);
         if (gObjectives != NULL) {
-            gObjectives->unk24 |= (1 << PARAM_DONT_SHOOT_MISSILE) | (1 << PARAM_CODES_BEFORE_LAUNCH) |
+            gObjectives->parametersAdded |= (1 << PARAM_DONT_SHOOT_MISSILE) | (1 << PARAM_CODES_BEFORE_LAUNCH) |
                                   (1 << PARAM_COMPUTER_IN_TIME);
         }
     }
-    siloObjectives.primaryTexts[4] = (char *)gEliminateRhoemerMsg;
+    siloObjectives.objectiveTexts[4] = (char *)gEliminateRhoemerMsg;
     silo = NULL;
     DamageSetDamagedCallback(SiloDamagedCallback);
     DamageSetDestroyedCallback(SiloDestroyedCallback);

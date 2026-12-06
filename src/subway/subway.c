@@ -42,8 +42,6 @@ static const char mEmptyString[] = "";
 
 /* SubwayAnim.flags8 */
 #define ANIM_FLAG_HIDDEN 0x08
-/* LevelObjectives.unk1C */
-#define OBJECTIVES_QUIET 0x10 /* don't announce added objectives */
 
 /* Objectives */
 #define OBJ_KRAVITCH_COMM_ARRAY 0
@@ -186,11 +184,6 @@ typedef struct SubwayFrame {
     /* 0x14 */ VECTOR pos; /* y grows downwards */
 } SubwayFrame;
 
-typedef struct SubwayLevData {
-    /* 0x00 */ u8 unk00;
-    /* 0x01 */ u8 fogArg;
-    /* 0x02 */ s16 fogDist;
-} SubwayLevData;
 
 typedef struct SubwayModel {
     /* 0x00 */ u8 unk00[0x14];
@@ -241,13 +234,6 @@ typedef struct SubwayDisplay {
     /* 0x00 */ u8 unk00[0x8C];
     /* 0x8C */ EGSListNode *objects;
 } SubwayDisplay;
-
-/* Mission briefing shown while the level loads (init.ovl reads it through gBriefings). */
-typedef struct Briefing {
-    /* 0x00 */ char *lines[3];
-    /* 0x0C */ s32 count;
-    /* 0x10 */ char **objectives;
-} Briefing;
 
 static char *mSubwayBriefingText[2] = {
     "AGENCY DIRECTIVE:\n\nOur FBI informant has pinpointed the terrorist viral attack in the DC "
@@ -330,7 +316,7 @@ static TrainState mTrains;
 /* gExeTick is used unsigned here (system.h declares it s32) */
 #define gExeTickU ((u32)gExeTick)
 extern u8 gEliminateRhoemerMsg[];
-extern SubwayLevData *gLevData;
+extern LevelData *gLevData;
 extern u8 gObjPathScaleVector[];
 
 void EGSDisplayStartTextureAnimation(SubwayTexAnim *anim);
@@ -826,7 +812,7 @@ static s32 SubwayQuipObjectCallback(s16 id) {
             SysExeTickQueueTimer(SubwayCommArrayPoll, 5, (s32)mCommArray);
             ret = 1;
         } else if (XA_SUBWAY_OBJECTIVES_QUIP - xaLevelStartIndex[gSysInfo.level] == n && gObjectives != NULL) {
-            gObjectives->unk1C |= OBJECTIVES_QUIET;
+            gObjectives->objectivesOnMap |= OBJ_BIT(OBJ_ELIMINATE_RHOEMER);
         }
     }
     return ret;
@@ -842,7 +828,7 @@ static void SubwaySpecialObjectCallback(s16 id) {
         type = GOBJ_TYPE(ref);
         if (type == GOBJ_TYPE_BOMB) {
             objective = SubwayBombObjective(ref);
-            if (gObjectives != NULL && (gObjectives->unk18 & (1 << objective))) {
+            if (gObjectives != NULL && (gObjectives->objectivesAdded & (1 << objective))) {
                 return;
             }
         } else if (mSubwayFlags.powerOff) {
@@ -865,14 +851,14 @@ static void SubwaySpecialObjectCallback(s16 id) {
 static void SubwaySpecialAmbientCallback(s16 id, s32 type) {
     if (gameObjectsInfo[id].pathStart == FOG_OUTSIDE) {
         mSubwayFlags.inTunnel = 0;
-        EGSDisplaySetTerrainFog(gLevData->fogDist, gLevData->fogArg);
+        EGSDisplaySetTerrainFog(gLevData->terrainFogStart, gLevData->terrainFogShift);
         GameCameraSetScrimOnFlag(1);
         GameCameraSetScrimScrollRate(0);
         SubwayStartTexAnims();
         TrainsDisable();
     } else {
         mSubwayFlags.inTunnel = 1;
-        EGSDisplaySetTerrainFog(TUNNEL_FOG_DIST, gLevData->fogArg);
+        EGSDisplaySetTerrainFog(TUNNEL_FOG_DIST, gLevData->terrainFogShift);
         GameCameraSetScrimOnFlag(0);
         GameCameraSetScrimScrollRate(1);
         SubwayStopTexAnims();
@@ -963,31 +949,31 @@ void iSubwayInit(void) {
     TrainSystemInit(0x1680, 0x1680, 0x78, 0xD, 6);
     SaveObjectivesNTimersReinit(&mSubwayObjectives, NULL);
     i = 0;
-    if (gObjectives->unk18 == 0) {
+    if (gObjectives->objectivesAdded == 0) {
         LevelObjectiveAdd(OBJ_KRAVITCH_COMM_ARRAY, -1);
         LevelObjectiveAdd(OBJ_ELIMINATE_RHOEMER, -1);
         if (gObjectives != NULL) {
             s32 j;
-            count = gObjectives->count;
+            count = gObjectives->parameterCount;
             for (j = i; j < count; j++) {
                 if (gObjectives != NULL) {
-                    gObjectives->unk24 |= 1 << j;
+                    gObjectives->parametersAdded |= 1 << j;
                 }
             }
             if (gObjectives != NULL) {
-                gObjectives->unk1C &= ~OBJECTIVES_QUIET;
+                gObjectives->objectivesOnMap &= ~OBJ_BIT(OBJ_ELIMINATE_RHOEMER);
             }
         }
         SysExeTickQueueTimer(GameCamCheckScriptCamDoneCallback, 0x14, (s32)LevelAddingObjectiveInstruction);
     }
-    mSubwayObjectives.primaryTexts[OBJ_ELIMINATE_RHOEMER] = (char *)gEliminateRhoemerMsg;
+    mSubwayObjectives.objectiveTexts[OBJ_ELIMINATE_RHOEMER] = (char *)gEliminateRhoemerMsg;
     SysStopSong(0, SONG_TRAIN);
     DamageSetDamagedCallback(SubwayDamagedCallback);
     DamageSetDestroyedCallback((void (*)(s16, s16))SubwayDestroyedCallback);
     LevelSetEOLCallback(SubwayEOLCallback);
     /* (the flags copy keeps cc1 from merging the two bit tests) */
     LevelSetObjectiveInstructionsCallback(
-        gObjectives == NULL || (!((flags = gObjectives->unk18) & 2) && !(gObjectives->unk18 & 8)) ? SubwayObjectiveInstructionsCallback
+        gObjectives == NULL || (!((flags = gObjectives->objectivesAdded) & 2) && !(gObjectives->objectivesAdded & 8)) ? SubwayObjectiveInstructionsCallback
                                                                                                     : NULL);
     NPCSetCopDeactivateCallback(NPCCopDeactivateWashingtonCallback);
     UseSetBombCallback(SubwayBombCallback);
@@ -1345,7 +1331,7 @@ static void Subway3ChaseUpdate(void) {
 static void Subway3DestroyedCallback(s16 id, s16 by) {
     if (!gMissionFailed && gLevelSpecificNpcID == id) {
         if (gObjectives != NULL) {
-            if (!(gObjectives->unk18 & (1 << OBJ_ELIMINATE_ARAMOV))) {
+            if (!(gObjectives->objectivesAdded & (1 << OBJ_ELIMINATE_ARAMOV))) {
                 LevelObjectiveAdd(OBJ_ELIMINATE_ARAMOV, -1);
             }
             gObjectives->completed |= 1 << OBJ_ELIMINATE_ARAMOV;
@@ -1356,7 +1342,7 @@ static void Subway3DestroyedCallback(s16 id, s16 by) {
 
 static void Subway3WeaponFiredCallback(s16 by, s16 weapon) {
     if (!gMissionFailed && (weapon == WEAPON_GRENADE || weapon == WEAPON_M79)) {
-        LevelMissionFailed(0, -2, 0);
+        LevelMissionFailed(0, LEVEL_XA_DEFAULT, FAILED_PARAM);
     }
 }
 
@@ -1392,7 +1378,7 @@ void iSubway3Init(s32 mode) {
     SaveObjectivesNTimersReinit(&mSubway3Objectives, NULL);
     LevelObjectiveAdd(OBJ_ELIMINATE_ARAMOV, -1);
     if (gObjectives != NULL) {
-        gObjectives->unk24 |= 1 << OBJ_ELIMINATE_ARAMOV;
+        gObjectives->parametersAdded |= 1 << OBJ_ELIMINATE_ARAMOV;
     }
     if (mode == LEVEL_INIT_RESTART) {
         Subway3MovieDoneCallback();

@@ -20,8 +20,6 @@ static const char mEmptyString[] = "";
 /* Objectives and mission parameters */
 #define OBJ_KILL_GIRDEUX 0
 #define PARAM_NO_GRENADES 0
-#define OBJ_BIT(n) (1 << (n))
-#define FAILED_PARAM 0
 
 /* XA speech */
 #define XA_PLAYER_KILLED 0x69
@@ -63,13 +61,6 @@ enum {
 
 /* The texture group the jet uses (gMultiTextures[]: the explosion frames) */
 #define TEX_GROUP_EXPLOSION 2
-
-/* Mission briefing shown while the level loads (init.ovl reads it through gBriefings). */
-typedef struct Briefing {
-    /* 0x00 */ char *lines[3];
-    /* 0x0C */ s32 count;
-    /* 0x10 */ char **text;
-} Briefing;
 
 /* SysSoundPlayRandXA table: plays a random track not yet used. */
 typedef struct XARandTable {
@@ -425,7 +416,7 @@ static void Park2DestroyedCallback(s16 id, s16 by, s32 arg2, s32 arg3) {
             SysSoundPlayRandXA(&mHansDeathXA);
             if (!gMissionFailed) {
                 if (gObjectives != NULL) {
-                    if (!(gObjectives->unk18 & OBJ_BIT(OBJ_KILL_GIRDEUX))) {
+                    if (!(gObjectives->objectivesAdded & OBJ_BIT(OBJ_KILL_GIRDEUX))) {
                         LevelObjectiveAdd(OBJ_KILL_GIRDEUX, -1);
                     }
                     gObjectives->completed |= OBJ_BIT(OBJ_KILL_GIRDEUX);
@@ -453,10 +444,10 @@ void iPark2Init(void) {
     SaveObjectivesNTimersReinit(&mPark2Objectives, NULL);
     LevelObjectiveAdd(OBJ_KILL_GIRDEUX, -1);
     if (gObjectives != NULL) {
-        count = gObjectives->count;
+        count = gObjectives->parameterCount;
         for (i = 0; i < count; i++) {
             if (gObjectives != NULL) {
-                gObjectives->unk24 |= 1 << i;
+                gObjectives->parametersAdded |= 1 << i;
             }
         }
     }

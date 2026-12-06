@@ -36,11 +36,7 @@ enum {
     PARAM_BOMB_TIMER,
     PARAM_COMM_ARRAY
 };
-#define OBJ_BIT(n) (1 << (n))
 
-/* LevelMissionFailed(): what failed */
-#define FAILED_PARAM 0
-#define FAILED_OBJECTIVE 1
 
 /* XA speech */
 #define XA_BOMBS_DETONATED 0x54
@@ -73,13 +69,6 @@ enum {
 #define NAME_MSG_MARCOS 0xB
 
 #define GOBJ_IS_TYPE(id, t) ((id) != GOBJ_ID_666 && gameObjectsModelInfo[gameObjectsInfo[id].modelIndex].type == (t))
-
-/* Mission briefing shown while the level loads (init.ovl reads it through gBriefings). */
-typedef struct Briefing {
-    /* 0x00 */ char *lines[3];
-    /* 0x0C */ s32 count;
-    /* 0x10 */ char **text;
-} Briefing;
 
 typedef struct FogScrimColor {
     u8 r, g, b, code; /* code 0x3A: POLY_G4 */
@@ -255,7 +244,7 @@ GameObjectRuntime *ObjectMatchToRefIDByCatID(s16 id, s32 cat);
 
 /* Written as separate tests so cc1 doesn't merge the bit checks into one mask. */
 #define OBJECTIVE_DONE(n) (gObjectives != NULL && (gObjectives->completed & OBJ_BIT(n)))
-#define PARAM_FAILED(n) (gObjectives != NULL ? (gObjectives->unk20 & OBJ_BIT(n)) : 0)
+#define PARAM_FAILED(n) (gObjectives != NULL ? (gObjectives->parametersFailed & OBJ_BIT(n)) : 0)
 
 /* ObjectBombDeath really takes three arguments (level.h has a fourth, unused one; $a3 is left unset here). */
 #define ObjectBombDeath3 ((void (*)(s32, s32, s32))ObjectBombDeath)
@@ -294,7 +283,7 @@ static void ParkCountdownEndCallback(void) {
     int id;
     GameObjectRuntime *rt;
 
-    if (gObjectives == NULL || !(gObjectives->unk20 & OBJ_BIT(PARAM_BOMBS_UNDAMAGED))) {
+    if (gObjectives == NULL || !(gObjectives->parametersFailed & OBJ_BIT(PARAM_BOMBS_UNDAMAGED))) {
         for (node = gCamera->display->anims; node != NULL; node = node->next) {
             id = ((DisplayAnim *)node->data)->id;
             if ((id & 0x2000) && (id &= 0x3FF) != GOBJ_ID_666) {
@@ -379,10 +368,10 @@ static void ParkDestroyedCallback(s16 id, s16 by) {
         }
     } else if (type == TYPE_COMM_ARRAY) {
         if (gObjectives == NULL || (!(gObjectives->completed & OBJ_BIT(OBJ_SECURE_COMM_ARRAY)) &&
-                                    !(gObjectives->unk20 & OBJ_BIT(PARAM_COMM_ARRAY)))) {
+                                    !(gObjectives->parametersFailed & OBJ_BIT(PARAM_COMM_ARRAY)))) {
             SysSoundQueueXA(-1, XA_COMM_ARRAY_DESTROYED);
             StringContactMeiXingMsg();
-            LevelMissionFailed(PARAM_COMM_ARRAY, -1, FAILED_PARAM);
+            LevelMissionFailed(PARAM_COMM_ARRAY, LEVEL_XA_NONE, FAILED_PARAM);
         }
     }
 }
@@ -426,7 +415,7 @@ static void ParkBombCallback(s16 id, s16 by) {
         }
     }
     defused = ++mBombsDefused;
-    if (gObjectives == NULL || !(gObjectives->unk20 & OBJ_BIT(PARAM_BOMB_TIMER))) {
+    if (gObjectives == NULL || !(gObjectives->parametersFailed & OBJ_BIT(PARAM_BOMB_TIMER))) {
         if (defused < mBombCount) {
             StringInteractObjectsRemaining(mBombsLeftFmt, mBombCount - defused);
             ParkUpdateBombsText();
@@ -447,7 +436,7 @@ static void ParkBombCallback(s16 id, s16 by) {
 
 /* Comm. array computer: secures it and reveals Marcos. */
 static s32 ParkComputerCallback(void) {
-    if (gObjectives == NULL || !(gObjectives->unk20 & OBJ_BIT(PARAM_COMM_ARRAY))) {
+    if (gObjectives == NULL || !(gObjectives->parametersFailed & OBJ_BIT(PARAM_COMM_ARRAY))) {
         LevelObjectiveAdd(OBJ_KILL_MARCOS, -1);
         gameObjectsInfo[gLevelSpecificNpcID].runtime->flags23 &= ~GOBJ_FLAG23_DISABLED;
         SysSoundQueueXA(-1, XA_COMM_ARRAY_SECURED);
@@ -470,7 +459,7 @@ static s32 ParkQuipCallback(s16 id) {
         xa -= 100;
     }
     if (XA_QUIP_COMM_ARRAY - xaLevelStartIndex[gSysInfo.level] == xa && gObjectives != NULL) {
-        gObjectives->unk1C |= OBJ_BIT(OBJ_SECURE_COMM_ARRAY);
+        gObjectives->objectivesOnMap |= OBJ_BIT(OBJ_SECURE_COMM_ARRAY);
     }
     return 1;
 }
@@ -486,8 +475,8 @@ static void ParkSpecialObjectCallback(s16 id) {
         if (type == TYPE_COMM_ARRAY) {
             LevelObjectiveAdd(OBJ_SECURE_COMM_ARRAY, id);
             if (gObjectives != NULL) {
-                gObjectives->unk24 |= OBJ_BIT(PARAM_COMM_ARRAY);
-                gObjectives->unk1C &= ~OBJ_BIT(OBJ_SECURE_COMM_ARRAY);
+                gObjectives->parametersAdded |= OBJ_BIT(PARAM_COMM_ARRAY);
+                gObjectives->objectivesOnMap &= ~OBJ_BIT(OBJ_SECURE_COMM_ARRAY);
             }
         }
     } else {
@@ -531,13 +520,13 @@ void iParkInit(s32 mode) {
     mHostageLost = 0;
     InterfaceViralRadarInit();
     ParticleStartRain();
-    parkObjectives.primaryTexts[OBJ_DISARM_BOMBS] = mBombsObjectiveText;
+    parkObjectives.objectiveTexts[OBJ_DISARM_BOMBS] = mBombsObjectiveText;
     SaveObjectivesNTimersReinit(&parkObjectives, NULL);
-    if (gObjectives->unk18 == 0) {
+    if (gObjectives->objectivesAdded == 0) {
         LevelObjectiveAdd(OBJ_DISARM_BOMBS, -1);
         LevelObjectiveAdd(OBJ_FREEDOM_MEMORIAL, -1);
         if (gObjectives != NULL) {
-            gObjectives->unk24 |=
+            gObjectives->parametersAdded |=
                 OBJ_BIT(PARAM_STRIKE_TEAM) | OBJ_BIT(PARAM_BOMBS_UNDAMAGED) | OBJ_BIT(PARAM_BOMB_TIMER);
         }
         InterfaceStartCountdownAfterGameCam(BOMB_SECONDS, 0, ParkCountdownEndCallback);
