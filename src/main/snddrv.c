@@ -58,43 +58,6 @@ typedef struct XAQueue {
     /* 0x08 */ s32 arg;
 } XAQueue;
 
-/* libsnd VAB header; a SoundBlock overlays its first 0x10 bytes */
-typedef struct VabHdr {
-    /* 0x00 */ s32 form;
-    /* 0x04 */ u32 ver;
-    /* 0x08 */ u32 id;
-    /* 0x0C */ u32 fsize;
-    /* 0x10 */ u16 reserved0;
-    /* 0x12 */ u16 ps;
-    /* 0x14 */ u16 ts;
-    /* 0x16 */ u16 vs;
-    /* 0x18 */ u8 mvol;
-    /* 0x19 */ u8 pan;
-    /* 0x1A */ u8 attr1;
-    /* 0x1B */ u8 attr2;
-    /* 0x1C */ u32 reserved1;
-} VabHdr;
-
-typedef struct ProgAtr {
-    /* 0x00 */ u8 tones;
-    /* 0x01 */ u8 mvol;
-    /* 0x02 */ u8 prior;
-    /* 0x03 */ u8 mode;
-    /* 0x04 */ u8 mpan;
-    /* 0x05 */ s8 reserved0;
-    /* 0x06 */ s16 attr;
-    /* 0x08 */ u32 reserved1; /* index of the program's tone block */
-    /* 0x0C */ u32 reserved2;
-} ProgAtr;
-
-typedef struct VagAtr {
-    /* 0x00 */ u8 prior;
-    /* 0x01 */ u8 mode;
-    /* 0x02 */ u8 vol;
-    /* 0x03 */ u8 pan;
-    /* 0x04 */ u8 pad[0x1C];
-} VagAtr;
-
 extern SoundBlock *gVabBlock[16];
 extern XABlock *gXABlock[6];
 extern MIDIDesc *gMIDIDesc[6];

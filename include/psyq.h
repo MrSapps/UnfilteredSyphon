@@ -110,6 +110,59 @@ typedef struct {
 } _GsPOSITION;
 extern _GsPOSITION POSITION;
 
+/* libsnd: VAB header, program and tone attributes */
+typedef struct VabHdr {
+    /* 0x00 */ s32 form;
+    /* 0x04 */ u32 ver;
+    /* 0x08 */ u32 id;
+    /* 0x0C */ u32 fsize;
+    /* 0x10 */ u16 reserved0;
+    /* 0x12 */ u16 ps;
+    /* 0x14 */ u16 ts;
+    /* 0x16 */ u16 vs;
+    /* 0x18 */ u8 mvol;
+    /* 0x19 */ u8 pan;
+    /* 0x1A */ u8 attr1;
+    /* 0x1B */ u8 attr2;
+    /* 0x1C */ u32 reserved1;
+} VabHdr;
+
+typedef struct ProgAtr {
+    /* 0x00 */ u8 tones;
+    /* 0x01 */ u8 mvol;
+    /* 0x02 */ u8 prior;
+    /* 0x03 */ u8 mode;
+    /* 0x04 */ u8 mpan;
+    /* 0x05 */ s8 reserved0;
+    /* 0x06 */ s16 attr;
+    /* 0x08 */ u32 reserved1; /* index of the program's tone block */
+    /* 0x0C */ u32 reserved2;
+} ProgAtr;
+
+typedef struct VagAtr {
+    /* 0x00 */ u8 prior;
+    /* 0x01 */ u8 mode;
+    /* 0x02 */ u8 vol;
+    /* 0x03 */ u8 pan;
+    /* 0x04 */ u8 center;
+    /* 0x05 */ u8 shift;
+    /* 0x06 */ u8 min;
+    /* 0x07 */ u8 max;
+    /* 0x08 */ u8 vibW;
+    /* 0x09 */ u8 vibT;
+    /* 0x0A */ u8 porW;
+    /* 0x0B */ u8 porT;
+    /* 0x0C */ u8 pbmin;
+    /* 0x0D */ u8 pbmax;
+    /* 0x0E */ u8 reserved1;
+    /* 0x0F */ u8 reserved2;
+    /* 0x10 */ u16 adsr1;
+    /* 0x12 */ u16 adsr2;
+    /* 0x14 */ s16 prog;
+    /* 0x16 */ s16 vag;
+    /* 0x18 */ s16 reserved[4];
+} VagAtr; /* size 0x20 */
+
 /* libcd */
 typedef struct {
     u8 minute; /* BCD */
