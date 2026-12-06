@@ -11,7 +11,6 @@
 
 #define ABS_DIFF(a, b) ({ s32 _d = (b) > (a) ? (b) - (a) : (a) - (b); _d; })
 
-u8 LevelGetPathInfo(s32 id, s32 *velocity, PathData **path);
 u8 GameSysInitMoveInfo(MoveInfo **out);
 s32 PathSetupEX(Gobj *gobj, u8 force) {
     MoveInfo *move;

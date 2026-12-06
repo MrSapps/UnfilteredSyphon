@@ -1691,7 +1691,6 @@ ParticleGroup *ParticleFindGroup(s32 id) {
     return found;
 }
 
-u8 LevelGetPathInfo(s32 id, s32 *velocity, PathData **path);
 void ParticleFireShow(s16 id, VECTOR *pos, s32 size, s32 type) {
     s32 velocity;
     PathData *path = NULL;

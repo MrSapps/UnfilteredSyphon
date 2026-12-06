@@ -2830,7 +2830,6 @@ static inline void iAngleMatrix(VECTOR *angle, MATRIX *m) {
     m->m[2][1] = -m->m[2][1];
 }
 
-s32 LevelGetPathInfo(s32 id, s32 *start, PathData **path);
 
 /* Points a script camera's path (and its linked watch object's path) at the player's default
  * view: the path ends where the default camera would be. */

@@ -296,7 +296,6 @@ static u8 ChopperSpotHasTroops(s32 id) {
     return ret;
 }
 
-void LevelGetPathInfo(s32 id, void *info, s32 *arg2);
 
 /* Chopper object init (message 2). */
 static void ChopperObjInit(s32 id) {

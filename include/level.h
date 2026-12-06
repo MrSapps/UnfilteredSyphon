@@ -144,6 +144,9 @@ u8 LevelGameObjectHasModel(s32 id);
 u8 LevelGameObjectIsInvisibleClass(s16 id);
 s32 LevelGetGameObjectMatrix(s32 id, MATRIX *out);
 s32 LevelGetGameObjectStartPosition(s32 id, s32 *pos);
+/* Path of object id: *start = GameObjectInfo.pathStart, *(void **)path = its path data (PathData for
+ * movers and cameras, NPCPathPoint[] for NPCs). 0 if id is out of range. */
+u8 LevelGetPathInfo(s32 id, s32 *start, void *path);
 void LevelGetHMDModel(s32 name, void **out);
 u8 *LevelGetMenuHogHeader(void);
 void LevelGetModel(s32 name, void **out);

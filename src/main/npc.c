@@ -803,7 +803,6 @@ void NPCRegPCSound(s16 id) {
     }
 }
 
-s32 LevelGetPathInfo(s32 id, s32 *start, NPCPathPoint **path);
 void NPCGobjInit(Gobj *obj) {
     NPC *npc = (obj)->npc;
     VECTOR pos;

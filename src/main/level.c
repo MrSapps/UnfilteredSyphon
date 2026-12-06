@@ -79,11 +79,11 @@ s32 LevelGetGameObjectStartPosition(s32 id, s32 *pos) {
     return 1;
 }
 
-s32 LevelGetPathInfo(s32 id, s32 *start, s32 *path) {
+u8 LevelGetPathInfo(s32 id, s32 *start, void *path) {
     if (id >= gLevelGameObjCount || id < 0) {
         return 0;
     }
-    *path = gameObjectsInfo[id].path;
+    *(s32 *)path = gameObjectsInfo[id].path;
     *start = gameObjectsInfo[id].pathStart;
     return 1;
 }

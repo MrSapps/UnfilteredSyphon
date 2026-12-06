@@ -352,7 +352,6 @@ static void SiloLaunchEffects(void) {
     GameCameraShakeStart(0, 0x140, 1, &shakeAxisLaunch, 0, 0);
 }
 
-s32 LevelGetPathInfo(s32 id, s32 *start, s32 *path);
 
 static void SiloFadeEffects(s32 unused) {
     int i;
