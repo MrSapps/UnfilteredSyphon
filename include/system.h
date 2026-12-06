@@ -96,15 +96,15 @@ extern ExeTickTimer mExeTickTimers[SYS_EXE_TICK_TIMER_MAX];
 extern EGSListNode *exeTickTimerList;
 extern MovieInfo gMovieInfo;
 extern u8 gUsePCFiles;
-extern char D_8010F608[]; /* "" (.sdata) */
+extern char mBlankString[]; /* "" (.sdata) */
 extern char tcOverlay[];
 extern u8 D_801377E0[]; /* load address of texture-cache/menu/movie overlays */
 extern void (*gStallCallback)(void);
 extern void (*gSysMovieDoneCallback)(void);
 /* TODO: string literals; addressed directly until system.c's data moves to C */
-extern char D_8010F634[]; /* "%s.OVL" (.sdata) */
-extern char D_8010F63C[]; /* "MENU" (.sdata) */
-extern char D_80010078[]; /* "\\BIN\\%s;1", used by SysLoadOverlay */
+extern char mOvlNameFmt[]; /* "%s.OVL" (.sdata) */
+extern char mMenuOvlName[]; /* "MENU" (.sdata) */
+extern char mOvlPathFmt[]; /* "\\BIN\\%s;1", used by SysLoadOverlay */
 extern u8 gStallLoaded;
 extern u8 gStallFaded;
 extern u8 gPlayerRadioFlag;
@@ -121,7 +121,7 @@ extern s32 gExeTick; /* game ticks while the game is running */
 extern u8 gContinueLevel[];
 extern u8 gLevelReady;
 extern u8 gInEOLState;
-extern u8 D_8010F622;
+extern u8 mDebugWindow;
 extern u8 D_80145BF0[]; /* load address of INIT.OVL */
 
 void SysHalt(u8 mode);
@@ -171,7 +171,7 @@ void EGSMemSetHeap(void *heap);
 void EGSDisplayResetOTs(void);
 void EGSDisplayMalloc(u32 size);
 u32 EGSMemAvail(void);
-void func_8001593C(void);
+void SysMenuStallDone(void);
 void SysStall(char *overlay, s32 fadeSpeed, void (*callback)(void));
 extern void *gLevelRestartHeap;
 extern struct GameObjectRuntime *gObjPlayer; /* the player object */
@@ -198,11 +198,11 @@ void EGSDisplayDeleteMovie(void *camera);
 void EGSDisplayQueueInterrupt(void (*fn)(void), s32 arg1, s32 arg2);
 void StreamVramPage(s32 page, s32 arg1);
 void GameSysEOL(void);
-void func_80015DFC(void);
+void SysMovieFadeInDone(void);
 
 #define SYS_MOVIE_VRAM_PAGES 12
 #define SYS_MSG_END_OF_LEVEL 0x21
-extern u8 D_800FCB28[SYS_MOVIE_VRAM_PAGES]; /* texture pages the movie decoder overwrites */
+extern u8 mMovieVramPages[SYS_MOVIE_VRAM_PAGES]; /* texture pages the movie decoder overwrites */
 extern u8 gTexturePageMap[];
 extern void **gCamera;
 void func_801470B0(void);

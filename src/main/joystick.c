@@ -8,40 +8,57 @@
 #include "npc.h"
 #include "player.h"
 #include "sniper.h"
+#include "egsdev.h"
+#include "main.h"
 
-/* joystick.c's data, defined in original order (docs/data_migration.md). */
-static const s32 D_800114B8[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
-static const VECTOR32 D_800114C8 = { 0, 0, 0, 0 };
-static const VECTOR32 D_800114D8 = { -0xAA, 0, 0, 0 };
+static const s32 mJoyUnitScale[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
+static const VECTOR32 mJoyZeroVector = { 0, 0, 0, 0 };
+static const VECTOR32 mJoyFixedCameraMove = { -0xAA, 0, 0, 0 }; /* camera move in the fixed camera modes */
 
 #define JOY_BUTTONS 16
-#define JOY_MAPPED_BUTTONS 9 /* buttons remapped through gJoyMap, the rest are cleared */
 
 #define JOY_ABS(x) ((x) >= 0 ? (x) : -(x))
 
 /* Per mode, per button action (mJoyBtnInfo[mode][button], 0x1C bytes). */
 typedef struct JoyBtnInfo {
-    /* 0x00 */ s32 unk00;
-    /* 0x04 */ s32 action; /* CAS action requested on release */
-    /* 0x08 */ u8 unk08;
+    /* 0x00 */ s32 pressAction; /* CAS action requested on press (or a tap shorter than holdDelay) */
+    /* 0x04 */ s32 action;      /* CAS action requested on release */
+    /* 0x08 */ u8 noRepeat;     /* held: do not repeat once fired */
     /* 0x09 */ u8 pad09[3];
-    /* 0x0C */ s32 unk0C;     /* reaction table (ReactionSet.entries), 0: none */
+    /* 0x0C */ struct ReactionEntry *reactions; /* press action by moving/buttons/CAS flags, NULL: none */
     /* 0x10 */ u32 holdDelay; /* frames to hold before the press action fires, 0: at once */
     /* 0x14 */ u32 holdCount; /* JOY_HOLD_FIRED once fired */
     /* 0x18 */ s16 relTicks;
     /* 0x1A */ u8 pad1A[2];
 } JoyBtnInfo;
 
-/* Directional inputs (D_80105700, 0x1C bytes each). */
+/* Directional inputs (mJoy.dirs, 0x1C bytes each). */
 typedef struct JoyDirInfo {
-    /* 0x00 */ s32 unk00; /* bit 5 set: keep, else reloaded from the defaults */
-    /* 0x04 */ s32 unk04; /* likewise */
-    /* 0x08 */ s32 unk08;
-    /* 0x0C */ s32 unk0C;
-    /* 0x10 */ s32 unk10;
-    /* 0x14 */ s32 unk14;
-    /* 0x18 */ s32 type;
+    /* 0x00 */ s32 xSticks; /* JoyController.sticks the x part feeds (bit n), bit 5: locked */
+    /* 0x04 */ s32 zSticks; /* likewise for the z part */
+    /* 0x08 */ VECTOR32 dir;
+    /* 0x18 */ s32 type;    /* JoyDirDefault index within a set */
 } JoyDirInfo;
+
+/* The four directional inputs (JoyController.dirs) */
+#define JOY_DIR_ANALOG_RIGHT 0
+#define JOY_DIR_ANALOG_LEFT 1
+#define JOY_DIR_DPAD 2
+#define JOY_DIR_STRAFE 3
+#define JOY_DIR_COUNT 4
+#define JOY_DIR_LOCKED 5 /* bit in xSticks / zSticks */
+
+/* JoyController.strafe */
+#define JOY_STRAFE_NONE 0
+#define JOY_STRAFE_RIGHT 1
+#define JOY_STRAFE_LEFT 2
+
+/* JoyController.mode (the button layout, mJoyBtnInfo[mode]); set by the game camera */
+#define JOY_MODE_DEFAULT 0
+#define JOY_MODE_FIXED 5         /* gamecam's fallback: directional input off */
+#define JOY_MODE_WEAPON_SELECT 6 /* held weapon select (interface.c) */
+#define JOY_MODE_NO_DIR 7        /* directional input off */
+#define JOY_MODE_COUNT 8
 
 /* Joystick-side view of the movement data hanging off GameObjectRuntime.move (see movement.c). */
 typedef struct JoyMoveView {
@@ -54,18 +71,6 @@ typedef struct JoyMoveView {
     /* 0x1A4 */ u32 edgeFlags;
 } JoyMoveView;
 
-/* A joystick input being tracked (two bits of the pad state, current and previous). */
-typedef struct JoyInput {
-    /* 0x00 */ u8 unk00[4];
-    /* 0x04 */ s32 kind; /* 6: not tracked */
-    /* 0x08 */ u8 unk08[0x1C];
-    /* 0x24 */ s32 bit0;
-    /* 0x28 */ s32 bit1;
-    /* 0x2C */ u8 down0;
-    /* 0x2D */ u8 down1;
-    /* 0x2E */ u8 unk2E[2];
-    /* 0x30 */ s32 state; /* 0: up, 1: first pressed, 2: second pressed */
-} JoyInput;
 
 
 /* Combined directional input per stick (JoyController.sticks, 0x3C bytes). */
@@ -78,37 +83,37 @@ typedef struct JoyStickState {
     /* 0x2C */ VECTOR32 turn; /* camera stick (sticks[1]): camera turn; aim stick (sticks[3]): turn.vz counts the hold */
 } JoyStickState;
 
-/* Joystick controller state (the one instance is D_801056C8). */
+/* Joystick controller state (the one instance is mJoy). */
 typedef struct JoyController {
     /* 0x000 */ u8 initialized;
     /* 0x001 */ u8 pad001[3];
-    /* 0x004 */ s32 mode;     /* D_801056CC */
-    /* 0x008 */ s32 prevMode; /* D_801056D0 */
-    /* 0x00C */ struct JoyBtnInfo *btns; /* D_801056D4: mJoyBtnInfo[mode] */
-    /* 0x010 */ u8 deactivated;     /* D_801056D8 */
-    /* 0x011 */ u8 menuDeactivated; /* D_801056D9 */
+    /* 0x004 */ s32 mode; /* JOY_MODE_* */
+    /* 0x008 */ s32 prevMode;
+    /* 0x00C */ struct JoyBtnInfo *btns; /* mJoyBtnInfo[mode] */
+    /* 0x010 */ u8 deactivated;
+    /* 0x011 */ u8 menuDeactivated;
     /* 0x012 */ u8 pad012[2];
-    /* 0x014 */ s32 bitA; /* mapped index of the button with gJoyMap value 2 */
-    /* 0x018 */ u8 downA;
+    /* 0x014 */ s32 walkButton; /* pad bit of the JOY_ACTION_WALK button */
+    /* 0x018 */ u8 walkDown;
     /* 0x019 */ u8 pad019[3];
-    /* 0x01C */ s32 bitB; /* mapped index of the button with gJoyMap value 0 */
-    /* 0x020 */ u8 downB;
+    /* 0x01C */ s32 action0Button; /* pad bit of the JOY_ACTION_0 button */
+    /* 0x020 */ u8 action0Down;
     /* 0x021 */ u8 pad021[3];
-    /* 0x024 */ s32 btnIndex4; /* mapped index of the button with gJoyMap value 4 */
-    /* 0x028 */ s32 btnIndex3; /* mapped index of the button with gJoyMap value 3 */
-    /* 0x02C */ u8 unk02C;
-    /* 0x02D */ u8 unk02D;
+    /* 0x024 */ s32 strafeRightButton;
+    /* 0x028 */ s32 strafeLeftButton;
+    /* 0x02C */ u8 strafeRightDown;
+    /* 0x02D */ u8 strafeLeftDown;
     /* 0x02E */ u8 pad02E[2];
-    /* 0x030 */ s32 unk030;
-    /* 0x034 */ s32 unk034;
+    /* 0x030 */ s32 strafe;    /* JOY_STRAFE_*: the last pressed of the two */
+    /* 0x034 */ s32 unused034; /* only initialised (0xFD7) */
     /* 0x038 */ JoyDirInfo *dirs;
     /* 0x03C */ JoyStickState sticks[4];
     /* 0x12C */ struct JoyDirDefault *dirDefaults; /* 4 per set, indexed by JoyDirInfo.type */
     /* 0x130 */ u32 prevAimState;
     /* 0x134 */ u32 aimState; /* 0..5 */
-    /* 0x138 */ s32 unk138;
-    /* 0x13C */ s32 unk13C;
-    /* 0x140 */ u8 dirActive;
+    /* 0x138 */ s32 turnOverride; /* 3, 4: ...; cleared every frame by iJoyClearTurnOverride */
+    /* 0x13C */ s32 holdoffTicks; /* counts down, never set */
+    /* 0x140 */ u8 dirActive; /* 1: directional input stays off until released */
     /* 0x141 */ u8 pad141[3];
     /* 0x144 */ s32 sniperZoom; /* sniper zoom step, -0x2D..0x2D */
     /* 0x148 */ s32 panTicks;   /* first-person side pan, signed by direction, up to 20 */
@@ -117,11 +122,11 @@ typedef struct JoyController {
 } JoyController;
 
 typedef struct JoyDirDefault {
-    /* 0x0 */ s32 unk00;
-    /* 0x4 */ s32 unk04;
+    /* 0x0 */ s32 xSticks;
+    /* 0x4 */ s32 zSticks;
 } JoyDirDefault;
+#define JOY_DIR_SETS 5
 
-void EGSDeviceControllerRead(u8 **pad, s32 port);
 void InterfaceWeaponSelect(s32 select, s32 dir);
 
 /* Bit n of a bit array that may start at an unaligned address. */
@@ -160,11 +165,12 @@ extern JoyBtnInfo mJoyBtnInfo[][JOY_BUTTONS];
 s32 gJoyMap[JOY_MAPPED_BUTTONS] = { 3, 4, 0, 2, 1, 5, 6, 7, 8 };
 char *gButtonStrings[JOY_MAPPED_BUTTONS] = { "%l2", "%r2", "%l1", "%r1", "%t", "%c", "%x", "%sq", "%se" };
 /* .sdata */
-static u16 D_8010F84C[2] = { 0, 0 }; /* [1]: pad buttons last seen by func_80039B24 */
+static u16 mJoyDebounceTicks = 0;      /* movie skip, radio orders, fixed camera: presses after 20 ticks */
+static u16 mJoyWeaponSelectButtons = 0; /* pad buttons last seen by iJoyWeaponSelect */
 /* .data: the controller state */
-static JoyController D_801056C8 = { 0 };
+static JoyController mJoy = { 0 };
 /* default layouts, indexed by gJoyMap */
-static JoyBtnInfo D_8010581C[JOY_MAPPED_BUTTONS] = {
+static JoyBtnInfo mJoyBtnDefaults[JOY_MAPPED_BUTTONS] = {
     { 0x3C, 0xD, 1, { 0 }, 0, 0, 0, 0 },
     { 0x22, 0, 1, { 0 }, 0, 0, 0, 0 },
     { 3, 0x41, 1, { 0 }, 0, 0, 0, 0 },
@@ -175,7 +181,7 @@ static JoyBtnInfo D_8010581C[JOY_MAPPED_BUTTONS] = {
     { 0x15, 0x16, 0, { 0 }, 0, 0, 0, 0 },
     { 0x34, 0, 0, { 0 }, 0, 0, 0, 0 },
 };
-static JoyBtnInfo D_80105918[JOY_MAPPED_BUTTONS] = {
+static JoyBtnInfo mJoyBtnDefaultsMode2[JOY_MAPPED_BUTTONS] = {
     { 0, 0xD, 1, { 0 }, 0, 0, 0, 0 },
     { 0x22, 0, 1, { 0 }, 0, 0, 0, 0 },
     { 3, 0x41, 1, { 0 }, 0, 0, 0, 0 },
@@ -186,7 +192,7 @@ static JoyBtnInfo D_80105918[JOY_MAPPED_BUTTONS] = {
     { 0x15, 0x16, 0, { 0 }, 0, 0, 0, 0 },
     { 0x34, 0, 1, { 0 }, 0, 0, 7, 0 },
 };
-static JoyBtnInfo D_80105A14[JOY_MAPPED_BUTTONS] = {
+static JoyBtnInfo mJoyBtnDefaultsMode6[JOY_MAPPED_BUTTONS] = {
     { 0, 0, 1, { 0 }, 0, 0, 0, 0 },
     { 0, 0, 0, { 0 }, 0, 0, 0, 0 },
     { 3, 0x41, 1, { 0 }, 0, 0, 0, 0 },
@@ -197,42 +203,19 @@ static JoyBtnInfo D_80105A14[JOY_MAPPED_BUTTONS] = {
     { 0, 0, 0, { 0 }, 0, 0, 0, 0 },
     { 0, 0, 1, { 0 }, 0, 0, 0, 0 },
 };
-static JoyDirInfo D_80105B10[4] = {
+static JoyDirInfo mJoyDirInit[JOY_DIR_COUNT] = {
     { 0, 0, 0, 0, 0, 0, 0 },
     { 0, 0, 0, 0, 0, 0, 1 },
     { 0, 0, 0, 0, 0, 0, 1 },
     { 0, 0x20, 0, 0, 0, 0, 2 },
 };
-static JoyDirDefault D_80105B80[20] = { /* 4 per set */
+static JoyDirDefault mJoyDirDefaults[JOY_DIR_SETS * JOY_DIR_COUNT] = {
     { 0, 0 }, { 0xF, 0xD }, { 1, 1 }, { 0xF, 0xD },
     { 0, 0 }, { 6, 5 }, { 1, 1 }, { 6, 5 },
     { 0, 0 }, { 1, 1 }, { 1, 1 }, { 1, 1 },
     { 0, 0 }, { 9, 9 }, { 1, 1 }, { 9, 9 },
     { 2, 2 }, { 2, 2 }, { 0, 0 }, { 0, 0 },
 };
-/* the code still names many fields by their splat symbols */
-#define D_801056CC (D_801056C8.mode)
-#define D_801056D0 (D_801056C8.prevMode)
-#define D_801056D4 (D_801056C8.btns)
-#define D_801056D8 (D_801056C8.deactivated)
-#define D_801056D9 (D_801056C8.menuDeactivated)
-#define D_801056E0 (D_801056C8.downA)
-#define D_801056E8 (D_801056C8.downB)
-#define D_801056F4 (D_801056C8.unk02C)
-#define D_801056F5 (D_801056C8.unk02D)
-#define D_801056F8 (D_801056C8.unk030)
-#define D_801056FC (D_801056C8.unk034)
-#define D_80105700 (D_801056C8.dirs)
-#define D_801057F4 (D_801056C8.dirDefaults)
-#define D_801057F8 (D_801056C8.prevAimState)
-#define D_801057FC (D_801056C8.aimState)
-#define D_80105800 (D_801056C8.unk138)
-#define D_80105804 (D_801056C8.unk13C)
-#define D_80105808 (D_801056C8.dirActive)
-#define D_8010580C (D_801056C8.sniperZoom)
-#define D_80105810 (D_801056C8.panTicks)
-#define D_80105814 (D_801056C8.runTicks)
-#define D_80105818 (D_801056C8.invertY)
 extern s32 gCASJoystickGobjID;
 
 void MovementGobjTeleport();
@@ -249,15 +232,9 @@ typedef struct ReactionEntry {
     /* 0xC */ s32 result;        /* 0 terminates the table */
 } ReactionEntry;
 
-typedef struct ReactionSet {
-    /* 0x00 */ u8 unk00[0xC];
-    /* 0x0C */ ReactionEntry *entries;
-    /* 0x10 */ s32 unk10;
-    /* 0x14 */ s32 unk14;
-} ReactionSet;
 
-/* First entry matching key/mask/flags; returns its result (0 if none). */
-s32 func_80035328(ReactionSet *set, u8 key, u32 mask, GameObjectRuntime *rt) {
+/* First reaction of btn matching key (moving)/mask (buttons)/CAS flags; returns its action (0 if none). */
+s32 iJoyReactionLookup(JoyBtnInfo *btn, u8 key, u32 mask, GameObjectRuntime *rt) {
     ReactionEntry *e;
     s32 result;
     s32 i;
@@ -265,15 +242,15 @@ s32 func_80035328(ReactionSet *set, u8 key, u32 mask, GameObjectRuntime *rt) {
     result = 0;
     i = 0;
     do {
-        e = &set->entries[i];
+        e = &btn->reactions[i];
         if (e->key == key && (e->mask == 0 || (e->mask & mask)) &&
             (e->requiredFlags == 0 || (e->requiredFlags & rt->cas->flags))) {
-            set->unk14 = set->unk10 + 1;
+            btn->holdCount = btn->holdDelay + 1;
             result = e->result;
             break;
         }
         i++;
-    } while (set->entries[i].result != 0);
+    } while (btn->reactions[i].result != 0);
     return result;
 }
 
@@ -286,31 +263,31 @@ void iJoystickRelTimerCB(JoyBtnInfo *btn) {
 }
 
 /* Clears the unmapped buttons of a mode. */
-void func_80035434(s32 mode) {
+void iJoyClearUnmappedButtons(s32 mode) {
     JoyBtnInfo *btn;
     u32 i;
 
     for (i = JOY_MAPPED_BUTTONS; i < JOY_BUTTONS; i++) {
         btn = &mJoyBtnInfo[mode][i];
-        btn->unk00 = 0;
+        btn->pressAction = 0;
         btn->action = 0;
-        btn->unk08 = 0;
+        btn->noRepeat = 0;
         btn->holdDelay = 0;
         btn->relTicks = 0;
-        btn->unk0C = 0;
+        btn->reactions = NULL;
     }
 }
 
-void func_80035480(void) {
+void iJoyInitButtonsMode0(void) {
     u32 i;
 
     for (i = 0; i < JOY_MAPPED_BUTTONS; i++) {
-        mJoyBtnInfo[0][i] = D_8010581C[gJoyMap[i]];
+        mJoyBtnInfo[0][i] = mJoyBtnDefaults[gJoyMap[i]];
     }
-    func_80035434(0);
+    iJoyClearUnmappedButtons(0);
 }
 
-void func_8003551C(void) {
+void iJoyInitButtonsMode1(void) {
     s32 i;
 
     for (i = 0; i < JOY_BUTTONS; i++) {
@@ -318,7 +295,7 @@ void func_8003551C(void) {
     }
 }
 
-void func_80035584(void) {
+void iJoyInitButtonsMode3(void) {
     s32 i;
 
     for (i = 0; i < JOY_BUTTONS; i++) {
@@ -326,25 +303,25 @@ void func_80035584(void) {
     }
 }
 
-void func_800355EC(void) {
+void iJoyInitButtonsMode2(void) {
     u32 i;
 
     for (i = 0; i < JOY_MAPPED_BUTTONS; i++) {
-        mJoyBtnInfo[2][i] = D_80105918[gJoyMap[i]];
+        mJoyBtnInfo[2][i] = mJoyBtnDefaultsMode2[gJoyMap[i]];
     }
-    func_80035434(2);
+    iJoyClearUnmappedButtons(2);
 }
 
-void func_80035688(void) {
+void iJoyInitButtonsMode6(void) {
     s32 i;
 
     for (i = 0; i < JOY_MAPPED_BUTTONS; i++) {
-        mJoyBtnInfo[6][i] = D_80105A14[gJoyMap[i]];
+        mJoyBtnInfo[6][i] = mJoyBtnDefaultsMode6[gJoyMap[i]];
     }
-    func_80035434(6);
+    iJoyClearUnmappedButtons(6);
 }
 
-void func_80035724(void) {
+void iJoyInitButtonsMode7(void) {
     s32 i;
 
     for (i = 0; i < JOY_BUTTONS; i++) {
@@ -353,108 +330,103 @@ void func_80035724(void) {
 }
 
 
-/* D_801056E0 onwards: walk key flag, ..., per-port stick state at 0x50. */
-typedef struct JoyStick {
-    /* 0x00 */ s32 unk00;
-    /* 0x04 */ s32 unk04;
-    /* 0x08 */ s32 unk08;
-    /* 0x0C */ u8 unk0C[0x30];
-} JoyStick;
-
-typedef struct JoyGlobals2 {
-    /* 0x00 */ u8 walkKey;
-    /* 0x01 */ u8 unk01[0x4F];
-    /* 0x50 */ JoyStick sticks[4];
-} JoyGlobals2;
-
-#define D_801056E0_s (*(JoyGlobals2 *)&D_801056E0)
-void func_80035480(void);
-void func_8003551C(void);
-void func_80035584(void);
-void func_800355EC(void);
-void func_80035688(void);
-void func_80035724(void);
+void iJoyInitButtonsMode0(void);
+void iJoyInitButtonsMode1(void);
+void iJoyInitButtonsMode3(void);
+void iJoyInitButtonsMode2(void);
+void iJoyInitButtonsMode6(void);
+void iJoyInitButtonsMode7(void);
 s32 GameSysJoystickSetMode(s32 mode);
 
+/* GameSysJoystickInit reaches mJoy.sticks[].turn from &mJoy.walkDown (TODO: a better
+ * spelling; mJoy.sticks[i].turn and pointers into JoyStickState do not match). */
+typedef struct JoyTurnFromWalk {
+    /* 0x00 */ s32 vx, vy, vz; /* JoyStickState.turn */
+    /* 0x0C */ u8 rest[0x30];
+} JoyTurnFromWalk;
+typedef struct JoyFromWalk {
+    /* 0x00 */ u8 walkDown;
+    /* 0x01 */ u8 pad01[0x4F];
+    /* 0x50 */ JoyTurnFromWalk sticks[4];
+} JoyFromWalk;
+
 void GameSysJoystickInit(void) {
-    JoyGlobals2 *g2;
-    JoyStick *st;
+    u8 *walk;
+    JoyTurnFromWalk *st;
     s32 i;
 
-    if (D_801056C8.initialized == 0) {
-        D_80105818 = 1;
+    if (mJoy.initialized == 0) {
+        mJoy.invertY = 1;
     }
-    D_801056C8.initialized = 1;
-    func_80035480();
-    func_8003551C();
-    func_80035584();
-    func_800355EC();
-    func_80035688();
-    func_80035724();
-    GameSysJoystickSetMode(0);
-    D_801056D4 = mJoyBtnInfo[0];
+    mJoy.initialized = 1;
+    iJoyInitButtonsMode0();
+    iJoyInitButtonsMode1();
+    iJoyInitButtonsMode3();
+    iJoyInitButtonsMode2();
+    iJoyInitButtonsMode6();
+    iJoyInitButtonsMode7();
+    GameSysJoystickSetMode(JOY_MODE_DEFAULT);
+    mJoy.btns = mJoyBtnInfo[JOY_MODE_DEFAULT];
     for (i = 0; i < JOY_MAPPED_BUTTONS; i++) {
         switch (gJoyMap[i]) {
-        case 2:
-            D_801056C8.bitA = i;
+        case JOY_ACTION_WALK:
+            mJoy.walkButton = i;
             break;
-        case 4:
-            D_801056C8.btnIndex4 = i;
+        case JOY_ACTION_STRAFE_RIGHT:
+            mJoy.strafeRightButton = i;
             break;
-        case 3:
-            D_801056C8.btnIndex3 = i;
+        case JOY_ACTION_STRAFE_LEFT:
+            mJoy.strafeLeftButton = i;
             break;
-        case 0:
-            D_801056C8.bitB = i;
+        case JOY_ACTION_0:
+            mJoy.action0Button = i;
             break;
         }
     }
-    g2 = &D_801056E0_s;
-    g2->walkKey = 0;
-    D_801056FC = 0xFD7;
-    D_801056E8 = 0;
-    D_801056F4 = 0;
-    D_801056F5 = 0;
-    D_801056F8 = 0;
-    D_80105700 = D_80105B10;
-    st = g2->sticks;
+    walk = &mJoy.walkDown;
+    *walk = 0;
+    mJoy.unused034 = 0xFD7;
+    mJoy.action0Down = 0;
+    mJoy.strafeRightDown = 0;
+    mJoy.strafeLeftDown = 0;
+    mJoy.strafe = JOY_STRAFE_NONE;
+    mJoy.dirs = mJoyDirInit;
+    st = ((JoyFromWalk *)walk)->sticks;
     for (i = 0; i < 4; i++) {
-        st[i].unk00 = 0;
-        st[i].unk04 = 0;
-        st[i].unk08 = 0;
+        st[i].vx = 0;
+        st[i].vy = 0;
+        st[i].vz = 0;
     }
-    D_801057F4 = D_80105B80;
-    D_801057F8 = 0;
-    D_801057FC = 0;
-    D_80105800 = 0;
-    D_80105804 = 0;
-    D_80105808 = 0;
-    D_801056D8 = 0;
-    D_801056D9 = 0;
-    D_8010580C = 0;
-    D_80105810 = 0;
-    D_80105814 = 0;
+    mJoy.dirDefaults = mJoyDirDefaults;
+    mJoy.prevAimState = 0;
+    mJoy.aimState = 0;
+    mJoy.turnOverride = 0;
+    mJoy.holdoffTicks = 0;
+    mJoy.dirActive = 0;
+    mJoy.deactivated = 0;
+    mJoy.menuDeactivated = 0;
+    mJoy.sniperZoom = 0;
+    mJoy.panTicks = 0;
+    mJoy.runTicks = 0;
 }
 
 extern u8 gPlayerRadioFlag;
 extern int gSystemState;
 extern s32 gSystemTick;
-static u16 D_8010FFE0; /* .sbss: pad buttons of the previous frame */
+static u16 mJoyPrevButtons; /* .sbss: pad buttons of the previous frame */
 void SysStatePush(int state);
 void SysPostMessage(u8 id, u8 priority, s32 from, s32 to, s32 d0, s32 d1, s32 d2, s32 d3);
 void SysStopMovie(void);
 void EGSDisplayQueueInterrupt(void (*fn)(), s32 delay, void *arg);
 Gobj *GameCameraGetPrimaryGobj(void);
-void func_8003915C(JoyController *joy, u8 *pad);
-s32 func_80039B24(JoyController *joy);
-
-#define JOY_CTRL ((JoyController *)&D_801056C8)
+void iJoyUpdate(JoyController *joy, u8 *pad);
+s32 iJoyWeaponSelect(JoyController *joy);
 
 /* The movement stick is pushed. */
 static inline u8 JoyIsMoving(void) {
     u8 moving = 0;
 
-    if (JOY_CTRL->sticks[0].unit.vx != 0 || JOY_CTRL->sticks[0].unit.vy != 0 || JOY_CTRL->sticks[0].unit.vz != 0) {
+    if (mJoy.sticks[0].unit.vx != 0 || mJoy.sticks[0].unit.vy != 0 || mJoy.sticks[0].unit.vz != 0) {
         moving = 1;
     }
     return moving;
@@ -474,45 +446,45 @@ void GameSysJoystick(void) {
     JoyBtnInfo **tbl;
     s32 *mode;
 
-    if (JOY_CTRL->initialized == 0 || (u32)gSystemTick < 4 || gobj == NULL) {
+    if (mJoy.initialized == 0 || (u32)gSystemTick < 4 || gobj == NULL) {
         return;
     }
-    EGSDeviceControllerRead(&pad, 0);
+    EGSDeviceControllerRead((Controller **)&pad, 0);
     buttons = *(u16 *)(pad + 4);
-    if (gSystemState == 3) {
-        if (D_8010F84C[0]++ > 0x14 && JoyTestBit((u8 *)&buttons, 6)) {
-            D_8010F84C[0] = 0;
+    if (gSystemState == SYS_STATE_MOVIE) {
+        if (mJoyDebounceTicks++ > 0x14 && JoyTestBit((u8 *)&buttons, PAD_CROSS)) {
+            mJoyDebounceTicks = 0;
             SysStopMovie();
         }
         return;
     }
     if (gPlayerRadioFlag) {
-        if (D_8010F84C[0]++ > 0x14 && buttons != D_8010FFE0) {
-            if (D_8010FFE0 < buttons && JoyTestBit((u8 *)&buttons, 6)) {
-                D_8010F84C[0] = 0;
+        if (mJoyDebounceTicks++ > 0x14 && buttons != mJoyPrevButtons) {
+            if (mJoyPrevButtons < buttons && JoyTestBit((u8 *)&buttons, PAD_CROSS)) {
+                mJoyDebounceTicks = 0;
                 PlayerConfirmOrders();
                 return;
             }
-            /* reorg puts this store in a delay slot, so it also happens when buttons > D_8010FFE0 */
-            if (buttons != D_8010FFE0 && buttons < D_8010FFE0) {
-                D_8010FFE0 = buttons;
+            /* reorg puts this store in a delay slot, so it also happens when buttons > mJoyPrevButtons */
+            if (buttons != mJoyPrevButtons && buttons < mJoyPrevButtons) {
+                mJoyPrevButtons = buttons;
             }
         }
         return;
     }
-    if (JOY_CTRL->mode == 5 && GameCameraGetMode() == 19 && buttons != 0 && buttons != D_8010FFE0 &&
-        D_8010F84C[0]++ > 0x14) {
-        if (D_8010FFE0 < buttons && buttons != 0) {
+    if (mJoy.mode == JOY_MODE_FIXED && GameCameraGetMode() == 19 && buttons != 0 && buttons != mJoyPrevButtons &&
+        mJoyDebounceTicks++ > 0x14) {
+        if (mJoyPrevButtons < buttons && buttons != 0) {
             primary = GameCameraGetPrimaryGobj();
             SysPostMessage(0x13, 4, primary->id, primary->id, 0, 0, 0, 0);
-            D_8010F84C[0] = 0;
-        } else if (buttons != D_8010FFE0 && buttons < D_8010FFE0) {
-            D_8010FFE0 = buttons;
+            mJoyDebounceTicks = 0;
+        } else if (buttons != mJoyPrevButtons && buttons < mJoyPrevButtons) {
+            mJoyPrevButtons = buttons;
         }
     }
-    joy = JOY_CTRL;
-    func_8003915C(joy, pad);
-    if (D_801056CC == 5 || D_801056D8 != 0) {
+    joy = &mJoy;
+    iJoyUpdate(joy, pad);
+    if (mJoy.mode == 5 || mJoy.deactivated != 0) {
         return;
     }
     i = 0;
@@ -520,15 +492,15 @@ void GameSysJoystick(void) {
     for (; i < JOY_BUTTONS; i++) {
         btn = &(*tbl)[i];
         if (JoyTestBit((u8 *)&buttons, i)) {
-            if (btn->unk08 && JoyTestBit((u8 *)&D_8010FFE0, i) && btn->holdDelay < btn->holdCount) {
+            if (btn->noRepeat && JoyTestBit((u8 *)&mJoyPrevButtons, i) && btn->holdDelay < btn->holdCount) {
                 continue;
             }
             action = 0;
-            if (btn->unk0C != 0) {
-                action = func_80035328((ReactionSet *)btn, JoyIsMoving(), buttons, gobj);
+            if (btn->reactions != NULL) {
+                action = iJoyReactionLookup(btn, JoyIsMoving(), buttons, gobj);
             }
             if (action == 0) {
-                action = btn->unk00;
+                action = btn->pressAction;
             }
             if (btn->holdDelay == 0 || btn->holdCount >= btn->holdDelay) {
                 if (btn->holdDelay == 0 || btn->holdCount != JOY_HOLD_FIRED) {
@@ -539,9 +511,9 @@ void GameSysJoystick(void) {
             } else if (btn->holdCount != JOY_HOLD_FIRED) {
                 btn->holdCount++;
             }
-        } else if (JoyTestBit((u8 *)&D_8010FFE0, i)) {
+        } else if (JoyTestBit((u8 *)&mJoyPrevButtons, i)) {
             if (btn->holdCount < btn->holdDelay) {
-                CASRequestAction(gobj->id, btn->unk00);
+                CASRequestAction(gobj->id, btn->pressAction);
             }
             btn->holdCount = 0;
             if (btn->relTicks != 0) {
@@ -552,19 +524,20 @@ void GameSysJoystick(void) {
             }
         }
     }
-    mode = &JOY_CTRL->mode; /* addressed through &mode in the original */
-    if (*mode == 6) {
-        func_80039B24(JOY_CTRL);
+    mode = &mJoy.mode; /* addressed through &mode in the original */
+    if (*mode == JOY_MODE_WEAPON_SELECT) {
+        iJoyWeaponSelect(&mJoy);
     }
-    if (*mode != 5 && D_801056D9 == 0) {
-        if ((JoyTestBit((u8 *)&buttons, 11) && !JoyTestBit((u8 *)&D_8010FFE0, 11)) || pad[0] == 0xFF) {
-            D_8010FFE0 |= 0x800;
-            SysStatePush(7);
+    if (*mode != JOY_MODE_FIXED && mJoy.menuDeactivated == 0) {
+        if ((JoyTestBit((u8 *)&buttons, PAD_START) && !JoyTestBit((u8 *)&mJoyPrevButtons, PAD_START)) ||
+            pad[0] == PAD_STATUS_NONE) {
+            mJoyPrevButtons |= 1 << PAD_START;
+            SysStatePush(SYS_STATE_MENU);
         } else {
-            D_8010FFE0 = buttons;
+            mJoyPrevButtons = buttons;
         }
     }
-    JOY_CTRL->prevMode = D_801056CC;
+    mJoy.prevMode = mJoy.mode;
 }
 
 s32 GameSysJoystickSetMode(s32 mode) {
@@ -572,50 +545,50 @@ s32 GameSysJoystickSetMode(s32 mode) {
     s32 old;
 
     i = 0;
-    old = D_801056C8.mode;
-    D_801056C8.mode = mode;
-    D_801056D4 = mJoyBtnInfo[mode];
+    old = mJoy.mode;
+    mJoy.mode = mode;
+    mJoy.btns = mJoyBtnInfo[mode];
     for (; i < JOY_BUTTONS; i++) {
-        *(s32 *)((u8 *)D_801056D4 + i * sizeof(JoyBtnInfo) + 0x14) = mJoyBtnInfo[old][i].holdCount;
+        *(s32 *)((u8 *)mJoy.btns + i * sizeof(JoyBtnInfo) + 0x14) = mJoyBtnInfo[old][i].holdCount;
     }
     return old;
 }
 
 s32 GameSysJoystickGetMode(void) {
-    return D_801056CC;
+    return mJoy.mode;
 }
 
 void JoystickDeactivate(void) {
-    D_801056D8 = 1;
+    mJoy.deactivated = 1;
 }
 
 void JoystickActivate(void) {
-    D_801056D8 = 0;
+    mJoy.deactivated = 0;
 }
 
 void JoystickDirInputDeactivate(s32 deactivate, u8 arg1) {
-    D_80105804 = deactivate;
-    D_80105808 = arg1;
+    mJoy.holdoffTicks = deactivate;
+    mJoy.dirActive = arg1;
 }
 
 u8 JoystickIsDirInputDeactivated(void) {
     s32 ret = 0;
 
-    if (D_80105804 != 0 || D_80105808 == 1 || D_801056CC == 5 || D_801056CC == 7 || D_801056D8 == 1) {
+    if (mJoy.holdoffTicks != 0 || mJoy.dirActive == 1 || mJoy.mode == JOY_MODE_FIXED || mJoy.mode == JOY_MODE_NO_DIR || mJoy.deactivated == 1) {
         ret = 1;
     }
     return ret;
 }
 
 void JoystickDeactivateMenu(u8 deactivate) {
-    D_801056D9 = deactivate;
+    mJoy.menuDeactivated = deactivate;
 }
 
 u8 JoystickGobjIsWalkKeyPressed(Gobj *gobj) {
     if (gobj->id != gCASJoystickGobjID) {
         return 0;
     }
-    return D_801056E0;
+    return mJoy.walkDown;
 }
 
 u8 JoystickGobjIsInPureStrafe(Gobj *gobj) {
@@ -624,15 +597,15 @@ u8 JoystickGobjIsInPureStrafe(Gobj *gobj) {
     if (gobj->id != gCASJoystickGobjID) {
         return 0;
     }
-    if (D_801056CC != 5) {
+    if (mJoy.mode != 5) {
         for (i = 0; i < 4; i++) {
             if (i != 3) {
-                if (D_80105700[i].unk08 != 0 || D_80105700[i].unk0C != 0 || D_80105700[i].unk10 != 0) {
+                if (mJoy.dirs[i].dir.vx != 0 || mJoy.dirs[i].dir.vy != 0 || mJoy.dirs[i].dir.vz != 0) {
                     return 0;
                 }
             }
         }
-        return D_801056F8 != 0;
+        return mJoy.strafe != 0;
     }
     return 0;
 }
@@ -648,7 +621,7 @@ u8 JoystickGobjIsInFullRetreat(gobj)
 Gobj *gobj;
 {
     if (gobj->id == gCASJoystickGobjID) {
-        return D_801057FC >= 2;
+        return mJoy.aimState >= 2;
     }
     return 0;
 }
@@ -692,29 +665,30 @@ u8 JoystickGobjShouldCollideWithEdges(Gobj *gobj) {
     return 1;
 }
 
-void func_8003642C(JoyInput *input, u32 *pad) {
+/* Strafe state from the two strafe buttons: the one pressed last wins. */
+void iJoyUpdateStrafe(JoyController *joy, u32 *pad) {
     u8 *bits;
-    u8 was0;
-    u8 was1;
+    u8 wasRight;
+    u8 wasLeft;
 
-    if (input->kind == 6) {
+    if (joy->mode == JOY_MODE_WEAPON_SELECT) {
         return;
     }
     bits = (u8 *)(pad + 1);
-    was0 = input->down0;
-    was1 = input->down1;
-    input->down0 = JoyTestBit(bits, input->bit0);
-    input->down1 = JoyTestBit(bits, input->bit1);
-    if (input->down0) {
-        if (!input->down1 || !was0) {
-            input->state = 1;
-        } else if (!was1) {
-            input->state = 2;
+    wasRight = joy->strafeRightDown;
+    wasLeft = joy->strafeLeftDown;
+    joy->strafeRightDown = JoyTestBit(bits, joy->strafeRightButton);
+    joy->strafeLeftDown = JoyTestBit(bits, joy->strafeLeftButton);
+    if (joy->strafeRightDown) {
+        if (!joy->strafeLeftDown || !wasRight) {
+            joy->strafe = JOY_STRAFE_RIGHT;
+        } else if (!wasLeft) {
+            joy->strafe = JOY_STRAFE_LEFT;
         }
-    } else if (input->down1) {
-        input->state = 2;
+    } else if (joy->strafeLeftDown) {
+        joy->strafe = JOY_STRAFE_LEFT;
     } else {
-        input->state = 0;
+        joy->strafe = JOY_STRAFE_NONE;
     }
 }
 
@@ -724,7 +698,7 @@ void GTEMath_VectorNormal(VECTOR32 *in, VECTOR32 *out);
 #define JOY_SIGN(x, mag) ((x) > 0 ? (mag) : (x) < 0 ? -(mag) : 0)
 
 /* Stick vector to an XZ direction: analog with a dead zone, or 8-way digital. */
-void func_80036520(VECTOR32 *in, u8 analog, VECTOR32 *out) {
+void iJoyStickToDir(VECTOR32 *in, u8 analog, VECTOR32 *out) {
     s32 len;
 
     if (analog) {
@@ -757,14 +731,14 @@ void func_80036520(VECTOR32 *in, u8 analog, VECTOR32 *out) {
     }
 }
 
-void func_80036768(JoyController *joy) {
+void iJoyUpdateDirActive(JoyController *joy) {
     JoyDirInfo *dirs = joy->dirs;
     s32 i;
 
     if (joy->dirActive == 1) {
         joy->dirActive = 0;
         for (i = 0; i < 4; i++) {
-            if (dirs[i].unk08 != 0 || dirs[i].unk0C != 0 || dirs[i].unk10 != 0) {
+            if (dirs[i].dir.vx != 0 || dirs[i].dir.vy != 0 || dirs[i].dir.vz != 0) {
                 joy->dirActive = 1;
                 break;
             }
@@ -772,21 +746,21 @@ void func_80036768(JoyController *joy) {
     }
     if (JoystickIsDirInputDeactivated()) {
         for (i = 0; i < 4; i++) {
-            dirs[i].unk08 = 0;
-            dirs[i].unk0C = 0;
-            dirs[i].unk10 = 0;
+            dirs[i].dir.vx = 0;
+            dirs[i].dir.vy = 0;
+            dirs[i].dir.vz = 0;
         }
-        joy->unk030 = 0;
+        joy->strafe = JOY_STRAFE_NONE;
     }
-    if (joy->unk13C > 0) {
-        joy->unk13C--;
+    if (joy->holdoffTicks > 0) {
+        joy->holdoffTicks--;
     }
 }
 
 
 
 
-void func_80036848(JoyController *joy) {
+void iJoyLoadDirMasks(JoyController *joy) {
     JoyDirInfo *dirs = joy->dirs;
     JoyDirDefault *defaults;
     JoyDirDefault *def;
@@ -808,27 +782,26 @@ void func_80036848(JoyController *joy) {
             set = 2;
             break;
         default:
-            set = joy->unk030 != 0;
+            set = joy->strafe != 0;
             break;
     }
     defaults = joy->dirDefaults + set * 4;
     for (i = 0; i < 4; i++) {
         def = &defaults[dirs[i].type];
-        if (!JoyTestBit((u8 *)&dirs[i].unk00, 5)) {
-            dirs[i].unk00 = def->unk00;
+        if (!JoyTestBit((u8 *)&dirs[i].xSticks, JOY_DIR_LOCKED)) {
+            dirs[i].xSticks = def->xSticks;
         }
-        if (!JoyTestBit((u8 *)&dirs[i].unk04, 5)) {
-            dirs[i].unk04 = def->unk04;
+        if (!JoyTestBit((u8 *)&dirs[i].zSticks, JOY_DIR_LOCKED)) {
+            dirs[i].zSticks = def->zSticks;
         }
     }
 }
 
-void func_8003699C(void) {
+void iJoyUpdateStub(JoyController *joy) {
 }
 
-/* Global: still called from asm func_8003915C. */
-void func_800369A4(u8 *arg0) {
-    *(s32 *)(arg0 + 0x138) = 0;
+void iJoyClearTurnOverride(JoyController *joy) {
+    joy->turnOverride = 0;
 }
 
 /* What joystick.c needs of camera.c's Camera: display->frame. */
@@ -919,7 +892,7 @@ static inline void JoyArctan(s32 y, s32 x, s32 *out) {
 
 
 /* Convert between camera-relative stick input and world XZ (toWorld: 1). */
-void func_800369AC(VECTOR32 *local, VECTOR32 *world, u8 toWorld) {
+void iJoyLocalToWorld(VECTOR32 *local, VECTOR32 *world, u8 toWorld) {
     VECTOR32 x;
     VECTOR32 y;
     VECTOR32 z;
@@ -1032,8 +1005,8 @@ static inline void JoyGobjGetNextAngle(Gobj *gobj, VECTOR32 *angle) {
 }
 
 /* Movement stick to a character movement request (type 5: still, 6/7: moving). */
-s32 func_80036D24(JoyController *joy) {
-    VECTOR32 world = D_800114C8;
+s32 iJoyMoveStick(JoyController *joy) {
+    VECTOR32 world = mJoyZeroVector;
     Gobj *gobj = gameObjectsInfo[gCASJoystickGobjID].runtime;
     JoyStickState *stick = &joy->sticks[0];
     JoyTurnMove *cm;
@@ -1080,7 +1053,7 @@ s32 func_80036D24(JoyController *joy) {
     }
     local = stick->unit;
     if (stick->unit.vx != 0 || stick->unit.vy != 0 || stick->unit.vz != 0) {
-        func_800369AC(&stick->unit, &world, 1);
+        iJoyLocalToWorld(&stick->unit, &world, 1);
         speed = stick->len;
     } else {
         speed = 0;
@@ -1088,7 +1061,7 @@ s32 func_80036D24(JoyController *joy) {
         world.vy = 0;
         world.vz = 0;
     }
-    if (joy->unk138 == 3 || (joy->unk138 == 4 && local.vx == 0 && local.vy == 0 && local.vz == 0)) {
+    if (joy->turnOverride == 3 || (joy->turnOverride == 4 && local.vx == 0 && local.vy == 0 && local.vz == 0)) {
         if (type == 5 || type == 8 || type == 9) {
             speed = 0;
             world.vx = 0;
@@ -1103,7 +1076,7 @@ s32 func_80036D24(JoyController *joy) {
             world.vy = gobj->anim->frame->m[1][2];
             world.vz = gobj->anim->frame->m[2][2];
             world.vy = -world.vy;
-            func_800369AC(&local, &world, 0);
+            iJoyLocalToWorld(&local, &world, 0);
         }
         moveType = type;
     } else if (GameCameraCheckMode(16)) {
@@ -1127,7 +1100,7 @@ s32 func_80036D24(JoyController *joy) {
             }
             notAhead = dot < 0xDDC;
             if ((type == 5 || type == 8 || type == 9) &&
-                ((fpsCam && joy->unk030 == 0) ? (local.vz >= -0xA49 && local.vz <= 0xA49) : notAhead)) {
+                ((fpsCam && joy->strafe == JOY_STRAFE_NONE) ? (local.vz >= -0xA49 && local.vz <= 0xA49) : notAhead)) {
                 moveType = 5;
             } else if (joy->prevAimState >= 2 && joy->aimState < 2) {
                 moveType = 5;
@@ -1186,7 +1159,7 @@ void LOSGetGobjLOSTestPoint(Gobj *gobj, VECTOR32 *out);
  * Matching notes: the pinned registers, `(void)&speed`/`&hole` (memory-resident speed, 4-byte hole before it), the
  * 2-slot pad[] (aggregate, so it is placed before vec), the 8-byte zoom (shares the los slot), the movement locals
  * living in a scope that spans the rest of the function, and the empty asm uses are all load-bearing. */
-s32 func_800374E8(JoyController *joy) {
+s32 iJoyLookStick(JoyController *joy) {
     VECTOR32 cam;
     VECTOR32 flags;
     u8 *pad[2];
@@ -1210,7 +1183,7 @@ s32 func_800374E8(JoyController *joy) {
     stillTmp = 0;
     move = &joy->sticks[1];
     gobj = gameObjectsInfo[gCASJoystickGobjID].runtime;
-    flags = D_800114C8;
+    flags = mJoyZeroVector;
     look = &joy->sticks[2];
     ty = JOY_TURNMOVE(gobj)->type;
     if ((gobj->cas->flags & 2) || ty == 5 || ty == 8 || ty == 9) {
@@ -1235,8 +1208,8 @@ s32 func_800374E8(JoyController *joy) {
         s32 z;
         s32 w;
 
-        EGSDeviceControllerRead(pad, 0);
-        if (JoyBitMask(pad[0] + 4, 4)) {
+        EGSDeviceControllerRead((Controller **)pad, 0);
+        if (JoyBitMask(pad[0] + 4, PAD_TRIANGLE)) {
             if (joy->sniperZoom > 0) {
                 joy->sniperZoom = 0;
             } else {
@@ -1275,7 +1248,7 @@ s32 func_800374E8(JoyController *joy) {
         VECTOR32 *override;
         s32 pt;
 
-        vec = D_800114C8;
+        vec = mJoyZeroVector;
         pt = JOY_ABS(joy->panTicks);
         override = NULL;
         if (pt < 1 || pt > 19) {
@@ -1289,14 +1262,14 @@ s32 func_800374E8(JoyController *joy) {
             los.vz = eye.vz;
         }
         LOSOverride(override);
-        if (joy->unk030 == 1) {
+        if (joy->strafe == JOY_STRAFE_RIGHT) {
             vec.vx = 0x80;
             if (joy->panTicks <= 0) {
                 joy->panTicks = 1;
             } else if (joy->panTicks < 20) {
                 joy->panTicks++;
             }
-        } else if (joy->unk030 == 2) {
+        } else if (joy->strafe == JOY_STRAFE_LEFT) {
             vec.vx = -0x80;
             if (joy->panTicks >= 0) {
                 joy->panTicks = -1;
@@ -1342,7 +1315,7 @@ s32 func_800374E8(JoyController *joy) {
                 }
             } else if (gobj->cas->active == 4 || (gobj->cas->flags & 0x1000)) {
                 speed = 0;
-            } else if (joy->unk030 != 0) {
+            } else if (joy->strafe != 0) {
                 i = JOY_FIX_TO_INT(speed * 4);
                 if (JOY_ABS(JOY_LOOK_ANGLE(look)) <= 0x400) {
                     speed = (i * JOY_ABS(JOY_LOOK_ANGLE(look))) / 4096 << 12;
@@ -1494,7 +1467,7 @@ s32 func_800374E8(JoyController *joy) {
         GameCameraCheckMode(8)) {
         VECTOR32 none;
 
-        none = D_800114D8;
+        none = mJoyFixedCameraMove;
         flags.vx = 1;
         flags.vy = 0;
         flags.vz = 0;
@@ -1525,7 +1498,7 @@ static inline s32 iJoyAimStill(Gobj *gobj, s32 type) {
 }
 
 /* Update the aim state machine from the aiming stick. */
-void func_80038720(JoyController *joy) {
+void iJoyUpdateAim(JoyController *joy) {
     s32 still = 0;
     u32 state = joy->aimState;
     Gobj *gobj = gameObjectsInfo[gCASJoystickGobjID].runtime;
@@ -1542,7 +1515,7 @@ void func_80038720(JoyController *joy) {
         lowY = -0xA49;
     }
     highY = 0x578;
-    if (joy->aimState >= 2 && joy->unk138 == 3) {
+    if (joy->aimState >= 2 && joy->turnOverride == 3) {
         next = 4;
         if (state == 5) {
             next = 5;
@@ -1550,7 +1523,7 @@ void func_80038720(JoyController *joy) {
     } else if ((gobj->cas->active != 1 && gobj->cas->active != 2) ||
                (!GameCameraCheckMode(0) && !GameCameraCheckMode(1) && !GameCameraCheckMode(2) &&
                 !GameCameraCheckMode(3) && !GameCameraCheckMode(8)) ||
-               joy->unk030 != 0) {
+               joy->strafe != 0) {
         next = 0;
     } else if (v.vx != 0 || v.vy != 0 || v.vz != 0) {
         if (state < 2) {
@@ -1593,7 +1566,7 @@ out:
 }
 
 /* Pick the camera action and the character's facing override from the sticks. */
-void func_800389E0(JoyController *joy) {
+void iJoyPickCameraAction(JoyController *joy) {
     JoyStickState *move = &joy->sticks[0];
     JoyStickState *strafe = &joy->sticks[1];
     Gobj *gobj = gameObjectsInfo[gCASJoystickGobjID].runtime;
@@ -1660,10 +1633,10 @@ void func_800389E0(JoyController *joy) {
             }
             goto done;
         }
-        if (!fpsCam || joy->unk138 == 3) {
+        if (!fpsCam || joy->turnOverride == 3) {
             goto clear;
         }
-        if (joy->unk030 != 0) {
+        if (joy->strafe != 0) {
         followVel:
             cm->dir = cm->vel;
             goto done;
@@ -1694,13 +1667,13 @@ done:
     GameCameraSetAction(action);
 }
 
-s32 func_80036D24(JoyController *joy);
-s32 func_800374E8(JoyController *joy);
-void func_800389E0(JoyController *joy);
-void func_80038720(JoyController *joy);
+s32 iJoyMoveStick(JoyController *joy);
+s32 iJoyLookStick(JoyController *joy);
+void iJoyPickCameraAction(JoyController *joy);
+void iJoyUpdateAim(JoyController *joy);
 
 /* Per-frame update of a joystick controller from the raw pad data. */
-void func_8003915C(JoyController *joy, u8 *pad) {
+void iJoyUpdate(JoyController *joy, u8 *pad) {
     JoyDirInfo *dirs = joy->dirs;
     JoyStickState *sticks = joy->sticks;
     s32 i;
@@ -1709,9 +1682,9 @@ void func_8003915C(JoyController *joy, u8 *pad) {
     u32 zbit;
     u8 both;
 
-    joy->downA = JoyTestBit(pad + 4, joy->bitA);
-    joy->downB = JoyTestBit(pad + 4, joy->bitB);
-    func_8003642C((JoyInput *)joy, (u32 *)pad);
+    joy->walkDown = JoyTestBit(pad + 4, joy->walkButton);
+    joy->action0Down = JoyTestBit(pad + 4, joy->action0Button);
+    iJoyUpdateStrafe(joy, (u32 *)pad);
     for (i = 0; i < 4; i++) {
         sticks[i].dir.vx = 0;
         sticks[i].dir.vy = 0;
@@ -1719,43 +1692,43 @@ void func_8003915C(JoyController *joy, u8 *pad) {
         sticks[i].srcZ = -1;
         sticks[i].srcX = -1;
     }
-    func_80036520((VECTOR32 *)(pad + 0xC), 0, (VECTOR32 *)&dirs[2].unk08);
-    if (joy->unk030 == 1) {
-        dirs[3].unk08 = 0x1000;
-    } else if (joy->unk030 == 2) {
-        dirs[3].unk08 = -0x1000;
+    iJoyStickToDir((VECTOR32 *)(pad + 0xC), 0, &dirs[JOY_DIR_DPAD].dir);
+    if (joy->strafe == JOY_STRAFE_RIGHT) {
+        dirs[JOY_DIR_STRAFE].dir.vx = 0x1000;
+    } else if (joy->strafe == JOY_STRAFE_LEFT) {
+        dirs[JOY_DIR_STRAFE].dir.vx = -0x1000;
     } else {
-        dirs[3].unk08 = 0;
+        dirs[JOY_DIR_STRAFE].dir.vx = 0;
     }
-    dirs[3].unk0C = 0;
-    dirs[3].unk10 = 0;
+    dirs[JOY_DIR_STRAFE].dir.vy = 0;
+    dirs[JOY_DIR_STRAFE].dir.vz = 0;
     if (pad[2]) {
-        func_80036520((VECTOR32 *)(pad + 0x1C), 1, (VECTOR32 *)&dirs[1].unk08);
-        func_80036520((VECTOR32 *)(pad + 0x2C), 1, (VECTOR32 *)&dirs[0].unk08);
+        iJoyStickToDir((VECTOR32 *)(pad + 0x1C), 1, &dirs[JOY_DIR_ANALOG_LEFT].dir);
+        iJoyStickToDir((VECTOR32 *)(pad + 0x2C), 1, &dirs[JOY_DIR_ANALOG_RIGHT].dir);
     } else {
-        dirs[1].unk08 = 0;
-        dirs[1].unk0C = 0;
-        dirs[1].unk10 = 0;
-        dirs[0].unk08 = 0;
-        dirs[0].unk0C = 0;
-        dirs[0].unk10 = 0;
+        dirs[JOY_DIR_ANALOG_LEFT].dir.vx = 0;
+        dirs[JOY_DIR_ANALOG_LEFT].dir.vy = 0;
+        dirs[JOY_DIR_ANALOG_LEFT].dir.vz = 0;
+        dirs[JOY_DIR_ANALOG_RIGHT].dir.vx = 0;
+        dirs[JOY_DIR_ANALOG_RIGHT].dir.vy = 0;
+        dirs[JOY_DIR_ANALOG_RIGHT].dir.vz = 0;
     }
-    func_80036768(joy);
-    func_80036848(joy);
+    iJoyUpdateDirActive(joy);
+    iJoyLoadDirMasks(joy);
     for (i = 0; i < 4; i++) {
         for (j = 0; j < 4; j++) {
-            xbit = JoyBitMask((u8 *)&dirs[i].unk00, j);
-            zbit = JoyBitMask((u8 *)&dirs[i].unk04, j);
+            xbit = JoyBitMask((u8 *)&dirs[i].xSticks, j);
+            zbit = JoyBitMask((u8 *)&dirs[i].zSticks, j);
             both = 0;
-            if (xbit && zbit && (dirs[i].unk08 != 0 || dirs[i].unk10 != 0)) {
+            if (xbit && zbit && (dirs[i].dir.vx != 0 || dirs[i].dir.vz != 0)) {
                 both = 1;
             }
-            if (both || (xbit && dirs[i].unk08 != 0)) {
-                sticks[j].dir.vx = dirs[i].unk08;
+            if (both || (xbit && dirs[i].dir.vx != 0)) {
+                sticks[j].dir.vx = dirs[i].dir.vx;
                 sticks[j].srcX = i;
             }
-            if (both || (zbit && dirs[i].unk10 != 0)) {
-                sticks[j].dir.vz = dirs[i].unk10;
+            if (both || (zbit && dirs[i].dir.vz != 0)) {
+                sticks[j].dir.vz = dirs[i].dir.vz;
                 sticks[j].srcZ = i;
             }
         }
@@ -1773,12 +1746,12 @@ void func_8003915C(JoyController *joy, u8 *pad) {
             sticks[i].dir = sticks[i].unit;
         }
     }
-    ((void (*)(JoyController *))func_8003699C)(joy);
-    func_800369A4((u8 *)joy);
-    func_80038720(joy);
-    func_80036D24(joy);
-    func_800374E8(joy);
-    func_800389E0(joy);
+    iJoyUpdateStub(joy);
+    iJoyClearTurnOverride(joy);
+    iJoyUpdateAim(joy);
+    iJoyMoveStick(joy);
+    iJoyLookStick(joy);
+    iJoyPickCameraAction(joy);
 }
 
 /* Turn the joystick character towards its movement direction (returned in out). */
@@ -1820,7 +1793,7 @@ void JoystickGobjTurn(VECTOR32 *out) {
     angle.vz += JOY_FIX_TO_INT(vel.vz);
     JoyAngleToForward(&angle, &fwd);
     {
-        VECTOR32 push = D_800114C8;
+        VECTOR32 push = mJoyZeroVector;
 
         if (out->vx != 0 || out->vy != 0 || out->vz != 0) {
             yaw = angle.vy;
@@ -1837,14 +1810,14 @@ void JoystickGobjTurn(VECTOR32 *out) {
                     step = 0;
                 }
             } else if (JOY_ABS(diff) >= 0x78F && JoystickGobjIsInPureStrafe(gobj)) {
-                if ((D_801056F8 == 1 && diff < 0) || (D_801056F8 == 2 && diff > 0)) {
+                if ((mJoy.strafe == JOY_STRAFE_RIGHT && diff < 0) || (mJoy.strafe == JOY_STRAFE_LEFT && diff > 0)) {
                     step = -step;
                 }
             }
             step <<= 12;
             if (JoyGobjIsStill(gobj)) {
                 push.vy = (vel.vy * 6 + step * 10) / 22;
-            } else if (D_801056F8 == 0 && (GameCameraCheckMode(0) || GameCameraCheckMode(1) || GameCameraCheckMode(2) ||
+            } else if (mJoy.strafe == JOY_STRAFE_NONE && (GameCameraCheckMode(0) || GameCameraCheckMode(1) || GameCameraCheckMode(2) ||
                                            GameCameraCheckMode(3) || GameCameraCheckMode(8))) {
                 push.vy = (vel.vy * 8 + step * 4) / 20;
             } else {
@@ -1862,26 +1835,26 @@ void JoystickGobjTurn(VECTOR32 *out) {
     }
 }
 
-s32 func_80039B24(JoyController *joy) {
+s32 iJoyWeaponSelect(JoyController *joy) {
     u8 *pad;
     s32 dir = 0;
     u32 i;
 
-    EGSDeviceControllerRead(&pad, 0);
-    if (D_8010F84C[1] != *(u16 *)(pad + 4)) {
-        if (JoyTestBit(pad + 4, 0)) {
+    EGSDeviceControllerRead((Controller **)&pad, 0);
+    if (mJoyWeaponSelectButtons != *(u16 *)(pad + 4)) {
+        if (JoyTestBit(pad + 4, PAD_L2)) {
             dir = -1;
-        } else if (JoyTestBit(pad + 4, 1)) {
+        } else if (JoyTestBit(pad + 4, PAD_R2)) {
             dir = 1;
         }
-        D_8010F84C[1] = *(u16 *)(pad + 4);
+        mJoyWeaponSelectButtons = *(u16 *)(pad + 4);
     }
     for (i = 0; i < JOY_MAPPED_BUTTONS; i++) {
-        if (gJoyMap[i] == 8) {
+        if (gJoyMap[i] == JOY_ACTION_WEAPON_SELECT) {
             break;
         }
     }
-    if (i >= JOY_MAPPED_BUTTONS || !JoyBitMask(pad + 4, i) || JoyBitMask(pad + 4, 0xB)) {
+    if (i >= JOY_MAPPED_BUTTONS || !JoyBitMask(pad + 4, i) || JoyBitMask(pad + 4, PAD_START)) {
         InterfaceWeaponSelect(0, dir);
     } else {
         InterfaceWeaponSelect(1, dir);
@@ -1906,15 +1879,15 @@ void JoystickGobjTeleport_ByXZLookAtPoint(Gobj *gobj, s32 x, s32 z, s32 arg3) {
 }
 
 void JoystickSetDirectionalInputType(s32 dir, s32 type) {
-    D_80105700[dir].type = type;
+    mJoy.dirs[dir].type = type;
 }
 
 u8 JoystickGetFlightControls(void) {
-    return D_80105818;
+    return mJoy.invertY;
 }
 
 void JoystickSetFlightControls(u8 enable) {
-    D_80105818 = enable;
+    mJoy.invertY = enable;
 }
 
 /* (the texture names that followed in .rdata are sprite.c's) */

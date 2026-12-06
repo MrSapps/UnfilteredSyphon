@@ -6,10 +6,11 @@
 #include "joystick.h"
 #include "weapon.h"
 #include "save.h"
+#include "main.h"
 
-/* This TU's data, defined in original order (docs/data_migration.md). .sdata: */
-static u8 D_8010FD1C = 0; /* unreferenced; this file's because the next byte is (judgement) */
-u8 gContinueLevel = 0;    /* nonzero once a continue point has been stored */
+/* .sdata */
+static u8 mUnused8010FD1C = 0; /* unreferenced (save.c's because the next byte is) */
+u8 gContinueLevel = 0;         /* nonzero once a continue point has been stored */
 
 /* Per-weapon inventory entry; slot 0 is not written to the memory card */
 typedef struct WeaponSlot {
@@ -33,8 +34,8 @@ typedef struct SaveData {
     /* 0x13 */ u8 unk13;
     /* 0x14 */ u32 weaponsAvailable;
     /* 0x18 */ WeaponSlot weapons[WEAPON_SLOTS - 1];
-    /* 0x7C */ u16 position;
-    /* 0x7E */ u16 position2;
+    /* 0x7C */ u16 screenX; /* POSITION: the screen adjust option */
+    /* 0x7E */ u16 screenY;
     /* 0x80 */ u8 unk80[0x78];
     /* 0xF8 */ u32 xorSum;
     /* 0xFC */ u32 sum;
@@ -48,6 +49,16 @@ typedef struct ContinueObject {
 } ContinueObject;
 
 #define CONTINUE_OBJECTS_MAX 0x82
+#define SAVE_NO_COUNTDOWN 0x7FFFFFFF
+
+/* LevelObjectives (level.h) seen as its six bit words; level.h's prototypes of
+ * SaveObjectivesNTimersReinit/SaveCreateContinue disagree with this file. */
+typedef struct SaveObjectives {
+    /* 0x00 */ u8 unk00[0x10];
+    /* 0x10 */ u32 bits[6]; /* completed, unk14, unk18, unk1C, unk20, unk24 */
+} SaveObjectives;
+
+extern SaveObjectives *gObjectives;
 
 /* Continue point (gContinueData) */
 typedef struct ContinueData {
@@ -64,7 +75,7 @@ typedef struct ContinueData {
     /* 0x098 */ s32 exeTick;
     /* 0x09C */ s32 orient[3];
     /* 0x0A8 */ s32 unkA8;
-    /* 0x0AC */ s32 position[4];
+    /* 0x0AC */ s32 position[4]; /* x, y, z, sector for TerrainZoomAndOrient */
     /* 0x0BC */ u16 health;
     /* 0x0BE */ u16 armor;
     /* 0x0C0 */ u16 generators[100];
@@ -83,11 +94,6 @@ typedef struct PlayerSave {
     /* 0x72 */ u16 armor;
 } PlayerSave;
 
-typedef struct SaveObjectives {
-    /* 0x00 */ u8 unk00[0x10];
-    /* 0x10 */ u32 bits[6];
-} SaveObjectives;
-
 /* Weapon table entry (0x20 bytes) */
 typedef struct WeaponDesc {
     /* 0x00 */ u32 unk0 : 3;
@@ -105,26 +111,29 @@ typedef struct GameObjectWeaponInfo {
 
 #define GOBJ_WEAPON_INFO(id) ((GameObjectWeaponInfo *)&gameObjectsInfo[id])
 
+/* system.h's SysInfo; that header's gContinueLevel[] clashes with the definition here */
 typedef struct SysInfo {
     /* 0x00 */ s16 level;
 } SysInfo;
 
 /* .bss */
-static SaveData D_80121A08;     /* gSaveData */
-static ContinueData D_80121B08; /* gContinueData */
+static SaveData mSaveData;     /* gSaveData */
+static ContinueData mContinueData; /* gContinueData */
 extern PlayerSave mSOLState;
+extern SysInfo gSysInfo;
 extern WeaponSlot gWeaponState[WEAPON_SLOTS];
 extern WeaponDesc D_80105F58[];
-extern SysInfo gSysInfo;
-extern SaveObjectives *gObjectives;
 extern GameObjectRuntime *gObjPlayer;
 extern u32 gWeaponsAvailable[];
 extern s32 gPlayerOffset;
 extern s32 gAmbientLight;
-extern u16 POSITION;
-extern u16 D_8012C7FA;
+/* libgs screen offset */
+typedef struct _GsPOSITION {
+    u16 offx, offy;
+} _GsPOSITION;
+extern _GsPOSITION POSITION;
 
-static const s32 D_80013344[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
+static const s32 mSaveUnitScale[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 void InterfaceCountdownAbort(void);
 void EGSDisplayQueueInterrupt(void (*fn)(void), s32 arg1, s32 arg2);
@@ -137,59 +146,59 @@ void SysSoundSetMasterVolume(s32 channel, s32 vol);
 void SysChangeLevel(u32 level);
 
 void SaveObjectivesNTimersClear(void) {
-    D_80121B08.objectives[0] = 0;
-    D_80121B08.objectives[1] = 0;
-    D_80121B08.objectives[2] = 0;
-    D_80121B08.objectives[3] = 0;
-    D_80121B08.objectives[4] = 0;
-    D_80121B08.objectives[5] = 0;
-    D_80121B08.countdown = 0x7FFFFFFF;
-    D_80121B08.internalTimer = 0;
+    mContinueData.objectives[0] = 0;
+    mContinueData.objectives[1] = 0;
+    mContinueData.objectives[2] = 0;
+    mContinueData.objectives[3] = 0;
+    mContinueData.objectives[4] = 0;
+    mContinueData.objectives[5] = 0;
+    mContinueData.countdown = SAVE_NO_COUNTDOWN;
+    mContinueData.internalTimer = 0;
 }
 
 void SaveObjectivesNTimersReinit(SaveObjectives *objectives, s32 *timer) {
     gObjectives = objectives;
     if (objectives != NULL) {
-        objectives->bits[0] = D_80121B08.objectives[0];
-        objectives->bits[1] = D_80121B08.objectives[1];
-        objectives->bits[2] = D_80121B08.objectives[2];
-        objectives->bits[3] = D_80121B08.objectives[3];
-        objectives->bits[4] = D_80121B08.objectives[4];
-        objectives->bits[5] = D_80121B08.objectives[5];
+        objectives->bits[0] = mContinueData.objectives[0];
+        objectives->bits[1] = mContinueData.objectives[1];
+        objectives->bits[2] = mContinueData.objectives[2];
+        objectives->bits[3] = mContinueData.objectives[3];
+        objectives->bits[4] = mContinueData.objectives[4];
+        objectives->bits[5] = mContinueData.objectives[5];
     }
-    if (D_80121B08.countdown == 0) {
+    if (mContinueData.countdown == 0) {
         InterfaceCountdownAbort();
-    } else if (D_80121B08.countdown != 0x7FFFFFFF) {
-        InterfaceCountdownReset(D_80121B08.countdown);
+    } else if (mContinueData.countdown != SAVE_NO_COUNTDOWN) {
+        InterfaceCountdownReset(mContinueData.countdown);
     }
     if (timer != NULL) {
-        *timer = D_80121B08.internalTimer;
+        *timer = mContinueData.internalTimer;
     }
 }
 
 void SaveInternalTimer(s32 timer) {
-    D_80121B08.internalTimer = timer;
+    mContinueData.internalTimer = timer;
 }
 
 void SaveReturnToSOL(void) {
     s32 i;
 
-    D_80121B08.health = mSOLState.health;
-    D_80121B08.armor = mSOLState.armor;
-    D_80121B08.weapon = mSOLState.weapon;
-    D_80121B08.weaponsAvailable = mSOLState.weaponsAvailable;
+    mContinueData.health = mSOLState.health;
+    mContinueData.armor = mSOLState.armor;
+    mContinueData.weapon = mSOLState.weapon;
+    mContinueData.weaponsAvailable = mSOLState.weaponsAvailable;
     for (i = 0; i < WEAPON_SLOTS; i++) {
-        D_80121B08.weapons[i] = mSOLState.weapons[i];
+        mContinueData.weapons[i] = mSOLState.weapons[i];
     }
 }
 
 s32 SavePlayerPreserve(void) {
     s32 i;
 
-    if (D_80121A08.level != gSysInfo.level) {
-        D_80121A08.level = gSysInfo.level;
-        if (D_80121A08.highestLevel < D_80121A08.level) {
-            D_80121A08.highestLevel = D_80121A08.level;
+    if (mSaveData.level != gSysInfo.level) {
+        mSaveData.level = gSysInfo.level;
+        if (mSaveData.highestLevel < mSaveData.level) {
+            mSaveData.highestLevel = mSaveData.level;
         }
         mSOLState.health = gObjPlayer->healthInfo->health;
         mSOLState.armor = gObjPlayer->healthInfo->armor;
@@ -199,12 +208,12 @@ s32 SavePlayerPreserve(void) {
             mSOLState.weapons[i] = gWeaponState[i];
         }
     }
-    D_80121B08.health = gObjPlayer->healthInfo->health;
-    D_80121B08.armor = gObjPlayer->healthInfo->armor;
-    D_80121B08.weapon = gCurrentWeapon;
-    D_80121B08.weaponsAvailable = gWeaponsAvailable[0];
+    mContinueData.health = gObjPlayer->healthInfo->health;
+    mContinueData.armor = gObjPlayer->healthInfo->armor;
+    mContinueData.weapon = gCurrentWeapon;
+    mContinueData.weaponsAvailable = gWeaponsAvailable[0];
     for (i = 0; i < WEAPON_SLOTS; i++) {
-        D_80121B08.weapons[i] = gWeaponState[i];
+        mContinueData.weapons[i] = gWeaponState[i];
     }
     return 1;
 }
@@ -212,13 +221,13 @@ s32 SavePlayerPreserve(void) {
 s32 SavePlayerRestore(void) {
     s32 i;
 
-    gObjPlayer->healthInfo->health = D_80121B08.health;
-    gObjPlayer->healthInfo->armor = D_80121B08.armor;
-    gWeaponsAvailable[0] = D_80121B08.weaponsAvailable;
+    gObjPlayer->healthInfo->health = mContinueData.health;
+    gObjPlayer->healthInfo->armor = mContinueData.armor;
+    gWeaponsAvailable[0] = mContinueData.weaponsAvailable;
     for (i = 0; i < WEAPON_SLOTS; i++) {
-        gWeaponState[i] = D_80121B08.weapons[i];
+        gWeaponState[i] = mContinueData.weapons[i];
     }
-    WeaponSelect(gObjPlayer, D_80121B08.weapon, 1);
+    WeaponSelect(gObjPlayer, mContinueData.weapon, 1);
     WeaponReplace(gObjPlayer);
     /* the player's CAS comes from the weapon of the object it is linked to */
     PlayerCASInit(gObjPlayer,
@@ -278,7 +287,6 @@ extern s32 gNPCGeneratorCount;
 extern u16 *generatorInfo; /* 0x10-byte records, id first */
 extern s32 gSaveLevelData[1];
 extern s32 gExeTick;
-static const char D_80013354[9] = "s/save.c"; /* __FILE__ */
 
 s32 FriendlyGobjGetReferenceY(GameObjectRuntime *obj, s32 arg1);
 void WeaponGetSaveInfo(u8 *out);
@@ -287,15 +295,15 @@ void TerrainZoomAndOrient(s32 *pos, s32 *orient, s32 sector);
 void GameCameraRequestCutToBehind(void);
 void WeaponRestoreSaveInfo(u8 *in);
 
-void func_80090724(void);
+void SaveStoreContinue(void);
 
 s32 SaveCreateContinue(void) {
-    EGSDisplayQueueInterrupt(func_80090724, 2, 0xE0C00000);
+    EGSDisplayQueueInterrupt(SaveStoreContinue, 2, 0xE0C00000);
     return 1;
 }
 
 /* Store the continue point (run from the display interrupt queue). */
-void func_80090724(void) {
+void SaveStoreContinue(void) {
     s16 saved = 0;
     s32 i;
     GameObjectRuntime *obj;
@@ -305,67 +313,63 @@ void func_80090724(void) {
         return;
     }
     SavePlayerPreserve();
-    if (gLevelGameObjCount >= SAVE_OBJECT_MAX) {
-        EGSDebugAssert(1, 0, (char *)D_80013354, 0x136);
-    }
-    if (gNPCGeneratorCount >= SAVE_GENERATOR_MAX) {
-        EGSDebugAssert(1, 0, (char *)D_80013354, 0x137);
-    }
-    gLevData->sector = D_80121B08.sector = gGabeSector;
-    D_80121B08.orient[0] = gObjPlayer->anim->frame->m[0][2];
-    D_80121B08.orient[1] = gObjPlayer->anim->frame->m[1][2];
-    D_80121B08.orient[2] = gObjPlayer->anim->frame->m[2][2];
-    D_80121B08.orient[1] = -D_80121B08.orient[1];
-    *(VECTOR32 *)D_80121B08.position = gObjPlayer->move->pos;
-    D_80121B08.position[1] = FriendlyGobjGetReferenceY(gObjPlayer, 1) + 0x69;
-    if (gObjectives == NULL) {
-        EGSDebugAssert(1, 0, (char *)D_80013354, 0x145);
-    }
-    D_80121B08.objectives[0] = gObjectives->bits[0];
-    D_80121B08.objectives[1] = gObjectives->bits[1];
-    D_80121B08.objectives[2] = gObjectives->bits[2];
-    D_80121B08.objectives[3] = gObjectives->bits[3];
-    D_80121B08.objectives[4] = gObjectives->bits[4];
-    D_80121B08.objectives[5] = gObjectives->bits[5];
-    D_80121B08.countdown = InterfaceCountdownGet();
-    D_80121B08.objects[0].id = -1;
-    D_80121B08.objects[0].data0 = 0;
-    D_80121B08.objects[0].data1 = 0;
-    D_80121B08.exeTick = gExeTick;
+#line 310
+    ASSERT(gLevelGameObjCount < SAVE_OBJECT_MAX);
+#line 311
+    ASSERT(gNPCGeneratorCount < SAVE_GENERATOR_MAX);
+    gLevData->sector = mContinueData.sector = gGabeSector;
+    mContinueData.orient[0] = gObjPlayer->anim->frame->m[0][2];
+    mContinueData.orient[1] = gObjPlayer->anim->frame->m[1][2];
+    mContinueData.orient[2] = gObjPlayer->anim->frame->m[2][2];
+    mContinueData.orient[1] = -mContinueData.orient[1];
+    *(VECTOR32 *)mContinueData.position = gObjPlayer->move->pos;
+    mContinueData.position[1] = FriendlyGobjGetReferenceY(gObjPlayer, 1) + 0x69;
+#line 325
+    ASSERT(gObjectives != NULL);
+    mContinueData.objectives[0] = gObjectives->bits[0];
+    mContinueData.objectives[1] = gObjectives->bits[1];
+    mContinueData.objectives[2] = gObjectives->bits[2];
+    mContinueData.objectives[3] = gObjectives->bits[3];
+    mContinueData.objectives[4] = gObjectives->bits[4];
+    mContinueData.objectives[5] = gObjectives->bits[5];
+    mContinueData.countdown = InterfaceCountdownGet();
+    mContinueData.objects[0].id = -1;
+    mContinueData.objects[0].data0 = 0;
+    mContinueData.objects[0].data1 = 0;
+    mContinueData.exeTick = gExeTick;
     for (i = 0; i < gLevelGameObjCount; i++) {
         obj = gameObjectsInfo[i].runtime;
-        entry = &D_80121B08.objects[saved];
-        if (saved >= CONTINUE_OBJECTS_MAX) {
-            EGSDebugAssert(1, 0, (char *)D_80013354, 0x15E);
-        }
+        entry = &mContinueData.objects[saved];
+#line 350
+        ASSERT(saved < CONTINUE_OBJECTS_MAX);
         if (obj != NULL) {
             if (obj->healthInfo->health > 0) {
-                BITARRAY_SET(D_80121B08.objAlive, i);
+                BITARRAY_SET(mContinueData.objAlive, i);
             } else {
-                BITARRAY_CLEAR(D_80121B08.objAlive, i);
+                BITARRAY_CLEAR(mContinueData.objAlive, i);
             }
         }
-        SysPostMessage(0x29, 5, 0xFFFE, i, (s32)&entry->data1, (s32)&entry->data0, 0, 0);
+        SysPostMessage(SYS_MSG_OBJ_SAVE, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, i, (s32)&entry->data1, (s32)&entry->data0, 0, 0);
         if (entry->data0 != 0 || entry->data1 != 0) {
             saved++;
             entry->id = i;
-            entry = &D_80121B08.objects[saved];
+            entry = &mContinueData.objects[saved];
             entry->data0 = 0;
             entry->data1 = 0;
         }
     }
-    for (i = saved; i < CONTINUE_OBJECTS_MAX && D_80121B08.objects[i].id != -1; i++) {
-        D_80121B08.objects[i].id = -1;
+    for (i = saved; i < CONTINUE_OBJECTS_MAX && mContinueData.objects[i].id != -1; i++) {
+        mContinueData.objects[i].id = -1;
     }
     for (i = 0; i < gNPCGeneratorCount; i++) {
-        D_80121B08.generators[i] = generatorInfo[i * 8];
+        mContinueData.generators[i] = generatorInfo[i * 8];
     }
-    WeaponGetSaveInfo(D_80121B08.weaponInfo);
-    D_80121B08.savedObjCount = saved;
-    D_80121B08.objCount = gLevelGameObjCount;
-    D_80121B08.generatorCount = gNPCGeneratorCount;
+    WeaponGetSaveInfo(mContinueData.weaponInfo);
+    mContinueData.savedObjCount = saved;
+    mContinueData.objCount = gLevelGameObjCount;
+    mContinueData.generatorCount = gNPCGeneratorCount;
     for (i = 0; i <= 0; i++) {
-        D_80121B08.levelData[i] = gSaveLevelData[i];
+        mContinueData.levelData[i] = gSaveLevelData[i];
     }
     gContinueLevel = 1;
 }
@@ -398,40 +402,37 @@ s32 SaveRestoreContinue(void) {
         return 0;
     }
     SavePlayerRestore();
-    if (D_80121B08.objCount != gLevelGameObjCount) {
-        EGSDebugAssert(1, 0, (char *)D_80013354, 0x1D2);
-    }
-    if (D_80121B08.generatorCount != gNPCGeneratorCount) {
-        EGSDebugAssert(1, 0, (char *)D_80013354, 0x1D3);
-    }
-    gGabeSector = gLevData->sector = D_80121B08.sector;
-    TerrainZoomAndOrient(D_80121B08.position, D_80121B08.orient, D_80121B08.sector);
+#line 466
+    ASSERT(mContinueData.objCount == gLevelGameObjCount);
+#line 467
+    ASSERT(mContinueData.generatorCount == gNPCGeneratorCount);
+    gGabeSector = gLevData->sector = mContinueData.sector;
+    TerrainZoomAndOrient(mContinueData.position, mContinueData.orient, mContinueData.sector);
     GameCameraRequestCutToBehind();
-    WeaponRestoreSaveInfo(D_80121B08.weaponInfo);
-    gExeTick = D_80121B08.exeTick;
+    WeaponRestoreSaveInfo(mContinueData.weaponInfo);
+    gExeTick = mContinueData.exeTick;
     for (i = 0; i < gLevelGameObjCount; i++) {
         obj = gameObjectsInfo[i].runtime;
         if (obj != NULL) {
-            if (!BitArrayTest(D_80121B08.objAlive, i)) {
+            if (!BitArrayTest(mContinueData.objAlive, i)) {
                 obj->healthInfo->health = -1;
             }
         }
-        entry = &D_80121B08.objects[saved];
+        entry = &mContinueData.objects[saved];
         if (entry->id == i) {
-            if (saved >= D_80121B08.savedObjCount) {
-                EGSDebugAssert(1, 0, (char *)D_80013354, 0x1F4);
-            }
-            SysPostMessage(0x2A, 5, 0xFFFE, entry->id, (s32)&entry->data1, (s32)&entry->data0, 0, 0);
+#line 500
+            ASSERT(saved < mContinueData.savedObjCount);
+            SysPostMessage(SYS_MSG_OBJ_RESTORE, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, entry->id, (s32)&entry->data1, (s32)&entry->data0, 0, 0);
             saved++;
         } else {
-            SysPostMessage(0x2A, 5, 0xFFFE, i, (s32)&dummy, (s32)&dummy, 0, 0);
+            SysPostMessage(SYS_MSG_OBJ_RESTORE, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, i, (s32)&dummy, (s32)&dummy, 0, 0);
         }
     }
     for (i = 0; i < gNPCGeneratorCount; i++) {
-        generatorInfo[i * 8] = D_80121B08.generators[i];
+        generatorInfo[i * 8] = mContinueData.generators[i];
     }
     for (i = 0; i <= 0; i++) {
-        gSaveLevelData[i] = D_80121B08.levelData[i];
+        gSaveLevelData[i] = mContinueData.levelData[i];
     }
     return 1;
 }
@@ -443,37 +444,37 @@ void SavePrepareMemoryCardSave(void) {
     u32 *p;
 
     for (i = 0; i < 8; i++) {
-        D_80121A08.joyMap[i] = gJoyMap[i];
+        mSaveData.joyMap[i] = gJoyMap[i];
     }
-    D_80121A08.weaponsAvailable = D_80121B08.weaponsAvailable;
+    mSaveData.weaponsAvailable = mContinueData.weaponsAvailable;
     for (i = 0; i < WEAPON_SLOTS - 1; i++) {
-        D_80121A08.weapons[i] = D_80121B08.weapons[i + 1];
+        mSaveData.weapons[i] = mContinueData.weapons[i + 1];
     }
-    D_80121A08.health = D_80121B08.health;
-    D_80121A08.armor = D_80121B08.armor;
-    D_80121A08.weapon = D_80121B08.weapon;
-    D_80121A08.flightControls = JoystickGetFlightControls() != 0;
-    D_80121A08.radar = InterfaceRadarIsOn() != 0;
-    D_80121A08.ambient = gAmbientLight;
-    D_80121A08.volume[0] = SysSoundGetMasterVolume(0);
-    D_80121A08.volume[1] = SysSoundGetMasterVolume(1);
-    D_80121A08.volume[2] = SysSoundGetMasterVolume(2);
-    D_80121A08.level = gSysInfo.level;
-    if (D_80121A08.highestLevel < D_80121A08.level) {
-        D_80121A08.highestLevel = D_80121A08.level;
+    mSaveData.health = mContinueData.health;
+    mSaveData.armor = mContinueData.armor;
+    mSaveData.weapon = mContinueData.weapon;
+    mSaveData.flightControls = JoystickGetFlightControls() != 0;
+    mSaveData.radar = InterfaceRadarIsOn() != 0;
+    mSaveData.ambient = gAmbientLight;
+    mSaveData.volume[0] = SysSoundGetMasterVolume(0);
+    mSaveData.volume[1] = SysSoundGetMasterVolume(1);
+    mSaveData.volume[2] = SysSoundGetMasterVolume(2);
+    mSaveData.level = gSysInfo.level;
+    if (mSaveData.highestLevel < mSaveData.level) {
+        mSaveData.highestLevel = mSaveData.level;
     }
-    D_80121A08.position = POSITION;
-    D_80121A08.position2 = D_8012C7FA;
-    for (p = (u32 *)&D_80121A08; p < &D_80121A08.xorSum; p++) {
+    mSaveData.screenX = POSITION.offx;
+    mSaveData.screenY = POSITION.offy;
+    for (p = (u32 *)&mSaveData; p < &mSaveData.xorSum; p++) {
         sum += *p;
         xorSum ^= *p;
     }
-    D_80121A08.xorSum = xorSum;
-    D_80121A08.sum = sum;
+    mSaveData.xorSum = xorSum;
+    mSaveData.sum = sum;
 }
 
 void SaveGetDataBuffer(SaveData **buf, s32 *size) {
-    *buf = &D_80121A08;
+    *buf = &mSaveData;
     *size = sizeof(SaveData);
 }
 
@@ -483,46 +484,46 @@ s32 SaveMemoryCardLoaded(void) {
     s32 i;
     u32 *p;
 
-    for (p = (u32 *)&D_80121A08; p < &D_80121A08.xorSum; p++) {
+    for (p = (u32 *)&mSaveData; p < &mSaveData.xorSum; p++) {
         sum += *p;
         xorSum ^= *p;
     }
-    if (D_80121A08.xorSum != xorSum) {
+    if (mSaveData.xorSum != xorSum) {
         return 0;
     }
-    if (D_80121A08.sum != sum) {
+    if (mSaveData.sum != sum) {
         return 0;
     }
-    D_80121B08.weapon = D_80121A08.weapon;
-    D_80121B08.weaponsAvailable = D_80121A08.weaponsAvailable;
+    mContinueData.weapon = mSaveData.weapon;
+    mContinueData.weaponsAvailable = mSaveData.weaponsAvailable;
     for (i = 0; i < WEAPON_SLOTS - 1; i++) {
-        D_80121B08.weapons[i + 1] = D_80121A08.weapons[i];
+        mContinueData.weapons[i + 1] = mSaveData.weapons[i];
     }
-    D_80121B08.health = D_80121A08.health;
-    D_80121B08.armor = D_80121A08.armor;
+    mContinueData.health = mSaveData.health;
+    mContinueData.armor = mSaveData.armor;
     for (i = 0; i < 8; i++) {
-        gJoyMap[i] = D_80121A08.joyMap[i];
+        gJoyMap[i] = mSaveData.joyMap[i];
     }
-    JoystickSetFlightControls(D_80121A08.flightControls);
-    gAmbientLight = (D_80121A08.ambient << 16) + (D_80121A08.ambient << 8) + D_80121A08.ambient;
-    SysSoundSetMasterVolume(0, D_80121A08.volume[0]);
-    SysSoundSetMasterVolume(1, D_80121A08.volume[1]);
-    SysSoundSetMasterVolume(2, D_80121A08.volume[2]);
-    POSITION = D_80121A08.position;
-    D_8012C7FA = D_80121A08.position2;
-    SysChangeLevel(D_80121A08.level);
+    JoystickSetFlightControls(mSaveData.flightControls);
+    gAmbientLight = (mSaveData.ambient << 16) + (mSaveData.ambient << 8) + mSaveData.ambient;
+    SysSoundSetMasterVolume(0, mSaveData.volume[0]);
+    SysSoundSetMasterVolume(1, mSaveData.volume[1]);
+    SysSoundSetMasterVolume(2, mSaveData.volume[2]);
+    POSITION.offx = mSaveData.screenX;
+    POSITION.offy = mSaveData.screenY;
+    SysChangeLevel(mSaveData.level);
     return 1;
 }
 
 s32 SaveGetHighestLevel(void) {
-    if (D_80121A08.highestLevel < gSysInfo.level) {
-        D_80121A08.highestLevel = gSysInfo.level;
+    if (mSaveData.highestLevel < gSysInfo.level) {
+        mSaveData.highestLevel = gSysInfo.level;
     }
-    return D_80121A08.highestLevel;
+    return mSaveData.highestLevel;
 }
 
 s32 SaveIsPlayerVirginal(void) {
-    return D_80121B08.weapon == 0;
+    return mContinueData.weapon == 0;
 }
 
 

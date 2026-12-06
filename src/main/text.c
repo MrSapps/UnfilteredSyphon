@@ -5,11 +5,12 @@
 
 #include "gameobj.h"
 #include "text.h"
+#include "egsframe.h"
+#include "main.h"
 
 /*
- * text.c's data is defined here (docs/data_migration.md). Its .text starts with the
- * marker/justify helpers that used to end hotbox.c (func_80082C4C...): they use this
- * file's statics D_801101B0 and D_801211E4. Its .rdata starts with the font tables
+ * Text windows, strings and floating markers. Its .text starts with the marker and
+ * justify helpers (they once ended hotbox.c); its .rdata starts with the font tables
  * at 0x800123C8 (no {1, 1, 1, 0} head).
  */
 
@@ -35,7 +36,7 @@ typedef struct TextChar {
     /* 0x1E */ s16 scaley;
     /* 0x20 */ s32 rotate;
     /* 0x24 */ s32 unk24;
-    /* 0x28 */ s32 unk28;
+    /* 0x28 */ s32 node; /* gTextCamera sprite list node, 0: not displayed */
 } TextChar;
 
 /* A string shown in a text window (0x1C bytes); ids are (serial << 8) | index. */
@@ -48,16 +49,16 @@ typedef struct TextString {
     /* 0x10 */ u8 r;
     /* 0x11 */ u8 g;
     /* 0x12 */ u8 b;
-    /* 0x13 */ u8 lineHeight;
-    /* 0x14 */ u8 flags; /* 4: make noise */
+    /* 0x13 */ u8 lines;
+    /* 0x14 */ u8 flags; /* TEXT_STR_* */
     /* 0x15 */ u8 serial;
-    /* 0x16 */ u16 speed;
+    /* 0x16 */ u16 speed; /* reveal speed (chars << 12 per tick); markers: the object id */
     /* 0x18 */ struct TextString *next; /* continuation (multi-line) */
 } TextString;
 
 /* A text window (0x14 bytes). */
 typedef struct TextWindow {
-    /* 0x00 */ u32 flags; /* 1: active, 0x10: mini */
+    /* 0x00 */ u32 flags; /* TEXT_WIN_* */
     /* 0x04 */ u8 r;
     /* 0x05 */ u8 g;
     /* 0x06 */ u8 b;
@@ -69,26 +70,54 @@ typedef struct TextWindow {
     /* 0x10 */ EGSListNode *strings;
 } TextWindow;
 
+/* TextString.flags */
+#define TEXT_STR_USED 0x01
+#define TEXT_STR_MARKER 0x02 /* floats over a game object (TextAddMarker) */
+#define TEXT_STR_NOISE 0x04  /* typing clicks while it appears */
+#define TEXT_STR_CENTRE 0x08
+#define TEXT_STR_HIDDEN 0x10 /* windows deactivated: blacked out */
+#define TEXT_STR_RIGHT 0x40
+#define TEXT_STR_MINI 0x80 /* bit 7: also read as a 0/1 */
+
+/* TextWindow.flags */
+#define TEXT_WIN_ACTIVE 0x01
+#define TEXT_WIN_SHOWN 0x02
+#define TEXT_WIN_CENTRE 0x04
+#define TEXT_WIN_RIGHT 0x08
+#define TEXT_WIN_MINI 0x10
+
+/* TextSetWindowJustification / TextSetStringJustification */
+#define TEXT_JUSTIFY_LEFT -1
+#define TEXT_JUSTIFY_CENTRE 0
+#define TEXT_JUSTIFY_RIGHT 1
+
 #define TEXT_STRING_MAX 50
 #define TEXT_WINDOW_MAX 7
+#define TEXT_WINDOW_STATUS 6 /* the last window, for TextStatusMessage */
+#define TEXT_SPRITE_MAX 100
+#define TEXT_MARKER_MAX 4
+#define TEXT_MARKER_LINES (TEXT_MARKER_MAX * 2 + 2) /* two per marker */
+#define TEXT_ID_NONE 0xFFFF
+#define TEXT_TICK_FOREVER 0xFFFFFFFF
 
-extern TextString D_80120BE0[TEXT_STRING_MAX];
-extern TextWindow D_80121158[TEXT_WINDOW_MAX];
+#define TEXT_LINE_HEIGHT 8
+#define TEXT_MINI_LINE_HEIGHT 6
+#define TEXT_SPACE_WIDTH 4
+#define TEXT_TAB_WIDTH 25
+#define TEXT_FADE_TICKS 8 /* an expired string fades and scrolls away over this */
+
 void *gTextCamera;              /* common, $gp */
-SDATA_LOCAL(gTextCamera)
 /* .sdata (the rest, which the original reaches with lui, is defined at the end) */
-static s32 D_8010FA48 = 0;      /* next free sprite */
-static u16 D_8010FA4C = 0;      /* next free string slot */
-static EGSListNode *D_8010FA50 = NULL; /* persistent strings */
-extern s32 D_8010FAA8;
-extern s32 D_8010FAAC;          /* tick of the last typing click */
+static s32 mTextNextSprite = 0;      /* next free sprite */
+static u16 mTextNextString = 0;      /* next free string slot */
+static EGSListNode *mTextPersistent = NULL; /* persistent strings and markers */
+extern s32 mTextLastUpdateTick;
+extern s32 mTextLastClickTick;          /* tick of the last typing click */
 typedef struct TextRect {
     s16 x, y, w, h;
 } TextRect;
-static TextRect D_801101A8;     /* .sbss: TextStringRect result */
-extern u8 D_8010FAA0[];         /* camera parameters */
-/* .bss, one block: laid out by hand after func_80082C4C */
-extern TextChar D_8011FAB0[100];
+static TextRect mTextRect;     /* .sbss: TextStringRect result */
+extern u8 mTextCameraParams[];
 
 /* A flat-shaded line primitive built by EGSDisplayBuildLineF (0x18 bytes). */
 typedef struct TextLine {
@@ -98,106 +127,104 @@ typedef struct TextLine {
     /* 0x10 */ s32 xy0;
     /* 0x14 */ s32 xy1;
 } TextLine;
-extern TextLine D_801211E4[10];
-static u32 D_801101B0;          /* .sbss: tick of the next queued TextUpdate */
+static u32 mTextNextUpdateTick; /* .sbss: tick of the next queued TextUpdate */
+
+/* .bss */
+static TextChar mTextSprites[TEXT_SPRITE_MAX];
+static TextString mTextStrings[TEXT_STRING_MAX];
+static TextWindow mTextWindows[TEXT_WINDOW_MAX];
+static TextLine mTextMarkerLines[TEXT_MARKER_LINES];
 
 #define TEXT_GET_STRING(s, id)     \
     if ((id) >= TEXT_STRING_MAX) { \
         s = NULL;                  \
     } else {                       \
-        s = &D_80120BE0[id];       \
+        s = &mTextStrings[id];       \
     }
 #define TEXT_GET_WINDOW(w, id)     \
     if ((id) >= TEXT_WINDOW_MAX) { \
         w = NULL;                  \
     } else {                       \
-        w = &D_80121158[id];       \
+        w = &mTextWindows[id];       \
     }
 
-void func_80082C4C(void);
-void func_80082CE8(TextString *s);
+void iTextScheduleUpdate(void);
+void iTextJustify(TextString *s);
 void EGSTextureSetSpriteTransparency(TextChar *sprite, s32 on);
 u16 TextAddString(u8 window, char *str, s32 ticks, TextChar *sprites);
-u16 func_80083F1C();
-u32 func_800857B8(TextWindow *w);
+u16 iTextLayout();
+u32 iTextUpdateList(TextWindow *w);
 void EGSCameraCreate(s32 arg0, void *arg1, s32 arg2, void *arg3, s32 arg4, s32 arg5, s32 arg6, void **out);
 void EGSDisplayBuildLineF(TextLine *line, s32 arg1, s32 arg2, s32 arg3);
 void iTextGetWindowOffsets(TextWindow *w, s16 *x, s16 *y);
 void EGSListAddToEnd(EGSListNode **list, EGSListNode *after, void *data);
 void TextSpriteInitialize(TextChar *sprites, s32 n);
 TextRect *TextStringRect(u16 id, s32 all);
-void func_80082E70();
+void iTextMove();
 void EGSDisplayDeleteSprite(void *camera, TextChar *sprite);
-void func_80085024(TextString *s); /* also called from hotbox.c */
-static void func_800863E8(TextString *s);
-static void func_80085F24(TextString *s);
-static void func_800862B0(TextString *s);
-s32 func_80085F98(TextString *s);
-void func_80082F20(TextString *s, s32 index);
+void iTextExpire(TextString *s); /* also called from hotbox.c */
+static void iTextFree(TextString *s);
+static void iTextFadeOut(TextString *s);
+static void iTextFadeToColor(TextString *s);
+s32 iTextReveal(TextString *s);
+void iTextPlaceMarker(TextString *s, s32 index);
 void CameraGetDisplay(void *camera, void **display);
 void EGSDisplaySetupTransformWorldToScreen(void *display);
 u8 iTextRemoveWindow(TextWindow *w);
-u8 func_80086474(u8 c, TextChar *ch, u8 mini);
+u8 iTextSetGlyph(u8 c, TextChar *ch, u8 mini);
 
 /* .rdata: font glyphs (u, v, width) */
-static const u8 D_800123C8[26][3] = { { 0x38, 0x10, 0x06 }, { 0x20, 0x18, 0x05 }, { 0x28, 0x18, 0x05 }, { 0x30, 0x18, 0x06 }, { 0x38, 0x18, 0x04 }, { 0x20, 0x20, 0x04 }, { 0x28, 0x20, 0x05 }, { 0x30, 0x20, 0x05 }, { 0x38, 0x20, 0x01 }, { 0x20, 0x28, 0x04 }, { 0x28, 0x28, 0x05 }, { 0x30, 0x28, 0x04 }, { 0x38, 0x28, 0x07 }, { 0x20, 0x30, 0x06 }, { 0x28, 0x30, 0x05 }, { 0x30, 0x30, 0x05 }, { 0x38, 0x30, 0x06 }, { 0x20, 0x38, 0x05 }, { 0x28, 0x38, 0x05 }, { 0x30, 0x38, 0x05 }, { 0x38, 0x38, 0x05 }, { 0x40, 0x00, 0x06 }, { 0x48, 0x00, 0x09 }, { 0x58, 0x00, 0x06 }, { 0x60, 0x00, 0x06 }, { 0x40, 0x08, 0x05 } };
-static const u8 D_80012418[26][3] = { { 0x08, 0x20, 0x05 }, { 0x10, 0x20, 0x04 }, { 0x18, 0x20, 0x04 }, { 0x00, 0x28, 0x05 }, { 0x08, 0x28, 0x04 }, { 0x10, 0x28, 0x04 }, { 0x18, 0x28, 0x05 }, { 0x00, 0x30, 0x05 }, { 0x08, 0x30, 0x01 }, { 0x10, 0x30, 0x04 }, { 0x18, 0x30, 0x04 }, { 0x00, 0x38, 0x04 }, { 0x08, 0x38, 0x06 }, { 0x10, 0x38, 0x05 }, { 0x18, 0x38, 0x05 }, { 0x20, 0x00, 0x04 }, { 0x28, 0x00, 0x05 }, { 0x30, 0x00, 0x04 }, { 0x38, 0x00, 0x04 }, { 0x20, 0x08, 0x05 }, { 0x28, 0x08, 0x05 }, { 0x30, 0x08, 0x05 }, { 0x38, 0x08, 0x08 }, { 0x20, 0x10, 0x05 }, { 0x28, 0x10, 0x05 }, { 0x30, 0x10, 0x04 } };
-static const u8 D_80012468[10][3] = { { 0x00, 0x00, 0x05 }, { 0x08, 0x00, 0x05 }, { 0x10, 0x00, 0x05 }, { 0x18, 0x00, 0x05 }, { 0x00, 0x08, 0x05 }, { 0x08, 0x08, 0x05 }, { 0x10, 0x08, 0x05 }, { 0x18, 0x08, 0x05 }, { 0x00, 0x10, 0x05 }, { 0x08, 0x10, 0x05 } };
-static const u8 D_80012488[26][3] = { { 0x40, 0x1A, 0x06 }, { 0x48, 0x1A, 0x06 }, { 0x50, 0x1A, 0x06 }, { 0x58, 0x1A, 0x06 }, { 0x40, 0x21, 0x06 }, { 0x48, 0x21, 0x06 }, { 0x50, 0x21, 0x06 }, { 0x58, 0x21, 0x06 }, { 0x60, 0x21, 0x02 }, { 0x40, 0x28, 0x06 }, { 0x48, 0x28, 0x06 }, { 0x50, 0x28, 0x06 }, { 0x58, 0x28, 0x08 }, { 0x40, 0x2F, 0x06 }, { 0x48, 0x2F, 0x06 }, { 0x50, 0x2F, 0x06 }, { 0x58, 0x2F, 0x06 }, { 0x40, 0x36, 0x06 }, { 0x48, 0x36, 0x06 }, { 0x50, 0x36, 0x06 }, { 0x58, 0x36, 0x06 }, { 0x60, 0x36, 0x06 }, { 0x40, 0x3D, 0x08 }, { 0x4A, 0x3D, 0x07 }, { 0x52, 0x3D, 0x06 }, { 0x5A, 0x3D, 0x06 } };
-static const u8 D_800124D8[10][3] = { { 0x62, 0x3D, 0x06 }, { 0x40, 0x44, 0x06 }, { 0x48, 0x44, 0x06 }, { 0x50, 0x44, 0x06 }, { 0x58, 0x44, 0x06 }, { 0x60, 0x44, 0x06 }, { 0x40, 0x4B, 0x06 }, { 0x48, 0x4B, 0x06 }, { 0x50, 0x4B, 0x06 }, { 0x58, 0x4B, 0x06 } };
-static const u8 D_800124F8[4][3] = { { 0x52, 0xA5, 0x15 }, { 0x52, 0x9C, 0x15 }, { 0x52, 0x93, 0x15 }, { 0x52, 0x8A, 0x15 } };
-static const u8 D_80012504[4][3] = { { 0x5E, 0xB8, 0x0B }, { 0x52, 0xAF, 0x09 }, { 0x5E, 0xAF, 0x0A }, { 0x52, 0xB8, 0x08 } };
-static const u8 D_80012510[4][3] = { { 0x52, 0x81, 0x15 }, { 0x00, 0x01, 0x00 }, { 0x00, 0x01, 0x00 }, { 0x52, 0x7C, 0x06 } };
+/* (mGlyphPadMisc[1], [2]: unused) */
+static const u8 mFontUpper[26][3] = { { 0x38, 0x10, 0x06 }, { 0x20, 0x18, 0x05 }, { 0x28, 0x18, 0x05 }, { 0x30, 0x18, 0x06 }, { 0x38, 0x18, 0x04 }, { 0x20, 0x20, 0x04 }, { 0x28, 0x20, 0x05 }, { 0x30, 0x20, 0x05 }, { 0x38, 0x20, 0x01 }, { 0x20, 0x28, 0x04 }, { 0x28, 0x28, 0x05 }, { 0x30, 0x28, 0x04 }, { 0x38, 0x28, 0x07 }, { 0x20, 0x30, 0x06 }, { 0x28, 0x30, 0x05 }, { 0x30, 0x30, 0x05 }, { 0x38, 0x30, 0x06 }, { 0x20, 0x38, 0x05 }, { 0x28, 0x38, 0x05 }, { 0x30, 0x38, 0x05 }, { 0x38, 0x38, 0x05 }, { 0x40, 0x00, 0x06 }, { 0x48, 0x00, 0x09 }, { 0x58, 0x00, 0x06 }, { 0x60, 0x00, 0x06 }, { 0x40, 0x08, 0x05 } };
+static const u8 mFontLower[26][3] = { { 0x08, 0x20, 0x05 }, { 0x10, 0x20, 0x04 }, { 0x18, 0x20, 0x04 }, { 0x00, 0x28, 0x05 }, { 0x08, 0x28, 0x04 }, { 0x10, 0x28, 0x04 }, { 0x18, 0x28, 0x05 }, { 0x00, 0x30, 0x05 }, { 0x08, 0x30, 0x01 }, { 0x10, 0x30, 0x04 }, { 0x18, 0x30, 0x04 }, { 0x00, 0x38, 0x04 }, { 0x08, 0x38, 0x06 }, { 0x10, 0x38, 0x05 }, { 0x18, 0x38, 0x05 }, { 0x20, 0x00, 0x04 }, { 0x28, 0x00, 0x05 }, { 0x30, 0x00, 0x04 }, { 0x38, 0x00, 0x04 }, { 0x20, 0x08, 0x05 }, { 0x28, 0x08, 0x05 }, { 0x30, 0x08, 0x05 }, { 0x38, 0x08, 0x08 }, { 0x20, 0x10, 0x05 }, { 0x28, 0x10, 0x05 }, { 0x30, 0x10, 0x04 } };
+static const u8 mFontDigits[10][3] = { { 0x00, 0x00, 0x05 }, { 0x08, 0x00, 0x05 }, { 0x10, 0x00, 0x05 }, { 0x18, 0x00, 0x05 }, { 0x00, 0x08, 0x05 }, { 0x08, 0x08, 0x05 }, { 0x10, 0x08, 0x05 }, { 0x18, 0x08, 0x05 }, { 0x00, 0x10, 0x05 }, { 0x08, 0x10, 0x05 } };
+static const u8 mFontMiniLetters[26][3] = { { 0x40, 0x1A, 0x06 }, { 0x48, 0x1A, 0x06 }, { 0x50, 0x1A, 0x06 }, { 0x58, 0x1A, 0x06 }, { 0x40, 0x21, 0x06 }, { 0x48, 0x21, 0x06 }, { 0x50, 0x21, 0x06 }, { 0x58, 0x21, 0x06 }, { 0x60, 0x21, 0x02 }, { 0x40, 0x28, 0x06 }, { 0x48, 0x28, 0x06 }, { 0x50, 0x28, 0x06 }, { 0x58, 0x28, 0x08 }, { 0x40, 0x2F, 0x06 }, { 0x48, 0x2F, 0x06 }, { 0x50, 0x2F, 0x06 }, { 0x58, 0x2F, 0x06 }, { 0x40, 0x36, 0x06 }, { 0x48, 0x36, 0x06 }, { 0x50, 0x36, 0x06 }, { 0x58, 0x36, 0x06 }, { 0x60, 0x36, 0x06 }, { 0x40, 0x3D, 0x08 }, { 0x4A, 0x3D, 0x07 }, { 0x52, 0x3D, 0x06 }, { 0x5A, 0x3D, 0x06 } };
+static const u8 mFontMiniDigits[10][3] = { { 0x62, 0x3D, 0x06 }, { 0x40, 0x44, 0x06 }, { 0x48, 0x44, 0x06 }, { 0x50, 0x44, 0x06 }, { 0x58, 0x44, 0x06 }, { 0x60, 0x44, 0x06 }, { 0x40, 0x4B, 0x06 }, { 0x48, 0x4B, 0x06 }, { 0x50, 0x4B, 0x06 }, { 0x58, 0x4B, 0x06 } };
+static const u8 mGlyphShoulder[4][3] = { { 0x52, 0xA5, 0x15 }, { 0x52, 0x9C, 0x15 }, { 0x52, 0x93, 0x15 }, { 0x52, 0x8A, 0x15 } };
+static const u8 mGlyphFace[4][3] = { { 0x5E, 0xB8, 0x0B }, { 0x52, 0xAF, 0x09 }, { 0x5E, 0xAF, 0x0A }, { 0x52, 0xB8, 0x08 } };
+static const u8 mGlyphPadMisc[4][3] = { { 0x52, 0x81, 0x15 }, { 0x00, 0x01, 0x00 }, { 0x00, 0x01, 0x00 }, { 0x52, 0x7C, 0x06 } };
 
-/* Marker/justify helpers (formerly the end of hotbox.c) */
+/* Marker and justify helpers */
 typedef struct {
     s32 vx, vy, vz;
-} HotboxVector;
-
-typedef struct HotboxFrame {
-    /* 0x00 */ u8 unk00[0x14];
-    /* 0x14 */ s32 x, y, z;
-} HotboxFrame;
+} TextVector;
 
 /* Bounding box at the start of a model. */
-typedef struct HotboxModel {
-    /* 0x00 */ HotboxVector min;
+typedef struct TextModelBounds {
+    /* 0x00 */ TextVector min;
     /* 0x0C */ s32 pad0C;
-    /* 0x10 */ HotboxVector max;
-} HotboxModel;
+    /* 0x10 */ TextVector max;
+} TextModelBounds;
 
-typedef struct HotboxNPC {
+typedef struct TextNPC {
     /* 0x00 */ u8 unk00[0x20];
-    /* 0x20 */ s32 flags; /* 0x200: show marker */
-} HotboxNPC;
+    /* 0x20 */ s32 flags; /* NPC_SHOWS_MARKER */
+} TextNPC;
+#define NPC_SHOWS_MARKER 0x200
 
 #define HALF(x) ((x) >= 0 ? (x) >> 1 : -(-(x) >> 1))
 
 u8 LevelGameObjectHasModel(s32 id);
-void EGSFrameTransformVector(HotboxVector *in, void *frame, s32 arg2, HotboxVector *out);
-void EGSDisplayTransformWorldToScreen(HotboxVector *in, HotboxVector *out);
+void EGSFrameTransformVector(TextVector *in, void *frame, s32 arg2, TextVector *out);
+void EGSDisplayTransformWorldToScreen(TextVector *in, TextVector *out);
 void EGSDisplayAddPoly(void *camera, void *poly);
 void EGSDisplayDeletePoly(void *camera, void *poly);
 
-void func_80082C4C(void) {
-    if (gSystemTick + 1 < D_801101B0) {
+void iTextScheduleUpdate(void) {
+    if (gSystemTick + 1 < mTextNextUpdateTick) {
         if ((u8)SysIsPaused()) { /* u8 in the original */
             return;
         }
-        if (D_801101B0 != -1) {
+        if (mTextNextUpdateTick != -1) {
             EGSDisplayQueueInterrupt(TextUpdate, 0, 0xE0C00000);
         }
-        SysPostMessage(0x1F, 4, 0xFFFE, 0xFFFE, 0, 0, 0, 0);
-        D_801101B0 = gSystemTick + 1;
+        SysPostMessage(SYS_MSG_TEXT_UPDATE, SYS_MSG_PRIORITY_LOW, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
+        mTextNextUpdateTick = gSystemTick + 1;
     }
 }
 
-/* .bss: as separate .lcomms aspsx 2.77 would 16-align the windows and lines */
-__asm__("\t.bss\nD_8011FAB0:\t.space\t4400\nD_80120BE0:\t.space\t1400\n"
-        "D_80121158:\t.space\t140\nD_801211E4:\t.space\t240\n\t.text");
-
 /* Justify each line (run of glyphs with increasing x) of a string. */
-void func_80082CE8(TextString *text) {
+void iTextJustify(TextString *text) {
     TextChar *start = text->chars;
     TextChar *end;
     s32 offset;
@@ -206,9 +233,9 @@ void func_80082CE8(TextString *text) {
         while (end[1].x > end->x && end < &text->chars[text->length - 1]) {
             end++;
         }
-        if (text->flags & 0x40) {
+        if (text->flags & TEXT_STR_RIGHT) {
             offset = (s16)text->xOffset - (end->x + end->w);
-        } else if (text->flags & 8) {
+        } else if (text->flags & TEXT_STR_CENTRE) {
             offset = (s16)text->xOffset - (((end->x + end->w) - start->x) / 2 + start->x);
         } else {
             offset = (s16)text->xOffset - start->x;
@@ -223,13 +250,13 @@ void func_80082CE8(TextString *text) {
     }
 }
 
-void func_80082E70(TextString *text, s32 x, s32 y) {
+void iTextMove(TextString *text, s32 x, s32 y) {
     s32 dy;
     s32 i;
 
     text->xOffset = x;
     dy = y - text->chars[0].y;
-    func_80082CE8(text);
+    iTextJustify(text);
     text->chars[0].y = y;
     for (; text != NULL; text = text->next) {
         for (i = 1; i < text->length; i++) {
@@ -238,37 +265,21 @@ void func_80082E70(TextString *text, s32 x, s32 y) {
     }
 }
 
-/* aspsx turns `sltu rd,rs,-1` into one sltiu; the original has li $at,-1 + sltu */
-static inline s32 LtMaxU(u32 v) {
-    s32 r;
-    __asm__(".set noat\n\tnop\n\taddiu $1, $0, -1\n\tsltu %0, %1, $1\n\t.set at" : "=r"(r) : "r"(v));
-    return r;
-}
-#define LT_MAXU(v) LtMaxU(v)
-/* Only the endTick test differs: cc1 emits `sltu $2,$3,-1` for every spelling tried
- * ((u32)-1, 0xFFFFFFFFU, ~0U, <= 0xFFFFFFFE, ...) and maspsx --aspsx-version=2.77
- * (sltu_at=False for >= 2.60) passes it to GNU as as sltiu, while the original has
- * `li $at,-1; sltu $v0,$v1,$at` (aspsx expanding a negative sltu immediate). No other
- * function in the game has a negative sltu/sltiu immediate. Checked 2026-11-06: real
- * ccpsx+aspsx 2.77 also emits one insn here (Psy-Q exe 4 bytes short), so the original
- * compare was not a constant -1: likely a variable/global holding ~0 or a different type.
- * Fixed: room and x are one variable (x); `l1 = &line[1]` read through l1[-1].tag (s0 +
- * tag load after the colour stores). */
 /*
  * Place marker string s (index-th marker) over the object it labels: project
  * the object (or the top of its model) to the screen, move the string there
  * clamped to the screen edges, and draw the two-line pointer from it to the
  * object while the string is shown. Off-screen markers are parked below.
  */
-void func_80082F20(TextString *s, s32 index) {
-    HotboxVector pos;
-    HotboxVector at;
-    HotboxVector head;
+void iTextPlaceMarker(TextString *s, s32 index) {
+    TextVector pos;
+    TextVector at;
+    TextVector head;
     void *display;
     TextChar *chars;
     GameObjectRuntime *gobj;
     GameObjectInfo *info;
-    HotboxModel *model;
+    TextModelBounds *model;
     TextLine *line;
     s32 width;
     s32 arrow;
@@ -279,16 +290,16 @@ void func_80082F20(TextString *s, s32 index) {
     model = NULL;
     chars = s->chars;
     gobj = gameObjectsInfo[s->speed].runtime;
-    line = &D_801211E4[index * 2];
+    line = &mTextMarkerLines[index * 2];
     if (LevelGameObjectHasModel(gobj->id)) {
-        model = (HotboxModel *)gobj->anim->model;
-        pos.vx = ((HotboxFrame *)gobj->anim->frame)->x;
-        pos.vy = ((HotboxFrame *)gobj->anim->frame)->y;
-        pos.vz = ((HotboxFrame *)gobj->anim->frame)->z;
+        model = (TextModelBounds *)gobj->anim->model;
+        pos.vx = gobj->anim->frame->matrix.t[0];
+        pos.vy = gobj->anim->frame->matrix.t[1];
+        pos.vz = gobj->anim->frame->matrix.t[2];
         pos.vy = -pos.vy;
         if (gobj->npcState == 2) {
-            if (!(((HotboxNPC *)gobj->npc)->flags & 0x200)) {
-                func_80085024(s);
+            if (!(((TextNPC *)gobj->npc)->flags & NPC_SHOWS_MARKER)) {
+                iTextExpire(s);
                 return;
             }
             head.vz = 0;
@@ -322,9 +333,9 @@ void func_80082F20(TextString *s, s32 index) {
     EGSDisplayTransformWorldToScreen(&pos, &pos);
     if (pos.vz > 0) {
         if (gobj != NULL) {
-            head.vx = ((HotboxFrame *)gobj->anim->frame)->x;
-            head.vy = ((HotboxFrame *)gobj->anim->frame)->y;
-            head.vz = ((HotboxFrame *)gobj->anim->frame)->z;
+            head.vx = gobj->anim->frame->matrix.t[0];
+            head.vy = gobj->anim->frame->matrix.t[1];
+            head.vz = gobj->anim->frame->matrix.t[2];
             head.vy = -head.vy;
             head.vy -= model->min.vy;
             EGSDisplayTransformWorldToScreen(&head, &head);
@@ -350,9 +361,9 @@ void func_80082F20(TextString *s, s32 index) {
                 x = 0;
             }
             x = 0x98 - x;
-            s->flags |= 0x40;
+            s->flags |= TEXT_STR_RIGHT;
         } else {
-            s->flags &= ~0x40;
+            s->flags &= ~TEXT_STR_RIGHT;
             if (head.vx + 8 < -0x98) {
                 at.vx = -0x98;
             } else {
@@ -392,7 +403,7 @@ void func_80082F20(TextString *s, s32 index) {
         }
         at.vy += 8;
     } else {
-        if (gSystemTick - s->startTick < 600 && LT_MAXU(s->endTick)) {
+        if (gSystemTick - s->startTick < 600 && s->endTick < TEXT_TICK_FOREVER) {
             s->endTick++;
         }
         at.vy = 300;
@@ -401,7 +412,7 @@ void func_80082F20(TextString *s, s32 index) {
             EGSDisplayDeletePoly(gTextCamera, &line[1]);
         }
     }
-    func_80082E70(s, at.vx, -at.vy);
+    iTextMove(s, at.vx, -at.vy);
 }
 
 /* keep the original line numbers (ASSERT) */
@@ -412,16 +423,16 @@ void TextInitialize(s32 createCamera) {
     TextString *s;
     s32 i;
 
-    w = D_80121158;
-    s = D_80120BE0;
+    w = mTextWindows;
+    s = mTextStrings;
     if (createCamera) {
-        EGSCameraCreate(0, params, 1, D_8010FAA0, 4, 2, 0, &gTextCamera);
+        EGSCameraCreate(0, params, 1, mTextCameraParams, 4, 2, 0, &gTextCamera);
         ((u16 *)gTextCamera)[3] |= 1;
     }
-    D_8010FA48 = 0;
-    D_8010FA4C = 0;
-    D_801101B0 = -1;
-    for (i = 0; i < 6; i++, w++) {
+    mTextNextSprite = 0;
+    mTextNextString = 0;
+    mTextNextUpdateTick = -1;
+    for (i = 0; i < TEXT_WINDOW_STATUS; i++, w++) {
         w->y = 0;
         w->x = 0;
         w->h = 0;
@@ -442,8 +453,8 @@ void TextInitialize(s32 createCamera) {
     w->g = 0x80;
     w->r = 0x80;
     w->yAdjust = 0;
-    w[1].strings = NULL; /* past the end: lands in D_801211E4[0] */
-    w->flags |= 4;
+    w[1].strings = NULL; /* past the end: lands in mTextMarkerLines[0] */
+    w->flags |= TEXT_WIN_CENTRE;
     for (i = 0; i < TEXT_STRING_MAX; i++, s++) {
         s->length = 0;
         s->endTick = 0;
@@ -452,11 +463,11 @@ void TextInitialize(s32 createCamera) {
         s->next = NULL;
         s->flags = 0;
     }
-    D_8010FA50 = NULL;
-    TextSpriteInitialize(D_8011FAB0, 100);
-    for (i = 0; i < 10; i++) {
-        EGSDisplayBuildLineF(&D_801211E4[i], 0, 0x4000400, 0x4000400);
-        D_801211E4[i].tag = 0;
+    mTextPersistent = NULL;
+    TextSpriteInitialize(mTextSprites, TEXT_SPRITE_MAX);
+    for (i = 0; i < TEXT_MARKER_LINES; i++) {
+        EGSDisplayBuildLineF(&mTextMarkerLines[i], 0, 0x4000400, 0x4000400);
+        mTextMarkerLines[i].tag = 0;
     }
 }
 
@@ -478,7 +489,7 @@ void TextSpriteInitialize(TextChar *sprites, s32 count) {
         sprites->scalex = 0x1000;
         sprites->scaley = 0x1000;
         sprites->unk24 = 0;
-        sprites->unk28 = 0;
+        sprites->node = 0;
         EGSTextureSetSpriteTransparency(sprites, 1);
         sprites++;
     }
@@ -490,14 +501,14 @@ u8 TextAddWindow(s16 x, s16 y, s16 w, s16 h) {
     EGSListNode *next;
     s32 i;
 
-    for (win = D_80121158, i = 0; i < 6; i++, win++) {
+    for (win = mTextWindows, i = 0; i < TEXT_WINDOW_STATUS; i++, win++) {
         if (win->x == x && win->y == y && win->w == w && win->h == h) {
-            win->flags |= 3;
+            win->flags |= (TEXT_WIN_ACTIVE | TEXT_WIN_SHOWN);
             if (win->strings != NULL) {
                 for (node = win->strings; node != NULL;) {
                     if (gSystemTick >= ((TextString *)node->data)->endTick) {
                         next = node->next;
-                        func_800863E8(node->data);
+                        iTextFree(node->data);
                         EGSListRemove(&win->strings, node);
                         node = next;
                     } else {
@@ -509,9 +520,9 @@ u8 TextAddWindow(s16 x, s16 y, s16 w, s16 h) {
             return i;
         }
     }
-    win = D_80121158;
+    win = mTextWindows;
     i = 0;
-    while ((win->flags & 1) && i < 6) {
+    while ((win->flags & TEXT_WIN_ACTIVE) && i < TEXT_WINDOW_STATUS) {
         win++;
         i++;
     }
@@ -524,23 +535,23 @@ u8 TextAddWindow(s16 x, s16 y, s16 w, s16 h) {
     win->w = w;
     win->h = h;
     win->yAdjust = 0;
-    win->flags = 3;
+    win->flags = (TEXT_WIN_ACTIVE | TEXT_WIN_SHOWN);
     return i;
 }
 
 u8 iTextRemoveWindow(TextWindow *w) {
     EGSListNode *node;
 
-    if (w >= &D_80121158[6]) {
+    if (w >= &mTextWindows[TEXT_WINDOW_STATUS]) {
         return 0;
     }
     if (w->strings != NULL) {
         for (node = w->strings; node != NULL; node = node->next) {
-            func_80085024(node->data);
+            iTextExpire(node->data);
         }
-        func_80082C4C();
+        iTextScheduleUpdate();
     } else {
-        w->flags &= ~1;
+        w->flags &= ~TEXT_WIN_ACTIVE;
     }
     return 1;
 }
@@ -565,7 +576,7 @@ s32 TextRemoveWindowNow(u8 id) {
         return 0;
     }
     while (w->strings != NULL) {
-        func_800863E8(w->strings->data);
+        iTextFree(w->strings->data);
         EGSListRemove(&w->strings, w->strings);
     }
     w->flags = 0;
@@ -578,17 +589,17 @@ void TextSetWindowJustification(u8 id, s32 just) {
     TEXT_GET_WINDOW(w, id);
     if (w != NULL) {
         switch (just) {
-            case 0:
-                w->flags |= 4;
-                w->flags &= ~8;
+            case TEXT_JUSTIFY_CENTRE:
+                w->flags |= TEXT_WIN_CENTRE;
+                w->flags &= ~TEXT_WIN_RIGHT;
                 break;
-            case -1:
-                w->flags &= ~4;
-                w->flags &= ~8;
+            case TEXT_JUSTIFY_LEFT:
+                w->flags &= ~TEXT_WIN_CENTRE;
+                w->flags &= ~TEXT_WIN_RIGHT;
                 break;
-            case 1:
-                w->flags &= ~4;
-                w->flags |= 8;
+            case TEXT_JUSTIFY_RIGHT:
+                w->flags &= ~TEXT_WIN_CENTRE;
+                w->flags |= TEXT_WIN_RIGHT;
                 break;
         }
     }
@@ -600,9 +611,9 @@ void TextSetWindowMini(u8 id, u8 on) {
     TEXT_GET_WINDOW(w, id);
     if (w != NULL) {
         if (on) {
-            w->flags |= 0x10;
+            w->flags |= TEXT_WIN_MINI;
         } else {
-            w->flags &= ~0x10;
+            w->flags &= ~TEXT_WIN_MINI;
         }
     }
 }
@@ -625,12 +636,12 @@ void TextActivateAllWindows(u8 active) {
     TextChar *ch;
     s32 i;
 
-    for (w = D_80121158, i = 0; i < TEXT_WINDOW_MAX; i++, w++) {
-        if (w->flags & 1) {
+    for (w = mTextWindows, i = 0; i < TEXT_WINDOW_MAX; i++, w++) {
+        if (w->flags & TEXT_WIN_ACTIVE) {
             if (active) {
-                w->flags |= 2;
+                w->flags |= TEXT_WIN_SHOWN;
             } else {
-                w->flags &= ~2;
+                w->flags &= ~TEXT_WIN_SHOWN;
                 for (node = w->strings; node != NULL; node = node->next) {
                     TextChar *c;
 
@@ -650,35 +661,35 @@ void TextActivateAllWindows(u8 active) {
         TextString *ps;
         TextLine *line;
 
-        for (pnode = D_8010FA50; pnode != NULL; pnode = pnode->next) {
+        for (pnode = mTextPersistent; pnode != NULL; pnode = pnode->next) {
             ps = pnode->data;
             ch = &ps->chars[ps->length];
-            ps->flags |= 0x10;
+            ps->flags |= TEXT_STR_HIDDEN;
             while (ps->chars < ch--) {
                 ch->b = 0;
                 ch->g = 0;
                 ch->r = 0;
             }
         }
-        for (i = 0; i < 10; i++) {
-            line = &D_801211E4[i];
+        for (i = 0; i < TEXT_MARKER_LINES; i++) {
+            line = &mTextMarkerLines[i];
             line->xy1 = 0x4000400;
-            D_801211E4[i].xy0 = 0x4000400;
+            mTextMarkerLines[i].xy0 = 0x4000400;
         }
     } else {
         EGSListNode *mnode;
 
-        for (mnode = D_8010FA50; mnode != NULL; mnode = mnode->next) {
-            ((TextString *)mnode->data)->flags &= ~0x10;
+        for (mnode = mTextPersistent; mnode != NULL; mnode = mnode->next) {
+            ((TextString *)mnode->data)->flags &= ~TEXT_STR_HIDDEN;
         }
     }
 }
 
 /*
  * Lay out str as a new string, in window w (or free-standing at *x, *y using
- * sprites); advances *x / *y. Returns (checksum << 8) | index, or 0xFFFF.
+ * sprites); advances *x / *y. Returns (checksum << 8) | index, or TEXT_ID_NONE.
  */
-u16 func_80083F1C(TextWindow *w, char *str, s32 ticks, TextChar *sprites, s16 *x, s16 *y) {
+u16 iTextLayout(TextWindow *w, char *str, s32 ticks, TextChar *sprites, s16 *x, s16 *y) {
     TextString *s;
     TextChar *ch;
     TextChar *wordStart;
@@ -702,41 +713,41 @@ u16 func_80083F1C(TextWindow *w, char *str, s32 ticks, TextChar *sprites, s16 *x
     wordStart = NULL;
     startX = *x;
     if (w != NULL && (w->w == 0 || w->h == 0)) {
-        return 0xFFFF;
+        return TEXT_ID_NONE;
     }
-    if (sprites != NULL && sprites->unk28 != 0) {
-        return 0xFFFF;
+    if (sprites != NULL && sprites->node != 0) {
+        return TEXT_ID_NONE;
     }
-    n = D_8010FA4C;
-    s = &D_80120BE0[n];
-    while (s->flags & 1) {
-        if (++D_8010FA4C >= TEXT_STRING_MAX) {
-            D_8010FA4C = 0;
+    n = mTextNextString;
+    s = &mTextStrings[n];
+    while (s->flags & TEXT_STR_USED) {
+        if (++mTextNextString >= TEXT_STRING_MAX) {
+            mTextNextString = 0;
         }
-        if (n == D_8010FA4C) {
-            return 0xFFFF;
+        if (n == mTextNextString) {
+            return TEXT_ID_NONE;
         }
-        s = &D_80120BE0[D_8010FA4C];
+        s = &mTextStrings[mTextNextString];
     }
     len = strlen(str);
     if (sprites == NULL) {
-        if (len + D_8010FA48 >= 100) {
-            D_8010FA48 = 0;
+        if (len + mTextNextSprite >= TEXT_SPRITE_MAX) {
+            mTextNextSprite = 0;
         }
-        c = &D_8011FAB0[D_8010FA48];
+        c = &mTextSprites[mTextNextSprite];
         s->chars = c;
         for (i = 0; i < len; i++, c++) {
-            if (c->unk28 != 0) {
-                return 0xFFFF;
+            if (c->node != 0) {
+                return TEXT_ID_NONE;
             }
         }
     } else {
         s->chars = sprites;
     }
     if (w != NULL) {
-        w->flags |= 3;
+        w->flags |= (TEXT_WIN_ACTIVE | TEXT_WIN_SHOWN);
     }
-    late = D_801101B0 != gSystemTick;
+    late = mTextNextUpdateTick != gSystemTick;
     tick = gSystemTick;
     s->startTick = tick + late;
     end = tick + ticks;
@@ -757,29 +768,29 @@ u16 func_80083F1C(TextWindow *w, char *str, s32 ticks, TextChar *sprites, s16 *x
         switch (code) {
             case ' ':
                 wordStart = NULL;
-                *x += 4;
+                *x += TEXT_SPACE_WIDTH;
                 break;
             case '\r':
                 break;
             case '\t':
                 if (w != NULL) {
-                    *x = w->x + ((*x - w->x) / 25 + 1) * 25;
+                    *x = w->x + ((*x - w->x) / TEXT_TAB_WIDTH + 1) * TEXT_TAB_WIDTH;
                 } else {
-                    *x = sprites->x + ((*x - sprites->x) / 25 + 1) * 25;
+                    *x = sprites->x + ((*x - sprites->x) / TEXT_TAB_WIDTH + 1) * TEXT_TAB_WIDTH;
                 }
                 wordStart = NULL;
                 break;
             case '\n':
                 *x = startX;
-                *y += (w != NULL && (w->flags & 0x10)) ? 6 : 8;
+                *y += (w != NULL && (w->flags & TEXT_WIN_MINI)) ? TEXT_MINI_LINE_HEIGHT : TEXT_LINE_HEIGHT;
                 wordStart = NULL;
                 lines++;
                 break;
             default:
                 if (w != NULL && w->y + w->h < *y) {
                     s->length = n;
-                    func_800863E8(s);
-                    return 0xFFFF;
+                    iTextFree(s);
+                    return TEXT_ID_NONE;
                 }
                 if (w == NULL || *x < w->x + w->w) {
                     if (wordStart == NULL) {
@@ -791,17 +802,17 @@ u16 func_80083F1C(TextWindow *w, char *str, s32 ticks, TextChar *sprites, s16 *x
                     ch->g = 0;
                     ch->r = 0;
                     ch->tpage = 0xD;
-                    if (ch->unk28 == 0) {
-                        ch->unk28 = (s32)EGSListAdd((EGSListNode **)((u8 *)gTextCamera + 0x90), ch);
+                    if (ch->node == 0) {
+                        ch->node = (s32)EGSListAdd((EGSListNode **)((u8 *)gTextCamera + 0x90), ch);
                     }
                     if (str[i] == '%') {
                         i++;
-                        *x += func_80086710(&str[i], ch);
+                        *x += iTextSetEscapeGlyph(&str[i], ch);
                         if (str[i] == 'r' || str[i] == 'l' || str[i] == 's') {
                             i++;
                         }
                     } else {
-                        *x += (u8)func_80086474(str[i], ch, w != NULL && (w->flags & 0x10));
+                        *x += (u8)iTextSetGlyph(str[i], ch, w != NULL && (w->flags & TEXT_WIN_MINI));
                     }
                     ch++;
                     n++;
@@ -811,14 +822,14 @@ u16 func_80083F1C(TextWindow *w, char *str, s32 ticks, TextChar *sprites, s16 *x
                         dx = wordStart->x - startX;
                         for (; wordStart != ch; wordStart++) {
                             wordStart->x -= dx;
-                            wordStart->y += (w != NULL && (w->flags & 0x10)) ? 6 : 8;
+                            wordStart->y += (w != NULL && (w->flags & TEXT_WIN_MINI)) ? TEXT_MINI_LINE_HEIGHT : TEXT_LINE_HEIGHT;
                         }
                         wordStart = NULL;
                         *x -= dx;
                     } else {
                         *x = startX;
                     }
-                    *y += (w != NULL && (w->flags & 0x10)) ? 6 : 8;
+                    *y += (w != NULL && (w->flags & TEXT_WIN_MINI)) ? TEXT_MINI_LINE_HEIGHT : TEXT_LINE_HEIGHT;
                     i--;
                     lines++;
                 }
@@ -827,19 +838,19 @@ u16 func_80083F1C(TextWindow *w, char *str, s32 ticks, TextChar *sprites, s16 *x
     }
     s->length = n;
     sum &= 0xFF;
-    s->lineHeight = lines;
+    s->lines = lines;
     s->serial = sum;
     if (s->length != 0) {
         dy = s->chars[n - 1].y - s->chars[0].y;
-        if (w != NULL && (w->flags & 0x10)) {
-            rows = dy / 6;
+        if (w != NULL && (w->flags & TEXT_WIN_MINI)) {
+            rows = dy / TEXT_MINI_LINE_HEIGHT;
         } else {
-            rows = dy / 8;
+            rows = dy / TEXT_LINE_HEIGHT;
         }
         if (rows < 15) {
             s->speed = (rows + 1) << 12;
         } else {
-            s->speed = 0xFFFF;
+            s->speed = TEXT_ID_NONE;
         }
     } else {
         s->speed = 0x1000;
@@ -847,14 +858,14 @@ u16 func_80083F1C(TextWindow *w, char *str, s32 ticks, TextChar *sprites, s16 *x
     s->r = w->r;
     s->g = w->g;
     s->b = w->b;
-    if (w != NULL && (w->flags & 0x10)) {
-        s->flags |= 0x80;
+    if (w != NULL && (w->flags & TEXT_WIN_MINI)) {
+        s->flags |= TEXT_STR_MINI;
     }
     if (sprites == NULL) {
-        D_8010FA48 += n;
+        mTextNextSprite += n;
     }
-    s->flags |= 1;
-    return D_8010FA4C | (sum << 8);
+    s->flags |= TEXT_STR_USED;
+    return mTextNextString | (sum << 8);
 }
 
 void iTextGetWindowOffsets(TextWindow *w, s16 *x, s16 *y) {
@@ -864,11 +875,11 @@ void iTextGetWindowOffsets(TextWindow *w, s16 *x, s16 *y) {
 
     lines = 0;
     for (node = w->strings; node != NULL; node = node->next) {
-        lines += ((TextString *)node->data)->lineHeight;
+        lines += ((TextString *)node->data)->lines;
     }
-    scale = 8;
-    if (w != NULL && (w->flags & 0x10)) {
-        scale = 6;
+    scale = TEXT_LINE_HEIGHT;
+    if (w != NULL && (w->flags & TEXT_WIN_MINI)) {
+        scale = TEXT_MINI_LINE_HEIGHT;
     }
     lines *= scale;
     lines += w->y;
@@ -886,31 +897,31 @@ u16 TextAddString(u8 window, char *str, s32 ticks, TextChar *sprites) {
 
     TEXT_GET_WINDOW(w, window);
     if (w == NULL) {
-        return 0xFFFF;
+        return TEXT_ID_NONE;
     }
     iTextGetWindowOffsets(w, &x, &y);
-    id = func_80083F1C(w, str, ticks, sprites, &x, &y);
-    if (id != 0xFFFF) {
+    id = iTextLayout(w, str, ticks, sprites, &x, &y);
+    if (id != TEXT_ID_NONE) {
         TEXT_GET_STRING(s, (u8)id);
         s->next = NULL;
         EGSListAddToEnd(&w->strings, NULL, s);
-        if (w->flags & 4) {
-            s->flags |= 8;
+        if (w->flags & TEXT_WIN_CENTRE) {
+            s->flags |= TEXT_STR_CENTRE;
             s->xOffset += (s16)w->w / 2;
-            func_80082CE8(s);
-        } else if (w->flags & 8) {
-            s->flags |= 0x40;
+            iTextJustify(s);
+        } else if (w->flags & TEXT_WIN_RIGHT) {
+            s->flags |= TEXT_STR_RIGHT;
             s->xOffset += w->w;
-            func_80082CE8(s);
+            iTextJustify(s);
         }
-        func_80082C4C();
+        iTextScheduleUpdate();
     }
     return id;
 }
 
 /*
  * Add n strings to a window as one multi-line string; each line's id goes to
- * ids[i]. Returns the first line's id, or 0xFFFF (removing any lines added).
+ * ids[i]. Returns the first line's id, or TEXT_ID_NONE (removing any lines added).
  */
 u16 TextAddStringMulti(u8 window, s32 n, char **strs, s32 ticks, TextChar *sprites, u16 *ids) {
     TextWindow *w;
@@ -929,32 +940,32 @@ u16 TextAddStringMulti(u8 window, s32 n, char **strs, s32 ticks, TextChar *sprit
     s32 right;
     char *str;
 
-    last = 0xFFFF;
-    first = 0xFFFF;
+    last = TEXT_ID_NONE;
+    first = TEXT_ID_NONE;
     TEXT_GET_WINDOW(w, window);
     if (w == NULL) {
-        return 0xFFFF;
+        return TEXT_ID_NONE;
     }
     iTextGetWindowOffsets(w, &x, &y);
     for (i = 0; i < n; i++) {
         str = strs[i];
-        id = func_80083F1C(w, str, ticks, sprites, &x, &y);
-        if (id == 0xFFFF) {
+        id = iTextLayout(w, str, ticks, sprites, &x, &y);
+        if (id == TEXT_ID_NONE) {
             while (i-- > 0) {
                 TEXT_GET_STRING(t, (u8)ids[i]);
-                func_80085024(t);
+                iTextExpire(t);
             }
             for (i = 0; i < n; i++) {
-                ids[i] = 0xFFFF;
+                ids[i] = TEXT_ID_NONE;
             }
-            return 0xFFFF;
+            return TEXT_ID_NONE;
         }
         TEXT_GET_STRING(s, (u8)id);
-        if (last != 0xFFFF) {
+        if (last != TEXT_ID_NONE) {
             TEXT_GET_STRING(prev, (u8)last);
             prev->next = s;
             TEXT_GET_STRING(head, (u8)first);
-            head->lineHeight += s->lineHeight - 1;
+            head->lines += s->lines - 1;
         } else {
             EGSListAddToEnd(&w->strings, NULL, s);
             first = id;
@@ -965,7 +976,7 @@ u16 TextAddStringMulti(u8 window, s32 n, char **strs, s32 ticks, TextChar *sprit
         last = id;
         sprites += s->length;
     }
-    if (w->flags & 4) {
+    if (w->flags & TEXT_WIN_CENTRE) {
         right = w->x + w->w;
         TEXT_GET_STRING(s, (u8)last);
         ch = &s->chars[s->length - 1];
@@ -975,19 +986,19 @@ u16 TextAddStringMulti(u8 window, s32 n, char **strs, s32 ticks, TextChar *sprit
         for (; s != NULL; s = s->next) {
             ch = &s->chars[s->length - 1];
             s->xOffset = ((s16)s->xOffset + ch->x + ch->w) / 2 + off;
-            s->flags |= 8;
-            func_80082CE8(s);
+            s->flags |= TEXT_STR_CENTRE;
+            iTextJustify(s);
         }
     }
-    if (w->flags & 8) {
+    if (w->flags & TEXT_WIN_RIGHT) {
         TEXT_GET_STRING(s, (u8)first);
         off = w->x + w->w;
         TEXT_GET_STRING(prev, (u8)last);
         off -= (s16)prev->xOffset;
         for (; s != NULL; s = s->next) {
             s->xOffset += off;
-            s->flags |= 0x40;
-            func_80082CE8(s);
+            s->flags |= TEXT_STR_RIGHT;
+            iTextJustify(s);
         }
     }
     return first;
@@ -997,7 +1008,7 @@ u16 TextStatusMessage(char *msg, s32 ticks) {
     TextString *s;
     u16 id;
 
-    id = TextAddString(6, msg, -1, NULL);
+    id = TextAddString(TEXT_WINDOW_STATUS, msg, TEXT_TICK_FOREVER, NULL);
     TEXT_GET_STRING(s, (u8)id);
     if (s != NULL) {
         if (ticks != 0) {
@@ -1018,15 +1029,15 @@ u16 TextAddPersistentString(char *str, TextChar *sprites, s16 x, s16 y) {
     u16 id;
 
     if (sprites == NULL) {
-        return 0xFFFF;
+        return TEXT_ID_NONE;
     }
-    id = func_80083F1C(0, str, -1, sprites, &x, &y);
-    if (id != 0xFFFF) {
-        func_80082C4C();
+    id = iTextLayout(0, str, TEXT_TICK_FOREVER, sprites, &x, &y);
+    if (id != TEXT_ID_NONE) {
+        iTextScheduleUpdate();
         TEXT_GET_STRING(s, (u8)id);
-        EGSListAdd(&D_8010FA50, s);
+        EGSListAdd(&mTextPersistent, s);
         TEXT_GET_STRING(t, (u8)id);
-        t->flags &= 0x7F;
+        t->flags &= ~TEXT_STR_MINI;
     }
     return id;
 }
@@ -1040,25 +1051,25 @@ u16 TextAddMarker(u16 marker, char *str, s32 ticks, TextChar *sprites) {
 
     x = 0;
     y = 300;
-    for (node = D_8010FA50; node != NULL; node = node->next) {
+    for (node = mTextPersistent; node != NULL; node = node->next) {
         s = node->data;
-        if (s->flags & 2) {
+        if (s->flags & TEXT_STR_MARKER) {
             if (s->speed == marker) {
-                return 0xFFFF;
+                return TEXT_ID_NONE;
             }
             x++;
         }
     }
 #line 1741
-    ASSERT(x < 4);
+    ASSERT(x < TEXT_MARKER_MAX);
     x = 0;
-    id = func_80083F1C(NULL, str, ticks, sprites, &x, &y);
-    if (id != 0xFFFF) {
+    id = iTextLayout(NULL, str, ticks, sprites, &x, &y);
+    if (id != TEXT_ID_NONE) {
         TEXT_GET_STRING(s, (u8)id);
-        func_80082C4C();
-        EGSListAdd(&D_8010FA50, s);
-        s->flags = (s->flags & 0x7F) | 2;
-        func_80082CE8(s);
+        iTextScheduleUpdate();
+        EGSListAdd(&mTextPersistent, s);
+        s->flags = (s->flags & ~TEXT_STR_MINI) | TEXT_STR_MARKER;
+        iTextJustify(s);
         s->speed = marker;
         s->r = 0xE0;
         s->g = 0xE0;
@@ -1072,23 +1083,23 @@ void TextRemoveString(u8 id) {
 
     TEXT_GET_STRING(s, id);
     if (s != NULL) {
-        func_80085024(s);
+        iTextExpire(s);
     }
 }
 
-void func_80085024(TextString *s) {
+void iTextExpire(TextString *s) {
     for (; s != NULL; s = s->next) {
         s->endTick = gSystemTick;
     }
-    func_80082C4C();
+    iTextScheduleUpdate();
 }
 
 s32 TextIsStringShowing(u16 id) {
     TextString *s;
     s32 showing;
 
-    if (id != 0xFFFF) {
-        s = &D_80120BE0[(u8)id];
+    if (id != TEXT_ID_NONE) {
+        s = &mTextStrings[(u8)id];
         showing = s->serial == (id >> 8);
         if (s->endTick != -1) {
             showing &= gSystemTick < s->endTick + 8;
@@ -1118,9 +1129,9 @@ void TextStringMakeNoise(u8 id, u8 on) {
     TEXT_GET_STRING(s, id);
     if (s != NULL) {
         if (on) {
-            s->flags |= 4;
+            s->flags |= TEXT_STR_NOISE;
         } else {
-            s->flags &= ~4;
+            s->flags &= ~TEXT_STR_NOISE;
         }
     }
 }
@@ -1130,7 +1141,7 @@ void TextMoveString(u8 id, s32 x, s32 y) {
 
     TEXT_GET_STRING(s, id);
     if (s != NULL) {
-        func_80082E70(s, x, y);
+        iTextMove(s, x, y);
     }
 }
 
@@ -1139,14 +1150,14 @@ void TextSetStringJustification(u8 id, s32 just) {
 
     TEXT_GET_STRING(s, id);
     if (s != NULL) {
-        if (just == 0) {
-            s->flags = (s->flags | 8) & ~0x40;
-        } else if (just == 1) {
-            s->flags = (s->flags | 0x40) & ~8;
+        if (just == TEXT_JUSTIFY_CENTRE) {
+            s->flags = (s->flags | TEXT_STR_CENTRE) & ~TEXT_STR_RIGHT;
+        } else if (just == TEXT_JUSTIFY_RIGHT) {
+            s->flags = (s->flags | TEXT_STR_RIGHT) & ~TEXT_STR_CENTRE;
         } else {
-            s->flags &= ~0x48;
+            s->flags &= ~(TEXT_STR_CENTRE | TEXT_STR_RIGHT);
         }
-        func_80082CE8(s);
+        iTextJustify(s);
     }
 }
 
@@ -1176,35 +1187,35 @@ TextRect *TextStringRect(u16 id, s32 all) {
     if (s == NULL) {
         return NULL;
     }
-    lineHeight = 8;
-    if (s->flags & 0x80) {
-        lineHeight = 6;
+    lineHeight = TEXT_LINE_HEIGHT;
+    if (s->flags & TEXT_STR_MINI) {
+        lineHeight = TEXT_MINI_LINE_HEIGHT;
     }
     ch = s->chars;
-    D_801101A8.x = ch->x;
-    D_801101A8.y = ch->y;
-    D_801101A8.w = ch->w;
-    D_801101A8.h = lineHeight;
+    mTextRect.x = ch->x;
+    mTextRect.y = ch->y;
+    mTextRect.w = ch->w;
+    mTextRect.h = lineHeight;
     if (all && s->next != NULL) {
-        TextStringRect((u16)(s->next - D_80120BE0), 1);
+        TextStringRect((u16)(s->next - mTextStrings), 1);
     }
     for (i = 0; i < s->length; i++, ch++) {
-        if (D_801101A8.x > ch->x) {
-            D_801101A8.w += D_801101A8.x - ch->x;
-            D_801101A8.x = ch->x;
+        if (mTextRect.x > ch->x) {
+            mTextRect.w += mTextRect.x - ch->x;
+            mTextRect.x = ch->x;
         }
-        if (D_801101A8.y > ch->y) {
-            D_801101A8.h += D_801101A8.y - ch->y;
-            D_801101A8.y = ch->y;
+        if (mTextRect.y > ch->y) {
+            mTextRect.h += mTextRect.y - ch->y;
+            mTextRect.y = ch->y;
         }
-        if (D_801101A8.w + D_801101A8.x < ch->x + ch->w) {
-            D_801101A8.w = ch->x + ch->w - D_801101A8.x;
+        if (mTextRect.w + mTextRect.x < ch->x + ch->w) {
+            mTextRect.w = ch->x + ch->w - mTextRect.x;
         }
-        if (D_801101A8.h + D_801101A8.y < ch->y + lineHeight) {
-            D_801101A8.h = ch->y + lineHeight - D_801101A8.y;
+        if (mTextRect.h + mTextRect.y < ch->y + lineHeight) {
+            mTextRect.h = ch->y + lineHeight - mTextRect.y;
         }
     }
-    return &D_801101A8;
+    return &mTextRect;
 }
 
 u32 TextChangeStringDuration(u8 id, s32 ticks) {
@@ -1221,7 +1232,7 @@ u32 TextChangeStringDuration(u8 id, s32 ticks) {
     } else {
         s->endTick = end;
     }
-    func_80082C4C();
+    iTextScheduleUpdate();
     return s->endTick;
 }
 
@@ -1241,11 +1252,11 @@ u16 TextFindString(s32 checksum) {
 
     for (i = 0; i < TEXT_STRING_MAX; i++) {
         TEXT_GET_STRING(s, (u8)i);
-        if ((s->flags & 1) && gSystemTick < s->endTick && s->serial == checksum) {
+        if ((s->flags & TEXT_STR_USED) && gSystemTick < s->endTick && s->serial == checksum) {
             return i | (checksum << 8);
         }
     }
-    return 0xFFFF;
+    return TEXT_ID_NONE;
 }
 
 void TextUpdate(void) {
@@ -1255,15 +1266,15 @@ void TextUpdate(void) {
     TextWindow *w;
 
     next = -1;
-    if (gSystemTick == 0 || D_8010FAA8 != gSystemTick) {
-        w = D_80121158;
+    if (gSystemTick == 0 || mTextLastUpdateTick != gSystemTick) {
+        w = mTextWindows;
         i = 0;
-        D_8010FAA8 = gSystemTick;
-        D_801101B0 = next;
+        mTextLastUpdateTick = gSystemTick;
+        mTextNextUpdateTick = next;
         for (; i < TEXT_WINDOW_MAX; i++, w++) {
-            if ((w->flags & 2) && w->flags != 0) {
+            if ((w->flags & TEXT_WIN_SHOWN) && w->flags != 0) {
                 SPAD_ENTER();
-                t = func_800857B8(w);
+                t = iTextUpdateList(w);
                 SPAD_LEAVE();
                 if (t < next) {
                     next = t;
@@ -1271,18 +1282,18 @@ void TextUpdate(void) {
             }
         }
         SPAD_ENTER();
-        t = func_800857B8(NULL);
+        t = iTextUpdateList(NULL);
         SPAD_LEAVE();
         if (t < next) {
             next = t;
         }
         if (!(u8)SysIsPaused()) {
             if (next == 0) {
-                SysPostMessage(0x1F, 4, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
-                D_801101B0 = gSystemTick + 1;
-            } else if (next < D_801101B0) {
+                SysPostMessage(SYS_MSG_TEXT_UPDATE, SYS_MSG_PRIORITY_LOW, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
+                mTextNextUpdateTick = gSystemTick + 1;
+            } else if (next < mTextNextUpdateTick) {
                 EGSDisplayQueueInterrupt(TextUpdate, next - gSystemTick + 1, 0xE0C00000);
-                D_801101B0 = next;
+                mTextNextUpdateTick = next;
             }
         }
     }
@@ -1293,7 +1304,7 @@ void TextUpdate(void) {
  * reveal and fade them, drop expired ones and scroll the rest up. Returns the
  * tick at which this needs updating again (0: next frame, -1: never).
  */
-u32 func_800857B8(TextWindow *w) {
+u32 iTextUpdateList(TextWindow *w) {
     EGSListNode *node;
     EGSListNode *dead;
     TextString *s;
@@ -1313,11 +1324,11 @@ u32 func_800857B8(TextWindow *w) {
 
     next = -1;
     count = 0;
-    node = (w != NULL) ? w->strings : D_8010FA50;
+    node = (w != NULL) ? w->strings : mTextPersistent;
     shift = 0;
     while (node != NULL) {
         s = node->data;
-        if (!(s->flags & 0x10)) {
+        if (!(s->flags & TEXT_STR_HIDDEN)) {
             if (w != NULL && shift != 0) {
                 for (; s != NULL; s = s->next) {
                     ch = s->chars;
@@ -1327,22 +1338,22 @@ u32 func_800857B8(TextWindow *w) {
                 }
                 s = node->data;
             }
-            if (s->flags & 2) {
+            if (s->flags & TEXT_STR_MARKER) {
                 if (count == 0) {
                     CameraGetDisplay(gCamera, &display);
                     EGSDisplaySetupTransformWorldToScreen(display);
                 }
-                func_80082F20(s, count);
+                iTextPlaceMarker(s, count);
                 count++;
                 next = 0;
             }
             if (s->endTick <= gSystemTick) {
                 dt = gSystemTick - s->endTick;
-                scale = 8;
-                if (s->flags & 0x80) {
-                    scale = 6;
+                scale = TEXT_LINE_HEIGHT;
+                if (s->flags & TEXT_STR_MINI) {
+                    scale = TEXT_MINI_LINE_HEIGHT;
                 }
-                lines = s->lineHeight;
+                lines = s->lines;
                 if (scale > 8) {
                     k = scale / 9 + 1;
                     if (8 - scale / k < dt) {
@@ -1351,8 +1362,8 @@ u32 func_800857B8(TextWindow *w) {
                 } else if (8 - scale < dt) {
                     shift += lines;
                 }
-                if (dt >= 8) {
-                    func_800863E8(s);
+                if (dt >= TEXT_FADE_TICKS) {
+                    iTextFree(s);
                     dead = node;
                     node = node->next;
                     if (w != NULL) {
@@ -1362,17 +1373,17 @@ u32 func_800857B8(TextWindow *w) {
                             iTextRemoveWindow(w);
                         }
                     } else {
-                        EGSListRemove(&D_8010FA50, dead);
+                        EGSListRemove(&mTextPersistent, dead);
                     }
                     continue;
                 }
-                func_80085F24(s);
+                iTextFadeOut(s);
                 next = 0;
             } else {
                 for (; s != NULL; s = s->next) {
-                    speed = (s->flags & 2) ? 1 : s->speed;
+                    speed = (s->flags & TEXT_STR_MARKER) ? 1 : s->speed;
                     if (gSystemTick <= s->startTick + (reveal = (s->length << 12) / speed + 8)) {
-                        if ((u8)func_80085F98(s)) {
+                        if ((u8)iTextReveal(s)) {
                             /* FAKE: a dead use of node, found by the permuter; it raises
                                node's allocation priority so node/w get s3/s4 as in the original */
                             if (s || node) {
@@ -1384,7 +1395,7 @@ u32 func_800857B8(TextWindow *w) {
                     } else {
                         last = &s->chars[s->length - 1];
                         if ((*(u32 *)&s->r & 0xFFFFFF) != (*(u32 *)&last->r & 0xFFFFFF)) {
-                            func_800862B0(s);
+                            iTextFadeToColor(s);
                             next = 0;
                         } else if (s->endTick < next) {
                             next = s->endTick;
@@ -1415,7 +1426,7 @@ void TextSetStringIntensity(u8 id, u8 r, u8 g, u8 b) {
         s->r = r;
         s->g = g;
         s->b = b;
-        func_80082C4C();
+        iTextScheduleUpdate();
     }
 }
 
@@ -1452,10 +1463,10 @@ u16 TextReplaceString(u16 id, char *str) {
         sum += str[i];
         switch (str[i]) {
             case ' ':
-                x += 4;
+                x += TEXT_SPACE_WIDTH;
                 break;
             case '\t':
-                x += 25;
+                x += TEXT_TAB_WIDTH;
                 break;
             case '\n':
                 x = x0;
@@ -1467,12 +1478,12 @@ u16 TextReplaceString(u16 id, char *str) {
                 ch->y = y;
                 if (c == '%') {
                     i++;
-                    x += func_80086710(&str[i], ch);
+                    x += iTextSetEscapeGlyph(&str[i], ch);
                     if (str[i] == 'l' || str[i] == 'r' || str[i] == 's') {
                         i++;
                     }
                 } else {
-                    x += (u8)func_80086474(c, ch, s->flags >> 7);
+                    x += (u8)iTextSetGlyph(c, ch, s->flags >> 7); /* TEXT_STR_MINI */
                 }
                 n++;
                 ch++;
@@ -1486,8 +1497,8 @@ u16 TextReplaceString(u16 id, char *str) {
     }
     while (s->length < n) {
         ch = &s->chars[s->length];
-        if (ch->unk28 == 0) {
-            ch->unk28 = (s32)EGSListAdd((EGSListNode **)((u8 *)gTextCamera + 0x90), ch);
+        if (ch->node == 0) {
+            ch->node = (s32)EGSListAdd((EGSListNode **)((u8 *)gTextCamera + 0x90), ch);
         }
         ch->y = y;
         if (s->length != 0) {
@@ -1503,7 +1514,7 @@ u16 TextReplaceString(u16 id, char *str) {
         ch->scaley = 0x1000;
         s->length++;
     }
-    func_80082CE8(s);
+    iTextJustify(s);
     {
         s32 t = sum & 0xFF;
         s32 hi;
@@ -1516,7 +1527,7 @@ u16 TextReplaceString(u16 id, char *str) {
 }
 
 /* Fade a string chain's characters by a quarter. */
-static void func_80085F24(TextString *s) {
+static void iTextFadeOut(TextString *s) {
     TextChar *ch;
     s32 n;
 
@@ -1544,7 +1555,7 @@ static void func_80085F24(TextString *s) {
     }
 
 /* Typewriter reveal; returns 1 while the string is still appearing. */
-s32 func_80085F98(TextString *s) {
+s32 iTextReveal(TextString *s) {
     s32 t;
     s32 shown;
     s32 lead;
@@ -1558,23 +1569,23 @@ s32 func_80085F98(TextString *s) {
 
     t = gSystemTick;
     t -= s->startTick;
-    if (!(s->flags & 2)) {
+    if (!(s->flags & TEXT_STR_MARKER)) {
         t = t * s->speed;
         t = (t >= 0) ? t >> 12 : -(-t >> 12);
     }
     if (s->length < t) {
         shown = s->length;
     } else {
-        if (s->length != 0 && gSystemTick != D_8010FAAC &&
-            ((s->flags & 4) || gSystemState == 7 || gSystemState == 4)) {
-            D_8010FAAC = gSystemTick;
-            SysPlaySong(1, 10, 0, 0);
+        if (s->length != 0 && gSystemTick != mTextLastClickTick &&
+            ((s->flags & TEXT_STR_NOISE) || gSystemState == SYS_STATE_MENU || gSystemState == SYS_STATE_TITLE)) {
+            mTextLastClickTick = gSystemTick;
+            SysPlaySong(1, 10, 0, 0); /* typing click */
         }
         shown = t;
     }
     lead = s->speed >> 12;
     if (shown + lead >= 0 && shown < s->length) {
-        count = (s->flags & 2) ? 1 : lead;
+        count = (s->flags & TEXT_STR_MARKER) ? 1 : lead;
         for (i = 0; i < count; i++) {
             j = shown + i;
             if (j >= s->length) {
@@ -1606,7 +1617,7 @@ s32 func_80085F98(TextString *s) {
 }
 
 /* Move each character's colour 1/8 of the way (at least 1) towards the string's. */
-static void func_800862B0(TextString *s) {
+static void iTextFadeToColor(TextString *s) {
     TextChar *ch;
     s32 i;
     s32 dr;
@@ -1648,7 +1659,7 @@ static void func_800862B0(TextString *s) {
     }
 }
 
-static void func_800863E8(TextString *s) {
+static void iTextFree(TextString *s) {
     s32 n;
     TextChar *ch;
 
@@ -1656,7 +1667,7 @@ static void func_800863E8(TextString *s) {
         n = s->length;
         ch = s->chars;
         if (s->next != NULL) {
-            func_800863E8(s->next);
+            iTextFree(s->next);
         }
         for (; n > 0; n--) {
             ch->b = 0;
@@ -1670,32 +1681,26 @@ static void func_800863E8(TextString *s) {
     }
 }
 
-/* Font glyphs (u, v, width), defined at the top of the file */
-#define TEXT_UPPER        ((u8(*)[3])D_800123C8)
-#define TEXT_LOWER        ((u8(*)[3])D_80012418)
-#define TEXT_DIGITS       ((u8(*)[3])D_80012468)
-#define TEXT_MINI_LETTERS ((u8(*)[3])D_80012488)
-#define TEXT_MINI_DIGITS  ((u8(*)[3])D_800124D8)
 /* Punctuation glyphs in .sdata: normal font, then mini font. */
-extern u8 D_8010FA54[]; /* : */
-extern u8 D_8010FA58[]; /* / */
-extern u8 D_8010FA5C[]; /* . */
-extern u8 D_8010FA60[]; /* ? */
-extern u8 D_8010FA64[]; /* ! */
-extern u8 D_8010FA68[]; /* ' */
-extern u8 D_8010FA6C[]; /* " */
-extern u8 D_8010FA70[]; /* , */
-extern u8 D_8010FA74[]; /* - */
-extern u8 D_8010FA78[]; /* ( */
-extern u8 D_8010FA7C[]; /* ) */
-extern u8 D_8010FA80[]; /* : */
-extern u8 D_8010FA84[]; /* . */
-extern u8 D_8010FA88[]; /* ? */
-extern u8 D_8010FA8C[]; /* ! */
-extern u8 D_8010FA90[]; /* ' */
-extern u8 D_8010FA94[]; /* " */
-extern u8 D_8010FA98[]; /* , */
-extern u8 D_8010FA9C[]; /* - */
+extern u8 mGlyphColon[]; /* : */
+extern u8 mGlyphSlash[]; /* / */
+extern u8 mGlyphPeriod[]; /* . */
+extern u8 mGlyphQuestion[]; /* ? */
+extern u8 mGlyphExclaim[]; /* ! */
+extern u8 mGlyphApostrophe[]; /* ' */
+extern u8 mGlyphQuote[]; /* " */
+extern u8 mGlyphComma[]; /* , */
+extern u8 mGlyphDash[]; /* - */
+extern u8 mGlyphLParen[]; /* ( */
+extern u8 mGlyphRParen[]; /* ) */
+extern u8 mMiniGlyphColon[]; /* : */
+extern u8 mMiniGlyphPeriod[]; /* . */
+extern u8 mMiniGlyphQuestion[]; /* ? */
+extern u8 mMiniGlyphExclaim[]; /* ! */
+extern u8 mMiniGlyphApostrophe[]; /* ' */
+extern u8 mMiniGlyphQuote[]; /* " */
+extern u8 mMiniGlyphComma[]; /* , */
+extern u8 mMiniGlyphDash[]; /* - */
 
 /*
  * Set up ch for character c in the normal or mini font; returns its advance
@@ -1703,7 +1708,7 @@ extern u8 D_8010FA9C[]; /* - */
  * ch->h is stored per branch (cross-jumping merges the two sh after regalloc), so the 6/8 is a
  * block-local v0 and glyph (global) is pushed to a3; r = w widens w (andi) before the +1/+2.
  */
-u8 func_80086474(u8 c, TextChar *ch, u8 mini) {
+u8 iTextSetGlyph(u8 c, TextChar *ch, u8 mini) {
     u8 *glyph;
     u8 u;
     u8 v;
@@ -1712,92 +1717,92 @@ u8 func_80086474(u8 c, TextChar *ch, u8 mini) {
     if (mini) {
         switch (c) {
             case 'a' ... 'z':
-                glyph = TEXT_MINI_LETTERS[c - 'a'];
+                glyph = (u8 *)mFontMiniLetters[c - 'a'];
                 break;
             case 'A' ... 'Z':
-                glyph = TEXT_MINI_LETTERS[c - 'A'];
+                glyph = (u8 *)mFontMiniLetters[c - 'A'];
                 break;
             case '0' ... '9':
-                glyph = TEXT_MINI_DIGITS[c - '0'];
+                glyph = (u8 *)mFontMiniDigits[c - '0'];
                 break;
             case ':':
-                glyph = D_8010FA80;
+                glyph = mMiniGlyphColon;
                 break;
             case '?':
-                glyph = D_8010FA88;
+                glyph = mMiniGlyphQuestion;
                 break;
             case '!':
-                glyph = D_8010FA8C;
+                glyph = mMiniGlyphExclaim;
                 break;
             case '.':
-                glyph = D_8010FA84;
+                glyph = mMiniGlyphPeriod;
                 break;
             case ',':
-                glyph = D_8010FA98;
+                glyph = mMiniGlyphComma;
                 break;
             case '\'':
-                glyph = D_8010FA90;
+                glyph = mMiniGlyphApostrophe;
                 break;
             case '"':
-                glyph = D_8010FA94;
+                glyph = mMiniGlyphQuote;
                 break;
             case '-':
-                glyph = D_8010FA9C;
+                glyph = mMiniGlyphDash;
                 break;
             default:
                 glyph = NULL;
                 break;
         }
-        ch->h = 6;
+        ch->h = TEXT_MINI_LINE_HEIGHT;
     } else {
         switch (c) {
             case 'a' ... 'z':
-                glyph = TEXT_LOWER[c - 'a'];
+                glyph = (u8 *)mFontLower[c - 'a'];
                 break;
             case 'A' ... 'Z':
-                glyph = TEXT_UPPER[c - 'A'];
+                glyph = (u8 *)mFontUpper[c - 'A'];
                 break;
             case '0' ... '9':
-                glyph = TEXT_DIGITS[c - '0'];
+                glyph = (u8 *)mFontDigits[c - '0'];
                 break;
             case ':':
-                glyph = D_8010FA54;
+                glyph = mGlyphColon;
                 break;
             case '?':
-                glyph = D_8010FA60;
+                glyph = mGlyphQuestion;
                 break;
             case '!':
-                glyph = D_8010FA64;
+                glyph = mGlyphExclaim;
                 break;
             case '.':
-                glyph = D_8010FA5C;
+                glyph = mGlyphPeriod;
                 break;
             case '/':
-                glyph = D_8010FA58;
+                glyph = mGlyphSlash;
                 break;
             case ',':
-                glyph = D_8010FA70;
+                glyph = mGlyphComma;
                 break;
             case '\'':
-                glyph = D_8010FA68;
+                glyph = mGlyphApostrophe;
                 break;
             case '"':
-                glyph = D_8010FA6C;
+                glyph = mGlyphQuote;
                 break;
             case '-':
-                glyph = D_8010FA74;
+                glyph = mGlyphDash;
                 break;
             case '(':
-                glyph = D_8010FA78;
+                glyph = mGlyphLParen;
                 break;
             case ')':
-                glyph = D_8010FA7C;
+                glyph = mGlyphRParen;
                 break;
             default:
                 glyph = NULL;
                 break;
         }
-        ch->h = 8;
+        ch->h = TEXT_LINE_HEIGHT;
     }
     if (glyph != NULL) {
         s32 r;
@@ -1817,19 +1822,23 @@ u8 func_80086474(u8 c, TextChar *ch, u8 mini) {
     return 0;
 }
 
-/* Glyphs (u, v, width) of the special characters, in the font rodata above. */
-#define D_800124FE ((u8 *)D_800124F8 + 6)
-#define D_80012501 ((u8 *)D_800124F8 + 9)
-#define D_80012507 ((u8 *)D_80012504 + 3)
-#define D_8001250A ((u8 *)D_80012504 + 6)
-#define D_8001250D ((u8 *)D_80012504 + 9)
-#define D_80012519 ((u8 *)D_80012510 + 9)
+/* Pad button glyphs: indices into mGlyphShoulder, mGlyphFace and mGlyphPadMisc */
+#define GLYPH_L2 0
+#define GLYPH_R2 1
+#define GLYPH_L1 2
+#define GLYPH_R1 3
+#define GLYPH_TRIANGLE 0
+#define GLYPH_CIRCLE 1
+#define GLYPH_CROSS 2
+#define GLYPH_SQUARE 3
+#define GLYPH_SELECT 0
+#define GLYPH_START 3
 
 /*
  * Set up ch for the escape code at str; returns its advance, 0 if unknown.
  * Same code except that the original keeps glyph in a1 (moving ch to a2 on entry).
  */
-static s32 func_80086710(u8 *str, TextChar *ch) {
+static s32 iTextSetEscapeGlyph(u8 *str, TextChar *ch) {
     u8 *glyph;
     u8 u;
     u8 v;
@@ -1839,44 +1848,44 @@ static s32 func_80086710(u8 *str, TextChar *ch) {
     switch (str[0]) {
         case 'c':
         case 'o':
-            glyph = D_80012507;
+            glyph = (u8 *)mGlyphFace[GLYPH_CIRCLE];
             break;
         case 's':
             switch (str[1]) {
                 case 'q':
-                    glyph = D_8001250D;
+                    glyph = (u8 *)mGlyphFace[GLYPH_SQUARE];
                     break;
                 case 'e':
-                    glyph = (u8 *)D_80012510;
+                    glyph = (u8 *)mGlyphPadMisc[GLYPH_SELECT];
                     break;
                 case 't':
-                    glyph = D_80012519;
+                    glyph = (u8 *)mGlyphPadMisc[GLYPH_START];
                     break;
             }
             break;
         case 'x':
-            glyph = D_8001250A;
+            glyph = (u8 *)mGlyphFace[GLYPH_CROSS];
             break;
         case 't':
-            glyph = (u8 *)D_80012504;
+            glyph = (u8 *)mGlyphFace[GLYPH_TRIANGLE];
             break;
         case 'l':
             switch (str[1]) {
                 case '1':
-                    glyph = D_800124FE;
+                    glyph = (u8 *)mGlyphShoulder[GLYPH_L1];
                     break;
                 case '2':
-                    glyph = (u8 *)D_800124F8;
+                    glyph = (u8 *)mGlyphShoulder[GLYPH_L2];
                     break;
             }
             break;
         case 'r':
             switch (str[1]) {
                 case '1':
-                    glyph = D_80012501;
+                    glyph = (u8 *)mGlyphShoulder[GLYPH_R1];
                     break;
                 case '2':
-                    glyph = (u8 *)D_800124F8 + 3;
+                    glyph = (u8 *)mGlyphShoulder[GLYPH_R2];
                     break;
             }
             break;
@@ -1886,7 +1895,7 @@ static s32 func_80086710(u8 *str, TextChar *ch) {
         u = glyph[0];
         v = glyph[1];
         ch->w = w;
-        ch->h = 8;
+        ch->h = TEXT_LINE_HEIGHT;
         ch->u = u;
         ch->v = v;
         return w + 2;
@@ -1895,25 +1904,25 @@ static s32 func_80086710(u8 *str, TextChar *ch) {
 }
 
 /* .sdata, the part the original reaches with lui: defined after its users */
-static u8 D_8010FA54[3] = { 0x10, 0x10, 0x02 }; /* : */
-static u8 D_8010FA58[3] = { 0x14, 0x10, 0x05 }; /* / */
-static u8 D_8010FA5C[3] = { 0x1C, 0x10, 0x01 }; /* . */
-static u8 D_8010FA60[3] = { 0x00, 0x18, 0x04 }; /* ? */
-static u8 D_8010FA64[3] = { 0x08, 0x18, 0x01 }; /* ! */
-static u8 D_8010FA68[3] = { 0x18, 0x18, 0x01 }; /* ' */
-static u8 D_8010FA6C[3] = { 0x18, 0x18, 0x03 }; /* " */
-static u8 D_8010FA70[3] = { 0x00, 0x20, 0x01 }; /* , */
-static u8 D_8010FA74[3] = { 0x04, 0x20, 0x03 }; /* - */
-static u8 D_8010FA78[3] = { 0x58, 0x10, 0x03 }; /* ( */
-static u8 D_8010FA7C[3] = { 0x60, 0x10, 0x03 }; /* ) */
-static u8 D_8010FA80[3] = { 0x44, 0x52, 0x02 }; /* : (mini) */
-static u8 D_8010FA84[3] = { 0x60, 0x4B, 0x02 }; /* . (mini) */
-static u8 D_8010FA88[3] = { 0x64, 0x4B, 0x06 }; /* ? (mini) */
-static u8 D_8010FA8C[3] = { 0x40, 0x52, 0x02 }; /* ! (mini) */
-static u8 D_8010FA90[3] = { 0x50, 0x52, 0x02 }; /* ' (mini) */
-static u8 D_8010FA94[3] = { 0x50, 0x52, 0x05 }; /* " (mini) */
-static u8 D_8010FA98[3] = { 0x4C, 0x52, 0x02 }; /* , (mini) */
-static u8 D_8010FA9C[3] = { 0x04, 0x20, 0x03 }; /* - (mini) */
-static u8 D_8010FAA0[8] = { 0, 0, 0, 0, 0x80, 0x01, 0xF0, 0x00 }; /* camera parameters */
-static s32 D_8010FAA8 = -1;
-static s32 D_8010FAAC = 0;
+static u8 mGlyphColon[3] = { 0x10, 0x10, 0x02 }; /* : */
+static u8 mGlyphSlash[3] = { 0x14, 0x10, 0x05 }; /* / */
+static u8 mGlyphPeriod[3] = { 0x1C, 0x10, 0x01 }; /* . */
+static u8 mGlyphQuestion[3] = { 0x00, 0x18, 0x04 }; /* ? */
+static u8 mGlyphExclaim[3] = { 0x08, 0x18, 0x01 }; /* ! */
+static u8 mGlyphApostrophe[3] = { 0x18, 0x18, 0x01 }; /* ' */
+static u8 mGlyphQuote[3] = { 0x18, 0x18, 0x03 }; /* " */
+static u8 mGlyphComma[3] = { 0x00, 0x20, 0x01 }; /* , */
+static u8 mGlyphDash[3] = { 0x04, 0x20, 0x03 }; /* - */
+static u8 mGlyphLParen[3] = { 0x58, 0x10, 0x03 }; /* ( */
+static u8 mGlyphRParen[3] = { 0x60, 0x10, 0x03 }; /* ) */
+static u8 mMiniGlyphColon[3] = { 0x44, 0x52, 0x02 }; /* : (mini) */
+static u8 mMiniGlyphPeriod[3] = { 0x60, 0x4B, 0x02 }; /* . (mini) */
+static u8 mMiniGlyphQuestion[3] = { 0x64, 0x4B, 0x06 }; /* ? (mini) */
+static u8 mMiniGlyphExclaim[3] = { 0x40, 0x52, 0x02 }; /* ! (mini) */
+static u8 mMiniGlyphApostrophe[3] = { 0x50, 0x52, 0x02 }; /* ' (mini) */
+static u8 mMiniGlyphQuote[3] = { 0x50, 0x52, 0x05 }; /* " (mini) */
+static u8 mMiniGlyphComma[3] = { 0x4C, 0x52, 0x02 }; /* , (mini) */
+static u8 mMiniGlyphDash[3] = { 0x04, 0x20, 0x03 }; /* - (mini) */
+static u8 mTextCameraParams[8] = { 0, 0, 0, 0, 0x80, 0x01, 0xF0, 0x00 }; /* camera parameters */
+static s32 mTextLastUpdateTick = -1;
+static s32 mTextLastClickTick = 0;

@@ -7,14 +7,19 @@
 #include "player.h"
 #include "strings.h"
 #include "text.h"
+#include "main.h"
 
-/* level.c's data, defined in original order (docs/data_migration.md). */
-static const s32 D_80010140[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
+/* LevelMissionFailed xa argument */
+#define LEVEL_XA_NONE -1    /* no voice-over */
+#define LEVEL_XA_DEFAULT -2 /* the generic mission-failed voice-over */
+#define XA_MISSION_FAILED 0x16C
+
+static const s32 mLevelUnitScale[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 /* .sdata */
-static u8 (*D_8010F654)() = NULL;          /* level EOL callback: nonzero allows end of level */
-static void *(*D_8010F658)(void) = NULL;   /* objective instructions callback */
-static u8 D_8010F65C = 0;                  /* direction pointer flag */
+static u8 (*mEOLCallback)() = NULL; /* level overlay hook: nonzero allows the end of level */
+static void *(*mObjectiveInstructionsCallback)(void) = NULL; /* returns the instruction text */
+static u8 mDirectionPointerFlag = 0;
 u8 mMissionFailedMsgFlag = 0;
 u8 mGameOverMsgFlag = 0;
 GameObjectInfo *gameObjectsInfo = NULL;
@@ -51,11 +56,15 @@ typedef struct LevelLoadHeader {
     /* 0x68 */ s32 menuHogOffset;
 } LevelLoadHeader;
 LevelLoadHeader *levelLoadHeader; /* common, $gp */
+#define LEVEL_ZOOM_POINTS 4
+
+/* Level data header (gLevData; terrain.c, player.c and gamecam.c read other fields of it). */
 typedef struct LevelData {
     /* 0x00 */ u8 fogOn;
-    /* 0x01 */ u8 unk01[3];
-    /* 0x04 */ u8 fogColor[8];
-    /* 0x0C */ s32 zoomPoints[1][4]; /* x, y, z, ? per zoom point */
+    /* 0x01 */ u8 pad01[3];
+    /* 0x04 */ u8 fogColor[4];
+    /* 0x08 */ u8 flashlightColor[4];
+    /* 0x0C */ s32 zoomPoints[LEVEL_ZOOM_POINTS][4]; /* x, y, z, sector */
 } LevelData;
 extern LevelData *gLevData;
 extern s32 gExeTick;
@@ -74,8 +83,8 @@ void SysExeTickQueueTimer(void (*cb)(s32), s32 ticks, s32 arg);
 void StringReplaceContactMeiXingMsg(void *msg);
 s32 LevelGetGameObjectStartPosition(s32 id, s32 *pos);
 void LevelDoEOLMovie(s32 unused);
-static void func_80017544(s32 arg0);
-static void func_80017348(void);
+static void LevelGameOverNow(s32 how);
+static void LevelEOLFadeDone(void);
 void SavePlayerPreserve(void);
 void JoystickDeactivateMenu(s32);
 u16 ObjectDoQuip(s16 id);
@@ -177,11 +186,11 @@ void LevelPlaySOLMovie(void) {
 }
 
 void LevelSetDirectionPointerFlag(u8 flag) {
-    D_8010F65C = flag;
+    mDirectionPointerFlag = flag;
 }
 
 u8 LevelGetDirectionPointerFlag(void) {
-    return D_8010F65C;
+    return mDirectionPointerFlag;
 }
 
 void LevelSetPointer(s32 id) {
@@ -194,16 +203,16 @@ void LevelSetPointer(s32 id) {
 s32 (*LevelSetEOLCallback(s32 (*cb)()))() {
     s32 (*prev)();
 
-    prev = (s32 (*)())D_8010F654;
-    D_8010F654 = (u8 (*)())cb;
+    prev = (s32 (*)())mEOLCallback;
+    mEOLCallback = (u8 (*)())cb;
     return prev;
 }
 
 void *LevelSetObjectiveInstructionsCallback(void *(*cb)(void)) {
     void *(*prev)(void);
 
-    prev = D_8010F658;
-    D_8010F658 = cb;
+    prev = mObjectiveInstructionsCallback;
+    mObjectiveInstructionsCallback = cb;
     return prev;
 }
 
@@ -239,20 +248,20 @@ s32 LevelMissionCtrMsg(char *msg, s32 extraTicks) {
 }
 
 /* Wait for any XA voice-over to finish, then roll the end-of-level movie. */
-static void func_800172FC(void) {
+static void LevelEOLWaitForXA(void) {
     if (SysSoundIsXAPlaying()) {
-        EGSDisplayQueueInterrupt(func_800172FC, 1, 0xE0C00000);
+        EGSDisplayQueueInterrupt(LevelEOLWaitForXA, 1, 0xE0C00000);
         return;
     }
     LevelDoEOLMovie(0);
 }
 
 /* End-of-level fade finished. */
-static void func_80017348(void) {
+static void LevelEOLFadeDone(void) {
     if (gObjPlayer->healthInfo->health > 0) {
         gInEOLState = 1;
-        SysStatePush(5);
-        EGSDisplayQueueInterrupt(func_800172FC, 1, 0xE0C00000);
+        SysStatePush(SYS_STATE_EOL);
+        EGSDisplayQueueInterrupt(LevelEOLWaitForXA, 1, 0xE0C00000);
         return;
     }
     LevelDoRestart();
@@ -261,7 +270,7 @@ static void func_80017348(void) {
 s32 LevelDoEOL(u8 force) {
     char buf[32];
 
-    if (force || D_8010F654 == NULL || D_8010F654()) {
+    if (force || mEOLCallback == NULL || mEOLCallback()) {
         if (!mGameOverMsgFlag && !mMissionFailedMsgFlag) {
             mMissionFailedMsgFlag = 1;
             mGameOverMsgFlag = 1;
@@ -273,7 +282,7 @@ s32 LevelDoEOL(u8 force) {
             }
             JoystickDeactivateMenu(1);
             gStartedEOLFade = 1;
-            EGSDisplayFade(1, 4, func_80017348);
+            EGSDisplayFade(1, 4, LevelEOLFadeDone);
             return 1;
         }
     }
@@ -281,7 +290,7 @@ s32 LevelDoEOL(u8 force) {
 }
 
 void LevelDoRestart(void) {
-    SysHalt(3);
+    SysHalt(SYS_HALT_RESTART);
 }
 
 static void LevelZoom2(s32 *point) {
@@ -300,19 +309,19 @@ s32 LevelZoom(s32 n) {
     return 0;
 }
 
-static void func_80017544(s32 arg0) {
+static void LevelGameOverNow(s32 how) {
     if (!mGameOverMsgFlag) {
         mGameOverMsgFlag = 1;
         InterfaceDeleteBomb();
         InterfaceSetMode(0);
-        LevelMissionCtrMsg(gGameOverMsg, (arg0 == -1) * 16);
+        LevelMissionCtrMsg(gGameOverMsg, (how == -1) * 16);
         EGSDisplayFade(1, 4, LevelDoRestart);
     }
 }
 
-void LevelGameOver(s32 arg0) {
+void LevelGameOver(s32 how) {
     if (!mGameOverMsgFlag) {
-        EGSDisplayQueueInterrupt((void (*)(void))func_80017544, 1, arg0);
+        EGSDisplayQueueInterrupt((void (*)(void))LevelGameOverNow, 1, how);
     }
 }
 
@@ -341,13 +350,14 @@ void LevelMissionFailed(s16 reason, s32 xa, u8 secondary) {
     if (!mMissionFailedMsgFlag) {
         mMissionFailedMsgFlag = 1;
     }
-    if (xa == -2) {
-        if (gSysInfo.level == 10 || gSysInfo.level == 11 || gSysInfo.level == 12 || gSysInfo.level == 13) {
+    if (xa == LEVEL_XA_DEFAULT) {
+        if (gSysInfo.level == LEVEL_BASEEXT2 || gSysInfo.level == LEVEL_CHURCH || gSysInfo.level == LEVEL_CHURCH2 ||
+            gSysInfo.level == LEVEL_CATACOMB) {
             PlayerFailMission();
         } else {
-            SysPlayXA(0x16C, 0, 1);
+            SysPlayXA(XA_MISSION_FAILED, 0, 1);
         }
-    } else if (xa != -1) {
+    } else if (xa != LEVEL_XA_NONE) {
         SysPlayXA(xa, 0, 1);
     }
     StringObjectiveMsg(buf, reason, secondary, 0);
@@ -393,19 +403,19 @@ void LevelObjectivesIncomplete(void *msg) {
 }
 
 void LevelAddingObjectiveInstruction(void) {
-    if (D_8010F658 != NULL) {
-        TextStatusMessage(D_8010F658(), 100);
+    if (mObjectiveInstructionsCallback != NULL) {
+        TextStatusMessage(mObjectiveInstructionsCallback(), 100);
     }
 }
 
-void func_80017920(void) {
+void LevelObjectiveAddedMsg(void) {
     TextStatusMessage(gObjectiveAddedMsg, 0);
     LevelAddingObjectiveInstruction();
 }
 
-void func_80017950(void) {
+void LevelObjectiveAddedMsgAfterRadio(void) {
     if (gPlayerRadioFlag) {
-        SysExeTickQueueTimer((void (*)(s32))func_80017950, 1, 0);
+        SysExeTickQueueTimer((void (*)(s32))LevelObjectiveAddedMsgAfterRadio, 1, 0);
         return;
     }
     TextStatusMessage(gObjectiveAddedMsg, 0);
@@ -431,7 +441,7 @@ void LevelObjectiveAdd(s32 objective, s32 quipFrom) {
                     quip = 0xFFFF;
                 }
                 if (quip == 0xFFFF) {
-                    EGSDisplayQueueInterrupt(func_80017920, 1, 0);
+                    EGSDisplayQueueInterrupt(LevelObjectiveAddedMsg, 1, 0);
                 } else {
                     gAddingObjectiveViaQuip = 1;
                 }
@@ -445,7 +455,7 @@ void LevelRemoveContactMeiXingMsgForRadio(void) {
     StringReplaceContactMeiXingMsg(NULL);
     if (gAddingObjectiveViaQuip) {
         gAddingObjectiveViaQuip = 0;
-        SysExeTickQueueTimer((void (*)(s32))func_80017950, 40, 0);
+        SysExeTickQueueTimer((void (*)(s32))LevelObjectiveAddedMsgAfterRadio, 40, 0);
     }
 }
 
@@ -462,7 +472,7 @@ s16 LevelObjectiveID2DisplayedObjectiveID(s16 objective) {
     int i;
     s32 count;
 
-    count = *(s32 *)gObjectives;
+    count = gObjectives->primaryCount;
     shown = 0;
     for (i = 0; i < count; i++) {
         if (gObjectives != NULL && (gObjectives->unk18 & (1 << i))) {
@@ -510,24 +520,5 @@ u8 *LevelGetMenuHogHeader(void) {
     return levelLoadHeader->base + offset;
 }
 
-/* $gp commons: let maspsx use $gp for them (kept after the last function, in .text) */
-SDATA_LOCAL(gAddingObjectiveViaQuip)
-SDATA_LOCAL(gameObjectsModelInfo)
-SDATA_LOCAL(gHanHogFile)
-SDATA_LOCAL(gHanLvlHogFile)
-SDATA_LOCAL(gInEOLState)
-SDATA_LOCAL(gLevelGameObjCount)
-SDATA_LOCAL(gLevelSpecificNpcID)
-SDATA_LOCAL(gLevelSpecificNpcID2)
-SDATA_LOCAL(gMissionFailed)
-SDATA_LOCAL(gObjectives)
-SDATA_LOCAL(gPermHogFile)
-SDATA_LOCAL(gStartedEOLFade)
-SDATA_LOCAL(levelLoadHeader)
-SDATA_LOCAL(mLastTickAddedObjectives)
-SDATA_LOCAL(mNextTickAllowMsgIncompleteObjectives)
-SDATA_LOCAL(mNextTickAllowMsgMissionFailed)
-
-/* An unreferenced "" follows "\\EOL\\%s" (orig 0x8010F6FC) before camera.c's data;
- * that it is level.c's (and a static) is a guess. */
-static char D_8010F6FC[] = "";
+/* unreferenced; follows "\\EOL\\%s" in .sdata (that it is level.c's is a guess) */
+static char mUnusedEmptyString[] = "";

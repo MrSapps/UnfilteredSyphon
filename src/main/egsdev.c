@@ -6,6 +6,7 @@
 
 
 #define CALLBACK_FREE 0xCACACACA
+#define CALLBACK_COUNT 5
 
 /* Periodic vsync callback, run from ServiceCallbacks (VSync IRQ). */
 typedef struct Callback {
@@ -35,84 +36,66 @@ typedef struct EmergencySprite {
     /* 0x12 */ s16 h;
 } EmergencySprite;
 
-typedef struct PadAxis {
-    s32 vx, vy, vz, pad;
-} PadAxis;
-
-/* Per-port pad state (0x3C bytes); PadInitDirect writes the raw buffers. */
-typedef struct Controller {
-    /* 0x00 */ u8 status;
-    /* 0x01 */ u8 present; /* pad id byte (0x41 digital, 0x73 analog...), 0 when absent */
-    /* 0x02 */ u8 analog;
-    /* 0x03 */ u8 unk03;
-    /* 0x04 */ u16 buttons; /* active high */
-    /* 0x06 */ u8 rx;
-    /* 0x07 */ u8 ry;
-    /* 0x08 */ u8 lx;
-    /* 0x09 */ u8 ly;
-    /* 0x0A */ u8 unk0A[2];
-    /* 0x0C */ PadAxis axis[3]; /* d-pad, left stick, right stick (-0x7F..0x7F) */
-} Controller;
-
-#define PAD_UP 12
-#define PAD_RIGHT 13
-#define PAD_DOWN 14
-#define PAD_LEFT 15
-#define PAD_SELECT 8
-#define PAD_START 11
+#define FRAME_TIME_COUNT 100
 
 /* .sbss */
-static u8 D_80110200[4];        /* vibration motor levels ([2] used) */
-static u8 D_80110204;           /* controllers started */
-static s16 D_80110208;          /* screen width */
-static s16 D_8011020C;          /* screen height */
-static s32 D_80110210;          /* unreferenced */
-static volatile s32 D_80110214; /* system tick, counted in the VSync IRQ */
-static Callback *D_80110218;    /* active callbacks */
-static u8 D_8011021C;
+static u8 mPadActuators[4];           /* vibration motor levels: small (on/off), large */
+static u8 mVibrationEnabled;
+static s16 mScreenWidth;
+static s16 mScreenHeight;
+static s32 mUnused80110210;           /* unreferenced */
+static volatile s32 mSystemClockTick; /* counted in the VSync IRQ */
+static Callback *mCallbackList;       /* active periodic callbacks */
+static u8 mCallbacksBusy;             /* set while the list is walked or changed */
 /* .bss */
-static u8 D_80122678[12];       /* crash screen DR_MODE */
-static Controller gControllers[8];
-static u8 D_80122864[2][0x22];  /* raw PadInitDirect buffers, one per port */
-static s32 D_801228A8[100];     /* frame times */
-/*
- * This TU's data, defined in original order (docs/data_migration.md).
- * .sdata (continued after EmergencyPrintNum: "%8lX", D_8010FF00):
- */
-static u8 D_8010FEB8[8] = { 0, 1, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0 }; /* actuator alignment table */
-static s32 D_8010FEC0 = 0;      /* colour mode */
-static u8 D_8010FEC4 = 1;       /* system clock running */
-static s32 D_8010FEC8 = 0;      /* tick at the last fps sample */
-static s32 D_8010FECC = 0;      /* frames per second */
-static s32 D_8010FED0 = 0;      /* frames since the last sample */
+static u8 mCrashDrawMode[12];         /* crash screen DR_MODE */
+static Controller mControllers[CONTROLLER_COUNT];
+static u8 mPadBuffers[2][0x22];       /* raw PadInitDirect buffers, one per port */
+static s32 mFrameTimes[FRAME_TIME_COUNT]; /* system clock tick of each recent frame */
+/* .sdata */
+static u8 mActuatorAlign[8] = { 0, 1, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0 }; /* PadSetActAlign table */
+static s32 mColorMode = 0;            /* 0: 16-bit, 1: 24-bit */
+static u8 mSystemClockRunning = 1;
+static s32 mFpsSampleTick = 0;        /* system clock tick of the last fps sample */
+static s32 mFps = 0;
+static s32 mFpsFrameCount = 0;        /* frames since the last sample */
 s32 gGlobalFrameCounter = 0;
-static s32 D_8010FED8 = 0;      /* frame time count */
-static u8 D_8010FEDC = 0;       /* callback slots initialised */
+static s32 mFrameTimeIndex = 0;       /* last written mFrameTimes slot */
+static u8 mCallbacksInitialised = 0;
 s32 lastCounterTickSort = 0;
 s32 lastCounterTick = 0;
 s32 HANGpc = 0;
 s32 HANGra = 0;
 s32 HANGsp = 0;
 u8 HANG = 0;
-u8 HANGwarn = 0;                /* unreferenced */
+u8 HANGwarn = 0;                      /* unreferenced */
+static char mCrashNumFmt[] = "%8lX";
+static EGSRect mCrashClearRect = { 0, 0, 384, 512 };
 /* .data */
-static u8 D_80107B30[10][2] = { /* font uv of 0-9 */
+static u8 mCrashDigitUV[10][2] = { /* debug font uv of 0-9 */
     { 0x00, 0x00 }, { 0x08, 0x00 }, { 0x10, 0x00 }, { 0x18, 0x00 }, { 0x00, 0x08 },
     { 0x08, 0x08 }, { 0x10, 0x08 }, { 0x18, 0x08 }, { 0x00, 0x10 }, { 0x08, 0x10 },
 };
-static u8 D_80107B44[6][2] = { /* font uv of A-F */
+static u8 mCrashLetterUV[6][2] = { /* debug font uv of A-F */
     { 0x38, 0x10 }, { 0x20, 0x18 }, { 0x28, 0x18 }, { 0x30, 0x18 }, { 0x38, 0x18 }, { 0x20, 0x20 },
 };
+static EmergencySprite mCrashSprite = { /* hex digit sprite */
+    { 0, 0, 0, 0, 0x80, 0x80, 0x80, 0 }, -170, 80, 8, 0x20, 0, 6, 8
+};
+
 /* commons and other TUs' data */
-extern Callback gCallbackArray[5];
+extern int gSystemState;
+extern u8 gSysHaltState;
+extern Callback gCallbackArray[CALLBACK_COUNT];
 extern EGSPoint POSITION;       /* screen centre */
 extern s32 GsDRAWENV;
 
 void ServiceCallbacks(void);
-void func_800D133C(Controller *c, u8 *buf, s32 port);
+static void EGSDeviceControllerDecode(Controller *c, u8 *buf, s32 port);
 Callback *FindFreeCallback(void);
 s32 EGSDeviceGraphicsClearScreen(u8 *rgb);
-void func_800D1DF0(s32 i);
+static void EGSDeviceControllerVibrateStop(s32 motor);
+void EGSDisplayQueueInterrupt(void (*fn)(s32), s32 ticks, s32 arg);
 void GsInitGraph(u16 w, u16 h, s32 mode, s32 dither, s32 vram);
 void GsInitGraph2(u16 w, u16 h, s32 mode, s32 dither, s32 vram);
 void GsDefDispBuff(s32 x0, s32 y0, s32 x1, s32 y1);
@@ -122,8 +105,6 @@ void ClearImage(EGSRect *rect, u8 r, u8 g, u8 b);
 void EGSDisplayDraw(void);
 
 void DrawPrim(void *p);
-
-
 s32 EGSDeviceGraphicsReInit(s32 w, s32 h, u32 mode);
 void PadStopCom(void);
 void PadStartCom(void);
@@ -135,20 +116,19 @@ void CdControl(s32 com, s32 param, s32 result);
 void VSyncCallback(void (*fn)(void));
 void ResetGraph();
 
-void func_80139680(s32 arg0); /* movie.ovl (libcard) */
+void MemCardInit(s32 shared); /* movie.ovl */
 
 /* Hand out a free periodic-callback slot (marked with CALLBACK_FREE). */
-/* global until EGSDeviceCounterSetPeriodicCallback is C */
 Callback *FindFreeCallback(void) {
     s32 i;
 
-    if (!D_8010FEDC) {
-        D_8010FEDC = 1;
-        for (i = 4; i >= 0; i--) {
+    if (!mCallbacksInitialised) {
+        mCallbacksInitialised = 1;
+        for (i = CALLBACK_COUNT - 1; i >= 0; i--) {
             gCallbackArray[i].period = CALLBACK_FREE;
         }
     }
-    for (i = 0; i < 5; i++) {
+    for (i = 0; i < CALLBACK_COUNT; i++) {
         if (gCallbackArray[i].period == CALLBACK_FREE) {
             gCallbackArray[i].period = 0;
             return &gCallbackArray[i];
@@ -162,21 +142,21 @@ void EGSDeviceRender(void) {
     volatile s32 *tick;
     u32 ticks;
 
-    D_8010FED0++;
+    mFpsFrameCount++;
     gGlobalFrameCounter++;
-    if (++D_8010FED8 == 100) {
-        D_8010FED8 = 0;
+    if (++mFrameTimeIndex == FRAME_TIME_COUNT) {
+        mFrameTimeIndex = 0;
     }
-    D_801228A8[D_8010FED8] = D_80110214;
-    tick = &D_80110214;
-    ticks = *tick - D_8010FEC8;
+    mFrameTimes[mFrameTimeIndex] = mSystemClockTick;
+    tick = &mSystemClockTick;
+    ticks = *tick - mFpsSampleTick;
     if (GetVideoMode() != 0 ? ticks >= 50 : ticks >= 60) {
         s32 now = *tick;
-        s32 frames = D_8010FED0;
+        s32 frames = mFpsFrameCount;
 
-        D_8010FED0 = 0;
-        D_8010FEC8 = now;
-        D_8010FECC = frames;
+        mFpsFrameCount = 0;
+        mFpsSampleTick = now;
+        mFps = frames;
     }
     EGSDisplayDraw();
 }
@@ -194,9 +174,9 @@ s32 EGSDeviceGraphicsInit(s32 w, s32 h, s32 mode) {
         GsInitGraph((u16)w, (u16)h, 4, 1, mode == 1);
         GsDefDispBuff(0, 0, 0, (u16)h);
         GsInit3D();
-        D_80110208 = w;
-        D_8011020C = h;
-        D_8010FEC0 = mode;
+        mScreenWidth = w;
+        mScreenHeight = h;
+        mColorMode = mode;
         EGSDeviceGraphicsClearScreen(NULL);
         return 0;
     }
@@ -205,21 +185,21 @@ s32 EGSDeviceGraphicsInit(s32 w, s32 h, s32 mode) {
 
 s32 EGSDeviceGraphicsReInit(s32 w, s32 h, u32 mode) {
     if (w <= 0) {
-        w = D_80110208;
+        w = mScreenWidth;
     }
     if (h <= 0) {
-        h = D_8011020C;
+        h = mScreenHeight;
     }
     if (mode >= 2) {
-        mode = D_8010FEC0;
+        mode = mColorMode;
     }
     GsInitGraph2((u16)w, (u16)h, 4, 1, mode == 1);
     GsDefDispBuff(0, 0, 0, (u16)h);
     POSITION.x = w >> 1;
     POSITION.y = h >> 1;
-    D_80110208 = w;
-    D_8011020C = h;
-    D_8010FEC0 = mode;
+    mScreenWidth = w;
+    mScreenHeight = h;
+    mColorMode = mode;
     EGSDeviceGraphicsClearScreen(NULL);
     return 0;
 }
@@ -229,14 +209,14 @@ s32 EGSDeviceGraphicsClearScreen(u8 *rgb) {
 
     rect.x = 0;
     rect.y = 0;
-    if (D_8010FEC0 == 0) {
-        rect.w = D_80110208;
-    } else if (D_8010FEC0 == 1) {
-        rect.w = D_80110208 * 3 / 2;
+    if (mColorMode == 0) {
+        rect.w = mScreenWidth;
+    } else if (mColorMode == 1) {
+        rect.w = mScreenWidth * 3 / 2;
     } else {
         return 1;
     }
-    rect.h = D_8011020C * 2;
+    rect.h = mScreenHeight * 2;
     VSync(0);
     ResetGraph(1);
     if (rgb == NULL) {
@@ -248,21 +228,21 @@ s32 EGSDeviceGraphicsClearScreen(u8 *rgb) {
 }
 
 void EGSDeviceGraphicsSetColorMode(s32 mode) {
-    EGSDeviceGraphicsReInit(D_80110208, D_8011020C, mode);
+    EGSDeviceGraphicsReInit(mScreenWidth, mScreenHeight, mode);
 }
 
 s32 EGSDeviceGraphicsGetColorMode(s32 *out) {
-    *out = D_8010FEC0;
+    *out = mColorMode;
     return 0;
 }
 
 void EGSDeviceGraphicsSetResolution(s32 w, s32 h) {
-    EGSDeviceGraphicsReInit(w, h, D_8010FEC0);
+    EGSDeviceGraphicsReInit(w, h, mColorMode);
 }
 
 s32 EGSDeviceGraphicsGetResolution(u16 *w, u16 *h) {
-    *w = D_80110208;
-    *h = D_8011020C;
+    *w = mScreenWidth;
+    *h = mScreenHeight;
     return 0;
 }
 
@@ -275,54 +255,11 @@ s32 EGSDeviceGraphicsReset(s32 mode) {
 }
 
 s32 EGSDeviceControllerInit(void) {
-    func_80139680(0);
-    PadInitDirect(D_80122864[0], D_80122864[1]);
+    MemCardInit(0);
+    PadInitDirect(mPadBuffers[0], mPadBuffers[1]);
     PadStartCom();
-    D_80110204 = 1;
+    mVibrationEnabled = 1;
     return 0;
-}
-
-/* Bit n of a bit array that may start at an unaligned address. */
-static inline u8 TestBit(u8 *bits, s32 n) {
-    u32 misalign = (u32)bits & 3;
-    s32 word;
-    s32 bit;
-
-    if (misalign != 0) {
-        n += misalign * 8;
-        bits = (u8 *)((u32)bits & ~3);
-    }
-    word = n >> 5;
-    bit = 1 << (n & 0x1F);
-    return (((u32 *)bits)[word] & bit) != 0;
-}
-
-static inline void SetBit(u8 *bits, s32 n) {
-    u32 misalign = (u32)bits & 3;
-    s32 word;
-    s32 bit;
-
-    if (misalign != 0) {
-        n += misalign * 8;
-        bits = (u8 *)((u32)bits & ~3);
-    }
-    word = n >> 5;
-    bit = 1 << (n & 0x1F);
-    ((u32 *)bits)[word] |= bit;
-}
-
-static inline void ClearBit(u8 *bits, s32 n) {
-    u32 misalign = (u32)bits & 3;
-    s32 word;
-    s32 bit;
-
-    if (misalign != 0) {
-        n += misalign * 8;
-        bits = (u8 *)((u32)bits & ~3);
-    }
-    word = n >> 5;
-    bit = 1 << (n & 0x1F);
-    ((u32 *)bits)[word] &= ~bit;
 }
 
 s32 PadGetState(s32 port);
@@ -331,10 +268,9 @@ s32 PadSetActAlign(s32 port, u8 *table);
 void PadSetAct(s32 port, u8 *table, s32 len);
 
 #define ABS(x) ((x) >= 0 ? (x) : -(x))
-#define BUTTON_BITS(c) ((u8 *)&(c)->buttons)
 
 /* Decode one raw pad packet into a Controller. */
-void func_800D133C(Controller *c, u8 *buf, s32 port) {
+static void EGSDeviceControllerDecode(Controller *c, u8 *buf, s32 port) {
     s32 state;
     s32 v;
     s32 i;
@@ -342,8 +278,8 @@ void func_800D133C(Controller *c, u8 *buf, s32 port) {
     s32 z;
     s32 az;
 
-    if (buf[0] == 0xFF) {
-        c->status = 0xFF;
+    if (buf[0] == PAD_STATUS_NONE) {
+        c->status = PAD_STATUS_NONE;
         c->present = 0;
         return;
     }
@@ -356,9 +292,9 @@ void func_800D133C(Controller *c, u8 *buf, s32 port) {
     c->lx = buf[6];
     c->ly = buf[7];
     state = PadGetState(port);
-    if (PadInfoMode(port, 2, 0) != 0 && D_80110204 != 0 && state == 6) {
-        if (PadSetActAlign(port, D_8010FEB8) != 0) {
-            PadSetAct(port, D_80110200, 2);
+    if (PadInfoMode(port, 2, 0) != 0 && mVibrationEnabled != 0 && state == 6) {
+        if (PadSetActAlign(port, mActuatorAlign) != 0) {
+            PadSetAct(port, mPadActuators, 2);
         }
     }
     c->axis[0].vx = 0;
@@ -391,7 +327,7 @@ void func_800D133C(Controller *c, u8 *buf, s32 port) {
         ClearBit(BUTTON_BITS(c), PAD_UP);
         ClearBit(BUTTON_BITS(c), PAD_DOWN);
     }
-    if (c->present == 0x23 || c->present == 0x53 || c->present == 0x73) {
+    if (c->present == PAD_ID_NEGCON || c->present == PAD_ID_ANALOG_JOYSTICK || c->present == PAD_ID_ANALOG) {
         c->analog = 1;
         v = c->lx - 0x7F;
         if (v >= 0x80) {
@@ -431,29 +367,29 @@ void func_800D133C(Controller *c, u8 *buf, s32 port) {
     }
 }
 
-/* Parse both ports; a multitap (0x80) fills four controller records per port. */
+/* Parse both ports; a multitap fills four controller records per port. */
 s32 EGSDeviceControllerPoll(void) {
     s32 port;
 
     for (port = 0; port < 2; port++) {
-        if (D_80122864[port][1] == 0x80) {
-            func_800D133C(&gControllers[port * 4], &D_80122864[port][2], port);
-            func_800D133C(&gControllers[port * 4 + 1], &D_80122864[port][2 + 8], port);
-            func_800D133C(&gControllers[port * 4 + 2], &D_80122864[port][2 + 16], port);
-            func_800D133C(&gControllers[port * 4 + 3], &D_80122864[port][2 + 24], port);
+        if (mPadBuffers[port][1] == PAD_ID_MULTITAP) {
+            EGSDeviceControllerDecode(&mControllers[port * 4], &mPadBuffers[port][2], port);
+            EGSDeviceControllerDecode(&mControllers[port * 4 + 1], &mPadBuffers[port][2 + 8], port);
+            EGSDeviceControllerDecode(&mControllers[port * 4 + 2], &mPadBuffers[port][2 + 16], port);
+            EGSDeviceControllerDecode(&mControllers[port * 4 + 3], &mPadBuffers[port][2 + 24], port);
         } else {
-            func_800D133C(&gControllers[port * 4], D_80122864[port], port);
-            gControllers[port * 4 + 1].present = 0;
-            gControllers[port * 4 + 2].present = 0;
-            gControllers[port * 4 + 3].present = 0;
+            EGSDeviceControllerDecode(&mControllers[port * 4], mPadBuffers[port], port);
+            mControllers[port * 4 + 1].present = 0;
+            mControllers[port * 4 + 2].present = 0;
+            mControllers[port * 4 + 3].present = 0;
         }
     }
     return 0;
 }
 
 s32 EGSDeviceControllerRead(Controller **out, u32 port) {
-    if (port < 8) {
-        *out = &gControllers[port];
+    if (port < CONTROLLER_COUNT) {
+        *out = &mControllers[port];
         return 0;
     }
     EGSDebugAssert(1, 0, __FILE__, 0x2D5);
@@ -461,47 +397,47 @@ s32 EGSDeviceControllerRead(Controller **out, u32 port) {
 }
 
 s32 EGSDeviceControllerGetStatus(u32 port, u8 *out) {
-    if (port < 8) {
-        *out = gControllers[port].status;
+    if (port < CONTROLLER_COUNT) {
+        *out = mControllers[port].status;
         return 0;
     }
     EGSDebugAssert(1, 0, __FILE__, 0x2EF);
     return 1;
 }
 
-void func_800D1DF0(s32 i) {
-    D_80110200[i] = 0;
+static void EGSDeviceControllerVibrateStop(s32 motor) {
+    mPadActuators[motor] = 0;
 }
 
 s32 EGSDeviceControllerVibrate(s32 cmd, s32 value, s32 ticks) {
     switch (cmd) {
-    case 0:
-        if (D_80110204) {
+    case VIBRATE_SMALL:
+        if (mVibrationEnabled) {
             if ((u8)value) {
-                D_80110200[cmd] = 1;
+                mPadActuators[cmd] = 1;
             } else {
-                D_80110200[cmd] = 0;
+                mPadActuators[cmd] = 0;
             }
-            EGSDisplayQueueInterrupt(func_800D1DF0, (u8)ticks, cmd);
+            EGSDisplayQueueInterrupt(EGSDeviceControllerVibrateStop, (u8)ticks, cmd);
         }
         break;
-    case 1:
-        if (D_80110204) {
-            D_80110200[cmd] = value;
-            EGSDisplayQueueInterrupt(func_800D1DF0, (u8)ticks, cmd);
+    case VIBRATE_LARGE:
+        if (mVibrationEnabled) {
+            mPadActuators[cmd] = value;
+            EGSDisplayQueueInterrupt(EGSDeviceControllerVibrateStop, (u8)ticks, cmd);
         }
         break;
-    case 3:
-        D_80110204 = 1;
+    case VIBRATE_ENABLE:
+        mVibrationEnabled = 1;
         break;
-    case 4:
-        D_80110204 = 0;
-    case 2:
-        D_80110200[0] = 0;
-        D_80110200[1] = 0;
+    case VIBRATE_DISABLE:
+        mVibrationEnabled = 0;
+    case VIBRATE_STOP:
+        mPadActuators[0] = 0;
+        mPadActuators[1] = 0;
         break;
     }
-    return D_80110204 ? 7 : 6;
+    return mVibrationEnabled ? 7 : 6;
 }
 
 s32 EGSDeviceControllerStop(void) {
@@ -517,7 +453,6 @@ void EGSDeviceUnhang(void) {
     lastCounterTickSort = lastCounterTick;
 }
 
-static char D_8010FEF8[5]; /* defined below */
 /* Print `digits` hex digits of n with the debug font sprite (crash screen). */
 void EmergencyPrintNum(EmergencySprite *sprite, u32 n, s32 digits) {
     char buf[16];
@@ -525,17 +460,17 @@ void EmergencyPrintNum(EmergencySprite *sprite, u32 n, s32 digits) {
     s32 j;
     u8 c;
 
-    sprintf(buf, D_8010FEF8, n);
+    sprintf(buf, mCrashNumFmt, n);
     for (i = 0; i < digits; i++) {
         c = buf[i];
         if (c >= '0' && c <= '9') {
             j = c - '0';
-            sprite->u = D_80107B30[j][0];
-            do { sprite->v = D_80107B30[j][1]; } while (0);
+            sprite->u = mCrashDigitUV[j][0];
+            do { sprite->v = mCrashDigitUV[j][1]; } while (0);
         } else {
             j = c - 'A';
-            sprite->u = D_80107B44[j][0];
-            do { sprite->v = D_80107B44[j][1]; } while (0);
+            sprite->u = mCrashLetterUV[j][0];
+            do { sprite->v = mCrashLetterUV[j][1]; } while (0);
         }
         DrawPrim(sprite);
         DrawSync(0);
@@ -555,15 +490,6 @@ typedef struct EGSThreadContext {
 /* Current thread's context, kept by the BIOS at 0x110 */
 #define CURRENT_THREAD_CONTEXT (*(EGSThreadContext **)0x110)
 
-extern int gSystemState;
-extern u8 gSysHaltState;
-/* .sdata after EmergencyPrintNum's "%8lX" (a static here: the function is still asm) */
-static char D_8010FEF8[5] = "%8lX";
-static EGSRect D_8010FF00 = { 0, 0, 384, 512 }; /* crash screen clear rect */
-/* .data */
-static EmergencySprite D_80107B50 = {           /* crash screen digit sprite */
-    { 0, 0, 0, 0, 0x80, 0x80, 0x80, 0 }, -170, 80, 8, 0x20, 0, 6, 8
-};
 void GsSwapDispBuff(void);
 void SetSprt(void *p);
 u16 GetClut(s32 x, s32 y);
@@ -587,30 +513,30 @@ void ServiceCallbacks(void) {
 
     elapsed = lastCounterTick - lastCounterTickSort;
     lastCounterTick++;
-    if (gSystemState == 2) {
+    if (gSystemState == SYS_STATE_HALTED) {
         lastCounterTickSort = lastCounterTick;
     }
     if (!HANG && elapsed > 400 && (tc->epc >> 28) != 1) {
-        rect = D_8010FF00;
+        rect = mCrashClearRect;
         if (elapsed < 302) {
             ResetGraph(1);
             GsSwapDispBuff();
             ClearImage(&rect, 20, 20, 40);
             DrawSync(0);
         } else if (elapsed < 304) {
-            SetSprt(&D_80107B50);
-            D_80107B50.clut = GetClut(0x300, 0x1E3);
-            D_80107B50.x = -170;
-            D_80107B50.y = 100;
+            SetSprt(&mCrashSprite);
+            mCrashSprite.clut = GetClut(0x300, 0x1E3);
+            mCrashSprite.x = -170;
+            mCrashSprite.y = 100;
             ResetGraph(1);
             GsSwapDispBuff();
-            SetDrawMode(D_80122678, 0, 0, GetTPage(1, 1, 0x340, 0), NULL);
-            DrawPrim(D_80122678);
-            EmergencyPrintNum(&D_80107B50, tc->epc, 8);
-            D_80107B50.x += 20;
-            EmergencyPrintNum(&D_80107B50, tc->ra, 8);
-            D_80107B50.x += 20;
-            EmergencyPrintNum(&D_80107B50, tc->sp, 8);
+            SetDrawMode(mCrashDrawMode, 0, 0, GetTPage(1, 1, 0x340, 0), NULL);
+            DrawPrim(mCrashDrawMode);
+            EmergencyPrintNum(&mCrashSprite, tc->epc, 8);
+            mCrashSprite.x += 20;
+            EmergencyPrintNum(&mCrashSprite, tc->ra, 8);
+            mCrashSprite.x += 20;
+            EmergencyPrintNum(&mCrashSprite, tc->sp, 8);
         }
         EGSDeviceControllerPoll();
         EGSDeviceControllerRead(&ctrl, 0);
@@ -619,20 +545,20 @@ void ServiceCallbacks(void) {
             pc = tc->epc;
             tc->sp = 0x801FFFF8;
             tc->epc = (u32)MainLoop;
-            gSysHaltState = 2;
-            gSystemState = 2;
+            gSysHaltState = SYS_HALT_CRASH;
+            gSystemState = SYS_STATE_HALTED;
             HANG = 1;
             HANGpc = pc;
             HANGra = tc->ra;
             HANGsp = sp;
         }
     }
-    if (D_8010FEC4 == 1) {
-        D_80110214 += 1;
+    if (mSystemClockRunning == 1) {
+        mSystemClockTick += 1;
     }
-    cb = D_80110218;
-    if (cb != NULL && D_8011021C != 1) {
-        D_8011021C = 1;
+    cb = mCallbackList;
+    if (cb != NULL && mCallbacksBusy != 1) {
+        mCallbacksBusy = 1;
         do {
             next = cb->next;
             if (cb->counter == 1) {
@@ -643,58 +569,58 @@ void ServiceCallbacks(void) {
             }
             cb = next;
         } while (cb != NULL);
-        D_8011021C = 0;
+        mCallbacksBusy = 0;
     }
 }
 
 s32 EGSDeviceCounterInitSystemClock(void) {
-    D_80110214 = 0;
-    D_80110218 = 0;
-    D_8011021C = 0;
+    mSystemClockTick = 0;
+    mCallbackList = 0;
+    mCallbacksBusy = 0;
     VSyncCallback(ServiceCallbacks);
     return 0;
 }
 
 s32 EGSDeviceCounterGetSystemTick(s32 *out) {
-    *out = D_80110214;
+    *out = mSystemClockTick;
     return 0;
 }
 
 s32 EGSDeviceCounterSetSystemTick(s32 tick) {
-    D_80110214 = tick;
+    mSystemClockTick = tick;
     return 0;
 }
 
 s32 EGSDeviceCounterStopSystemClock(void) {
-    D_8010FEC4 = 0;
+    mSystemClockRunning = 0;
     return 0;
 }
 
 s32 EGSDeviceCounterStartSystemClock(void) {
-    D_8010FEC4 = 1;
+    mSystemClockRunning = 1;
     return 0;
 }
 
 s32 EGSDeviceCounterSetPeriodicCallback(void (*func)(Callback *), s32 period, Callback **out) {
-    u8 lock = D_8011021C;
+    u8 lock = mCallbacksBusy;
     Callback *cb;
 
     if (func == NULL || period == 0) {
         return 1;
     }
-    D_8011021C = 1;
+    mCallbacksBusy = 1;
     cb = FindFreeCallback();
     if (cb == NULL || cb == (Callback *)-1) {
-        D_8011021C = lock;
+        mCallbacksBusy = lock;
         return 3;
     }
     cb->func = func;
     cb->period = period;
     cb->counter = period;
-    cb->next = D_80110218;
-    D_80110218 = cb;
+    cb->next = mCallbackList;
+    mCallbackList = cb;
     *out = cb;
-    D_8011021C = lock;
+    mCallbacksBusy = lock;
     return 0;
 }
 
@@ -706,36 +632,36 @@ s32 EGSDeviceCounterUnsetPeriodicCallback(Callback *cb) {
     if (cb == NULL) {
         return 1;
     }
-    cur = D_80110218;
-    lock = D_8011021C;
-    D_8011021C = 1;
+    cur = mCallbackList;
+    lock = mCallbacksBusy;
+    mCallbacksBusy = 1;
     prev = NULL;
     while (cur != NULL && cur != cb) {
         prev = cur;
         cur = cur->next;
     }
     if (cur == NULL) {
-        D_8011021C = lock;
+        mCallbacksBusy = lock;
         return 1;
     }
     if (prev == NULL) {
-        D_80110218 = cur->next;
+        mCallbackList = cur->next;
     } else {
         prev->next = cur->next;
     }
     cur->period = CALLBACK_FREE;
-    D_8011021C = lock;
+    mCallbacksBusy = lock;
     return 0;
 }
 
 s32 EGSDeviceGetFPS(s32 *out) {
-    *out = D_8010FECC;
+    *out = mFps;
     return 0;
 }
 
 s32 EGSDeviceFrameRateLastNFrames(s16 frames) {
-    s32 then = D_8010FED8 - frames;
-    s32 now = D_801228A8[D_8010FED8];
+    s32 then = mFrameTimeIndex - frames;
+    s32 now = mFrameTimes[mFrameTimeIndex];
     s32 hz;
     u32 fps;
 
@@ -745,16 +671,16 @@ s32 EGSDeviceFrameRateLastNFrames(s16 frames) {
         hz = 60;
     }
     if (then < 0) {
-        then += 100;
+        then += FRAME_TIME_COUNT;
     }
-    fps = (u32)(frames * hz) / (u32)(now - D_801228A8[then]);
+    fps = (u32)(frames * hz) / (u32)(now - mFrameTimes[then]);
     return (fps > (u32)(hz >> 1)) ? hz >> 1 : fps;
 }
 
 s32 EGSDeviceGetFrameCountInfo(s32 *count, s32 *max, s32 **times) {
-    *count = D_8010FED8;
-    *max = 100;
-    *times = D_801228A8;
+    *count = mFrameTimeIndex;
+    *max = FRAME_TIME_COUNT;
+    *times = mFrameTimes;
     return 1;
 }
 

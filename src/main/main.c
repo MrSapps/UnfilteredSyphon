@@ -7,47 +7,24 @@
 #include "main.h"
 #include "movie.h"
 #include "text.h"
-
-#define SYS_STATE_HALTED 2
-
-typedef struct PadState {
-    /* 0x0 */ u8 status; /* 0xFF: no pad */
-    /* 0x1 */ u8 unk1[3];
-    /* 0x4 */ u16 buttons; /* active low */
-} PadState;
+#include "egsdev.h"
 
 void ResetCallback(void);
 void EGSDeviceSetVideoType(s32 type);
 void CheckStreamRequests(s32 arg0);
-void EGSDeviceControllerPoll(void);
-s32 EGSDeviceControllerRead(PadState **out, u32 port);
 void EGSDisplaySort(s32 run, s32 tick);
 u16 TextReplaceString(u16 id, char *str);
 void TextRemoveString(u16 id);
 void TextRemoveWindowNow(u8 window);
 void TextSetStringIntensity(u16 id, s32 r, s32 g, s32 b);
-void func_80144000(void); /* title.ovl */
-void func_8013F480(void); /* menu.ovl MenuExecute */
+void TitleExecute(void); /* title.ovl */
+void MenuExecute(void);  /* menu.ovl */
 
-extern u16 D_8014BAD0;     /* pause message text id */
-/* .sdata (docs/data_migration.md); MainLoop reads the "" with lui/addiu */
-static char D_8010F600[] = "";  /* "" */
-static s32 D_8010F604 = 0;      /* state the display was last sorted for */
+extern u16 gLoadingString; /* init.ovl: the "loading"/"loaded" message */
 
-static inline u32 PadBit(u8 *bits, s32 n) {
-    u32 misalign = (u32)bits & 3;
-    s32 word;
-    s32 bit;
-
-    if (misalign != 0) {
-        n += misalign * 8;
-        bits = (u8 *)((u32)bits & ~3);
-    }
-    word = n >> 5;
-    bit = 1 << (n & 0x1F);
-    return ((u32 *)bits)[word] & bit;
-}
-
+/* .sdata; MainLoop reads the "" with lui/addiu */
+static char mMainEmptyString[] = "";
+static s32 mSortedState = 0; /* state the display was last sorted in */
 
 /* cc1 inserts the __main() constructor call itself */
 int main(void) {
@@ -58,7 +35,7 @@ int main(void) {
 }
 
 void MainLoop(void) {
-    PadState *pad;
+    Controller *pad;
     s32 state;
     s32 blink;
     u8 paused;
@@ -67,15 +44,15 @@ void MainLoop(void) {
     for (;;) {
         do {
             if (gSystemState == SYS_STATE_HALTED) {
-                if (gSysHaltState == 2) {
+                if (gSysHaltState == SYS_HALT_CRASH) {
                     mSystemStateDepth = 1;
-                    gSysHaltState = 4;
+                    gSysHaltState = SYS_HALT_CHANGE_LEVEL;
                 } else {
                     SysStatePop();
                 }
             }
-            if (gSysHaltState == 5) {
-                SysStatePush(4);
+            if (gSysHaltState == SYS_HALT_TITLE) {
+                SysStatePush(SYS_STATE_TITLE);
             } else {
                 SysInit(gSysHaltState);
             }
@@ -84,40 +61,40 @@ void MainLoop(void) {
             gSystemTick++;
             EGSDeviceControllerPoll();
             switch (gSystemState) {
-            case 3:
+            case SYS_STATE_MOVIE:
                 if (!gMovieOpenFlag) {
                     SysStopMovie();
                 } else {
-                    SysPostMessage(4, 5, 0xFFFE, 0xFFFE, 0, 0, 0, 0);
+                    SysPostMessage(4, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
                 }
                 break;
-            case 0:
-            case 5:
+            case SYS_STATE_GAME:
+            case SYS_STATE_EOL:
                 SysExecute();
                 gObjPlayer->move->unk100[0] = 0;
                 break;
-            case 4:
-                func_80144000();
+            case SYS_STATE_TITLE:
+                TitleExecute();
                 break;
-            case 7:
-                func_8013F480();
+            case SYS_STATE_MENU:
+                MenuExecute();
                 state = gSystemState;
-                if (state != 7) {
-                    gSystemState = 0;
+                if (state != SYS_STATE_MENU) {
+                    gSystemState = SYS_STATE_GAME;
                     StreamSynchronous();
                     gSystemState = state;
                 } else {
                     CheckStreamRequests(0);
                 }
                 break;
-            case 8:
+            case SYS_STATE_LOADED:
                 EGSDeviceControllerRead(&pad, 0);
-                if (pad->status != 0xFF && pad->buttons != 0) {
-                    if (!PadBit((u8 *)&pad->buttons, 11)) {
-                        if (!PadBit((u8 *)&pad->buttons, 8)) {
-                            TextRemoveString(TextReplaceString(D_8014BAD0, D_8010F600));
+                if (pad->status != PAD_STATUS_NONE && pad->buttons != 0) {
+                    if (!TestBit(BUTTON_BITS(pad), PAD_START)) {
+                        if (!TestBit(BUTTON_BITS(pad), PAD_SELECT)) {
+                            TextRemoveString(TextReplaceString(gLoadingString, mMainEmptyString));
                             TextRemoveWindowNow(gSpareTextWindow);
-                            D_8014BAD0 = 0xFFFF;
+                            gLoadingString = 0xFFFF;
                             gSpareTextWindow = 0xFF;
                             EGSDisplayMalloc(EGSMemAvail());
                             SysStatePop();
@@ -127,25 +104,25 @@ void MainLoop(void) {
                 }
                 TextUpdate();
             blink:
-                if (!(gSystemTick & 0xF) && D_8014BAD0 != 0xFFFF) {
+                if (!(gSystemTick & 0xF) && gLoadingString != 0xFFFF) {
                     blink = (u32)(gSystemTick & 0x10) >> 4;
-                    TextSetStringIntensity(D_8014BAD0, (blink * 200) & 0xF8, (blink * 100) & 0xFF,
+                    TextSetStringIntensity(gLoadingString, (blink * 200) & 0xF8, (blink * 100) & 0xFF,
                                            (blink * 100) & 0xFF);
                 }
                 break;
-            case 9:
+            case SYS_STATE_STALL:
                 gObjPlayer->move->unk100[0] = 1;
                 CheckStreamRequests(0);
                 SysStallCheck();
                 break;
             }
-            if (D_8010F604 == gSystemState) {
+            if (mSortedState == gSystemState) {
                 paused = SysIsPaused();
                 EGSDisplaySort(paused == 0, paused ? 0x29A : gExeTick);
             } else {
                 EGSDisplayNoSort();
-                if (gSystemState != 6) {
-                    D_8010F604 = gSystemState;
+                if (gSystemState != SYS_STATE_SKIP_SORT) {
+                    mSortedState = gSystemState;
                 } else {
                     SysStatePop();
                 }

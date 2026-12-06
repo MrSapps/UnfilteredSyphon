@@ -2,7 +2,7 @@
  * but still referenced by functions that are asm. Remove entries once no asm
  * references them. */
 mExeTickTimers = 0x801104A0; /* system.c static */
-D_8010FF68 = 0x8010FF68; /* start of .sbss (system.c static), lib_sn __SN_ENTRY_POINT */
+mDebugFlagStrings = 0x8010FF68; /* start of .sbss (system.c static), lib_sn __SN_ENTRY_POINT */
 D_800FE5E8 = 0x800FE5E8; /* gPhysicsGravityAcceleration.vy (physics.c); movement.c reads it as a scalar */
 D_800FE5EC = 0x800FE5EC; /* gPhysicsGravityAcceleration.vz */
 D_801104A0 = 0x801104A0; /* start of .bss (system.c mExeTickTimers), the __bss word */

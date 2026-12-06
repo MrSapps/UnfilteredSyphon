@@ -1,6 +1,12 @@
 #include "common.h"
 #include "joystick.h"
 #include "text.h"
+#include "system.h"
+#include "main.h"
+#define STRINGS_C
+#include "strings.h"
+
+#define TEXT_STRING_NONE 0xFFFF
 
 /*
  * strings.c's data. cc1 outputs a pointer's string literal while it reads the
@@ -8,28 +14,28 @@
  * long one in .rdata, in definition order; a table's literals come out in reverse
  * element order. Identical literals are shared ("%s%s %s", "Shotgun").
  */
-static const s32 D_80012874[4] = { 1, 1, 1, 0 };
+static const s32 mStringsUnitScale[4] = { 1, 1, 1, 0 };
 
-static char D_8010FAB8[1] = "";
-static char *D_8010FAC4 = "%s%s %s";       /* take object */
-static char *D_8010FAC8 = "%s%s%s %s";     /* take ammo */
-static char *D_8010FACC = "%s%ss maxed";   /* ammo maxed */
-static char *D_8010FAD0 = "%s undamaged";  /* undamaged flak jacket */
-static char *D_8010FADC = "%s%s";
-static char *D_8010FAE8 = "taken";
-static char *D_8010FAF4 = " bullet";
-static char *D_8010FB00 = " shell";
-static char *D_8010FB0C = "%s %s";
-static char *D_8010FB10 = "%s%s %s";
-static char *D_8010FB14 = "%s %s %s";
-static char *D_8010FB20 = "Mission";
-static char *D_8010FB24 = "Objective";
-static char *D_8010FB28 = "Parameter";
-static char *D_8010FB34 = "Failed";
-static char *D_8010FB38 = "Complete";
-static char *D_8010FB3C = "Markinson";
-static char *D_8010FB40 = "Press %s to Contact %s";
-static char *D_8010FB44 = "Eliminate %s";
+static char mStrEmpty[1] = "";
+static char *mTakeObjectFmt = "%s%s %s";       /* take object */
+static char *mTakeAmmoFmt = "%s%s%s %s";     /* take ammo */
+static char *mAmmoMaxedFmt = "%s%ss maxed";   /* ammo maxed */
+static char *mUndamagedFmt = "%s undamaged";  /* undamaged flak jacket */
+static char *mConcatFmt = "%s%s";
+static char *mTakenStr = "taken";
+static char *mBulletStr = " bullet";
+static char *mShellStr = " shell";
+static char *mTwoWordFmt = "%s %s";
+static char *mConcatWordFmt = "%s%s %s";
+static char *mThreeWordFmt = "%s %s %s";
+static char *mMissionStr = "Mission";
+static char *mObjectiveStr = "Objective";
+static char *mParameterStr = "Parameter";
+static char *mFailedStr = "Failed";
+static char *mCompleteStr = "Complete";
+static char *mMarkinsonStr = "Markinson";
+static char *mContactFmt = "Press %s to Contact %s";
+static char *mEliminateFmt = "Eliminate %s";
 
 char *gLevelPrettyNames[20] = {
     "Georgia Street Subway District",
@@ -54,7 +60,7 @@ char *gLevelPrettyNames[20] = {
     "TRANSTUN",
 };
 
-char *gUseMsgs[28] = {
+char *gUseMsgs[USE_MSG_COUNT] = {
     "Bomb",        "Computer",    "Elevator",      "*",          "Switch",            "Silenced 9mm",
     "9mm",         ".45",         "Shotgun",       "Shotgun",    "PK-102",            "M-16",
     "HK-5",        "G-18",        "BIZ-2",         "K3G4",       "Nightvision rifle", "Sniper rifle",
@@ -103,13 +109,13 @@ char *gStringFillerText[4] = { "Status: ok", "diagnostic: ok", "power: ok", "mon
 char *gStringSniperSpareText[4] = { "SuperScope", "Dest LMF", "Castor OK", "Mag On" };
 char *gStringSnifferSpareText[3] = { "Viral detector", "v 1.0c", "Init OK" };
 char *gStringSnifferLock[4] = { "Scanning...", "Virus detected", "analysis complete", "notify hq" };
-u16 gContactMeiXingMsgH = 0xFFFF;
-static char D_8010FCE4[2] = "s";
-static char D_8010FCE8[2] = " ";
+u16 gContactMeiXingMsgH = TEXT_STRING_NONE;
+static char mPluralStr[2] = "s";
+static char mSpaceStr[2] = " ";
 
 /* .bss */
-static char D_80121918[0x40]; /* contact message buffer */
-static char D_80121958[0x20]; /* weapon name buffer */
+static char mContactMsgBuf[0x40]; /* "Press %s to Contact %s" */
+static char mUseMsgBuf[0x20];     /* use message with a plural/ammo suffix */
 
 /* Weapon table entry (0x20 bytes) */
 typedef struct WeaponDesc {
@@ -118,19 +124,17 @@ typedef struct WeaponDesc {
     /* 0x1F */ u8 unk1F;
 } WeaponDesc;
 
+#define STRING_SUB_OBJECTIVE_MAX 2
+
+/* A "n objects remaining" status message */
 typedef struct SubObjectiveInfo {
-    /* 0x00 */ u16 handle; /* text string, 0xFFFF when free */
+    /* 0x00 */ u16 handle; /* text string, TEXT_STRING_NONE when free */
     /* 0x04 */ char *fmt;
 } SubObjectiveInfo;
 
-typedef struct SysInfo {
-    /* 0x00 */ u16 level;
-} SysInfo;
-
 extern WeaponDesc D_80105F58[];
-extern SysInfo gSysInfo;
 extern char gEliminateRhoemerMsg[];
-extern SubObjectiveInfo mStringSubObjectiveInfo[2];
+extern SubObjectiveInfo mStringSubObjectiveInfo[STRING_SUB_OBJECTIVE_MAX];
 
 int sprintf(char *, const char *, ...);
 void TextRemoveString(u16 handle);
@@ -142,73 +146,76 @@ void EGSDisplayQueueInterrupt(void (*fn)(void), s32 arg1, s32 arg2);
 char *StringSetUseMsg(s16 id) {
     char *msg = gUseMsgs[id];
 
-    if (id == 0x12) {
-        sprintf(D_80121958, D_8010FADC, msg, D_80105F58[0x12].count != 1 ? D_8010FCE4 : D_8010FAB8);
-        msg = D_80121958;
-    } else if (id == 0x13) {
-        sprintf(D_80121958, D_8010FADC, msg, D_80105F58[0x13].count != 1 ? D_8010FCE4 : D_8010FAB8);
-        msg = D_80121958;
+    if (id == USE_GRENADE) {
+        sprintf(mUseMsgBuf, mConcatFmt, msg, D_80105F58[USE_GRENADE].count != 1 ? mPluralStr : mStrEmpty);
+        msg = mUseMsgBuf;
+    } else if (id == USE_GAS_GRENADE) {
+        sprintf(mUseMsgBuf, mConcatFmt, msg, D_80105F58[USE_GAS_GRENADE].count != 1 ? mPluralStr : mStrEmpty);
+        msg = mUseMsgBuf;
     }
     return msg;
 }
 
-static char *func_80089D00(s16 weapon, u8 arg1, u8 arg2) {
-    sprintf(D_80121958, D_8010FADC, D_8010FCE8, gUseMsgs[0x12]);
-    return arg1 ? (arg2 ? (weapon == 0x14 ? D_80121958 : D_8010FAF4) : D_8010FB00) : D_8010FAB8;
+/* What a weapon's ammo is called: nothing, " shell", " bullet", or " Grenade" for the M-79. */
+static char *StringAmmoKind(s16 weapon, u8 named, u8 notShell) {
+    sprintf(mUseMsgBuf, mConcatFmt, mSpaceStr, gUseMsgs[USE_GRENADE]);
+    return named ? (notShell ? (weapon == USE_M79 ? mUseMsgBuf : mBulletStr) : mShellStr) : mStrEmpty;
 }
 
-void StringTakeAmmoMsg(char *buf, s16 count, s16 weapon, u8 arg3, u8 arg4) {
-    char *s = func_80089D00(weapon, arg3, arg4);
+void StringTakeAmmoMsg(char *buf, s16 count, s16 weapon, u8 named, u8 notShell) {
+    char *s = StringAmmoKind(weapon, named, notShell);
 
-    sprintf(buf, D_8010FAC8, gUseMsgs[weapon], s, count != 1 ? D_8010FCE4 : D_8010FAB8, D_8010FAE8);
+    sprintf(buf, mTakeAmmoFmt, gUseMsgs[weapon], s, count != 1 ? mPluralStr : mStrEmpty, mTakenStr);
 }
 
-void StringMaxedAmmoMsg(char *buf, s16 weapon, u8 arg2, u8 arg3) {
-    sprintf(buf, D_8010FACC, gUseMsgs[weapon], func_80089D00(weapon, arg2, arg3));
+void StringMaxedAmmoMsg(char *buf, s16 weapon, u8 named, u8 notShell) {
+    sprintf(buf, mAmmoMaxedFmt, gUseMsgs[weapon], StringAmmoKind(weapon, named, notShell));
 }
 
 void StringTakeObjectMsg(char *buf, s32 count, s16 id) {
-    sprintf(buf, D_8010FAC4, gUseMsgs[id],
-            (id == 0x12 || id == 0x13) ? (count != 1 ? D_8010FCE4 : D_8010FAB8) : D_8010FAB8, D_8010FAE8);
+    sprintf(buf, mTakeObjectFmt, gUseMsgs[id],
+            (id == USE_GRENADE || id == USE_GAS_GRENADE) ? (count != 1 ? mPluralStr : mStrEmpty) : mStrEmpty, mTakenStr);
 }
 
 void StringUndamagedFlakJacket(char *buf) {
-    sprintf(buf, D_8010FAD0, gUseMsgs[0x18]);
+    sprintf(buf, mUndamagedFmt, gUseMsgs[USE_FLAK_JACKET]);
 }
 
-void StringObjectiveMsg(char *buf, s16 objective, u8 state, u8 complete) {
-    if (state && complete) {
-        sprintf(buf, D_8010FB0C, D_8010FB24, D_8010FB38);
+/* "Objective Complete", or "Mission Objective/Parameter Failed/Complete" */
+void StringObjectiveMsg(char *buf, s16 objective, u8 isObjective, u8 complete) {
+    if (isObjective && complete) {
+        sprintf(buf, mTwoWordFmt, mObjectiveStr, mCompleteStr);
     } else {
-        sprintf(buf, D_8010FB14, D_8010FB20, state ? D_8010FB24 : D_8010FB28, complete ? D_8010FB38 : D_8010FB34);
+        sprintf(buf, mThreeWordFmt, mMissionStr, isObjective ? mObjectiveStr : mParameterStr,
+                complete ? mCompleteStr : mFailedStr);
     }
 }
 
 void StringMissionCompletedMsg(char *buf) {
-    sprintf(buf, D_8010FB0C, D_8010FB20, D_8010FB38);
+    sprintf(buf, mTwoWordFmt, mMissionStr, mCompleteStr);
 }
 
 void StringMissionFailedMsg(void) {
     char buf[0x20];
 
-    sprintf(buf, D_8010FB10, D_8010FB20, D_8010FAB8, D_8010FB34);
+    sprintf(buf, mConcatWordFmt, mMissionStr, mStrEmpty, mFailedStr);
     LevelObjectivesIncomplete(buf);
 }
 
 void StringInteractObjectsRemaining(char *fmt, s32 left) {
     char buf[0x80];
     s32 i;
-    s32 free = 2;
+    s32 free = STRING_SUB_OBJECTIVE_MAX;
 
-    sprintf(buf, fmt, left, left != 1 ? D_8010FCE4 : D_8010FAB8);
-    for (i = 0; i < 2; i++) {
+    sprintf(buf, fmt, left, left != 1 ? mPluralStr : mStrEmpty);
+    for (i = 0; i < STRING_SUB_OBJECTIVE_MAX; i++) {
         if (!TextIsStringShowing(mStringSubObjectiveInfo[i].handle)) {
             free = i;
         } else if (mStringSubObjectiveInfo[i].fmt == fmt) {
             TextRemoveString(mStringSubObjectiveInfo[i].handle);
         }
     }
-    if (free != 2) {
+    if (free != STRING_SUB_OBJECTIVE_MAX) {
         mStringSubObjectiveInfo[free].fmt = fmt;
         mStringSubObjectiveInfo[free].handle = TextStatusMessage(buf, 0);
     }
@@ -220,25 +227,25 @@ void StringObjectiveObjectsRemaining2(char *buf, char *fmt, char *what, char *ar
     if (done != total) {
         left = total - done;
     }
-    sprintf(buf, fmt, left, left == total ? D_8010FAB8 : what, left != 1 ? D_8010FCE4 : D_8010FAB8, arg3);
+    sprintf(buf, fmt, left, left == total ? mStrEmpty : what, left != 1 ? mPluralStr : mStrEmpty, arg3);
 }
 
 void StringInitMessages(void) {
     s32 i;
 
-    for (i = 0; i < 2; i++) {
-        mStringSubObjectiveInfo[i].handle = 0xFFFF;
+    for (i = 0; i < STRING_SUB_OBJECTIVE_MAX; i++) {
+        mStringSubObjectiveInfo[i].handle = TEXT_STRING_NONE;
         mStringSubObjectiveInfo[i].fmt = NULL;
     }
-    sprintf(gEliminateRhoemerMsg, D_8010FB44, gRhoemerMsg);
+    sprintf(gEliminateRhoemerMsg, mEliminateFmt, gRhoemerMsg);
 }
 
 u16 StringContactMeiXingMsg(void) {
     u32 i;
-    u32 action = 1; /* the mapped action whose button the message names */
+    u32 action = JOY_ACTION_USE; /* the mapped action whose button the message names */
     char *button;
 
-    for (i = 0; i < 9; i++) {
+    for (i = 0; i < JOY_MAPPED_BUTTONS; i++) {
         if (gJoyMap[i] == action) {
             button = gButtonStrings[i];
             goto found;
@@ -246,22 +253,23 @@ u16 StringContactMeiXingMsg(void) {
     }
     button = NULL;
 found:
-    sprintf(D_80121918, D_8010FB40, button,
-            (gSysInfo.level != 10 && gSysInfo.level != 11 && gSysInfo.level != 12 && gSysInfo.level != 13)
+    sprintf(mContactMsgBuf, mContactFmt, button,
+            (gSysInfo.level != LEVEL_BASEEXT2 && gSysInfo.level != LEVEL_CHURCH && gSysInfo.level != LEVEL_CHURCH2 &&
+             gSysInfo.level != LEVEL_CATACOMB)
                 ? gMeiXingMsg
-                : D_8010FB3C);
-    gContactMeiXingMsgH = TextStatusMessage(D_80121918, 100);
+                : mMarkinsonStr);
+    gContactMeiXingMsgH = TextStatusMessage(mContactMsgBuf, 100);
     EGSDisplayQueueInterrupt(LevelRemoveContactMeiXingMsgForAddingObjectiveMsg, 99, 0xE0C00000);
     return gContactMeiXingMsgH;
 }
 
 void StringReplaceContactMeiXingMsg(char *msg) {
-    if (gContactMeiXingMsgH != 0xFFFF) {
+    if (gContactMeiXingMsgH != TEXT_STRING_NONE) {
         TextRemoveString(gContactMeiXingMsgH);
         if (msg != NULL) {
             TextStatusMessage(msg, 0);
         }
-        gContactMeiXingMsgH = 0xFFFF;
+        gContactMeiXingMsgH = TEXT_STRING_NONE;
     }
 }
 

@@ -1,6 +1,7 @@
 #include "common.h"
 #include "snddrv.h"
 #include "sound.h"
+#include "egsfile.h"
 
 /*
  * snddrv.c: the game's sound driver, on top of libsnd/libspu/libcd.
@@ -26,12 +27,12 @@ typedef struct SoundEntry {
     /* 0x09 */ u8 vol;
     /* 0x0A */ s16 pan;
     /* 0x0C */ u8 defVol;
-    /* 0x0D */ u8 unk0D;
+    /* 0x0D */ u8 pad0D;
     /* 0x0E */ s16 defPan;
     /* 0x10 */ s8 numVoices; /* -1: not playing */
     /* 0x11 */ u8 playTone; /* tone keyed on */
-    /* 0x12 */ u8 unk12;
-    /* 0x13 */ u8 unk13;
+    /* 0x12 */ u8 channel; /* volume channel: mSndMasterVol index */
+    /* 0x13 */ u8 pad13;
     /* 0x14 */ s32 voices; /* bit field of SPU voices */
 } SoundEntry;
 
@@ -64,25 +65,36 @@ typedef struct MIDIDesc {
     /* 0x06 */ s16 numSeqs;
     /* 0x08 */ s32 blockId; /* the sound block holding its VAB */
     /* 0x0C */ s16 seq;     /* libsnd access number */
-    /* 0x0E */ s16 unk0E;
+    /* 0x0E */ s16 pad0E;
     /* 0x10 */ u8 data[1];
 } MIDIDesc;
 
 /* A pending sound event (0x1C bytes) */
 typedef struct SoundEvent {
-    /* 0x00 */ s16 kind;
-    /* 0x02 */ s16 id; /* -1: unused */
+    /* 0x00 */ s16 kind; /* SND_EV_* */
+    /* 0x02 */ s16 id;   /* sound, -1: unused */
     /* 0x04 */ struct SoundBlock *block;
-    /* 0x08 */ u16 unk08;
+    /* 0x08 */ u16 interval; /* ticks between steps (when delayed) */
     /* 0x0A */ s16 step;
-    /* 0x0C */ u16 unk0C;
-    /* 0x0E */ s16 unk0E;
-    /* 0x10 */ s16 value;
-    /* 0x12 */ s16 unk12; /* pan fade: -(change) */
-    /* 0x14 */ s16 unk14; /* stop the underscore when the fade ends */
-    /* 0x16 */ s16 unk16;
+    /* 0x0C */ u16 countdown;
+    /* 0x0E */ s16 delayed;   /* 1: step once every interval ticks, 0: every tick */
+    /* 0x10 */ s16 value;     /* target */
+    /* 0x12 */ s16 panLeft;   /* pan fades: the change still to go, negated */
+    /* 0x14 */ s16 stopAfter; /* stop the underscore when the fade ends */
+    /* 0x16 */ s16 pad16;
     /* 0x18 */ struct SoundEvent *next;
 } SoundEvent;
+
+/* SoundEvent.kind */
+#define SND_EV_NOTE 0        /* note slide */
+#define SND_EV_NONE 1
+#define SND_EV_SEQ_PAN 2     /* pan fade of a SEQ */
+#define SND_EV_PAN 3         /* pan fade of a playing sound */
+#define SND_EV_VOL 4         /* volume fade */
+#define SND_EV_STOP 9        /* stop once the crescendo is done */
+#define SND_EV_MUSIC_VOL 10  /* music underscore volume fade */
+#define SND_EV_MOVIE_FADE 11 /* movie sound fade down */
+#define SND_EV_MOVIE_ID 100  /* the id of the SND_EV_MOVIE_FADE event */
 
 /* A MIDI channel group (0x34 bytes): channels muted by level (SoundSeqCallback marks) */
 typedef struct SoundGroup {
@@ -91,7 +103,7 @@ typedef struct SoundGroup {
     /* 0x02 */ u8 chan[16]; /* 1-based MIDI channel */
     /* 0x12 */ u8 lo[16];   /* audible while lo <= level <= hi */
     /* 0x22 */ u8 hi[16];
-    /* 0x32 */ u8 unk32[2];
+    /* 0x32 */ u8 state[2]; /* only cleared on reset */
 } SoundGroup;
 
 /* A recorded mark macro (0x14 bytes) */
@@ -99,6 +111,10 @@ typedef struct MIDIMacro {
     /* 0x00 */ s32 count;
     /* 0x04 */ u8 data[16];
 } MIDIMacro;
+
+#define XA_QUEUE_MAX 8
+#define XA_MAX_ERRORS 6
+#define XA_SECTORS_DEFAULT 0x40 /* length until the sector header is read */
 
 /* An XA play request (0xC bytes) */
 typedef struct XAQueue {
@@ -144,10 +160,6 @@ typedef struct VagAtr {
     /* 0x04 */ u8 pad[0x1C];
 } VagAtr;
 
-typedef struct CdlLOC {
-    u8 minute, second, sector, track;
-} CdlLOC;
-
 extern SoundBlock *gVabBlock[16];
 extern XABlock *gXABlock[6];
 extern MIDIDesc *gMIDIDesc[6];
@@ -179,34 +191,34 @@ s16 gLastXAVol = 0;
 s16 gLastXAPan = 0;
 void (*gUserXACallback)() = NULL;
 s32 gAllowCueAfter = 0;
-static s32 D_8010FD78 = 0; /* global excite */
-static s16 D_8010FD7C = 0; /* MIDI vol */
-static s16 D_8010FD7E = 0; /* MIDI pan */
-static s16 D_8010FD80 = 0; /* a mark macro is running */
-static u8 D_8010FD82 = 0; /* queued SEP count (two u8s: a struct would be word-aligned) */
-static u8 D_8010FD83 = 0; /* high nibble of the next SEP number */
-static u32 D_8010FD84 = 0; /* XA position (sectors played) */
-static s32 D_8010FD88 = 0; /* XA prepared */
-static s32 D_8010FD8C = 0; /* XA playing */
-static s32 D_8010FD90 = 0; /* XA paused */
-static s32 D_8010FD94 = 0;
-static s16 D_8010FD98 = 0; /* XA error count */
+static s32 mGlobalExcite = 0; /* global excite */
+static s16 mMIDIVol = 0; /* MIDI vol */
+static s16 mMIDIPan = 0; /* MIDI pan */
+static s16 mMarkMacroRunning = 0; /* a mark macro is running */
+static u8 mSEPQueueCount = 0; /* queued SEP count (two u8s: a struct would be word-aligned) */
+static u8 mSEPNumHigh = 0; /* high nibble of the next SEP number */
+static u32 mXASectorsPlayed = 0; /* XA position (sectors played) */
+static s32 mXAPrepared = 0; /* XA prepared */
+static s32 mXAPlaying = 0; /* XA playing */
+static s32 mXAPaused = 0; /* XA paused */
+static s32 mXAHeaderRead = 0;
+static s16 mXAErrors = 0; /* XA error count */
 s32 oldreadycallback = 0;
 
 /* .sbss */
-static s16 D_801101D0[3]; /* master volumes */
-static u8 D_801101D8[8];  /* queued SEP numbers */
-static u8 D_801101E0[8];  /* MIDI registers */
-static XAQueue *D_801101E8;
-static XAQueue *D_801101EC;
-static s32 D_801101F0; /* XA: start position */
-static u32 D_801101F4; /* XA length (sectors) */
-static s32 D_801101F8; /* XA: channel */
+static s16 mSndMasterVol[3]; /* master volumes */
+static u8 mSEPQueue[8];  /* queued SEP numbers */
+static u8 mMIDIRegs[8];  /* MIDI registers */
+static XAQueue *mXAQueueHead;
+static XAQueue *mXAQueueTail;
+static s32 mXAStart; /* XA: start position */
+static u32 mXALength; /* XA length (sectors) */
+static s32 mXAChannel; /* XA: channel */
 
 /* .bss */
-static SoundGroup D_801221E8[16];
-static XAQueue D_80122528[8];
-static s16 D_80122588[32]; /* XA sector header buffer */
+static SoundGroup mSoundGroups[16];
+static XAQueue mXAQueue[XA_QUEUE_MAX];
+static s16 mXASectorHeader[32]; /* XA sector header buffer */
 
 /* commons this TU reaches through $gp */
 s32 gUserXACallbackFrame;
@@ -214,11 +226,11 @@ s32 gUserXACallbackData;
 
 /* .data */
 s32 gSndMemPtr[16] = { 0x1040, 0x31D80, 0, 0x505C0, 0, 0x7A000, 0, 0, 0, 0x6D2C0 };
-static s32 D_80107890[32] = { 0 }; /* per-SEQ MIDI channel mute masks */
-static u8 D_80107910[32] = { 0 };  /* per-SEQ mark state: skipping (1 = if-false, 2 = else) */
-static u8 D_80107930[32] = { 0 };  /* per-SEQ mark state: argument bytes still expected */
-static u8 D_80107950[32] = { 0 };  /* per-SEQ mark state: pending opcode */
-static u8 D_80107970[32] = { 0 };  /* per-SEQ mark state: operand */
+static s32 mSeqChannelMute[32] = { 0 }; /* per-SEQ MIDI channel mute masks */
+static u8 mMarkSkip[32] = { 0 };  /* per-SEQ mark state: skipping (1 = if-false, 2 = else) */
+static u8 mMarkArgsLeft[32] = { 0 };  /* per-SEQ mark state: argument bytes still expected */
+static u8 mMarkOp[32] = { 0 };  /* per-SEQ mark state: pending opcode */
+static u8 mMarkOperand[32] = { 0 };  /* per-SEQ mark state: operand */
 
 /* libsnd / libspu / libcd / libapi */
 void SsInit(void);
@@ -252,12 +264,12 @@ void ReleaseAllSoundBlocks(void);
 void ClearMIDIMuteStatus(void);
 void SetStereoMode(s16 mode);
 s32 SoundSeqCallback(s16 acc, s16 seq, s16 data);
-static void func_800C1380(void);
-static void func_800C1590(s32 com, s32 pos);
+static void iXAQueueClear(void);
+static void iXASeek(s32 com, s32 pos);
 CdlLOC *CDLongToPos(u32 pos, CdlLOC *loc);
 s16 GetSoundVol(SoundBlock *block, s16 snd, s16 which);
 s16 GetSoundNote(SoundBlock *block, s16 snd, s16 which);
-static void func_800C13B4(s32 status);
+static void iXACdReadyCB(s32 status);
 extern u8 gSeqTable[];
 s16 AddPan(s16 pan, s16 add);
 s32 GetXAPos(void);
@@ -336,7 +348,7 @@ s32 SetupSound(s32 hasCD) {
         gMIDIDesc[i] = NULL;
     }
     for (i = 0; i < 3; i++) {
-        D_801101D0[i] = 0x7F;
+        mSndMasterVol[i] = 0x7F;
     }
     SsSetMVol(0x7F, 0x7F);
     SsSetSerialAttr(0, 0, 1);
@@ -594,7 +606,7 @@ void SetupAllLoaded(s16 revType, s16 revDepth) {
                             gVabBlock[i]->sounds[j].pan = other->sounds[idx].pan;
                             gVabBlock[i]->sounds[j].defVol = other->sounds[idx].defVol;
                             gVabBlock[i]->sounds[j].defPan = other->sounds[idx].defPan;
-                            gVabBlock[i]->sounds[j].unk12 = other->sounds[idx].unk12;
+                            gVabBlock[i]->sounds[j].channel = other->sounds[idx].channel;
                             if (t == 9) {
                                 gVabBlock[i]->sounds[j].flags = (other->sounds[idx].flags & 0x1F) | (idx << 5) |
                                                                 (gVabBlock[i]->sounds[j].voices << 11);
@@ -754,7 +766,7 @@ s16 PlaySoundVolPan(SoundBlock *block, s16 snd, s16 vol, s16 pan) {
     }
     switch (sounds[snd].flags & 0x1F) {
     case SND_TYPE_ONESHOT:
-        GetVolumesFromPan(sounds[snd].vol, sounds[snd].pan, &left, &right, sounds[snd].unk12);
+        GetVolumesFromPan(sounds[snd].vol, sounds[snd].pan, &left, &right, sounds[snd].channel);
         if (left != 0 || right != 0) {
             EnterCriticalSection();
             SsVoKeyOn((sounds[snd].vab << 8) | sounds[snd].prog, (sounds[snd].tone << 8) | sounds[snd].note, left, right);
@@ -762,7 +774,7 @@ s16 PlaySoundVolPan(SoundBlock *block, s16 snd, s16 vol, s16 pan) {
         }
         break;
     case SND_TYPE_VOICED:
-        GetVolumesFromPan(sounds[snd].vol, sounds[snd].pan, &left, &right, sounds[snd].unk12);
+        GetVolumesFromPan(sounds[snd].vol, sounds[snd].pan, &left, &right, sounds[snd].channel);
         if (left != 0 || right != 0) {
             if (sounds[snd].numVoices != -1) {
                 for (i = 0; i < sounds[snd].numVoices; i++) {
@@ -791,7 +803,7 @@ s16 PlaySoundVolPan(SoundBlock *block, s16 snd, s16 vol, s16 pan) {
         if (sounds[snd].numVoices != -1) {
             return -1;
         }
-        GetVolumesFromPan(sounds[snd].vol, sounds[snd].pan, &left, &right, sounds[snd].unk12);
+        GetVolumesFromPan(sounds[snd].vol, sounds[snd].pan, &left, &right, sounds[snd].channel);
         EnterCriticalSection();
         sounds[snd].voices = SsVoKeyOn((sounds[snd].vab << 8) | sounds[snd].prog, (sounds[snd].tone << 8) | sounds[snd].note, 1, 1);
         ExitCriticalSection();
@@ -808,7 +820,7 @@ s16 PlaySoundVolPan(SoundBlock *block, s16 snd, s16 vol, s16 pan) {
         SetLoopingVolume(&sounds[snd], left, right);
         break;
     case SND_TYPE_SEQ:
-        GetVolumesFromPan(sounds[snd].vol, sounds[snd].pan, &left, &right, sounds[snd].unk12);
+        GetVolumesFromPan(sounds[snd].vol, sounds[snd].pan, &left, &right, sounds[snd].channel);
         if (left != 0 || right != 0) {
             if (sounds[snd].sepNum == -1) {
                 SsSeqSetVol(sounds[snd].seq, left, right);
@@ -1008,7 +1020,7 @@ void AdjustRunningMusicVol(void) {
     if (gPlayingMIDIUnderscore != NULL) {
         SetMIDIVolPan(gPlayingMIDIUnderscore[gUnderscoreID].vol, gPlayingMIDIUnderscore[gUnderscoreID].pan);
         GetVolumesFromPan(gPlayingMIDIUnderscore[gUnderscoreID].vol, gPlayingMIDIUnderscore[gUnderscoreID].pan, &left, &right,
-                          gPlayingMIDIUnderscore[gUnderscoreID].unk12);
+                          gPlayingMIDIUnderscore[gUnderscoreID].channel);
         idx = FindMIDIByID(gPlayingMIDIUnderscore[gUnderscoreID].seq);
         if (idx != -1) {
             for (i = 0; i < gMIDIDesc[idx]->numSeqs; i++) {
@@ -1044,7 +1056,7 @@ void SetMusicUnderscoreVol(SoundBlock *block, s16 snd, s16 vol, s16 time, s16 mo
             return;
         }
         if (time == 0) {
-            RemoveSoundEvent(FindSoundEvent(10, block, snd));
+            RemoveSoundEvent(FindSoundEvent(SND_EV_MUSIC_VOL, block, snd));
             sounds[snd].vol = vol;
             AdjustRunningMusicVol();
             if (stop) {
@@ -1054,7 +1066,7 @@ void SetMusicUnderscoreVol(SoundBlock *block, s16 snd, s16 vol, s16 time, s16 mo
         }
         diff = vol - sounds[snd].vol;
         if (diff != 0) {
-            ev = FindSoundEvent(10, block, snd);
+            ev = FindSoundEvent(SND_EV_MUSIC_VOL, block, snd);
             if (mode == 3 && ev != NULL) {
                 d = vol - ev->value;
                 if (d == 0) {
@@ -1072,12 +1084,12 @@ void SetMusicUnderscoreVol(SoundBlock *block, s16 snd, s16 vol, s16 time, s16 mo
                 }
             }
             if (ev == NULL) {
-                ev = NewSoundEvent(10, block, snd);
+                ev = NewSoundEvent(SND_EV_MUSIC_VOL, block, snd);
             }
             if (time > abs(diff)) {
-                ev->unk08 = abs(time / diff);
-                ev->unk0E = 1;
-                ev->unk0C = ev->unk08;
+                ev->interval = abs(time / diff);
+                ev->delayed = 1;
+                ev->countdown = ev->interval;
                 if (vol >= sounds[snd].vol) {
                     ev->step = 1;
                 } else {
@@ -1085,13 +1097,13 @@ void SetMusicUnderscoreVol(SoundBlock *block, s16 snd, s16 vol, s16 time, s16 mo
                 }
             } else {
                 ev->step = diff / time;
-                ev->unk0E = 0;
+                ev->delayed = 0;
             }
             ev->value = vol;
             if (stop) {
-                ev->unk14 = 1;
+                ev->stopAfter = 1;
             } else {
-                ev->unk14 = 0;
+                ev->stopAfter = 0;
             }
         }
     }
@@ -1140,9 +1152,9 @@ void SetSoundVol(SoundBlock *block, s16 snd, s16 vol, s16 time, s16 mode) {
                 return;
             }
             if (time == 0) {
-                RemoveSoundEvent(FindSoundEvent(4, block, snd));
+                RemoveSoundEvent(FindSoundEvent(SND_EV_VOL, block, snd));
                 sounds[snd].vol = vol;
-                GetVolumesFromPan(sounds[snd].vol, sounds[snd].pan, &left, &right, sounds[snd].unk12);
+                GetVolumesFromPan(sounds[snd].vol, sounds[snd].pan, &left, &right, sounds[snd].channel);
                 SetLoopingVolume(&sounds[snd], left, right);
                 if (stop) {
                     StopSound(block, snd);
@@ -1153,13 +1165,13 @@ void SetSoundVol(SoundBlock *block, s16 snd, s16 vol, s16 time, s16 mode) {
                 if (diff == 0) {
                     return;
                 }
-                ev = FindSoundEvent(4, block, snd);
+                ev = FindSoundEvent(SND_EV_VOL, block, snd);
                 if (mode == 3) {
                     if (ev != NULL) {
                         d = vol - ev->value;
                         if (d == 0) {
                             sounds[snd].vol = vol;
-                            GetVolumesFromPan(sounds[snd].vol, sounds[snd].pan, &left, &right, sounds[snd].unk12);
+                            GetVolumesFromPan(sounds[snd].vol, sounds[snd].pan, &left, &right, sounds[snd].channel);
                             SetLoopingVolume(&sounds[snd], left, right);
                             RemoveSoundEvent(ev);
                             if (stop) {
@@ -1174,12 +1186,12 @@ void SetSoundVol(SoundBlock *block, s16 snd, s16 vol, s16 time, s16 mode) {
                     }
                 }
                 if (ev == NULL) {
-                    ev = NewSoundEvent(4, block, snd);
+                    ev = NewSoundEvent(SND_EV_VOL, block, snd);
                 }
                 if (time > abs(diff)) {
-                    ev->unk08 = abs(time / diff);
-                    ev->unk0E = 1;
-                    ev->unk0C = ev->unk08;
+                    ev->interval = abs(time / diff);
+                    ev->delayed = 1;
+                    ev->countdown = ev->interval;
                     if (vol >= sounds[snd].vol) {
                         ev->step = 1;
                     } else {
@@ -1187,19 +1199,19 @@ void SetSoundVol(SoundBlock *block, s16 snd, s16 vol, s16 time, s16 mode) {
                     }
                 } else {
                     ev->step = diff / time;
-                    ev->unk0E = 0;
+                    ev->delayed = 0;
                 }
                 ev->value = vol;
                 if (stop) {
-                    ev->unk14 = 1;
+                    ev->stopAfter = 1;
                 } else {
-                    ev->unk14 = 0;
+                    ev->stopAfter = 0;
                 }
                 return;
             }
             break;
         case SND_TYPE_SEQ:
-            master = D_801101D0[sounds[snd].unk12];
+            master = mSndMasterVol[sounds[snd].channel];
             newVol = vol * master / 127;
             oldVol = sounds[snd].vol * master / 127;
             if (newVol != oldVol) {
@@ -1210,10 +1222,10 @@ void SetSoundVol(SoundBlock *block, s16 snd, s16 vol, s16 time, s16 mode) {
                 }
                 sounds[snd].vol = vol;
                 if (stop) {
-                    ev = NewSoundEvent(9, block, snd);
+                    ev = NewSoundEvent(SND_EV_STOP, block, snd);
                     do { /* block weight for ev (alloc order ev > i > address); likely a macro */
-                        ev->unk0E = 1;
-                        ev->unk0C = time;
+                        ev->delayed = 1;
+                        ev->countdown = time;
                     } while (0);
                 }
             }
@@ -1285,8 +1297,8 @@ void PauseAllLoops(s32 pause) {
     if (pause != gLoopsPaused) {
         if (pause) {
             for (i = 0; i < 3; i++) {
-                saved[i] = D_801101D0[i];
-                D_801101D0[i] = 0;
+                saved[i] = mSndMasterVol[i];
+                mSndMasterVol[i] = 0;
             }
         }
         for (i = 0; i < 16; i++) {
@@ -1303,7 +1315,7 @@ void PauseAllLoops(s32 pause) {
         }
         if (pause) {
             for (i = 0; i < 3; i++) {
-                D_801101D0[i] = saved[i];
+                mSndMasterVol[i] = saved[i];
             }
         }
         gLoopsPaused = pause;
@@ -1346,7 +1358,7 @@ void SetSoundPan(SoundBlock *block, s16 snd, s16 pan, s16 dir, s16 time) {
                 }
                 if (time == 0) {
                     sounds[snd].pan = pan;
-                    GetVolumesFromPan(sounds[snd].vol, pan, &left, &right, sounds[snd].unk12);
+                    GetVolumesFromPan(sounds[snd].vol, pan, &left, &right, sounds[snd].channel);
                     for (i = 0; i < sounds[snd].numVoices; i++) {
                         voice = GetVoiceFromField(sounds[snd].voices, i);
                         GetVoiceVolume(gVabBlock[sounds[snd].vab], sounds[snd].prog, i, left, right, &vl, &vr);
@@ -1355,36 +1367,36 @@ void SetSoundPan(SoundBlock *block, s16 snd, s16 pan, s16 dir, s16 time) {
                 } else {
                     change = GetPanChange(dir, sounds[snd].pan, pan);
                     if (change != 0) {
-                        ev = NewSoundEvent(3, block, snd);
+                        ev = NewSoundEvent(SND_EV_PAN, block, snd);
                         if (abs(change) < time) {
                             ev->step = dir;
-                            ev->unk08 = abs(time / change);
-                            ev->unk0E = 1;
-                            ev->unk0C = ev->unk08;
+                            ev->interval = abs(time / change);
+                            ev->delayed = 1;
+                            ev->countdown = ev->interval;
                         } else {
                             ev->step = change / time;
-                            ev->unk0E = 0;
+                            ev->delayed = 0;
                         }
                         ev->value = pan;
-                        ev->unk12 = -change;
+                        ev->panLeft = -change;
                     }
                 }
                 break;
             case SND_TYPE_SEQ:
                 if (pan != sounds[snd].pan) {
                     change = GetPanChange(dir, sounds[snd].pan, pan);
-                    ev = NewSoundEvent(2, block, snd);
+                    ev = NewSoundEvent(SND_EV_SEQ_PAN, block, snd);
                     if (time > abs(change)) {
                         ev->step = dir;
-                        ev->unk08 = abs(time / change);
-                        ev->unk0E = 1;
-                        ev->unk0C = ev->unk08;
+                        ev->interval = abs(time / change);
+                        ev->delayed = 1;
+                        ev->countdown = ev->interval;
                     } else {
                         ev->step = change / time;
-                        ev->unk0E = 0;
+                        ev->delayed = 0;
                     }
                     ev->value = pan;
-                    ev->unk12 = -change;
+                    ev->panLeft = -change;
                 }
                 break;
             }
@@ -1443,7 +1455,7 @@ void SetSoundNote(SoundBlock *block, s16 snd, s16 note, s16 time, s16 mode) {
                 sounds[snd].tone = note;
                 return;
             }
-            ev = FindSoundEvent(0, block, snd);
+            ev = FindSoundEvent(SND_EV_NOTE, block, snd);
             if (time == 0) {
                 RemoveSoundEvent(ev);
                 sounds[snd].tone = note;
@@ -1469,12 +1481,12 @@ void SetSoundNote(SoundBlock *block, s16 snd, s16 note, s16 time, s16 mode) {
                     }
                 }
                 if (ev == NULL) {
-                    ev = NewSoundEvent(0, block, snd);
+                    ev = NewSoundEvent(SND_EV_NOTE, block, snd);
                 }
                 if (time > abs(diff)) {
-                    ev->unk08 = abs(time / diff);
-                    ev->unk0E = 1;
-                    ev->unk0C = ev->unk08;
+                    ev->interval = abs(time / diff);
+                    ev->delayed = 1;
+                    ev->countdown = ev->interval;
                     if (note >= sounds[snd].tone) {
                         ev->step = 1;
                     } else {
@@ -1482,7 +1494,7 @@ void SetSoundNote(SoundBlock *block, s16 snd, s16 note, s16 time, s16 mode) {
                     }
                 } else {
                     ev->step = diff / time;
-                    ev->unk0E = 0;
+                    ev->delayed = 0;
                 }
                 ev->value = sounds[snd].note | (note << 8);
             }
@@ -1642,14 +1654,14 @@ void ReverbSet(s16 type, s16 depth) {
 }
 
 void PrepareMovieSound(void) {
-    RemoveSoundEvent(FindSoundEvent(0xB, NULL, 100));
+    RemoveSoundEvent(FindSoundEvent(SND_EV_MOVIE_FADE, NULL, SND_EV_MOVIE_ID));
     SsSetSerialAttr(0, 0, 1);
     SsSetSerialVol(0, 0x7F, 0x7F);
     gCurrentMovieVol = 0x7F;
 }
 
 void FadeDownMovieSound(s32 rate) {
-    SoundEvent *ev = FindSoundEvent(0xB, NULL, 100);
+    SoundEvent *ev = FindSoundEvent(SND_EV_MOVIE_FADE, NULL, SND_EV_MOVIE_ID);
     s32 min;
     s32 step;
 
@@ -1660,16 +1672,16 @@ void FadeDownMovieSound(s32 rate) {
     }
     min = -0x7F;
     if (ev == NULL) {
-        ev = NewSoundEvent(0xB, NULL, 100);
+        ev = NewSoundEvent(SND_EV_MOVIE_FADE, NULL, SND_EV_MOVIE_ID);
     }
     if (rate > -min) {
         step = rate / min;
-        ev->unk0E = 1;
-        ev->unk08 = abs(step);
+        ev->delayed = 1;
+        ev->interval = abs(step);
         ev->step = -1;
-        ev->unk0C = ev->unk08;
+        ev->countdown = ev->interval;
     } else {
-        ev->unk0E = 0;
+        ev->delayed = 0;
         ev->step = min / rate;
     }
     ev->value = 0;
@@ -1847,7 +1859,7 @@ s16 GetVoiceFromField(s32 field, s16 n) {
 }
 
 void GetVolumesFromPan(s16 vol, s16 pan, s16 *left, s16 *right, s16 which) {
-    s16 v = vol * D_801101D0[which] / 127;
+    s16 v = vol * mSndMasterVol[which] / 127;
     s32 rear;
     s16 p;
     s16 lr;
@@ -1931,7 +1943,7 @@ s16 AddPan(s16 pan, s16 add) {
 }
 
 s16 GetMasterVolume(s32 which) {
-    return D_801101D0[which];
+    return mSndMasterVol[which];
 }
 
 void SetMasterVolume(s32 which, s16 vol) {
@@ -1940,11 +1952,11 @@ void SetMasterVolume(s32 which, s16 vol) {
     s32 i;
     s16 j;
 
-    D_801101D0[which] = vol;
+    mSndMasterVol[which] = vol;
     if (vol >= 0x80) {
-        D_801101D0[which] = 0x7F;
+        mSndMasterVol[which] = 0x7F;
     }
-    if (gPlayingMIDIUnderscore != NULL && which == gPlayingMIDIUnderscore[gUnderscoreID].unk12) {
+    if (gPlayingMIDIUnderscore != NULL && which == gPlayingMIDIUnderscore[gUnderscoreID].channel) {
         AdjustRunningMusicVol();
     }
     if (which == 2) {
@@ -2002,18 +2014,18 @@ void DoSoundTick(void) {
     }
 loop:
     {
-        if (ev->unk0E == 1) {
-            ev->unk0C--;
-            if ((s16)ev->unk0C != -1) {
+        if (ev->delayed == 1) {
+            ev->countdown--;
+            if ((s16)ev->countdown != -1) {
                 goto done;
             }
-            if (ev->unk0E == 1) {
-                ev->unk0C = ev->unk08;
+            if (ev->delayed == 1) {
+                ev->countdown = ev->interval;
             }
         }
         sounds = ev->block->sounds;
         switch (ev->kind) {
-        case 0:
+        case SND_EV_NOTE:
             if (sounds[ev->id].numVoices != -1) {
                 tone = sounds[ev->id].tone;
                 note = sounds[ev->id].note + ev->step;
@@ -2046,16 +2058,16 @@ loop:
                 goto remove;
             }
             goto next;
-        case 9:
+        case SND_EV_STOP:
             StopSound(ev->block, ev->id);
             goto remove;
-        case 2:
+        case SND_EV_SEQ_PAN:
             sounds[ev->id].pan = AddPan(sounds[ev->id].pan, ev->step);
-            ev->unk12 += ev->step;
-            if ((ev->step > 0 && ev->unk12 > 0) || (ev->step < 0 && ev->unk12 < 0)) {
+            ev->panLeft += ev->step;
+            if ((ev->step > 0 && ev->panLeft > 0) || (ev->step < 0 && ev->panLeft < 0)) {
                 sounds[ev->id].pan = ev->value;
             }
-            GetVolumesFromPan(sounds[ev->id].vol, sounds[ev->id].pan, &left, &right, sounds[ev->id].unk12);
+            GetVolumesFromPan(sounds[ev->id].vol, sounds[ev->id].pan, &left, &right, sounds[ev->id].channel);
             if (sounds[ev->id].sepNum == -1) {
                 SsSeqSetVol(sounds[ev->id].seq, left, right);
             } else {
@@ -2066,26 +2078,26 @@ loop:
                 goto remove;
             }
             goto next;
-        case 3:
+        case SND_EV_PAN:
             if (sounds[ev->id].numVoices != -1) {
                 sounds[ev->id].pan = AddPan(sounds[ev->id].pan, ev->step);
-                ev->unk12 += ev->step;
-                if ((ev->step > 0 && ev->unk12 > 0) || (ev->step < 0 && ev->unk12 < 0)) {
+                ev->panLeft += ev->step;
+                if ((ev->step > 0 && ev->panLeft > 0) || (ev->step < 0 && ev->panLeft < 0)) {
                     sounds[ev->id].pan = ev->value;
                 }
-                GetVolumesFromPan(sounds[ev->id].vol, sounds[ev->id].pan, &left, &right, sounds[ev->id].unk12);
+                GetVolumesFromPan(sounds[ev->id].vol, sounds[ev->id].pan, &left, &right, sounds[ev->id].channel);
                 SetLoopingVolume(sounds + ev->id, left, right);
             } else {
                 sounds[ev->id].pan = ev->value;
             }
             goto pancheck;
-        case 4:
+        case SND_EV_VOL:
             if (sounds[ev->id].numVoices != -1) {
                 v = sounds[ev->id].vol + ev->step;
                 if ((ev->step > 0 && v > ev->value) || (ev->step < 0 && v < ev->value)) {
                     v = ev->value;
                 }
-                GetVolumesFromPan(v, sounds[ev->id].pan, &left, &right, sounds[ev->id].unk12);
+                GetVolumesFromPan(v, sounds[ev->id].pan, &left, &right, sounds[ev->id].channel);
                 sounds[ev->id].vol = v;
                 SetLoopingVolume(sounds + ev->id, left, right);
             } else {
@@ -2094,11 +2106,11 @@ loop:
             if (sounds[ev->id].vol != ev->value) {
                 goto next;
             }
-            if (ev->unk14 == 1) {
+            if (ev->stopAfter == 1) {
                 StopSound(ev->block, ev->id);
             }
             goto remove;
-        case 10:
+        case SND_EV_MUSIC_VOL:
             if (gPlayingMIDIUnderscore != NULL) {
                 v = sounds[ev->id].vol + ev->step;
                 if ((ev->step > 0 && v > ev->value) || (ev->step < 0 && v < ev->value)) {
@@ -2112,11 +2124,11 @@ loop:
             if (sounds[ev->id].vol != ev->value) {
                 goto next;
             }
-            if (ev->unk14 == 1) {
+            if (ev->stopAfter == 1) {
                 StopMusicUnderscore();
             }
             goto remove;
-        case 11:
+        case SND_EV_MOVIE_FADE:
             v = gCurrentMovieVol + ev->step;
             if ((ev->step > 0 && v > ev->value) || (ev->step < 0 && v < ev->value)) {
                 v = ev->value;
@@ -2129,7 +2141,7 @@ loop:
         remove:
             ev = RemoveSoundEvent(ev);
             break;
-        case 1:
+        case SND_EV_NONE:
         next:
             ev = ev->next;
             break;
@@ -2254,17 +2266,17 @@ void KillAllEventsForSound(SoundBlock *block, s16 snd) {
     SoundEvent *ev;
 
     if ((sounds[snd].flags & 0x1F) == SND_TYPE_LOOP) {
-        ev = FindSoundEvent(4, block, snd);
+        ev = FindSoundEvent(SND_EV_VOL, block, snd);
         if (ev != NULL) {
             sounds[snd].vol = ev->value;
             RemoveSoundEvent(ev);
         }
-        ev = FindSoundEvent(3, block, snd);
+        ev = FindSoundEvent(SND_EV_PAN, block, snd);
         if (ev != NULL) {
             sounds[snd].pan = ev->value;
             RemoveSoundEvent(ev);
         }
-        ev = FindSoundEvent(0, block, snd);
+        ev = FindSoundEvent(SND_EV_NOTE, block, snd);
         if (ev != NULL) {
             sounds[snd].tone = (u16)ev->value >> 8;
             sounds[snd].note = ev->value;
@@ -2273,7 +2285,7 @@ void KillAllEventsForSound(SoundBlock *block, s16 snd) {
     }
 }
 
-#define D_801101E0NoGp D_801101E0
+#define D_801101E0NoGp mMIDIRegs
 
 /*
  * SEP mark callback: the marks embedded in the MIDI underscores form a small
@@ -2291,157 +2303,157 @@ s32 SoundSeqCallback(s16 acc, s16 seq, s16 data) {
     u8 *p;
 
     if (acc == -1) {
-        for (i = 7, p = &D_801101D8[7]; i >= 0; i--) {
+        for (i = 7, p = &mSEPQueue[7]; i >= 0; i--) {
             *p-- = 0;
         }
         for (i = 0; i < 32; i++) {
-            D_80107910[i] = 0;
-            D_80107930[i] = 0;
-            D_80107950[i] = 0;
-            D_80107970[i] = 0;
-            D_80107890[i] = 0;
+            mMarkSkip[i] = 0;
+            mMarkArgsLeft[i] = 0;
+            mMarkOp[i] = 0;
+            mMarkOperand[i] = 0;
+            mSeqChannelMute[i] = 0;
         }
         for (i = 0; i < 16; i++) {
-            D_801221E8[i].num = 0;
-            D_801221E8[i].reg = 0;
+            mSoundGroups[i].num = 0;
+            mSoundGroups[i].reg = 0;
             for (j = 0; j < 16; j++) {
-                D_801221E8[i].chan[j] = 0;
-                D_801221E8[i].lo[j] = 0;
-                D_801221E8[i].hi[j] = 0;
+                mSoundGroups[i].chan[j] = 0;
+                mSoundGroups[i].lo[j] = 0;
+                mSoundGroups[i].hi[j] = 0;
             }
-            D_801221E8[i].unk32[0] = 0;
-            D_801221E8[i].unk32[1] = 0;
+            mSoundGroups[i].state[0] = 0;
+            mSoundGroups[i].state[1] = 0;
         }
-        D_8010FD82 = 0;
+        mSEPQueueCount = 0;
         return 0;
     }
-    if (D_80107930[seq] != 0) {
-        switch (D_80107950[seq]) {
+    if (mMarkArgsLeft[seq] != 0) {
+        switch (mMarkOp[seq]) {
         case 3:
-            if (D_80107910[seq] == 0) {
-                D_801221E8[D_80107970[seq]].num = data;
+            if (mMarkSkip[seq] == 0) {
+                mSoundGroups[mMarkOperand[seq]].num = data;
             } else {
-                D_80107970[seq] = data;
+                mMarkOperand[seq] = data;
             }
-            D_80107930[seq] = 1;
-            D_80107950[seq] = 11;
+            mMarkArgsLeft[seq] = 1;
+            mMarkOp[seq] = 11;
             break;
         case 11:
-            if (D_80107910[seq] == 0) {
-                D_801221E8[D_80107970[seq]].reg = data;
-                D_80107930[seq] = D_801221E8[D_80107970[seq]].num * 3;
+            if (mMarkSkip[seq] == 0) {
+                mSoundGroups[mMarkOperand[seq]].reg = data;
+                mMarkArgsLeft[seq] = mSoundGroups[mMarkOperand[seq]].num * 3;
             } else {
-                D_80107930[seq] = D_80107970[seq] * 3;
+                mMarkArgsLeft[seq] = mMarkOperand[seq] * 3;
             }
-            D_80107950[seq] = 4;
+            mMarkOp[seq] = 4;
             break;
         case 4:
-            if (D_80107910[seq] == 0) {
-                i = (D_80107930[seq] - 1) / 3;
-                k = D_80107930[seq] % 3;
+            if (mMarkSkip[seq] == 0) {
+                i = (mMarkArgsLeft[seq] - 1) / 3;
+                k = mMarkArgsLeft[seq] % 3;
                 if (k == 0) {
-                    D_801221E8[D_80107970[seq]].chan[i] = data;
+                    mSoundGroups[mMarkOperand[seq]].chan[i] = data;
                 } else if (k == 2) {
-                    D_801221E8[D_80107970[seq]].lo[i] = data;
+                    mSoundGroups[mMarkOperand[seq]].lo[i] = data;
                 } else if (k == 1) {
-                    D_801221E8[D_80107970[seq]].hi[i] = data;
+                    mSoundGroups[mMarkOperand[seq]].hi[i] = data;
                 }
             }
-            if (--D_80107930[seq] != 0) {
+            if (--mMarkArgsLeft[seq] != 0) {
                 break;
             }
-            if (D_80107910[seq] == 1) {
-                D_80107910[seq] = 0;
+            if (mMarkSkip[seq] == 1) {
+                mMarkSkip[seq] = 0;
             }
             break;
         case 1:
-            if (D_80107910[seq] == 0) {
-                D_801101E0NoGp[D_80107970[seq]] = data;
-            } else if (D_80107910[seq] == 1) {
-                D_80107910[seq] = 0;
+            if (mMarkSkip[seq] == 0) {
+                D_801101E0NoGp[mMarkOperand[seq]] = data;
+            } else if (mMarkSkip[seq] == 1) {
+                mMarkSkip[seq] = 0;
             }
-            D_80107930[seq]--;
+            mMarkArgsLeft[seq]--;
             break;
         case 2:
-            if (D_80107910[seq] == 0) {
-                if (D_801101E0[D_80107970[seq]] != data) {
-                    D_80107910[seq] = 1;
+            if (mMarkSkip[seq] == 0) {
+                if (mMIDIRegs[mMarkOperand[seq]] != data) {
+                    mMarkSkip[seq] = 1;
                 }
-            } else if (D_80107910[seq] == 1) {
-                D_80107910[seq] = 0;
+            } else if (mMarkSkip[seq] == 1) {
+                mMarkSkip[seq] = 0;
             }
-            D_80107930[seq]--;
+            mMarkArgsLeft[seq]--;
             break;
         case 8:
-            if (D_80107910[seq] == 0) {
-                if (D_8010FD78 < data + 1) {
-                    D_80107910[seq] = 1;
+            if (mMarkSkip[seq] == 0) {
+                if (mGlobalExcite < data + 1) {
+                    mMarkSkip[seq] = 1;
                 }
-            } else if (D_80107910[seq] == 1) {
-                D_80107910[seq] = 0;
+            } else if (mMarkSkip[seq] == 1) {
+                mMarkSkip[seq] = 0;
             }
-            D_80107930[seq]--;
+            mMarkArgsLeft[seq]--;
             break;
         case 9:
-            if (D_80107910[seq] == 0) {
-                if (D_8010FD78 != data) {
-                    D_80107910[seq] = 1;
+            if (mMarkSkip[seq] == 0) {
+                if (mGlobalExcite != data) {
+                    mMarkSkip[seq] = 1;
                 }
-            } else if (D_80107910[seq] == 1) {
-                D_80107910[seq] = 0;
+            } else if (mMarkSkip[seq] == 1) {
+                mMarkSkip[seq] = 0;
             }
-            D_80107930[seq]--;
+            mMarkArgsLeft[seq]--;
             break;
         case 10:
-            if (D_80107910[seq] == 0) {
-                if (data - 1 < D_8010FD78) {
-                    D_80107910[seq] = 1;
+            if (mMarkSkip[seq] == 0) {
+                if (data - 1 < mGlobalExcite) {
+                    mMarkSkip[seq] = 1;
                 }
-            } else if (D_80107910[seq] == 1) {
-                D_80107910[seq] = 0;
+            } else if (mMarkSkip[seq] == 1) {
+                mMarkSkip[seq] = 0;
             }
-            D_80107930[seq]--;
+            mMarkArgsLeft[seq]--;
             break;
         case 12:
-            if (D_80107910[seq] == 0) {
-                if (D_80107930[seq] != 2) {
-                    if (data - 1 < D_801101E0[D_80107970[seq]]) {
-                        D_80107910[seq] = 1;
+            if (mMarkSkip[seq] == 0) {
+                if (mMarkArgsLeft[seq] != 2) {
+                    if (data - 1 < mMIDIRegs[mMarkOperand[seq]]) {
+                        mMarkSkip[seq] = 1;
                     }
                 } else {
-                    D_80107970[seq] = data - 1;
+                    mMarkOperand[seq] = data - 1;
                 }
-            } else if (D_80107930[seq] == 1 && D_80107910[seq] == 1) {
-                D_80107910[seq] = 0;
+            } else if (mMarkArgsLeft[seq] == 1 && mMarkSkip[seq] == 1) {
+                mMarkSkip[seq] = 0;
             }
-            D_80107930[seq]--;
+            mMarkArgsLeft[seq]--;
             break;
         case 13:
-            if (D_80107910[seq] == 0) {
-                if (D_80107930[seq] == 2) {
-                    D_80107970[seq] = data - 1;
-                } else if (D_801101E0[D_80107970[seq]] < data + 1) {
-                    D_80107910[seq] = 1;
+            if (mMarkSkip[seq] == 0) {
+                if (mMarkArgsLeft[seq] == 2) {
+                    mMarkOperand[seq] = data - 1;
+                } else if (mMIDIRegs[mMarkOperand[seq]] < data + 1) {
+                    mMarkSkip[seq] = 1;
                 }
-            } else if (D_80107930[seq] == 1 && D_80107910[seq] == 1) {
-                D_80107910[seq] = 0;
+            } else if (mMarkArgsLeft[seq] == 1 && mMarkSkip[seq] == 1) {
+                mMarkSkip[seq] = 0;
             }
-            D_80107930[seq]--;
+            mMarkArgsLeft[seq]--;
             break;
         case 14:
-            D_80107970[seq] = data - 1;
-            D_80107930[seq] = 1;
-            D_80107950[seq] = 15;
+            mMarkOperand[seq] = data - 1;
+            mMarkArgsLeft[seq] = 1;
+            mMarkOp[seq] = 15;
             break;
         case 15:
-            D_80107930[seq] = 1;
-            D_80107950[seq] = 16;
-            gMIDIMacro[D_80107970[seq]].count = data;
+            mMarkArgsLeft[seq] = 1;
+            mMarkOp[seq] = 16;
+            gMIDIMacro[mMarkOperand[seq]].count = data;
             break;
         case 16:
-            gMIDIMacro[D_80107970[seq]].data[D_80107930[seq] - 1] = data;
-            if (gMIDIMacro[D_80107970[seq]].count < ++D_80107930[seq]) {
-                D_80107930[seq] = 0;
+            gMIDIMacro[mMarkOperand[seq]].data[mMarkArgsLeft[seq] - 1] = data;
+            if (gMIDIMacro[mMarkOperand[seq]].count < ++mMarkArgsLeft[seq]) {
+                mMarkArgsLeft[seq] = 0;
             }
             break;
         }
@@ -2451,67 +2463,67 @@ s32 SoundSeqCallback(s16 acc, s16 seq, s16 data) {
     case 0:
     case 1:
     case 2:
-        D_80107930[seq] = 1;
-        D_80107970[seq] = 0;
-        D_80107950[seq] = data + 8;
+        mMarkArgsLeft[seq] = 1;
+        mMarkOperand[seq] = 0;
+        mMarkOp[seq] = data + 8;
         break;
     case 3:
-        if (D_80107910[seq] == 0) {
+        if (mMarkSkip[seq] == 0) {
             SsSepStop(acc, seq);
             break;
         }
-        if (D_80107910[seq] == 1) {
-            D_80107910[seq] = 0;
+        if (mMarkSkip[seq] == 1) {
+            mMarkSkip[seq] = 0;
         }
         break;
     case 4:
-        if (D_80107910[seq] == 1) {
-            D_80107910[seq] = 2;
+        if (mMarkSkip[seq] == 1) {
+            mMarkSkip[seq] = 2;
         }
         break;
     case 5:
-        if (D_80107910[seq] == 2) {
-            D_80107910[seq] = 0;
+        if (mMarkSkip[seq] == 2) {
+            mMarkSkip[seq] = 0;
         }
         break;
     case 6:
-        D_80107930[seq] = 2;
-        D_80107950[seq] = 12;
+        mMarkArgsLeft[seq] = 2;
+        mMarkOp[seq] = 12;
         break;
     case 7:
-        D_80107930[seq] = 2;
-        D_80107950[seq] = 13;
+        mMarkArgsLeft[seq] = 2;
+        mMarkOp[seq] = 13;
         break;
     case 8:
-        if (D_80107910[seq] == 0) {
-            D_8010FD83 = 1;
+        if (mMarkSkip[seq] == 0) {
+            mSEPNumHigh = 1;
             break;
         }
-        if (D_80107910[seq] == 1) {
-            D_80107910[seq] = 0;
+        if (mMarkSkip[seq] == 1) {
+            mMarkSkip[seq] = 0;
         }
         break;
     case 11:
-        D_80107930[seq] = 1;
-        D_80107950[seq] = 14;
+        mMarkArgsLeft[seq] = 1;
+        mMarkOp[seq] = 14;
         break;
     case 12:
     case 13:
     case 14:
     case 15:
-        if (D_80107910[seq] == 0) {
-            D_8010FD80 = 1;
+        if (mMarkSkip[seq] == 0) {
+            mMarkMacroRunning = 1;
             for (i = 0; i < gMIDIMacro[data - 12].count; i++) {
-                if (D_8010FD80 == 0) {
+                if (mMarkMacroRunning == 0) {
                     break;
                 }
                 SoundSeqCallback(acc, seq, gMIDIMacro[data - 12].data[i]);
             }
-            D_8010FD80 = 0;
+            mMarkMacroRunning = 0;
             break;
         }
-        if (D_80107910[seq] == 1) {
-            D_80107910[seq] = 0;
+        if (mMarkSkip[seq] == 1) {
+            mMarkSkip[seq] = 0;
         }
         break;
     case 16:
@@ -2522,23 +2534,23 @@ s32 SoundSeqCallback(s16 acc, s16 seq, s16 data) {
     case 21:
     case 22:
     case 23:
-        if (D_80107910[seq] == 0) {
-            D_8010FD80 = 0;
+        if (mMarkSkip[seq] == 0) {
+            mMarkMacroRunning = 0;
             SsSepStop(acc, seq);
-            GetVolumesFromPan(D_8010FD7C, D_8010FD7E, &left, &right, 1);
-            SsSepSetVol(acc, D_801101E0[data - 16] - 1, left, right);
-            SsSepPlay(acc, D_801101E0[data - 16] - 1, 1, 0);
-            if (D_8010FD82 != 0) {
-                for (i = 0; i < D_8010FD82; i++) {
-                    SsSepSetVol(acc, D_801101D8[i], left, right);
-                    SsSepPlay(acc, D_801101D8[i], 1, 0);
+            GetVolumesFromPan(mMIDIVol, mMIDIPan, &left, &right, 1);
+            SsSepSetVol(acc, mMIDIRegs[data - 16] - 1, left, right);
+            SsSepPlay(acc, mMIDIRegs[data - 16] - 1, 1, 0);
+            if (mSEPQueueCount != 0) {
+                for (i = 0; i < mSEPQueueCount; i++) {
+                    SsSepSetVol(acc, mSEPQueue[i], left, right);
+                    SsSepPlay(acc, mSEPQueue[i], 1, 0);
                 }
-                D_8010FD82 = 0;
+                mSEPQueueCount = 0;
             }
             break;
         }
-        if (D_80107910[seq] == 1) {
-            D_80107910[seq] = 0;
+        if (mMarkSkip[seq] == 1) {
+            mMarkSkip[seq] = 0;
         }
         break;
     case 24:
@@ -2549,13 +2561,13 @@ s32 SoundSeqCallback(s16 acc, s16 seq, s16 data) {
     case 29:
     case 30:
     case 31:
-        if (D_80107910[seq] == 0) {
-            D_801101D8[D_8010FD82] = D_801101E0[data - 24] - 1;
-            D_8010FD82++;
+        if (mMarkSkip[seq] == 0) {
+            mSEPQueue[mSEPQueueCount] = mMIDIRegs[data - 24] - 1;
+            mSEPQueueCount++;
             break;
         }
-        if (D_80107910[seq] == 1) {
-            D_80107910[seq] = 0;
+        if (mMarkSkip[seq] == 1) {
+            mMarkSkip[seq] = 0;
         }
         break;
     case 32:
@@ -2574,9 +2586,9 @@ s32 SoundSeqCallback(s16 acc, s16 seq, s16 data) {
     case 45:
     case 46:
     case 47:
-        D_80107930[seq] = 1;
-        D_80107970[seq] = data - 32;
-        D_80107950[seq] = 3;
+        mMarkArgsLeft[seq] = 1;
+        mMarkOperand[seq] = data - 32;
+        mMarkOp[seq] = 3;
         break;
     case 48:
     case 49:
@@ -2594,25 +2606,25 @@ s32 SoundSeqCallback(s16 acc, s16 seq, s16 data) {
     case 61:
     case 62:
     case 63:
-        if (D_80107910[seq] == 0) {
-            D_80107970[seq] = data - 48;
-            if (D_801221E8[D_80107970[seq]].reg == 0) {
-                val = D_8010FD78;
+        if (mMarkSkip[seq] == 0) {
+            mMarkOperand[seq] = data - 48;
+            if (mSoundGroups[mMarkOperand[seq]].reg == 0) {
+                val = mGlobalExcite;
             } else {
-                val = D_801101E0[D_801221E8[D_80107970[seq]].reg - 1];
+                val = mMIDIRegs[mSoundGroups[mMarkOperand[seq]].reg - 1];
             }
-            for (i = 0; i < D_801221E8[D_80107970[seq]].num; i++) {
-                if (D_801221E8[D_80107970[seq]].lo[i] - 1 < val && val < D_801221E8[D_80107970[seq]].hi[i] + 1) {
-                    D_80107890[seq] &= ~(1 << (D_801221E8[D_80107970[seq]].chan[i] - 1));
+            for (i = 0; i < mSoundGroups[mMarkOperand[seq]].num; i++) {
+                if (mSoundGroups[mMarkOperand[seq]].lo[i] - 1 < val && val < mSoundGroups[mMarkOperand[seq]].hi[i] + 1) {
+                    mSeqChannelMute[seq] &= ~(1 << (mSoundGroups[mMarkOperand[seq]].chan[i] - 1));
                 } else {
-                    D_80107890[seq] |= 1 << (D_801221E8[D_80107970[seq]].chan[i] - 1);
+                    mSeqChannelMute[seq] |= 1 << (mSoundGroups[mMarkOperand[seq]].chan[i] - 1);
                 }
             }
-            SsChannelMute(acc, seq, D_80107890[seq]);
+            SsChannelMute(acc, seq, mSeqChannelMute[seq]);
             break;
         }
-        if (D_80107910[seq] == 1) {
-            D_80107910[seq] = 0;
+        if (mMarkSkip[seq] == 1) {
+            mMarkSkip[seq] = 0;
         }
         break;
     case 64:
@@ -2631,24 +2643,24 @@ s32 SoundSeqCallback(s16 acc, s16 seq, s16 data) {
     case 77:
     case 78:
     case 79:
-        if (D_80107910[seq] == 0) {
-            D_8010FD80 = 0;
+        if (mMarkSkip[seq] == 0) {
+            mMarkMacroRunning = 0;
             SsSepStop(acc, seq);
-            GetVolumesFromPan(D_8010FD7C, D_8010FD7E, &left, &right, 1);
-            SsSepSetVol(acc, data + (s16)(D_8010FD83 * 16 - 64), left, right);
-            SsSepPlay(acc, data + (s16)(D_8010FD83 * 16 - 64), 1, 0);
-            D_8010FD83 = 0;
-            if (D_8010FD82 != 0) {
-                for (i = 0; i < D_8010FD82; i++) {
-                    SsSepSetVol(acc, D_801101D8[i], left, right);
-                    SsSepPlay(acc, D_801101D8[i], 1, 0);
+            GetVolumesFromPan(mMIDIVol, mMIDIPan, &left, &right, 1);
+            SsSepSetVol(acc, data + (s16)(mSEPNumHigh * 16 - 64), left, right);
+            SsSepPlay(acc, data + (s16)(mSEPNumHigh * 16 - 64), 1, 0);
+            mSEPNumHigh = 0;
+            if (mSEPQueueCount != 0) {
+                for (i = 0; i < mSEPQueueCount; i++) {
+                    SsSepSetVol(acc, mSEPQueue[i], left, right);
+                    SsSepPlay(acc, mSEPQueue[i], 1, 0);
                 }
-                D_8010FD82 = 0;
+                mSEPQueueCount = 0;
             }
             break;
         }
-        if (D_80107910[seq] == 1) {
-            D_80107910[seq] = 0;
+        if (mMarkSkip[seq] == 1) {
+            mMarkSkip[seq] = 0;
         }
         break;
     case 80:
@@ -2667,14 +2679,14 @@ s32 SoundSeqCallback(s16 acc, s16 seq, s16 data) {
     case 93:
     case 94:
     case 95:
-        if (D_80107910[seq] == 0) {
-            D_801101D8[D_8010FD82] = data - 80 + D_8010FD83 * 16;
-            D_8010FD83 = 0;
-            D_8010FD82++;
+        if (mMarkSkip[seq] == 0) {
+            mSEPQueue[mSEPQueueCount] = data - 80 + mSEPNumHigh * 16;
+            mSEPNumHigh = 0;
+            mSEPQueueCount++;
             break;
         }
-        if (D_80107910[seq] == 1) {
-            D_80107910[seq] = 0;
+        if (mMarkSkip[seq] == 1) {
+            mMarkSkip[seq] = 0;
         }
         break;
     case 96:
@@ -2685,9 +2697,9 @@ s32 SoundSeqCallback(s16 acc, s16 seq, s16 data) {
     case 101:
     case 102:
     case 103:
-        D_80107930[seq] = 1;
-        D_80107970[seq] = data - 96;
-        D_80107950[seq] = 1;
+        mMarkArgsLeft[seq] = 1;
+        mMarkOperand[seq] = data - 96;
+        mMarkOp[seq] = 1;
         break;
     case 104:
     case 105:
@@ -2697,14 +2709,14 @@ s32 SoundSeqCallback(s16 acc, s16 seq, s16 data) {
     case 109:
     case 110:
     case 111:
-        if (D_80107910[seq] == 0) {
-            if (D_801101E0[data - 104] < 0x7E) {
-                D_801101E0[data - 104]++;
+        if (mMarkSkip[seq] == 0) {
+            if (mMIDIRegs[data - 104] < 0x7E) {
+                mMIDIRegs[data - 104]++;
             }
             break;
         }
-        if (D_80107910[seq] == 1) {
-            D_80107910[seq] = 0;
+        if (mMarkSkip[seq] == 1) {
+            mMarkSkip[seq] = 0;
         }
         break;
     case 112:
@@ -2715,14 +2727,14 @@ s32 SoundSeqCallback(s16 acc, s16 seq, s16 data) {
     case 117:
     case 118:
     case 119:
-        if (D_80107910[seq] == 0) {
-            if (D_801101E0[data - 112] != 0) {
-                D_801101E0[data - 112]--;
+        if (mMarkSkip[seq] == 0) {
+            if (mMIDIRegs[data - 112] != 0) {
+                mMIDIRegs[data - 112]--;
             }
             break;
         }
-        if (D_80107910[seq] == 1) {
-            D_80107910[seq] = 0;
+        if (mMarkSkip[seq] == 1) {
+            mMarkSkip[seq] = 0;
         }
         break;
     case 120:
@@ -2733,9 +2745,9 @@ s32 SoundSeqCallback(s16 acc, s16 seq, s16 data) {
     case 125:
     case 126:
     case 127:
-        D_80107930[seq] = 1;
-        D_80107970[seq] = data - 120;
-        D_80107950[seq] = 2;
+        mMarkArgsLeft[seq] = 1;
+        mMarkOperand[seq] = data - 120;
+        mMarkOp[seq] = 2;
         break;
     }
     return 0;
@@ -2748,35 +2760,35 @@ void SetMIDIRegister(s32 reg, s16 value) {
     if (value < 0) {
         value = 0;
     }
-    D_801101E0[reg] = value;
+    mMIDIRegs[reg] = value;
 }
 
 u8 GetMIDIRegister(s32 reg) {
-    return D_801101E0[reg];
+    return mMIDIRegs[reg];
 }
 
 void SetGlobalExcite(u8 level) {
     if (level >= 0x80) {
         level = 0x7F;
     }
-    D_8010FD78 = level;
+    mGlobalExcite = level;
 }
 
 u8 GetGlobalExcite(void) {
-    return D_8010FD78;
+    return mGlobalExcite;
 }
 
 void ClearMIDIMuteStatus(void) {
     s32 i;
 
     for (i = 15; i >= 0; i--) {
-        D_80107890[i] = 0;
+        mSeqChannelMute[i] = 0;
     }
 }
 
 void SetMIDIVolPan(s16 vol, s16 pan) {
-    D_8010FD7C = vol;
-    D_8010FD7E = pan;
+    mMIDIVol = vol;
+    mMIDIPan = pan;
 }
 
 void ResetMIDICallback(void) {
@@ -2784,110 +2796,110 @@ void ResetMIDICallback(void) {
 }
 
 void GetGroupMember(s32 group, s32 i, s32 *a, s32 *b, s32 *c) {
-    *a = D_801221E8[group].chan[i];
-    *b = D_801221E8[group].lo[i];
-    *c = D_801221E8[group].hi[i];
+    *a = mSoundGroups[group].chan[i];
+    *b = mSoundGroups[group].lo[i];
+    *c = mSoundGroups[group].hi[i];
 }
 
 void SetGroupMember(s32 group, s32 i, u8 a, u8 b, s32 c) {
-    D_801221E8[group].chan[i] = a;
-    D_801221E8[group].lo[i] = b;
-    D_801221E8[group].hi[i] = c;
+    mSoundGroups[group].chan[i] = a;
+    mSoundGroups[group].lo[i] = b;
+    mSoundGroups[group].hi[i] = c;
 }
 
 u8 GetNumGroupMembers(s32 group) {
-    return D_801221E8[group].num;
+    return mSoundGroups[group].num;
 }
 
 void PrepareXA(void) {
     u8 param;
     s32 old;
 
-    if (D_8010FD88 == 0) {
-        old = CdReadyCallback((s32)func_800C13B4);
-        if (old != (s32)func_800C13B4) {
+    if (mXAPrepared == 0) {
+        old = CdReadyCallback((s32)iXACdReadyCB);
+        if (old != (s32)iXACdReadyCB) {
             oldreadycallback = old;
         }
-        param = 0xC8;
-        CdControlB(0xE, &param, 0);
-        func_800C1380();
-        D_8010FD8C = 0;
-        D_8010FD90 = 0;
-        D_8010FD88 = 1;
+        param = CdlModeSpeed | CdlModeRT | CdlModeSF;
+        CdControlB(CdlSetmode, &param, 0);
+        iXAQueueClear();
+        mXAPlaying = 0;
+        mXAPaused = 0;
+        mXAPrepared = 1;
     }
 }
 
 void UnprepareXA(void) {
     u8 param;
 
-    if (D_8010FD88 != 0) {
-        if (D_8010FD8C != 0) {
+    if (mXAPrepared != 0) {
+        if (mXAPlaying != 0) {
             StopXA();
         }
         CdReadyCallback(oldreadycallback);
-        param = 0x80;
-        CdControlF(0xE, &param);
-        D_8010FD88 = 0;
+        param = CdlModeSpeed;
+        CdControlF(CdlSetmode, &param);
+        mXAPrepared = 0;
     }
 }
 
 void PlayXA(s32 pos, s32 chan, s32 force, s32 arg3) {
     u8 param[2];
 
-    if ((D_8010FD8C == 0 && D_8010FD90 == 0) || force != 0) {
-        if (D_8010FD8C == 0 && D_8010FD90 == 0) {
-            D_801101F4 = 0x40;
+    if ((mXAPlaying == 0 && mXAPaused == 0) || force != 0) {
+        if (mXAPlaying == 0 && mXAPaused == 0) {
+            mXALength = XA_SECTORS_DEFAULT;
             param[0] = 1;
-            D_801101F0 = pos;
-            D_8010FD84 = 0;
-            D_801101F8 = param[1] = chan;
-            D_8010FD94 = 0;
-            CdControlF(0xD, param);
-            func_800C1590(6, D_801101F0);
+            mXAStart = pos;
+            mXASectorsPlayed = 0;
+            mXAChannel = param[1] = chan;
+            mXAHeaderRead = 0;
+            CdControlF(CdlSetfilter, param);
+            iXASeek(CdlReadN, mXAStart);
         } else {
-            D_801101EC->pos = pos;
-            D_801101EC->chan = chan;
-            D_801101EC->arg = arg3;
-            D_801101EC++;
-            if (D_801101EC > &D_80122528[7]) {
-                D_801101EC = D_80122528;
+            mXAQueueTail->pos = pos;
+            mXAQueueTail->chan = chan;
+            mXAQueueTail->arg = arg3;
+            mXAQueueTail++;
+            if (mXAQueueTail > &mXAQueue[XA_QUEUE_MAX - 1]) {
+                mXAQueueTail = mXAQueue;
             }
         }
     }
 }
 
 void PauseXA(void) {
-    if (D_8010FD8C != 0) {
-        CdControlF(9, 0);
-        D_8010FD90 = 1;
-        D_8010FD8C = 0;
+    if (mXAPlaying != 0) {
+        CdControlF(CdlPause, NULL);
+        mXAPaused = 1;
+        mXAPlaying = 0;
     }
 }
 
 void ContinueXA(void) {
-    if (D_8010FD90 != 0) {
-        func_800C1590(6, D_8010FD84);
+    if (mXAPaused != 0) {
+        iXASeek(CdlReadN, mXASectorsPlayed);
     }
 }
 
 void StopXA(void) {
-    D_8010FD90 = 0;
-    D_8010FD8C = 0;
-    CdControlF(9, 0);
+    mXAPaused = 0;
+    mXAPlaying = 0;
+    CdControlF(CdlPause, NULL);
     SsSetSerialVol(0, 0, 0);
-    func_800C1380();
+    iXAQueueClear();
 }
 
 s32 PlayingXA(void) {
-    return D_8010FD8C;
+    return mXAPlaying;
 }
 
 s32 GetXAStatus(void) {
-    return D_8010FD88;
+    return mXAPrepared;
 }
 
 s32 GetXAPos(void) {
-    return D_8010FD84;
+    return mXASectorsPlayed;
 }
 
 s32 CDPosToLong(CdlLOC *loc) {
@@ -2912,77 +2924,74 @@ CdlLOC *CDLongToPos(u32 pos, CdlLOC *loc) {
     return loc;
 }
 
-static void func_800C1380(void) {
+static void iXAQueueClear(void) {
     s32 i;
 
-    for (i = 7 * sizeof(XAQueue); i >= 0; i -= sizeof(XAQueue)) {
-        *(s32 *)((u8 *)D_80122528 + i) = 0;
+    for (i = (XA_QUEUE_MAX - 1) * sizeof(XAQueue); i >= 0; i -= sizeof(XAQueue)) {
+        *(s32 *)((u8 *)mXAQueue + i) = 0;
     }
-    D_801101E8 = D_80122528;
-    D_801101EC = D_80122528;
+    mXAQueueHead = mXAQueue;
+    mXAQueueTail = mXAQueue;
 }
 
-static void func_800C13B4(s32 status) {
+static void iXACdReadyCB(s32 status) {
     u8 param[2];
 
-    if (status == 1) {
-        if (D_8010FD8C == 0) {
-            CdControlF(9, NULL);
+    if (status == CdlDataReady) {
+        if (mXAPlaying == 0) {
+            CdControlF(CdlPause, NULL);
             return;
         }
-        D_8010FD84 += 0x20;
-        if (D_8010FD84 > D_801101F4) {
-            if (D_801101E8->pos != 0) {
-                if (CanIHaveTheCDPlease(D_801101E8->pos, D_801101E8->chan, D_801101E8->arg) == 0) {
-                    CdControlF(9, NULL);
-                    D_8010FD8C = 0;
-                    func_800C1380();
+        mXASectorsPlayed += 0x20;
+        if (mXASectorsPlayed > mXALength) {
+            if (mXAQueueHead->pos != 0) {
+                if (CanIHaveTheCDPlease(mXAQueueHead->pos, mXAQueueHead->chan, mXAQueueHead->arg) == 0) {
+                    CdControlF(CdlPause, NULL);
+                    mXAPlaying = 0;
+                    iXAQueueClear();
                     return;
                 }
-                D_801101F4 = 0x40;
-                D_8010FD84 = 0;
-                D_8010FD94 = 0;
-                D_801101F0 = D_801101E8->pos;
+                mXALength = XA_SECTORS_DEFAULT;
+                mXASectorsPlayed = 0;
+                mXAHeaderRead = 0;
+                mXAStart = mXAQueueHead->pos;
                 param[0] = 1;
-                D_801101F8 = param[1] = D_801101E8->chan;
-                CdControlF(0xD, param);
-                func_800C1590(6, D_801101F0);
-                D_801101E8->pos = 0;
-                D_801101E8++;
-                if (D_801101E8 > &D_80122528[7]) {
-                    D_801101E8 = D_80122528;
+                mXAChannel = param[1] = mXAQueueHead->chan;
+                CdControlF(CdlSetfilter, param);
+                iXASeek(CdlReadN, mXAStart);
+                mXAQueueHead->pos = 0;
+                mXAQueueHead++;
+                if (mXAQueueHead > &mXAQueue[XA_QUEUE_MAX - 1]) {
+                    mXAQueueHead = mXAQueue;
                 }
             } else {
-                CdControlF(9, NULL);
-                D_8010FD8C = 0;
+                CdControlF(CdlPause, NULL);
+                mXAPlaying = 0;
             }
-        } else if (D_8010FD94 == 0) {
-            D_8010FD94 = status;
-            CdGetSector(D_80122588, 0x10);
-            D_801101F4 = D_80122588[D_801101F8];
+        } else if (mXAHeaderRead == 0) {
+            mXAHeaderRead = status;
+            CdGetSector(mXASectorHeader, 0x10);
+            mXALength = mXASectorHeader[mXAChannel];
         }
-    } else if (status == 5) {
-        D_8010FD98++;
-        if (D_8010FD98 >= 6) {
-            CdControlF(9, NULL);
-            D_8010FD8C = 0;
-            func_800C1380();
-            D_8010FD98 = 0;
+    } else if (status == CdlDiskError) {
+        mXAErrors++;
+        if (mXAErrors >= XA_MAX_ERRORS) {
+            CdControlF(CdlPause, NULL);
+            mXAPlaying = 0;
+            iXAQueueClear();
+            mXAErrors = 0;
         }
     }
 }
 
-static void func_800C1590(s32 com, s32 pos) {
+static void iXASeek(s32 com, s32 pos) {
     CdlLOC loc;
 
     CDLongToPos(pos, &loc);
-    D_8010FD84 = 0;
-    D_8010FD98 = 0;
+    mXASectorsPlayed = 0;
+    mXAErrors = 0;
     CdControlF(com, (u8 *)&loc);
-    D_8010FD90 = 0;
-    D_8010FD8C = 1;
+    mXAPaused = 0;
+    mXAPlaying = 1;
 }
 
-/* $gp commons: let maspsx use $gp for them (kept after the last function, in .text) */
-SDATA_LOCAL(gUserXACallbackData)
-SDATA_LOCAL(gUserXACallbackFrame)

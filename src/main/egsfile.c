@@ -4,33 +4,6 @@
 #include "egsmem.h"
 #include "egsfile.h"
 
-/* This TU's data is defined below in original order (docs/data_migration.md):
- * .sdata D_8010FF40..D_8010FF60; .bss D_80125210. fogHeader is a common. */
-
-
-
-
-
-
-
-
-
-
-
-/* libcd */
-typedef struct {
-    u8 minute;
-    u8 second;
-    u8 sector;
-    u8 track;
-} CdlLOC;
-
-typedef struct {
-    CdlLOC pos;
-    u32 size;
-    char name[16];
-} CdlFILE;
-
 int CdControl(u8 com, u8 *param, u8 *result);
 int CdPosToInt(CdlLOC *p);
 CdlLOC *CdIntToPos(int i, CdlLOC *p);
@@ -47,6 +20,8 @@ void EGSMiscMemcpy(void *dst, void *src, s32 words);
 
 #define EGS_FILE_FREE 0xCACACACA
 #define EGS_FILE_MAX 5
+#define FOG_ENTRY_MAX 16
+#define CD_TRIES 10
 
 /* An open file (0x14 bytes). */
 typedef struct EGSFile {
@@ -68,24 +43,24 @@ typedef struct FogHeader {
     /* 0x00 */ u8 unk00[8];
     /* 0x08 */ s32 sector; /* absolute sector of the fog file */
     /* 0x0C */ u8 unk0C[4];
-    /* 0x10 */ FogEntry entries[16];
+    /* 0x10 */ FogEntry entries[FOG_ENTRY_MAX];
 } FogHeader;
 
 typedef void (*EGSFileErrorCallback)(int err);
 
-static EGSFile *D_8010FF40 = NULL; /* file being streamed */
+static EGSFile *mStreamFile = NULL;
 u8 gIsStreamingFlag = 0;
-static u8 D_8010FF45 = 0;
-static u8 D_8010FF46 = 1;
-static void (*D_8010FF48)(void) = NULL; /* called when the stream stops */
-static s32 D_8010FF4C = 0;
-static s32 D_8010FF50 = 0;
-static EGSFileErrorCallback D_8010FF54 = NULL;
+static u8 mStreamMode = EGS_STREAM_DATA;
+static u8 mUseCD = 1; /* cleared around EGSFileOpenPC's open */
+static void (*mStreamDoneCallback)(void) = NULL; /* called when the stream stops */
+static s32 mStreamEndCheckHandle = 0;
+static s32 mStreamTickHandle = 0;
+static EGSFileErrorCallback mErrorCallback = NULL;
 EGSFile *gFogFilePtr = NULL;
 FogHeader *gFogHeader = NULL;
-static u8 D_8010FF60 = 0; /* file table initialised */
+static u8 mFilesInitialised = 0;
 extern FogHeader fogHeader; /* common */
-static EGSFile D_80125210[EGS_FILE_MAX];
+static EGSFile mFiles[EGS_FILE_MAX];
 
 int EGSFileClose(EGSFile **file);
 int EGSFileStreamPause(u8 stop);
@@ -120,14 +95,14 @@ CdlFILE *EGSFileSearchCD(CdlFILE *fp, char *name)
         if (p != NULL) {
             *p = '\0';
         }
-        for (i = 0; i < 16; i++) {
+        for (i = 0; i < FOG_ENTRY_MAX; i++) {
             entry = &gFogHeader->entries[i];
             if (strcmp(entry->name, base) == 0) {
                 CdIntToPos(gFogHeader->sector + entry->sector, &fp->pos);
                 if (entry->sectors == 0) {
                     return NULL;
                 }
-                fp->size = entry->sectors * 0x800;
+                fp->size = entry->sectors * CD_SECTOR_SIZE;
                 return fp;
             }
         }
@@ -150,9 +125,9 @@ int EGSFileOpenFog(char *name)
 
     FileCloseFog();
     if (EGSFileOpen(name, &gFogFilePtr) == 0) {
-        EGSFileRead(gFogFilePtr, buf = EGSMemMalloc(0x800), 0x800, &nread);
+        EGSFileRead(gFogFilePtr, buf = EGSMemMalloc(CD_SECTOR_SIZE), CD_SECTOR_SIZE, &nread);
 #line 131
-        ASSERT(nread == sizeof(buf[0]) * 0x800);
+        ASSERT(nread == sizeof(buf[0]) * CD_SECTOR_SIZE);
         EGSMiscMemcpy(&fogHeader, buf, sizeof(FogHeader) / 4);
         EGSMemFree(buf);
         gFogHeader = &fogHeader;
@@ -166,16 +141,16 @@ EGSFile *FindFreeFile(void)
 {
     int i;
 
-    if (!D_8010FF60) {
-        D_8010FF60 = 1;
+    if (!mFilesInitialised) {
+        mFilesInitialised = 1;
         for (i = 0; i < EGS_FILE_MAX; i++) {
-            D_80125210[i].size = EGS_FILE_FREE;
+            mFiles[i].size = EGS_FILE_FREE;
         }
     }
     for (i = 0; i < EGS_FILE_MAX; i++) {
-        if (D_80125210[i].size == EGS_FILE_FREE) {
-            D_80125210[i].size = 0;
-            return &D_80125210[i];
+        if (mFiles[i].size == EGS_FILE_FREE) {
+            mFiles[i].size = 0;
+            return &mFiles[i];
         }
     }
     return NULL;
@@ -186,17 +161,17 @@ static int EGSFileSeek(EGSFile *file)
     int tries = 0;
     int ret = 0;
 
-    while (ret == 0 && tries++ < 10) {
-        ret = CdControl(2, (u8 *)&file->cur, NULL);
+    while (ret == 0 && tries++ < CD_TRIES) {
+        ret = CdControl(CdlSetloc, (u8 *)&file->cur, NULL);
         if (ret == 1) {
-            ret = CdControl(0x15, NULL, NULL);
+            ret = CdControl(CdlSeekL, NULL, NULL);
         }
     }
     if (ret == 0) {
-        EGSFileError(0x25);
-        return 0x25;
+        EGSFileError(EGS_ERR_CD_SEEK);
+        return EGS_ERR_CD_SEEK;
     }
-    return 0;
+    return EGS_OK;
 }
 
 int EGSFileAccess(EGSFile *file, u32 offset)
@@ -208,11 +183,11 @@ int EGSFileAccess(EGSFile *file, u32 offset)
     } else {
         start = CdPosToInt(&file->pos);
 #line 203
-        ASSERT((offset & 0x7FF) == 0);
-        CdIntToPos(start + offset / 0x800, &file->cur);
+        ASSERT((offset & (CD_SECTOR_SIZE - 1)) == 0);
+        CdIntToPos(start + offset / CD_SECTOR_SIZE, &file->cur);
         file->remaining = file->size - offset;
     }
-    return 0;
+    return EGS_OK;
 }
 
 int EGSFileOpen(char *name, EGSFile **out)
@@ -224,7 +199,7 @@ int EGSFileOpen(char *name, EGSFile **out)
     int start;
 
     if (name == NULL || out == NULL) {
-        return 1;
+        return EGS_ERR_PARAM;
     }
     if (gIsStreamingFlag == 1) {
         ret = EGSFileStreamPause(0);
@@ -234,7 +209,7 @@ int EGSFileOpen(char *name, EGSFile **out)
     }
     *out = FindFreeFile();
     if (*out == NULL) {
-        return 3;
+        return EGS_ERR_NOMEM;
     }
     tries = 0;
     found = NULL;
@@ -244,19 +219,19 @@ int EGSFileOpen(char *name, EGSFile **out)
     if (found == NULL) {
         (*out)->size = EGS_FILE_FREE;
         *out = NULL;
-        EGSFileError(5);
-        return 5;
+        EGSFileError(EGS_ERR_NOT_FOUND);
+        return EGS_ERR_NOT_FOUND;
     }
     if (fp.size == 0) {
         (*out)->size = EGS_FILE_FREE;
         *out = NULL;
-        EGSFileError(4);
-        return 4;
+        EGSFileError(EGS_ERR_UNSUPPORTED);
+        return EGS_ERR_UNSUPPORTED;
     }
     start = CdPosToInt(&fp.pos);
     (*out)->pos = fp.pos;
     (*out)->size = fp.size;
-    (*out)->last = start + (fp.size + 0x7FF) / 0x800 - 1;
+    (*out)->last = start + (fp.size + CD_SECTOR_SIZE - 1) / CD_SECTOR_SIZE - 1;
     (*out)->cur = fp.pos;
     (*out)->remaining = fp.size;
     return EGSFileSeek(*out);
@@ -274,32 +249,32 @@ int EGSFileOpenPC(char *dir, char *name, EGSFile **out)
 #line 297
     ASSERT(p != NULL);
     *p = '\0';
-    D_8010FF46 = 0;
+    mUseCD = 0;
     ret = EGSFileOpen(path, out);
-    D_8010FF46 = 1;
+    mUseCD = 1;
     return ret;
 }
 
 int EGSFileGetFileSize(EGSFile *file, u32 *size)
 {
     if (file == NULL || size == NULL) {
-        return 1;
+        return EGS_ERR_PARAM;
     }
     *size = file->size;
-    return 0;
+    return EGS_OK;
 }
 
 int EGSFileGetBufferSize(EGSFile *file, u32 *size)
 {
     if (file == NULL || size == NULL) {
-        return 1;
+        return EGS_ERR_PARAM;
     }
     if (file->last < 0) {
         *size = file->size;
     } else {
-        *size = (file->size + 0x7FF) / 0x800 * 0x800;
+        *size = (file->size + CD_SECTOR_SIZE - 1) / CD_SECTOR_SIZE * CD_SECTOR_SIZE;
     }
-    return 0;
+    return EGS_OK;
 }
 
 int EGSFileRead(EGSFile *file, void *buf, u32 size, u32 *nread)
@@ -310,13 +285,13 @@ int EGSFileRead(EGSFile *file, void *buf, u32 size, u32 *nread)
     int tries;
     int ret;
 
-    if (file == NULL || buf == NULL || (file->last >= 0 && size < 0x800) || nread == NULL) {
+    if (file == NULL || buf == NULL || (file->last >= 0 && size < CD_SECTOR_SIZE) || nread == NULL) {
         *nread = 0;
-        return 1;
+        return EGS_ERR_PARAM;
     }
     if (file->remaining == 0) {
         *nread = 0;
-        return 0;
+        return EGS_OK;
     }
     if (gIsStreamingFlag == 1) {
         err = EGSFileStreamPause(0);
@@ -325,40 +300,40 @@ int EGSFileRead(EGSFile *file, void *buf, u32 size, u32 *nread)
             return err;
         }
     }
-    whole = size / 0x800;
-    if (file->remaining >= whole * 0x800) {
+    whole = size / CD_SECTOR_SIZE;
+    if (file->remaining >= whole * CD_SECTOR_SIZE) {
         sectors = whole;
-        *nread = whole * 0x800;
+        *nread = whole * CD_SECTOR_SIZE;
     } else {
-        sectors = (file->remaining + 0x7FF) / 0x800;
+        sectors = (file->remaining + CD_SECTOR_SIZE - 1) / CD_SECTOR_SIZE;
         *nread = file->remaining;
     }
     tries = 0;
     ret = 0;
-    while (ret == 0 && tries++ < 10) {
-        ret = CdControl(2, (u8 *)&file->cur, NULL);
+    while (ret == 0 && tries++ < CD_TRIES) {
+        ret = CdControl(CdlSetloc, (u8 *)&file->cur, NULL);
         if (ret != 0) {
-            CdRead(sectors, buf, 0x80);
+            CdRead(sectors, buf, CdlModeSpeed);
             ret = CdReadSync(0, NULL) != -1;
         }
     }
     if (ret == 0) {
         *nread = 0;
-        EGSFileError(0x24);
-        return 0x24;
+        EGSFileError(EGS_ERR_CD_READ);
+        return EGS_ERR_CD_READ;
     }
     CdIntToPos(CdPosToInt(&file->cur) + sectors, &file->cur);
     file->remaining -= *nread;
-    return 0;
+    return EGS_OK;
 }
 
 int EGSFileRewind(EGSFile *file)
 {
     if (file == NULL) {
-        return 1;
+        return EGS_ERR_PARAM;
     }
     if (file->last < 0) {
-        return 4;
+        return EGS_ERR_UNSUPPORTED;
     }
     if (gIsStreamingFlag == 1) {
         EGSFileStreamPause(0);
@@ -371,26 +346,26 @@ int EGSFileRewind(EGSFile *file)
 int EGSFileClose(EGSFile **file)
 {
     if (file == NULL || *file == NULL) {
-        return 1;
+        return EGS_ERR_PARAM;
     }
-    if (gIsStreamingFlag == 1 && *file == D_8010FF40) {
+    if (gIsStreamingFlag == 1 && *file == mStreamFile) {
         EGSFileStreamPause(1);
     }
     (*file)->size = EGS_FILE_FREE;
     *file = NULL;
-    return 0;
+    return EGS_OK;
 }
 
 int EGSFileSetErrorCallback(EGSFileErrorCallback cb)
 {
-    D_8010FF54 = cb;
-    return 0;
+    mErrorCallback = cb;
+    return EGS_OK;
 }
 
 static void EGSFileError(int err)
 {
-    if (D_8010FF54 != NULL) {
-        D_8010FF54(err);
+    if (mErrorCallback != NULL) {
+        mErrorCallback(err);
     }
 }
 
@@ -402,26 +377,27 @@ static void EGSFileStreamTick(void)
     int tries = 0;
 
     CdSync(1, result);
-    if (result[0] != 2) {
+    if (result[0] != CdlComplete) {
         return;
     }
-    if (D_8010FF50 != 0) {
-        EGSDeviceCounterUnsetPeriodicCallback(D_8010FF50);
+    if (mStreamTickHandle != 0) {
+        EGSDeviceCounterUnsetPeriodicCallback(mStreamTickHandle);
     }
-    D_8010FF50 = 0;
-    while (ret == 0 && ++tries < 11) {
-        ret = CdControl(2, (u8 *)&D_8010FF40->cur, NULL);
+    mStreamTickHandle = 0;
+    while (ret == 0 && ++tries <= CD_TRIES) {
+        ret = CdControl(CdlSetloc, (u8 *)&mStreamFile->cur, NULL);
         if (ret == 1) {
-            ret = CdRead2(D_8010FF45 == 1 ? 0xC0 : 0x1C0);
+            ret = CdRead2(mStreamMode == EGS_STREAM_XA ? CdlModeSpeed | CdlModeRT
+                                                       : CdlModeStream | CdlModeSpeed | CdlModeRT);
         }
     }
     if (ret == 0) {
-        EGSFileError(0x25);
+        EGSFileError(EGS_ERR_CD_SEEK);
         EGSFileStreamPause(1);
         return;
     }
-    if (D_8010FF45 == 1 && D_8010FF4C == 0) {
-        EGSDeviceCounterSetPeriodicCallback(EGSFileStreamCheckEnd, 3, &D_8010FF4C);
+    if (mStreamMode == EGS_STREAM_XA && mStreamEndCheckHandle == 0) {
+        EGSDeviceCounterSetPeriodicCallback(EGSFileStreamCheckEnd, 3, &mStreamEndCheckHandle);
     }
 }
 
@@ -431,11 +407,11 @@ static void EGSFileStreamCheckEnd(void)
     u8 result[8];
     CdlLOC loc;
 
-    if (CdControl(0x10, NULL, result) == 1) {
+    if (CdControl(CdlGetlocL, NULL, result) == 1) {
         loc.minute = result[0];
         loc.second = result[1];
         loc.sector = result[2];
-        if (CdPosToInt(&loc) > D_8010FF40->last - 12) {
+        if (CdPosToInt(&loc) > mStreamFile->last - 12) {
             EGSFileStreamPause(1);
         }
     }
@@ -446,7 +422,7 @@ int EGSFileStreamPlay(EGSFile *file, u8 mode, void (*done)(void))
     int ret;
 
     if (file == NULL) {
-        return 1;
+        return EGS_ERR_PARAM;
     }
 #line 539
     ASSERT(file->last >= 0);
@@ -456,17 +432,17 @@ int EGSFileStreamPlay(EGSFile *file, u8 mode, void (*done)(void))
             return ret;
         }
     }
-    D_8010FF40 = file;
-    D_8010FF48 = done;
-    D_8010FF45 = mode;
+    mStreamFile = file;
+    mStreamDoneCallback = done;
+    mStreamMode = mode;
     gIsStreamingFlag = 1;
 #line 554
-    ASSERT(D_8010FF50 == 0);
-    ret = EGSDeviceCounterSetPeriodicCallback(EGSFileStreamTick, 1, &D_8010FF50);
+    ASSERT(mStreamTickHandle == 0);
+    ret = EGSDeviceCounterSetPeriodicCallback(EGSFileStreamTick, 1, &mStreamTickHandle);
     if (ret != 0) {
         return ret;
     }
-    return 0;
+    return EGS_OK;
 }
 
 int EGSFileStreamPause(u8 stop)
@@ -476,41 +452,41 @@ int EGSFileStreamPause(u8 stop)
     int ret = 0;
     int tries;
 
-    param[0] = 0x80;
+    param[0] = CdlModeSpeed;
     if (gIsStreamingFlag) {
-        if (D_8010FF50 != 0) {
-            EGSDeviceCounterUnsetPeriodicCallback(D_8010FF50);
+        if (mStreamTickHandle != 0) {
+            EGSDeviceCounterUnsetPeriodicCallback(mStreamTickHandle);
         }
-        D_8010FF50 = 0;
-        if (D_8010FF4C != 0) {
-            EGSDeviceCounterUnsetPeriodicCallback(D_8010FF4C);
+        mStreamTickHandle = 0;
+        if (mStreamEndCheckHandle != 0) {
+            EGSDeviceCounterUnsetPeriodicCallback(mStreamEndCheckHandle);
         }
-        D_8010FF4C = 0;
+        mStreamEndCheckHandle = 0;
     }
     if (!gIsStreamingFlag) {
-        return 0;
+        return EGS_OK;
     }
     gIsStreamingFlag = 0;
-    if (D_8010FF48 != NULL) {
-        D_8010FF48();
+    if (mStreamDoneCallback != NULL) {
+        mStreamDoneCallback();
     }
-    D_8010FF48 = NULL;
+    mStreamDoneCallback = NULL;
     tries = 0;
-    while (ret == 0 && ++tries < 11) {
+    while (ret == 0 && ++tries <= CD_TRIES) {
         if (stop == 1) {
-            ret = CdControl(9, NULL, NULL);
+            ret = CdControl(CdlPause, NULL, NULL);
         } else {
-            ret = CdControl(0xE, param, NULL);
+            ret = CdControl(CdlSetmode, param, NULL);
         }
     }
     if (ret == 0) {
-        EGSFileError(0x25);
-        return 0x25;
+        EGSFileError(EGS_ERR_CD_SEEK);
+        return EGS_ERR_CD_SEEK;
     }
-    D_8010FF40->cur.minute = result[0];
-    D_8010FF40->cur.second = result[1];
-    D_8010FF40->cur.sector = result[2];
-    D_8010FF40 = NULL;
-    return 0;
+    mStreamFile->cur.minute = result[0];
+    mStreamFile->cur.second = result[1];
+    mStreamFile->cur.sector = result[2];
+    mStreamFile = NULL;
+    return EGS_OK;
 }
 

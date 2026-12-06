@@ -6,6 +6,9 @@
 #include "npc.h"
 #include "snddrv.h"
 #include "sound.h"
+#include "egsfile.h"
+#include "main.h"
+#include "strings.h"
 
 /* Random XA pick list */
 typedef struct XARandTable {
@@ -13,69 +16,72 @@ typedef struct XARandTable {
     /* 0x04 */ s16 tracks[1]; /* -1 terminated */
 } XARandTable;
 
-/* sound.c's data. .sdata, .sbss and .bss each in address order. */
-static s32 *D_80110188;            /* .sbss: loaded sound data: [0] = offset (words) of the MIDI data */
-static s32 D_8010F98C = 0;         /* .sdata: unreferenced */
-static s32 D_8010F990 = (s32)&D_80110188;
-static s8 D_8010F994[2] = { 0x50, 0x50 }; /* master volumes */
-#define D_8010F995 D_8010F994[1]
-static u8 D_8010F996 = 0x7F;
-static u8 D_8010F997 = 1;          /* stereo flag */
-static u8 D_8010F998 = 0;          /* sound system initialised */
-static char D_8010F99C[8] = "PL.VB"; /* sound bank names */
-static char D_8010F9A4[8] = "AM.VB";
-static char D_8010F9AC[8] = "RC.VB";
-static s32 D_8010F9B4 = 0;         /* unreferenced (could be cobj's as well) */
-static s32 D_8010F9B8 = 0;
-static s32 D_8010F9BC = 0;
+#define SURFACE_COUNT 26 /* surface materials (gSoundFootstep) */
 
-static s32 D_8011018C;             /* unreferenced */
-static s32 *D_80110190;            /* MIDI data */
-static u8 D_80110194;              /* shooting excite active */
-static u8 D_80110198;              /* chase excite level */
-static s32 D_8011019C;             /* periodic song */
-static s32 D_801101A0;
-static u8 D_801101A4;
+/* Sound block types (SysPlaySong & co. `type`, mSound.blocks index) */
+#define SND_BLOCK_AMBIENT 0 /* AM.VB */
+#define SND_BLOCK_PLAYER 1  /* PL.VB */
+#define SND_BLOCK_RC 2      /* RC.VB */
+#define SND_BLOCK_MUSIC 3   /* MUSIC.VB: played through the MIDI underscore */
+#define SND_BLOCK_XA 4      /* XA voice-overs (no VAB; volume only) */
+#define SND_BLOCK_MENU 5    /* BEEPSX.VB, loaded by SysInitMenuSoundBank */
+#define SND_BLOCK_COUNT 6
 
-/* .bss: one object (the s16s are 2 apart, and the original .lcomm layout gives every
- * static 4 bytes) */
-typedef struct SoundBss {
-    /* 0x00 */ s32 blocks[6]; /* sound block handles (slot 3: music) */
-    /* 0x18 */ s32 unk18[4];  /* unreferenced */
-    /* 0x28 */ s32 xaState;   /* XA state, -3: queued */
-    /* 0x2C */ s16 xa2C;
-    /* 0x2E */ s16 xa2E;
-    /* 0x30 */ s16 xaQueued;  /* queued XA */
-} SoundBss;
-static SoundBss D_8011EB08;
-#define D_8011EB30 D_8011EB08.xaState
-#define D_8011EB34 D_8011EB08.xa2C
-#define D_8011EB36 D_8011EB08.xa2E
-#define D_8011EB38 D_8011EB08.xaQueued
+/* Master volume channels (mMasterVolume, SysSoundSetMasterVolume) */
+#define SND_VOLUME_CHANNELS 3 /* the third is the XA volume */
+
+/* mSound.xaState */
+#define XA_STATE_PLAYING -1 /* iSndXACB polls until it stops */
+#define XA_STATE_WAITING -2 /* the CD was busy: retry SysPlayXA */
+#define XA_STATE_QUEUED -3  /* SysSoundQueueXA: played by SysSoundPlayQueuedXA */
+
+/* .sbss */
+static s32 *mSoundHogData; /* the loaded sound hog: [0] = offset (in words) of the MIDI data */
+/* .sdata */
+static s32 mUnused8010F98C = 0;
+static s32 mSoundHog = (s32)&mSoundHogData; /* hog handle of mSoundHogData */
+static s8 mMasterVolume[SND_VOLUME_CHANNELS] = { 0x50, 0x50, 0x7F };
+static u8 mStereo = 1;
+static u8 mSoundInitialised = 0;
+static char mBankNamePL[8] = "PL.VB";
+static char mBankNameAM[8] = "AM.VB";
+static char mBankNameRC[8] = "RC.VB";
+static s32 mUnused8010F9B4 = 0; /* unreferenced (could be cobj's as well) */
+static s32 mUnused8010F9B8 = 0;
+static s32 mUnused8010F9BC = 0;
+
+/* .sbss */
+static s32 mUnused8011018C;
+static s32 *mMIDIData;
+static u8 mShootingExcite;      /* set for a few ticks after the player shoots */
+static u8 mChaseExcite;         /* 1: just started (set the MIDI register), 2: on */
+static s32 mPeriodicSongType;   /* SysSoundPlayPeriodicSong */
+static s32 mPeriodicSong;
+static u8 mPeriodicSongPlaying;
+
+/* .bss (the s16s are 2 apart, so this is one object) */
+typedef struct SoundState {
+    /* 0x00 */ s32 blocks[SND_BLOCK_COUNT]; /* sound block handles */
+    /* 0x18 */ s32 unk18[4];                /* unreferenced */
+    /* 0x28 */ s32 xaState;                 /* XA_STATE_* */
+    /* 0x2C */ s16 xaDoneMsg;               /* posted to xaDoneTo when the XA ends, -1: none */
+    /* 0x2E */ s16 xaDoneTo;                /* object id, -1: none */
+    /* 0x30 */ s16 xaTrack;                 /* current / queued XA track */
+} SoundState;
+static SoundState mSound;
 
 s32 mXABlock; /* common, $gp */
 extern u8 gUsingSndBigFire;
-extern u8 gSoundFootstep[26];
+extern u8 gSoundFootstep[SURFACE_COUNT];
 extern s32 npcList[6];
 
-typedef struct SoundTarget {
-    /* 0x00 */ u8 unk00[0xD4];
-    /* 0x D4 */ s32 threat;
-} SoundTarget;
+/* system.h's SysInfo (system.h's sound prototypes disagree with this file) */
 typedef struct SoundSysInfo {
     s16 level;
 } SoundSysInfo;
 extern SoundSysInfo gSysInfo;
 extern s32 gPlayerOffset;
 
-typedef struct CdlLOC {
-    u8 minute, second, sector, track;
-} CdlLOC;
-typedef struct CdlFILE {
-    CdlLOC pos;
-    u32 size;
-    char name[16];
-} CdlFILE;
 
 s32 EGSFileSearchCD(CdlFILE *file, char *name);
 s32 CDPosToLong(CdlFILE *file);
@@ -93,7 +99,7 @@ void EGSDisplayQueueInterrupt(void (*fn)(), s32 arg1, s32 arg2);
 void SysExeTickQueueTimer(void (*fn)(), s32 ticks, s32 arg);
 void iSndXACB(void);
 void iSndExciteShootCB(void);
-static void func_8006B6A0(void);
+static void SysSoundPeriodicSongCB(void);
 void SysLoadData(char *name, void **out, s32 arg2);
 void EGSMemSetHeap(void *heap);
 s32 SoundRegisterVAB(void *vh, void *vb);
@@ -115,15 +121,6 @@ void SysSetMusicExciteLevel(u8 level);
 typedef struct SoundFileName {
     char s[20];
 } SoundFileName;
-/*
- * These strings sit before SoundSetupFootsteps' jump table in .rodata, so they stay
- * INCLUDE_RODATA (and __FILE__ is not used for the assert) to keep that order.
- */
-extern char D_80012224[]; /* "s/sound.c" */
-extern char D_80012230[]; /* "MUSIC.VB" */
-extern char D_8001223C[]; /* "INGAME.XH" */
-extern char D_80012248[]; /* "\COMMON\BEEPSX.VH;1" */
-extern char D_8001225C[]; /* "\COMMON\BEEPSX.VB;1" */
 void SysPostMessage(u8 id, u8 priority, s32 from, s32 to, s32 d0, s32 d1, s32 d2, s32 d3);
 void SysPlayXA(s32 track, GameObjectRuntime *src, s32 arg2);
 void SysSoundPlayRandXA(XARandTable *table);
@@ -148,15 +145,18 @@ typedef struct XARandTable32 {
     u32 used;
     s16 tracks[32];
 } XARandTable32;
-static XARandTable32 D_80106A88 = { 0, { 0x285, 0x286, 0x287, -1 } }; /* random XA table for SoundPlayXACASAnimCB */
+#define CAS_EVENT_XA 0x55 /* CAS animation event that may play a random NPC voice-over */
+static XARandTable32 mCasAnimXATable = { 0, { 0x285, 0x286, 0x287, -1 } }; /* SoundPlayXACASAnimCB */
+/* SoundProcessThreat tuning: a weight per nearest threatening NPC, then: */
+#define EXCITE_NEAREST_NPCS 4
+#define EXCITE_DIST_DIVISOR 4
+#define EXCITE_NO_THREAT 5
+#define EXCITE_THREAT_1 6
+#define EXCITE_LOW_THREAT 7
+#define EXCITE_HIGH_THREAT 8
+#define EXCITE_FULL_THREAT 9
+#define EXCITE_SHOOTING 10
 s8 mExciteLevelModTable[11] = { 10, 6, 6, 6, 10, 0, 1, 25, 25, 75, 25 };
-#define D_80106AD0 mExciteLevelModTable[4]  /* excite: distance divisor */
-#define D_80106AD1 mExciteLevelModTable[5]  /* excite: no threat */
-#define D_80106AD2 mExciteLevelModTable[6]  /* excite: threat 1 */
-#define D_80106AD3 mExciteLevelModTable[7]  /* excite: low threat */
-#define D_80106AD4 mExciteLevelModTable[8]  /* excite: high threat */
-#define D_80106AD5 mExciteLevelModTable[9]  /* excite: full threat */
-#define D_80106AD6 mExciteLevelModTable[10] /* excite: shooting bonus */
 
 
 typedef struct SoundCamera {
@@ -164,22 +164,13 @@ typedef struct SoundCamera {
 } SoundCamera;
 extern SoundCamera *gCamera;
 
-typedef struct SoundFrame {
-    /* 0x00 */ u8 unk00[0x14];
-    /* 0x14 */ s32 t[3];
-} SoundFrame;
-
-typedef struct SoundAnim {
-    /* 0x00 */ u8 unk00[0xC];
-    /* 0x0C */ SoundFrame *frame;
-} SoundAnim;
 
 typedef struct SoundNPC {
     /* 0x00 */ u8 unk00[0x51];
     /* 0x51 */ u8 unk51;
 } SoundNPC;
 
-INCLUDE_RODATA("asm/main/nonmatchings/sound", D_800121E4);
+static const s32 mSoundUnitScale[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 s32 WhereIsThisFilePlease(char *name) {
     CdlFILE file;
@@ -199,68 +190,65 @@ s32 CanIHaveTheCDPlease(s32 pos, s16 chan, s32 arg) {
     return 1;
 }
 
-INCLUDE_RODATA("asm/main/nonmatchings/sound", D_80012224);
+/* (named arrays: they precede SoundSetupFootsteps' jump table in .rodata) */
+static const char mSoundFile[] = "s/sound.c";
+static const char mBankNameMusic[] = "MUSIC.VB";
+static const char mXAHeaderName[] = "INGAME.XH";
+static const char mMenuBankName[] = "\\COMMON\\BEEPSX.VH;1"; /* SysInitMenuSoundBank writes the VB name over it */
+static const char mMenuBankVBName[] = "\\COMMON\\BEEPSX.VB;1";
 
-INCLUDE_RODATA("asm/main/nonmatchings/sound", D_80012230);
-
-INCLUDE_RODATA("asm/main/nonmatchings/sound", D_8001223C);
-
-INCLUDE_RODATA("asm/main/nonmatchings/sound", D_80012248);
-
-INCLUDE_RODATA("asm/main/nonmatchings/sound", D_8001225C);
-
-/* Footstep sound per surface material (26 entries) for the current level */
-#define FOOTSTEPS_FILL(sound)               \
-    for (i = 0; i < 26; i++) {              \
-        gSoundFootstep[i] = (sound);        \
+/* Footstep sound per surface material for the current level */
+#define FOOTSTEPS_FILL(sound)                  \
+    for (i = 0; i < SURFACE_COUNT; i++) {      \
+        gSoundFootstep[i] = (sound);           \
     }
 
 void SoundSetupFootsteps(void) {
     s32 i;
 
     switch (gSysInfo.level) {
-    case 0:
-    case 1:
-    case 2:
-    case 19:
+    case LEVEL_SUBWAY:
+    case LEVEL_SUBWAY2:
+    case LEVEL_SUBWAY3:
+    case LEVEL_TRANSTUN:
         FOOTSTEPS_FILL(0x2B);
         break;
-    case 3:
+    case LEVEL_PARK:
         FOOTSTEPS_FILL(0x34);
         gSoundFootstep[12] = 0x34;
         gSoundFootstep[20] = 0x28;
         gSoundFootstep[11] = 0x2B;
         gSoundFootstep[14] = 0x2B;
         break;
-    case 4:
+    case LEVEL_PARK2:
         FOOTSTEPS_FILL(0x2B);
         break;
-    case 5:
-    case 6:
+    case LEVEL_MUSEUM:
+    case LEVEL_MUSEUM2:
         FOOTSTEPS_FILL(0x2B);
         break;
-    case 7:
-    case 8:
-    case 9:
-    case 10:
+    case LEVEL_BASEEXT:
+    case LEVEL_BUNKER:
+    case LEVEL_CHOPPER:
+    case LEVEL_BASEEXT2:
         FOOTSTEPS_FILL(0x3A);
         break;
-    case 11:
-    case 12:
-    case 13:
+    case LEVEL_CHURCH:
+    case LEVEL_CHURCH2:
+    case LEVEL_CATACOMB:
         FOOTSTEPS_FILL(0x2B);
         break;
-    case 14:
+    case LEVEL_WHOUSE:
         FOOTSTEPS_FILL(0x2B);
         break;
-    case 15:
+    case LEVEL_INWHOUSE:
         FOOTSTEPS_FILL(0x2B);
         break;
-    case 16:
-    case 17:
+    case LEVEL_CAVE:
+    case LEVEL_CAVE2:
         FOOTSTEPS_FILL(0x28);
         break;
-    case 18:
+    case LEVEL_SILO:
         FOOTSTEPS_FILL(0x2E);
         break;
     }
@@ -281,50 +269,50 @@ void SysInitSound(s32 name, s32 arg1) {
         return;
     }
     EGSHogOpen(name, arg1, &hog);
-    D_80110188 = (s32 *)*hog + *(s32 *)*hog;
+    mSoundHogData = (s32 *)*hog + *(s32 *)*hog;
     count = EGSHogGetBlockCount(hog);
     if (count >= 10) {
-        EGSDebugAssert(1, 0, D_80012224, 359);
+        EGSDebugAssert(1, 0, (char *)mSoundFile, 359);
     }
     for (i = 0; i < count; i++) {
         EGSHogGetBlock(hog, i, &vb);
         EGSHogGetBlockName(hog, i, &blockName);
         strcpy(buf, blockName);
         buf[(u8)strlen(buf) - 1] = 'H';
-        EGSHogGetBlockByName(D_8010F990, buf, &vh);
-        if (!strcmp(blockName, D_8010F99C)) {
-            bank = 1;
-        } else if (!strcmp(blockName, D_8010F9A4)) {
-            bank = 0;
-        } else if (!strcmp(blockName, D_8010F9AC)) {
-            bank = 2;
-        } else if (!strcmp(blockName, D_80012230)) {
-            bank = 3;
+        EGSHogGetBlockByName(mSoundHog, buf, &vh);
+        if (!strcmp(blockName, mBankNamePL)) {
+            bank = SND_BLOCK_PLAYER;
+        } else if (!strcmp(blockName, mBankNameAM)) {
+            bank = SND_BLOCK_AMBIENT;
+        } else if (!strcmp(blockName, mBankNameRC)) {
+            bank = SND_BLOCK_RC;
+        } else if (!strcmp(blockName, mBankNameMusic)) {
+            bank = SND_BLOCK_MUSIC;
         }
-        D_8011EB08.blocks[bank] = SoundRegisterVAB(vh, vb);
+        mSound.blocks[bank] = SoundRegisterVAB(vh, vb);
         while (!SoundRegisterVABComplete()) {
         }
     }
-    EGSHogGetBlockByName(D_8010F990, D_8001223C, &xh);
+    EGSHogGetBlockByName(mSoundHog, (char *)mXAHeaderName, &xh);
     mXABlock = SoundRegisterXA(xh);
-    EGSMemFree(D_80110188);
-    if (*D_80110188 != 0) {
-        D_80110190 = D_80110188 + *D_80110188;
-        SoundRegisterMIDI(D_80110190);
+    EGSMemFree(mSoundHogData);
+    if (*mSoundHogData != 0) {
+        mMIDIData = mSoundHogData + *mSoundHogData;
+        SoundRegisterMIDI(mMIDIData);
     } else {
-        D_80110190 = NULL;
+        mMIDIData = NULL;
     }
     SetupAllLoaded(3, 30);
     ReverbOn();
-    D_80110194 = 0;
-    D_80110198 = 0;
-    D_8010F998 = 1;
+    mShootingExcite = 0;
+    mChaseExcite = 0;
+    mSoundInitialised = 1;
     gUsingSndBigFire = 0;
     SoundSetupFootsteps();
-    SetMasterVolume(0, D_8010F994[0]);
-    SetMasterVolume(1, D_8010F995);
-    SetMasterVolume(2, (s8)D_8010F996);
-    SetStereoMode(D_8010F997);
+    SetMasterVolume(0, mMasterVolume[0]);
+    SetMasterVolume(1, mMasterVolume[1]);
+    SetMasterVolume(2, mMasterVolume[2]);
+    SetStereoMode(mStereo);
     SysSetMusicExciteLevel(1);
 }
 
@@ -333,12 +321,12 @@ void SysInitMenuSoundBank(void) {
     void *vb;
     void *heap;
 
-    SysLoadData(D_80012248, &vh, 0);
+    SysLoadData((char *)mMenuBankName, &vh, 0);
     heap = EGSMemGetHeap();
-    *(SoundFileName *)D_80012248 = *(SoundFileName *)D_8001225C;
-    SysLoadData(D_80012248, &vb, 0);
+    *(SoundFileName *)mMenuBankName = *(SoundFileName *)mMenuBankVBName;
+    SysLoadData((char *)mMenuBankName, &vb, 0);
     if (vb != NULL && vh != NULL) {
-        D_8011EB08.blocks[5] = SoundRegisterVAB(vh, vb);
+        mSound.blocks[SND_BLOCK_MENU] = SoundRegisterVAB(vh, vb);
         while (!SoundRegisterVABComplete()) {
         }
     }
@@ -348,35 +336,35 @@ void SysInitMenuSoundBank(void) {
 
 void SysSoundSetStereoFlag(s32 flag) {
     SetStereoMode(flag);
-    D_8010F997 = flag;
+    mStereo = flag;
 }
 
 u8 SysSoundGetStereoFlag(void) {
-    return D_8010F997;
+    return mStereo;
 }
 
 void SysSoundSetMasterVolume(s32 which, s32 vol) {
-    D_8010F994[which] = vol;
+    mMasterVolume[which] = vol;
     SetMasterVolume(which, vol);
 }
 
 s8 SysSoundGetMasterVolume(s32 which) {
-    return D_8010F994[which];
+    return mMasterVolume[which];
 }
 
 void SysStopSound(void) {
     s32 i;
 
-    if (D_8010F998) {
+    if (mSoundInitialised) {
         ReverbOff();
-        if (D_80110190) {
-            ReleaseMIDI(D_80110190);
+        if (mMIDIData) {
+            ReleaseMIDI(mMIDIData);
         }
         ReleaseXA(mXABlock);
-        for (i = 0; i < 4; i++) {
-            ReleaseOneSoundBlock(D_8011EB08.blocks[i]);
+        for (i = 0; i < SND_BLOCK_XA; i++) {
+            ReleaseOneSoundBlock(mSound.blocks[i]);
         }
-        D_8010F998 = 0;
+        mSoundInitialised = 0;
     }
 }
 
@@ -389,7 +377,7 @@ void iSndCalcVolPan(s32 type, s32 song, GameObjectRuntime *src, VECTOR32 *pos, s
     s16 pan;
     s16 base;
     s32 angle;
-    SoundFrame *frame;
+    EGSFrame *frame;
 
     if ((src != NULL && src->id != gPlayerOffset) || pos != NULL) {
         if (pos != NULL) {
@@ -397,21 +385,21 @@ void iSndCalcVolPan(s32 type, s32 song, GameObjectRuntime *src, VECTOR32 *pos, s
             at.vy = pos->vy;
             at.vz = pos->vz;
         } else {
-            frame = ((SoundAnim *)src->anim)->frame;
-            at.vx = frame->t[0];
-            at.vy = frame->t[1];
-            at.vz = frame->t[2];
+            frame = src->anim->frame;
+            at.vx = frame->pos.vx;
+            at.vy = frame->pos.vy;
+            at.vz = frame->pos.vz;
             at.vy = -at.vy;
         }
-        eye.vx = ((SoundFrame *)*gCamera->display)->t[0];
-        eye.vy = ((SoundFrame *)*gCamera->display)->t[1];
-        eye.vz = ((SoundFrame *)*gCamera->display)->t[2];
+        eye.vx = ((EGSFrame *)*gCamera->display)->pos.vx;
+        eye.vy = ((EGSFrame *)*gCamera->display)->pos.vy;
+        eye.vz = ((EGSFrame *)*gCamera->display)->pos.vz;
         eye.vy = -eye.vy;
         EGSGeometry_GetFuzzyDistancePoint2Point(&eye, &at, &dist);
-        if (type == 4) {
+        if (type == SND_BLOCK_XA) {
             base = 0x7F;
         } else {
-            base = GetSoundVol(D_8011EB08.blocks[type], song, -1);
+            base = GetSoundVol(mSound.blocks[type], song, -1);
         }
         dist -= 0x280;
         if (dist < 0) {
@@ -427,8 +415,8 @@ void iSndCalcVolPan(s32 type, s32 song, GameObjectRuntime *src, VECTOR32 *pos, s
         if (pan < 0) {
             pan += 360;
         }
-    } else if (type == 4) {
-        vol = (s8)D_8010F996;
+    } else if (type == SND_BLOCK_XA) {
+        vol = mMasterVolume[2];
         pan = 0;
     } else {
         vol = -1;
@@ -443,23 +431,23 @@ s16 SysPlaySong(s32 type, s32 song, s32 arg2, s32 arg3) {
     s16 vol;
     s16 pan;
 
-    if (type == 3) {
-        PlayMusicUnderscoreVolPan(D_8011EB08.blocks[3], song, -2, -2);
+    if (type == SND_BLOCK_MUSIC) {
+        PlayMusicUnderscoreVolPan(mSound.blocks[SND_BLOCK_MUSIC], song, -2, -2);
     } else {
         iSndCalcVolPan(type, song, (GameObjectRuntime *)arg2, (VECTOR32 *)arg3, &vol, &pan);
-        if (type == 5 && song == 3) {
+        if (type == SND_BLOCK_MENU && song == 3) {
             vol = 20;
         }
-        handle = PlaySoundVolPan(D_8011EB08.blocks[type], song, vol, pan);
+        handle = PlaySoundVolPan(mSound.blocks[type], song, vol, pan);
     }
     return handle;
 }
 
 void SysStopSong(s32 type, s32 song) {
-    if (type == 3) {
+    if (type == SND_BLOCK_MUSIC) {
         StopMusicUnderscore();
     } else {
-        StopSound(D_8011EB08.blocks[type], song);
+        StopSound(mSound.blocks[type], song);
     }
     if (song == 7) {
         gUsingSndBigFire = 0;
@@ -469,12 +457,12 @@ void SysStopSong(s32 type, s32 song) {
 void SysStopAllSongs(void) {
     s32 i;
 
-    if (D_8010F998) {
-        for (i = 0; i < 6; i++) {
-            if (i == 3) {
+    if (mSoundInitialised) {
+        for (i = 0; i < SND_BLOCK_COUNT; i++) {
+            if (i == SND_BLOCK_MUSIC) {
                 StopMusicUnderscore();
             } else {
-                StopAllSoundsInBlock(D_8011EB08.blocks[i]);
+                StopAllSoundsInBlock(mSound.blocks[i]);
             }
         }
         gUsingSndBigFire = 0;
@@ -492,8 +480,8 @@ void SysSetSongVolPan(s32 type, s32 song, GameObjectRuntime *src, s32 newVol, s3
     if (pan != -1) {
         pan = newPan;
     }
-    SetSoundPan(D_8011EB08.blocks[type], song, pan, 0, 0);
-    SetSoundVol(D_8011EB08.blocks[type], song, vol, 0, 0);
+    SetSoundPan(mSound.blocks[type], song, pan, 0, 0);
+    SetSoundVol(mSound.blocks[type], song, vol, 0, 0);
 }
 
 void SysPauseSound(u8 pause) {
@@ -514,34 +502,34 @@ void SndSysCheckXADoneCallback(void (*done)(void)) {
 }
 
 void iSndXACB(void) {
-    s32 *state = &D_8011EB30;
+    s32 *state = &mSound.xaState;
     GameObjectRuntime *src;
 
-    if (*state == -1) {
+    if (*state == XA_STATE_PLAYING) {
         if (!PlayingXA()) {
-            if (D_8011EB34 != -1 && D_8011EB36 != -1) {
-                SysPostMessage(D_8011EB34, 4, 0xFFFF, D_8011EB36, 0, 0, 0, 0);
+            if (mSound.xaDoneMsg != -1 && mSound.xaDoneTo != -1) {
+                SysPostMessage(mSound.xaDoneMsg, SYS_MSG_PRIORITY_LOW, SYS_MSG_GLOBAL, mSound.xaDoneTo, 0, 0, 0, 0);
             }
             UnprepareXA();
             UnpauseTerrainStream();
-            D_8011EB34 = -1;
-            D_8011EB36 = -1;
-            D_8011EB38 = -1;
+            mSound.xaDoneMsg = -1;
+            mSound.xaDoneTo = -1;
+            mSound.xaTrack = -1;
         } else {
-            *state = -1;
+            *state = XA_STATE_PLAYING;
             EGSDisplayQueueInterrupt(iSndXACB, 1, 0xE0C00000);
         }
-    } else if (*state == -2) {
+    } else if (*state == XA_STATE_WAITING) {
         src = NULL;
-        if (D_8011EB36 != -1) {
-            src = gameObjectsInfo[D_8011EB36].runtime;
+        if (mSound.xaDoneTo != -1) {
+            src = gameObjectsInfo[mSound.xaDoneTo].runtime;
         }
-        SysPlayXA(D_8011EB38, src, 1);
-    } else if (*state == -3) {
-        *state = -1;
-        D_8011EB34 = -1;
-        D_8011EB36 = -1;
-        D_8011EB38 = -1;
+        SysPlayXA(mSound.xaTrack, src, 1);
+    } else if (*state == XA_STATE_QUEUED) {
+        *state = XA_STATE_PLAYING;
+        mSound.xaDoneMsg = -1;
+        mSound.xaDoneTo = -1;
+        mSound.xaTrack = -1;
     }
 }
 
@@ -549,15 +537,15 @@ void SysPlayXA(s32 track, GameObjectRuntime *src, s32 queue) {
     s16 vol;
     s16 pan;
 
-    iSndCalcVolPan(4, -1, src, NULL, &vol, &pan);
-    D_8011EB38 = track;
+    iSndCalcVolPan(SND_BLOCK_XA, -1, src, NULL, &vol, &pan);
+    mSound.xaTrack = track;
     if (StreamLock() || (PlayingXA() && queue)) {
         if (PlayXADirect(mXABlock, track, vol, pan, 1, 1)) {
-            D_8011EB30 = -1;
+            mSound.xaState = XA_STATE_PLAYING;
         }
     } else if (queue) {
-        D_8011EB30 = -2;
-        D_8011EB36 = src != NULL ? src->id : -1;
+        mSound.xaState = XA_STATE_WAITING;
+        mSound.xaDoneTo = src != NULL ? src->id : -1;
     }
     EGSDisplayQueueInterrupt(iSndXACB, 5, 0xE0C00000);
 }
@@ -566,39 +554,39 @@ void SysStopXA(void) {
     StopXA();
     UnprepareXA();
     UnpauseTerrainStream();
-    D_8011EB34 = -1;
-    D_8011EB36 = -1;
+    mSound.xaDoneMsg = -1;
+    mSound.xaDoneTo = -1;
 }
 
 void SysSoundQueueXA(s32 level, s32 index) {
     if (level == -1) {
-        D_8011EB38 = index;
+        mSound.xaTrack = index;
     } else {
-        D_8011EB38 = xaLevelStartIndex[level] + index - 1;
+        mSound.xaTrack = xaLevelStartIndex[level] + index - 1;
     }
-    D_8011EB30 = -3;
-    D_8011EB34 = -1;
-    D_8011EB36 = -1;
+    mSound.xaState = XA_STATE_QUEUED;
+    mSound.xaDoneMsg = -1;
+    mSound.xaDoneTo = -1;
     EGSDisplayQueueInterrupt(iSndXACB, 100, 0);
 }
 
 s32 SysSoundPlayQueuedXA(s32 msg, s32 id) {
-    if (D_8011EB30 != -3) {
+    if (mSound.xaState != XA_STATE_QUEUED) {
         if (msg != -1) {
-            SysPostMessage(msg, 4, 0xFFFF, id, 0, 0, 0, 0);
+            SysPostMessage(msg, SYS_MSG_PRIORITY_LOW, SYS_MSG_GLOBAL, id, 0, 0, 0, 0);
         }
-        D_8011EB34 = -1;
-        D_8011EB36 = -1;
+        mSound.xaDoneMsg = -1;
+        mSound.xaDoneTo = -1;
         return 0;
     }
-    D_8011EB34 = msg;
-    D_8011EB36 = id;
-    SysPlayXA(D_8011EB38, gameObjectsInfo[id].runtime, 1);
+    mSound.xaDoneMsg = msg;
+    mSound.xaDoneTo = id;
+    SysPlayXA(mSound.xaTrack, gameObjectsInfo[id].runtime, 1);
     return 1;
 }
 
 s32 SysSoundIsXAQueued(void) {
-    return D_8011EB30 == -3;
+    return mSound.xaState == XA_STATE_QUEUED;
 }
 
 void SysSoundPlayRandXA(XARandTable *table) {
@@ -624,11 +612,11 @@ void SoundPlayXACASAnimCB(s32 id, s32 event) {
     GameObjectRuntime *rt;
     s32 chance;
 
-    if (event == 0x55) {
+    if (event == CAS_EVENT_XA) {
         chance = rand() & 0x63;
         rt = gameObjectsInfo[(s16)id].runtime;
         if (chance < 10 && rt->npc != NULL && !((SoundNPC *)rt->npc)->unk51) {
-            SysSoundPlayRandXA((XARandTable *)&D_80106A88);
+            SysSoundPlayRandXA((XARandTable *)&mCasAnimXATable);
         }
     }
 }
@@ -639,7 +627,7 @@ void SysPlayWpnSnd(s32 type, s32 song, s32 src, s32 variant) {
     s32 n;
     s32 m;
 
-    note = GetSoundNote(D_8011EB08.blocks[type], id, -1);
+    note = GetSoundNote(mSound.blocks[type], id, -1);
     /* m = note between rand() and the % 3: the (single-set, birthing-boosted) ext pair gets a
      * LUID below the div's sra, so sched1 puts it right after the a1/a3 arg moves */
     n = rand();
@@ -647,10 +635,10 @@ void SysPlayWpnSnd(s32 type, s32 song, s32 src, s32 variant) {
     {
         s32 d = n % 3 - 1;
 
-        SetSoundNote(D_8011EB08.blocks[type], id, m + d, 0, 0);
+        SetSoundNote(mSound.blocks[type], id, m + d, 0, 0);
     }
     SysPlaySong(type, id, src, 0);
-    SetSoundNote(D_8011EB08.blocks[type], id, -1, 0, 0);
+    SetSoundNote(mSound.blocks[type], id, -1, 0, 0);
 }
 
 void SysSetMusicExciteLevel(u8 level) {
@@ -699,13 +687,13 @@ void SoundProcessThreat(GameObjectRuntime *player) {
     s32 total;
     s32 i;
     s32 v;
-    SoundFrame *frame;
+    EGSFrame *frame;
     GameObjectRuntime *rt;
 
-    frame = ((SoundAnim *)player->anim)->frame;
-    me.vx = frame->t[0];
-    me.vy = frame->t[1];
-    me.vz = frame->t[2];
+    frame = player->anim->frame;
+    me.vx = frame->pos.vx;
+    me.vy = frame->pos.vy;
+    me.vz = frame->pos.vz;
     me.vy = -me.vy;
     getNPCIndex = 0;
     for (id = -1, m = 0; m < 6; m++) {
@@ -718,13 +706,13 @@ void SoundProcessThreat(GameObjectRuntime *player) {
     while (id >= 0) {
         rt = gameObjectsInfo[id].runtime;
         {
-            SoundFrame *f = ((SoundAnim *)rt->anim)->frame;
-            them.vx = f->t[0];
-            them.vy = f->t[1];
-            them.vz = f->t[2];
+            EGSFrame *f = rt->anim->frame;
+            them.vx = f->pos.vx;
+            them.vy = f->pos.vy;
+            them.vz = f->pos.vz;
         }
         them.vy = -them.vy;
-        threat = ((SoundTarget *)rt->target)->threat;
+        threat = rt->target->threat;
         if (maxThreat < threat) {
             maxThreat = threat;
         }
@@ -745,33 +733,33 @@ void SoundProcessThreat(GameObjectRuntime *player) {
     }
     threat = 0;
     if (maxThreat == 0) {
-        threat = D_80106AD1;
+        threat = mExciteLevelModTable[EXCITE_NO_THREAT];
     } else if (maxThreat == 1) {
-        threat = D_80106AD2;
+        threat = mExciteLevelModTable[EXCITE_THREAT_1];
     } else if (maxThreat >= 0x547 && maxThreat < 0xAB8) {
-        threat = D_80106AD3;
+        threat = mExciteLevelModTable[EXCITE_LOW_THREAT];
     } else if (maxThreat >= 0xAB8 && maxThreat < 0x1000) {
-        threat = D_80106AD4;
+        threat = mExciteLevelModTable[EXCITE_HIGH_THREAT];
     } else if (maxThreat == 0x1000) {
-        threat = D_80106AD5;
+        threat = mExciteLevelModTable[EXCITE_FULL_THREAT];
     }
     total = 0;
     for (i = 0; i < count; i++) {
-        v = ((0xC80 - dists[i]) >> 5) / D_80106AD0;
+        v = ((0xC80 - dists[i]) >> 5) / mExciteLevelModTable[EXCITE_DIST_DIVISOR];
         if (v < 0) {
             v = 0;
         }
-        total += mExciteLevelModTable[i] * v / D_80106AD0;
+        total += mExciteLevelModTable[i] * v / mExciteLevelModTable[EXCITE_DIST_DIVISOR];
     }
     level = threat + total;
-    if (D_80110194) {
-        level += D_80106AD6;
+    if (mShootingExcite) {
+        level += mExciteLevelModTable[EXCITE_SHOOTING];
     }
-    if (D_80110198 == 1) {
+    if (mChaseExcite == 1) {
         level = 100;
         SetMIDIRegister(5, 1);
-        D_80110198 = 2;
-    } else if (D_80110198 == 2) {
+        mChaseExcite = 2;
+    } else if (mChaseExcite == 2) {
         level = 100;
     }
     if (level > 100) {
@@ -783,55 +771,53 @@ void SoundProcessThreat(GameObjectRuntime *player) {
 }
 
 void iSndExciteShootCB(void) {
-    D_80110194 = 0;
+    mShootingExcite = 0;
 }
 
 void SysSoundSetShootingExciteLevel(void) {
-    D_80110194 = 1;
+    mShootingExcite = 1;
     EGSDisplayQueueInterrupt(iSndExciteShootCB, 10, 0);
 }
 
 void SysSoundSetChaseExciteLevel(u8 level) {
-    D_80110198 = level;
+    mChaseExcite = level;
     if (level == 0) {
         SetMIDIRegister(5, 0);
     }
 }
 
-/* Periodic song timer: alternately plays and stops D_8011019C/D_801101A0. */
-static void func_8006B6A0(void) {
+/* Periodic song timer: alternately plays and stops the song for random times. */
+static void SysSoundPeriodicSongCB(void) {
     s32 delay;
     s32 r;
 
-    if (D_801101A4) {
+    if (mPeriodicSongPlaying) {
         r = rand() % 360;
     } else {
         r = rand() % 40;
     }
-    if (D_801101A4) {
+    if (mPeriodicSongPlaying) {
         delay = r + 180;
     } else {
         delay = r + 60;
     }
-    if (D_801101A4 == 1) {
-        SysStopSong(D_8011019C, D_801101A0);
+    if (mPeriodicSongPlaying == 1) {
+        SysStopSong(mPeriodicSongType, mPeriodicSong);
     } else {
-        SysPlaySong(D_8011019C, D_801101A0, 0, 0);
+        SysPlaySong(mPeriodicSongType, mPeriodicSong, 0, 0);
         if (rand() % 10 >= 6) {
             delay = rand() % 20 + 5;
-            D_801101A4 = 1;
+            mPeriodicSongPlaying = 1;
         }
     }
-    SysExeTickQueueTimer(func_8006B6A0, delay, 0);
-    D_801101A4 ^= 1;
+    SysExeTickQueueTimer(SysSoundPeriodicSongCB, delay, 0);
+    mPeriodicSongPlaying ^= 1;
 }
 
 void SysSoundPlayPeriodicSong(s32 song, s32 arg1) {
-    D_8011019C = song;
-    D_801101A0 = arg1;
-    D_801101A4 = 0;
-    SysExeTickQueueTimer(func_8006B6A0, 60, 0);
+    mPeriodicSongType = song;
+    mPeriodicSong = arg1;
+    mPeriodicSongPlaying = 0;
+    SysExeTickQueueTimer(SysSoundPeriodicSongCB, 60, 0);
 }
 
-/* $gp commons: let maspsx use $gp for them (kept after the last function, in .text) */
-SDATA_LOCAL(mXABlock)

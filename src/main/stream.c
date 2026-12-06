@@ -2,35 +2,23 @@
 #include "game.h"
 #include "system.h"
 #include "terrain.h"
+#include "egsfile.h"
+#include "main.h"
 
-/* This TU's data, defined in original order (docs/data_migration.md). .sdata: */
+#define STREAM_NOT_INITIALISED ((EGSListNode *)0xCACACACA) /* gCurrentStreamReq before InitStreamRequests */
+
+/* .sdata */
 int cdInt = 0;
-EGSListNode *gCurrentStreamReq = (EGSListNode *)0xCACACACA;
+EGSListNode *gCurrentStreamReq = STREAM_NOT_INITIALISED;
 u8 gTerrainStreamPause = 0;
-static s32 D_8010FA14 = -1; /* sector of the last read started */
-static s32 D_8010FA18 = 0;  /* stalled tick counter */
-static s32 D_8010FA1C = 2;  /* system state at the last check */
+static s32 mLastReadSector = -1; /* sector of the last read started */
+static s32 mPauseWaitTicks = 0;  /* calls made while streaming is paused */
+static s32 mLastSystemState = SYS_STATE_HALTED;
 /* -G8 also puts the short string literals in .sdata, in order of first use:
- * "WAIT %d", "CDERR", "CD DATA", "V", "T", "", "". */
+ * "WAIT %d", "CDERR", "CD DATA", "V", "T"; two unreferenced "" (below) follow. */
 
 /* .data */
-s32 cdError[5] = { 0 }; /* status text shown while streaming */
-
-
-
-/* CD position / file descriptor (libcd) */
-typedef struct CdlLOC {
-    u8 minute;
-    u8 second;
-    u8 sector;
-    u8 track;
-} CdlLOC;
-
-typedef struct CdlFILE {
-    /* 0x00 */ CdlLOC pos;
-    /* 0x04 */ u32 size;
-    /* 0x08 */ char name[16];
-} CdlFILE; /* size 0x18 */
+char cdError[20] = { 0 }; /* status text shown while streaming */
 
 typedef struct StreamReq {
     /* 0x00 */ void *addr;       /* destination buffer */
@@ -46,16 +34,9 @@ typedef struct StreamReq {
 } StreamReq; /* size 0x24 */
 
 #define STREAM_REQ_MAX 30
-#define CDL_PAUSE 9
-#define CDL_SETLOC 2
-#define CDL_DISK_ERROR 5
+#define STREAM_TAG_OVERLAY 0xFF /* top byte of an overlay stream's tag; the low byte is its name's first char */
 
-/*
- * Uninitialised globals are commons: psylink appends them after every object's
- * .sbss/.bss (in hash order), so they are not part of this TU's sections.  Small
- * ones (<= 8 bytes) must still be tentatively defined here for aspsx to address
- * them through $gp.
- */
+/* commons (psylink lays them out after all objects) */
 EGSListNode *gStreamReqListRun;   /* requests issued while running the game */
 EGSListNode *gStreamReqListPause; /* requests issued from other system states */
 void *gHogHeader;
@@ -64,9 +45,6 @@ StreamReq gStreamReqs[STREAM_REQ_MAX];
 
 /* commons defined (and $gp-addressed) elsewhere */
 extern u8 cdResult[];
-
-
-
 
 int CdControlF(u8 com, u8 *param);
 int CdControl(u8 com, u8 *param, u8 *result);
@@ -88,11 +66,11 @@ void DataStreamCallback(StreamReq *req);
 void DataStream(void *addr, s32 sector, s32 numSectors, s32 arg, void (*done)(s32));
 void FlushStreamReqList(EGSListNode **list);
 
-/* the active request list depends on whether the game is running (state 0) */
-#define STREAM_LIST() (gSystemState == 0 ? &gStreamReqListRun : &gStreamReqListPause)
-#define STREAM_LIST_HEAD() (gSystemState != 0 ? gStreamReqListPause : gStreamReqListRun)
+/* the active request list depends on whether the game is running */
+#define STREAM_LIST() (gSystemState == SYS_STATE_GAME ? &gStreamReqListRun : &gStreamReqListPause)
+#define STREAM_LIST_HEAD() (gSystemState != SYS_STATE_GAME ? gStreamReqListPause : gStreamReqListRun)
 
-static const s32 D_80012380[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
+static const s32 mStreamUnitScale[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 void InitStreamRequests(void) {
     s32 i;
@@ -114,7 +92,7 @@ StreamReq *StreamRequest(void *addr, s32 sector, s32 numSectors, u8 sync,
     StreamReq *req;
     s32 i;
 
-    node = gSystemState == 0 ? gStreamReqListRun : gStreamReqListPause;
+    node = gSystemState == SYS_STATE_GAME ? gStreamReqListRun : gStreamReqListPause;
     last = NULL;
     for (; node != NULL; node = node->next) {
         StreamReq *other = node->data;
@@ -152,14 +130,14 @@ void DataStreamCallback(StreamReq *req) {
     if (req->doneCallback != NULL) {
         req->doneCallback(req->arg);
     }
-    if ((u32)req->arg >> 24 == 0xFF) {
+    if ((u32)req->arg >> 24 == STREAM_TAG_OVERLAY) {
         tcOverlay[0] = req->arg;
     }
 }
 
 void DataStream(void *addr, s32 sector, s32 numSectors, s32 arg, void (*done)(s32)) {
 #line 132
-    ASSERT(gCurrentStreamReq != (EGSListNode *)0xCACACACA);
+    ASSERT(gCurrentStreamReq != STREAM_NOT_INITIALISED);
     StreamRequest(addr, sector, numSectors, 0, DataStreamCallback, arg)->doneCallback = done;
 }
 
@@ -171,7 +149,7 @@ s32 StreamOverlay(char *path, void *dst, s32 size, u32 tag, void (*done)(s32)) {
         return 0;
     }
     fileSize = file.size;
-    fileSize = ((fileSize + 0x7FF) >> 11) << 11;
+    fileSize = ((fileSize + CD_SECTOR_SIZE - 1) >> 11) << 11;
     if ((u32)size < fileSize) {
         return 0;
     }
@@ -201,11 +179,11 @@ s32 OpenHogForStreaming(char *path, void *header) {
     CdlFILE file;
 
     if (EGSFileSearchCD(&file, path) == 0) {
-        return 5;
+        return EGS_ERR_NOT_FOUND;
     }
     gHogHeader = header;
     gHogPos = CdPosToInt(&file.pos);
-    return 0;
+    return EGS_OK;
 }
 
 s32 StreamHogBlock(s32 id, void *dst, u32 size, s32 tag, void (*done)(s32)) {
@@ -213,13 +191,13 @@ s32 StreamHogBlock(s32 id, void *dst, u32 size, s32 tag, void (*done)(s32)) {
     u32 blockSize;
 
     if (EGSHogGetBlockInfoFromHeader(gHogHeader, id, &offset, &blockSize) == 0) {
-        return 5;
+        return EGS_ERR_NOT_FOUND;
     }
     if (size < blockSize) {
-        return 0x1F;
+        return EGS_ERR_TOO_SMALL;
     }
     DataStream(dst, gHogPos + (offset >> 11), blockSize >> 11, tag, done);
-    return 0;
+    return EGS_OK;
 }
 
 void FlushStreamReqList(EGSListNode **list) {
@@ -235,7 +213,7 @@ void FlushStreamReqList(EGSListNode **list) {
 }
 
 void FlushAllStreamRequests(void) {
-    CdControlF(CDL_PAUSE, 0);
+    CdControlF(CdlPause, 0);
     FlushStreamReqList(STREAM_LIST());
     gCurrentStreamReq = NULL;
     gTerrainStreamPause = 0;
@@ -251,16 +229,16 @@ void CheckStreamRequests(u8 noStart) {
 
     state = gSystemState;
     more = 1;
-    if (state != D_8010FA1C) {
-        CdControlF(CDL_PAUSE, 0);
-        if (state == 0) {
+    if (state != mLastSystemState) {
+        CdControlF(CdlPause, 0);
+        if (state == SYS_STATE_GAME) {
             FlushStreamReqList(&gStreamReqListPause);
         }
         /* IRQ-shared state: only these accesses are volatile in the original (a volatile
          * declaration would also force reloads elsewhere in this function, which it does not do) */
         *(EGSListNode * volatile *)&gCurrentStreamReq = NULL;
         *(volatile u8 *)&gTerrainStreamPause = 0;
-        D_8010FA1C = *(volatile int *)&gSystemState;
+        mLastSystemState = *(volatile int *)&gSystemState;
     }
     if (gTerrainStreamPause) {
         if (STREAM_LIST_HEAD() == NULL) {
@@ -269,22 +247,22 @@ void CheckStreamRequests(u8 noStart) {
         if (gPlayerRadioFlag) {
             return;
         }
-        sprintf((char *)cdError, "WAIT %d", (D_8010FA18 >> 3) + 1);
-        if (++D_8010FA18 == 61) {
+        sprintf(cdError, "WAIT %d", (mPauseWaitTicks >> 3) + 1);
+        if (++mPauseWaitTicks == 61) {
             SysStopXA();
-            D_8010FA18 = 0;
+            mPauseWaitTicks = 0;
         }
         return;
     }
-    D_8010FA18 = 0;
+    mPauseWaitTicks = 0;
     while (more) {
         if (gCurrentStreamReq != NULL) {
             readResult = CdReadSync(1, cdResult);
             req = gCurrentStreamReq->data;
             if (readResult == 0) {
-                *(char *)cdError = 0;
-                CdControlF(CDL_PAUSE, 0);
-                if (req->sector == D_8010FA14) {
+                cdError[0] = 0;
+                CdControlF(CdlPause, 0);
+                if (req->sector == mLastReadSector) {
                     if (req->callback != NULL) {
                         req->callback(req);
                     }
@@ -310,12 +288,12 @@ void CheckStreamRequests(u8 noStart) {
             }
         }
         syncResult = CdSync(1, cdResult);
-        *(char *)cdError = 0;
+        cdError[0] = 0;
         if (syncResult == 0) {
             return;
         }
-        if (syncResult == CDL_DISK_ERROR) {
-            __builtin_strcpy((char *)cdError, "CDERR");
+        if (syncResult == CdlDiskError) {
+            __builtin_strcpy(cdError, "CDERR");
             CdReset(0);
         }
         if (gCurrentStreamReq != NULL && ((StreamReq *)gCurrentStreamReq->data)->sync == 0) {
@@ -328,21 +306,21 @@ void CheckStreamRequests(u8 noStart) {
             return;
         }
         if (gCurrentStreamReq == NULL) {
-            gCurrentStreamReq = gSystemState == 0 ? gStreamReqListRun : gStreamReqListPause;
+            gCurrentStreamReq = gSystemState == SYS_STATE_GAME ? gStreamReqListRun : gStreamReqListPause;
 #line 474
             ASSERT(gCurrentStreamReq != NULL);
         }
         req = gCurrentStreamReq->data;
         if (req->callback == DataStreamCallback) {
-            __builtin_strcpy((char *)cdError, "CD DATA");
+            __builtin_strcpy(cdError, "CD DATA");
         } else {
-            sprintf((char *)cdError, "CD %s%ld", req->callback == VramSwap ? "V" : "T",
+            sprintf(cdError, "CD %s%ld", req->callback == VramSwap ? "V" : "T",
                     req->arg & 0xFFF);
         }
         CdIntToPos(req->sector, &loc);
-        CdControl(CDL_SETLOC, (u8 *)&loc, 0);
-        CdRead(req->numSectors, req->addr, 0x80);
-        D_8010FA14 = req->sector;
+        CdControl(CdlSetloc, (u8 *)&loc, 0);
+        CdRead(req->numSectors, req->addr, CdlModeSpeed);
+        mLastReadSector = req->sector;
         if (!req->sync) {
             more = 0;
         }
@@ -353,7 +331,7 @@ void PauseTerrainStream(void) {
     EGSListNode *cur;
 
     cur = gCurrentStreamReq;
-    if (cur == (EGSListNode *)0xCACACACA) {
+    if (cur == STREAM_NOT_INITIALISED) {
         return;
     }
     if (cur != NULL) {
@@ -367,7 +345,7 @@ void PauseTerrainStream(void) {
 
 void UnpauseTerrainStream(void) {
     gTerrainStreamPause = 0;
-    *(char *)cdError = 0;
+    cdError[0] = 0;
 }
 
 void FlushStreamRequests(s32 tag) {
@@ -375,7 +353,7 @@ void FlushStreamRequests(s32 tag) {
     EGSListNode *next;
     StreamReq *req;
 
-    node = gSystemState == 0 ? gStreamReqListRun : gStreamReqListPause;
+    node = gSystemState == SYS_STATE_GAME ? gStreamReqListRun : gStreamReqListPause;
     if (gCurrentStreamReq != NULL) {
         StreamReq *cur = gCurrentStreamReq->data;
         if (cur->arg == tag && cur->callback != AckVram) {
@@ -395,13 +373,6 @@ void FlushStreamRequests(s32 tag) {
     }
 }
 
-/* $gp commons: let maspsx use $gp for them (kept after the last function, in .text) */
-SDATA_LOCAL(gHogHeader)
-SDATA_LOCAL(gHogPos)
-SDATA_LOCAL(gStreamReqListPause)
-SDATA_LOCAL(gStreamReqListRun)
-
-/* Two unreferenced 1-byte .sdata items follow "T" (orig 0x8010FA40/44) before
- * text.c's data; that they are stream.c's (and statics) is a guess. */
-static char D_8010FA40[] = "";
-static char D_8010FA44[] = "";
+/* unreferenced; follow "T" in .sdata (that they are stream.c's is a guess) */
+static char mUnusedEmptyString1[] = "";
+static char mUnusedEmptyString2[] = "";

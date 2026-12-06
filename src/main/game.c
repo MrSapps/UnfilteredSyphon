@@ -11,41 +11,43 @@
 #include "text.h"
 #include "weapon.h"
 #include "game.h"
+#include "main.h"
+#include "egsdev.h"
 
-/* game.c's data, defined in original order (docs/data_migration.md). */
-static void func_80016690(void);
-static void func_80016764(void);
-static void func_80016840(void);
+static void GameSysTerrainActivate(SysMsg *msg);
+static void GameSysLevelStart(SysMsg *msg);
+static void GameSysMsg3(SysMsg *msg);
 
-/* .data: this game's level-message table */
-static SysMsgDesc D_800FCB34[46] = {
-    { 0, NULL, NULL }, { 1, (SysMsgHandler)func_80016764, NULL }, { 2, NULL, NULL },
-    { 3, (SysMsgHandler)func_80016840, NULL }, { 4, (SysMsgHandler)GameSysJoystick, NULL },
+/* .data: the message table installed as gSysInfo.levelMsgTable (level overlays post to it) */
+static SysMsgDesc mGameMsgTable[46] = {
+    { 0, NULL, NULL }, { SYS_MSG_INIT, GameSysLevelStart, NULL }, { 2, NULL, NULL },
+    { 3, GameSysMsg3, NULL }, { SYS_MSG_FRAME, (SysMsgHandler)GameSysJoystick, NULL },
     { 5, NULL, NULL }, { 6, NULL, NULL }, { 7, NULL, NULL }, { 8, NULL, NULL }, { 9, NULL, NULL },
     { 10, NULL, NULL }, { 11, NULL, NULL }, { 12, NULL, NULL }, { 13, NULL, NULL },
-    { 14, (SysMsgHandler)InterfaceUpdate, NULL },
-    { 15, (SysMsgHandler)InterfaceCountdownUpdate, NULL },
-    { 16, (SysMsgHandler)ParticleUpdate, NULL }, { 17, (SysMsgHandler)func_80016690, NULL },
+    { SYS_MSG_INTERFACE_UPDATE, (SysMsgHandler)InterfaceUpdate, NULL },
+    { SYS_MSG_COUNTDOWN_UPDATE, (SysMsgHandler)InterfaceCountdownUpdate, NULL },
+    { SYS_MSG_PARTICLE_UPDATE, (SysMsgHandler)ParticleUpdate, NULL },
+    { SYS_MSG_TERRAIN_ACTIVATE, GameSysTerrainActivate, NULL },
     { 18, NULL, NULL }, { 19, NULL, NULL }, { 20, NULL, NULL }, { 21, NULL, NULL },
     { 22, NULL, NULL }, { 23, NULL, NULL }, { 24, NULL, NULL }, { 25, NULL, NULL },
     { 26, NULL, NULL }, { 27, NULL, NULL }, { 28, NULL, NULL }, { 29, NULL, NULL },
-    { 30, NULL, NULL }, { 31, (SysMsgHandler)TextUpdate, NULL }, { 32, NULL, NULL },
-    { 33, (SysMsgHandler)GameSysEOL, NULL }, { 34, NULL, NULL }, { 35, NULL, NULL },
+    { 30, NULL, NULL }, { SYS_MSG_TEXT_UPDATE, (SysMsgHandler)TextUpdate, NULL }, { 32, NULL, NULL },
+    { SYS_MSG_END_OF_LEVEL, (SysMsgHandler)GameSysEOL, NULL }, { 34, NULL, NULL }, { 35, NULL, NULL },
     { 36, NULL, NULL }, { 37, NULL, NULL }, { 38, NULL, NULL }, { 39, NULL, NULL },
     { 40, NULL, NULL }, { 41, NULL, NULL }, { 42, NULL, NULL }, { 43, NULL, NULL },
     { 44, NULL, NULL }, { 45, NULL, NULL },
 };
 
 /* .sdata */
-static s16 D_8010F644 = 0; /* unreferenced */
+static s16 mUnused8010F644 = 0; /* unreferenced */
 s16 gMoveRequestCount = 0;
 s32 gCheatEnabled = 1;
-static s32 D_8010F64C = -1; /* gGobjPool allocation cursor */
-static s32 D_8010F650 = 0;  /* unreferenced */
+static s32 mGobjPoolCursor = -1; /* last slot GameGetGobj handed out */
+static s32 mUnused8010F650 = 0;  /* unreferenced */
 
 /* .bss */
-static Gobj D_80111EB8[GOBJ_POOL_SIZE]; /* gobj pool */
-static Gobj *D_80112CC8[GOBJ_MOVE_REQUEST_MAX];
+static Gobj mGobjPool[GOBJ_POOL_SIZE]; /* gobj pool */
+static Gobj *mMoveRequests[GOBJ_MOVE_REQUEST_MAX];
 
 
 extern s32 gExeTick;
@@ -56,7 +58,7 @@ void SysChangeLevel(u32 level);
 void InterfaceSetMode(s32 mode);
 void EGSDisplayFromLetterbox(void (*done)(void));
 void EGSDisplayToLetterbox(void (*done)(void));
-static void func_80016C58(void);
+static void GameSysLetterboxDone(void);
 u8 SaveIsPlayerVirginal(void);
 void SaveRestoreContinue(void);
 void SavePlayerRestore(void);
@@ -84,7 +86,7 @@ s32 GameSysIsTime(s32 since, u32 ticks) {
 }
 
 void GameSysTableHook(void) {
-    gSysInfo.levelMsgTable = D_800FCB34;
+    gSysInfo.levelMsgTable = mGameMsgTable;
 }
 
 /* Octagonal approximation of the XZ distance between two points. */
@@ -121,27 +123,27 @@ s32 GameSysFuzzyMathXZDistance(VECTOR32 *a, VECTOR32 *b) {
 }
 
 /* Re-activate terrain for the current level (on the scratchpad stack), then notify the level. */
-static void func_80016690(void) {
+static void GameSysTerrainActivate(SysMsg *msg) {
     SCRATCH_CALL_DS(TerrainUpdateActivation, "addu $4, $0, $0");
-    SysPostMessage(0x11, 0, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
+    SysPostMessage(SYS_MSG_TERRAIN_ACTIVATE, SYS_MSG_PRIORITY_HIGH, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
 }
 
 void GameSysEOL(void) {
-    EGSDeviceControllerVibrate(2, 0, 0);
-    if (gSysInfo.level < 18) {
+    EGSDeviceControllerVibrate(VIBRATE_STOP, 0, 0);
+    if (gSysInfo.level < LEVEL_SILO) {
         gSysInfo.level++;
         SysChangeLevel(gSysInfo.level);
         TextInitialize(0);
         SysSaveScreen();
         return;
     }
-    SysHalt(5);
+    SysHalt(SYS_HALT_TITLE);
 }
 
-static const s32 D_800100D4[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
+static const s32 mGameUnitScale[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 /* Level loaded: set up the player either fresh, from the continue point, or carried over. */
-static void func_80016764(void) {
+static void GameSysLevelStart(SysMsg *msg) {
     GameSysJoystickInit();
     WeaponInit();
     if (SaveIsPlayerVirginal()) {
@@ -153,11 +155,11 @@ static void func_80016764(void) {
         SaveObjectivesNTimersClear();
         switch (gSysInfo.level) {
         /* levels that start a new mission: no carried-over loadout */
-        case 0:
-        case 5:
-        case 7:
-        case 11:
-        case 14:
+        case LEVEL_SUBWAY:
+        case LEVEL_MUSEUM:
+        case LEVEL_BASEEXT:
+        case LEVEL_CHURCH:
+        case LEVEL_WHOUSE:
             PlayerReinit();
             break;
         default:
@@ -165,10 +167,10 @@ static void func_80016764(void) {
             break;
         }
     }
-    SysPostMessage(0x11, 0, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
+    SysPostMessage(SYS_MSG_TERRAIN_ACTIVATE, SYS_MSG_PRIORITY_HIGH, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
 }
 
-static void func_80016840(void) {
+static void GameSysMsg3(SysMsg *msg) {
 }
 
 s32 GameSysGetYRotationFromZ(VECTOR32 *dir, s32 *rotY) {
@@ -182,13 +184,13 @@ void GameSysRestartLevel(void) {
 void GameSysRequestMove(Gobj *gobj) {
 #line 402
     ASSERT(gMoveRequestCount < GOBJ_MOVE_REQUEST_MAX);
-    D_80112CC8[gMoveRequestCount++] = gobj;
+    mMoveRequests[gMoveRequestCount++] = gobj;
 }
 
 /* follows "s/game.c" in .rdata, so it comes after the first assert */
-static const VECTOR32 D_800100F0 = { 0, 0, 0, 0 }; /* zero vector */
+static const VECTOR32 mZeroVector = { 0, 0, 0, 0 }; /* zero vector */
 
-static void func_800168FC(Gobj *gobj) {
+static void GameSysApplyPendingMove(Gobj *gobj) {
     VECTOR32 pos;
     MoveInfo *move;
     VECTOR32 *pending;
@@ -212,7 +214,7 @@ void GameSysProcessMoveRequests(void) {
     s16 i;
 
     for (i = 0; i < gMoveRequestCount; i++) {
-        func_800168FC(D_80112CC8[i]);
+        GameSysApplyPendingMove(mMoveRequests[i]);
     }
 }
 
@@ -220,9 +222,9 @@ void GameSysClearMoveRequests(void) {
     VECTOR32 zero;
     s16 i;
 
-    zero = D_800100F0;
+    zero = mZeroVector;
     for (i = 0; i < gMoveRequestCount; i++) {
-        D_80112CC8[i]->move->pendingMove = zero;
+        mMoveRequests[i]->move->pendingMove = zero;
     }
     gMoveRequestCount = 0;
 }
@@ -231,18 +233,18 @@ Gobj *GameGetGobj(s16 id) {
     s32 start;
     Gobj *gobj;
 
-    start = D_8010F64C;
-    if (++D_8010F64C >= GOBJ_POOL_SIZE) {
-        D_8010F64C = 0;
+    start = mGobjPoolCursor;
+    if (++mGobjPoolCursor >= GOBJ_POOL_SIZE) {
+        mGobjPoolCursor = 0;
     }
-    while (D_8010F64C != start) {
-        gobj = &D_80111EB8[D_8010F64C];
+    while (mGobjPoolCursor != start) {
+        gobj = &mGobjPool[mGobjPoolCursor];
         if (gobj->id == -1) {
             gobj->id = id;
             return gobj;
         }
-        if (++D_8010F64C >= GOBJ_POOL_SIZE) {
-            D_8010F64C = 0;
+        if (++mGobjPoolCursor >= GOBJ_POOL_SIZE) {
+            mGobjPoolCursor = 0;
         }
     }
 #line 502
@@ -263,24 +265,24 @@ s32 GameFreeGobj(s16 id) {
     return 1;
 }
 
-static void func_80016C58(void) {
+static void GameSysLetterboxDone(void) {
 }
 
 void GameSysSetLetterBoxMode(u32 mode) {
     switch (mode) {
-    case 0:
+    case LETTERBOX_OFF:
         InterfaceSetMode(1);
-        EGSDisplayFromLetterbox(func_80016C58);
+        EGSDisplayFromLetterbox(GameSysLetterboxDone);
         break;
-    case 1:
+    case LETTERBOX_ON:
         InterfaceSetMode(0);
-        EGSDisplayToLetterbox(func_80016C58);
+        EGSDisplayToLetterbox(GameSysLetterboxDone);
         break;
-    case 2:
+    case LETTERBOX_ON_NOW:
         InterfaceSetMode(0);
         EGSDisplayToLetterbox(NULL);
         break;
-    case 3:
+    case LETTERBOX_OFF_NOW:
         EGSDisplayFromLetterbox(NULL);
         if (gInterfaceCurrentMode == 0) {
             InterfaceSetMode(1);

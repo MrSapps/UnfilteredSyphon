@@ -11,9 +11,10 @@
 #include "shadow.h"
 #include "stream.h"
 #include "text.h"
+#include "main.h"
+#include "egsdev.h"
 
 
-/* system.c's data, defined in original order (docs/data_migration.md). */
 void PLAYERObjDispatch(SysMsg *msg), NPCObjDispatch(SysMsg *msg), COMPUTERObjDispatch(SysMsg *msg);
 void DOORObjDispatch(SysMsg *msg), CAMERAObjDispatch(SysMsg *msg), ELEVATORObjDispatch(SysMsg *msg);
 void SPECIALObjDispatch(SysMsg *msg), FIREObjDispatch(SysMsg *msg), GENObjDispatch(SysMsg *msg);
@@ -22,7 +23,9 @@ void SWITCHObjDispatch(SysMsg *msg), GLASSObjDispatch(SysMsg *msg), TGTObjDispat
 void ANIMATEDObjDispatch(SysMsg *msg), NPCGenDispatch(SysMsg *msg), BOMBObjDispatch(SysMsg *msg);
 void EFFECTS2ObjDispatch(SysMsg *msg), EFFECTSObjDispatch(SysMsg *msg);
 void ROTATINGObjDispatch(SysMsg *msg), PICKUPObjDispatch(SysMsg *msg);
-void func_80015DDC(void);
+static void SysMsgEnterOverlay(SysMsg *msg);
+void ENTEROverlay(SysMsg *msg); /* init.ovl */
+void TitleSaveScreen(void);     /* title.ovl */
 
 /* .data */
 SysMsgHandler gDispatchFunctions[125] = {
@@ -56,13 +59,17 @@ SysMsgHandler gDispatchFunctions[125] = {
 };
 int mSystemStateStack[10] = { 0 };
 char tcOverlay[16] = { 0 };
-static SysMsgDesc gSysMsgTable[2] = { { 0, NULL, NULL }, { 1, (SysMsgHandler)func_80015DDC, NULL } };
-static u8 D_800FCB28[SYS_MOVIE_VRAM_PAGES] = { /* texture pages the movie decoder overwrites */
+static SysMsgDesc gSysMsgTable[2] = { { 0, NULL, NULL }, { 1, SysMsgEnterOverlay, NULL } };
+static u8 mMovieVramPages[SYS_MOVIE_VRAM_PAGES] = { /* texture pages the movie decoder overwrites */
     0x00, 0x01, 0x02, 0x06, 0x07, 0x08, 0x10, 0x11, 0x12, 0x16, 0x17, 0x18,
 };
 
+#define TEXT_WINDOW_NONE 0xFF
+#define TEXT_CHAR_SIZE 0x2C /* sizeof(TextChar), text.c */
+#define DEBUG_TEXT_CHARS 20
+
 /* .sdata */
-static char D_8010F608[] = "";
+static char mBlankString[] = "";
 int mSystemStateDepth = 1;
 int gSystemState = 0;
 u8 gSysHaltState = 1;
@@ -70,25 +77,23 @@ void (*gSysMovieDoneCallback)(void) = NULL;
 s32 gSysFrameCounter = 0;
 u8 gUsePCFiles = 0;
 u8 gSystemStopDebugDisplay = 0; /* debug overlay (top-right status window) */
-static u8 D_8010F622 = 0xFF;          /* its text window */
-static s32 D_8010F624 = 1;      /* last shown "no damage" state */
-static char D_8010F628[] = "FR "; /* used by the asm SysExecute */
-static char D_8010F62C[] = "INV";
-static char D_8010F630[] = "XX";
-/* then the literals "%s.OVL" and "MENU" */
+static u8 mDebugWindow = TEXT_WINDOW_NONE;
+static s32 mDebugInvulnerableShown = 1;
+static char mDebugFrameText[] = "FR ";
+static char mDebugInvulnerableText[] = "INV";
+static char mDebugPlaceholderText[] = "XX";
+/* then SysStall's literals "%s.OVL" and "MENU" */
 
 /* .sbss */
-static u16 D_8010FF68[2]; /* text ids */
-static u16 D_8010FF6C;
-/* Only [0] is used, but the next item is at +8 and the section ends at 0x8010FF78:
- * an 8-byte object (aspsx 8-aligns 8-byte .lcomm). */
-static u16 D_8010FF70[4];
+static u16 mDebugFlagStrings[2]; /* "FR ", "INV" */
+static u16 mDebugSectorString;   /* sector name or CD error */
+static u16 mDebugLoadString[4];  /* display load; only [0] is used, but the object is 8 bytes */
 
 /* .bss */
 static ExeTickTimer mExeTickTimers[SYS_EXE_TICK_TIMER_MAX];
 static SysMsgQueue mSysMsgQueue;
 static SysMsgQueue mSysMsgQueueNext;
-static u8 D_80111B48[0x370]; /* text sprite buffer */
+static u8 mDebugTextChars[DEBUG_TEXT_CHARS][TEXT_CHAR_SIZE];
 
 /* commons this TU reaches through $gp */
 EGSListNode *exeTickTimerList;
@@ -111,19 +116,19 @@ void CameraUpdateAfterDisplay(void);
 void CameraUpdateBeforeDisplay(void);
 void MovementUpdateAfterDisplay(void);
 void MovementUpdateBeforeDisplay(void);
-void func_800164D0(void);
-static void func_800153BC(SysMsgQueue *src, SysMsgQueue *dst);
+void SysExeTickUpdate(void);
+static void SysSortMsgQueue(SysMsgQueue *src, SysMsgQueue *dst);
 
 /* Functions missing from siphon.map were static in system.c. */
 static void SysEnterState(u32 state, int push);
 
-static const s32 D_80010028[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
+static const s32 mSysUnitScale[4] = { 1, 1, 1, 0 }; /* starts every game TU's .rdata */
 
 void SysChangeLevel(u32 level) {
 #line 329
     ASSERT(level < SYS_LEVEL_COUNT);
     gContinueLevel[0] = 0;
-    SysHalt(4);
+    SysHalt(SYS_HALT_CHANGE_LEVEL);
     gSysInfo.level = level;
 }
 
@@ -137,7 +142,7 @@ void SysInit(u8 mode) {
     EGSMemInit(0x801FF000);
     EGSDebugInit(0);
 
-    if (mode == 3) {
+    if (mode == SYS_HALT_RESTART) {
         for (i = 0; i < gLevelGameObjCount; i++) {
             rt = gameObjectsInfo[i].runtime;
             model = NULL;
@@ -152,7 +157,7 @@ void SysInit(u8 mode) {
         }
     }
 
-    if (mode == 1) {
+    if (mode == SYS_HALT_BOOT) {
 #line 471
         ASSERT(EGSDeviceGraphicsInit(384, 240, 0) == 0);
         EGSDeviceCounterInitSystemClock();
@@ -187,13 +192,13 @@ void SysInit(u8 mode) {
 
     GameSysTableHook();
     gLevelReady = 0;
-    SysPostMessage(1, SYS_MSG_IMMEDIATE, SYS_MSG_GLOBAL, SYS_MSG_GLOBAL, mode, 0, 0, 0);
-    if (mode != 1) {
+    SysPostMessage(SYS_MSG_INIT, SYS_MSG_IMMEDIATE, SYS_MSG_GLOBAL, SYS_MSG_GLOBAL, mode, 0, 0, 0);
+    if (mode != SYS_HALT_BOOT) {
         TerrainUpdateActivation(1);
     } else {
-        SysStatePush(4);
+        SysStatePush(SYS_STATE_TITLE);
     }
-    D_8010F622 = 0xFF;
+    mDebugWindow = TEXT_WINDOW_NONE;
 }
 
 void CopyMsgToSysQueue(SysMsg *msg) {
@@ -231,7 +236,7 @@ void SysExecute(void) {
     SPAD_LEAVE();
     CameraUpdateAfterDisplay();
     SPAD_ENTER();
-    SysPostMessage(4, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
+    SysPostMessage(SYS_MSG_FRAME, SYS_MSG_IMMEDIATE, SYS_MSG_LEVEL, SYS_MSG_LEVEL, 0, 0, 0, 0);
     SPAD_LEAVE();
     MovementUpdateAfterDisplay();
     SPAD_ENTER();
@@ -240,10 +245,10 @@ void SysExecute(void) {
     GameSysClearMoveRequests();
     FriendlyRevertPlayerAndCameraFaceListsAfterUse();
     CASProcess();
-    func_800164D0();
+    SysExeTickUpdate();
 
     queue = &mSysMsgQueueNext;
-    func_800153BC(&mSysMsgQueue, queue);
+    SysSortMsgQueue(&mSysMsgQueue, queue);
     n = queue->count;
     for (i = 0; i < n; i++) {
         table = gDispatchFunctions;
@@ -273,33 +278,33 @@ void SysExecute(void) {
     if (!gSystemStopDebugDisplay) {
         if (!(gSystemTick & 3)) {
             noDamage = NPCDebugGetNoDamageFlag();
-            if (D_8010F622 == 0xFF) {
-                noDmgText[0] = D_8010F628;
-                noDmgText[1] = D_8010F62C;
-                D_8010F624 = 1;
-                D_8010F622 = TextAddWindow(70, -85, 92, 75);
-                TextSetWindowJustification(D_8010F622, 1);
-                TextSpriteInitialize(D_80111B48, 20);
-                xx = D_8010F630;
-                D_8010FF6C = TextAddString(D_8010F622, xx, -1, D_80111B48);
-                TextAddStringMulti(D_8010F622, 2, noDmgText, -1, D_80111B48 + 0x2C0, D_8010FF68);
-                TextSetStringIntensity(D_8010FF6C, 0xA0, 0x60, 0xA0);
-                TextSetStringIntensity(D_8010FF68[1], 0x30, 0x60, 0xA0);
-                D_8010FF70[0] = TextAddString(D_8010F622, xx, -1, D_80111B48 + 0x39C);
-                D_8010FF68[0] = TextReplaceString(D_8010FF68[0], D_8010F608);
-                TextSetStringIntensity(D_8010FF70[0], 0xA0, 0x50, 0x30);
+            if (mDebugWindow == TEXT_WINDOW_NONE) {
+                noDmgText[0] = mDebugFrameText;
+                noDmgText[1] = mDebugInvulnerableText;
+                mDebugInvulnerableShown = 1;
+                mDebugWindow = TextAddWindow(70, -85, 92, 75);
+                TextSetWindowJustification(mDebugWindow, 1);
+                TextSpriteInitialize(mDebugTextChars, DEBUG_TEXT_CHARS);
+                xx = mDebugPlaceholderText;
+                mDebugSectorString = TextAddString(mDebugWindow, xx, -1, mDebugTextChars);
+                TextAddStringMulti(mDebugWindow, 2, noDmgText, -1, mDebugTextChars[16], mDebugFlagStrings);
+                TextSetStringIntensity(mDebugSectorString, 0xA0, 0x60, 0xA0);
+                TextSetStringIntensity(mDebugFlagStrings[1], 0x30, 0x60, 0xA0);
+                mDebugLoadString[0] = TextAddString(mDebugWindow, xx, -1, mDebugTextChars[21]); /* past the end */
+                mDebugFlagStrings[0] = TextReplaceString(mDebugFlagStrings[0], mBlankString);
+                TextSetStringIntensity(mDebugLoadString[0], 0xA0, 0x50, 0x30);
             }
-            D_8010FF6C = TextReplaceString(D_8010FF6C, cdError[0] ? cdError : gSectorMap[gGabeSector * 4]);
+            mDebugSectorString = TextReplaceString(mDebugSectorString, cdError[0] ? cdError : gSectorMap[gGabeSector * 4]);
             EGSDisplayGetLoad(&loadA, &loadB, &loadC, &loadText);
-            D_8010FF70[0] = TextReplaceString(D_8010FF70[0], loadText);
-            if (noDamage != D_8010F624) {
-                D_8010FF68[1] = TextReplaceString(D_8010FF68[1], noDamage ? D_8010F62C : D_8010F608);
-                D_8010F624 = noDamage;
+            mDebugLoadString[0] = TextReplaceString(mDebugLoadString[0], loadText);
+            if (noDamage != mDebugInvulnerableShown) {
+                mDebugFlagStrings[1] = TextReplaceString(mDebugFlagStrings[1], noDamage ? mDebugInvulnerableText : mBlankString);
+                mDebugInvulnerableShown = noDamage;
             }
         }
-    } else if (D_8010F622 != 0xFF) {
-        TextRemoveWindow(D_8010F622);
-        D_8010F622 = 0xFF;
+    } else if (mDebugWindow != TEXT_WINDOW_NONE) {
+        TextRemoveWindow(mDebugWindow);
+        mDebugWindow = TEXT_WINDOW_NONE;
     }
 
     MovementUpdateBeforeDisplay();
@@ -383,7 +388,7 @@ void SysPostMessage(u8 id, u8 priority, s32 from, s32 to, s32 d0, s32 d1, s32 d2
 }
 
 /* Move queued messages from src to dst, highest priority (0) first. */
-void func_800153BC(SysMsgQueue *src, SysMsgQueue *dst) {
+void SysSortMsgQueue(SysMsgQueue *src, SysMsgQueue *dst) {
     int count;
     int priority;
     int n;
@@ -399,7 +404,7 @@ void func_800153BC(SysMsgQueue *src, SysMsgQueue *dst) {
         for (i = 0; i < n; i++) {
             if (src->msgs[i].priority == priority) {
                 id = src->msgs[i].id;
-                if (id != 0 && (gInEOLState == 0 || (id != 10 && id != 17))) {
+                if (id != 0 && (gInEOLState == 0 || (id != SYS_MSG_OBJ_UPDATE && id != SYS_MSG_TERRAIN_ACTIVATE))) {
                     EGSMiscMemcpy(&dst->msgs[count++], &src->msgs[i], sizeof(SysMsg) / 4);
                     src->msgs[i].id = 0;
                 }
@@ -466,8 +471,6 @@ s32 SysLoadData(char *name, void **buf, s32 size) {
     return len;
 }
 
-INCLUDE_RODATA("asm/main/nonmatchings/system", D_80010078);
-
 /* Returns the loaded size. */
 s32 SysLoadOverlay(char *name, u8 *addr, u8 viaBuffer) {
     char path[56];
@@ -478,7 +481,7 @@ s32 SysLoadOverlay(char *name, u8 *addr, u8 viaBuffer) {
     u32 max;
 
     DrawSync(0);
-    sprintf(path, D_80010078, name);
+    sprintf(path, "\\BIN\\%s;1", name);
 #line 1135
     ASSERT(EGSFileOpen(path, &file) == 0);
     EGSFileGetBufferSize(file, &len);
@@ -515,7 +518,7 @@ void SysStreamTextureCacheOverlay(char *name, void (*done)(s32)) {
     char path[56];
 
     DrawSync(0);
-    sprintf(path, D_80010078, name);
+    sprintf(path, "\\BIN\\%s;1", name);
     if (strcmp(name, tcOverlay) == 0) {
         done(0);
         return;
@@ -526,7 +529,7 @@ void SysStreamTextureCacheOverlay(char *name, void (*done)(s32)) {
     tcOverlay[0] = 0;
 }
 
-void func_8001593C(void) {
+void SysMenuStallDone(void) {
     InterfaceForceOff();
     EGSDisplayFadeOff();
     SysStatePop();
@@ -543,11 +546,11 @@ void StallFadeCallback(void) {
 void SysStall(char *overlay, s32 fadeSpeed, void (*callback)(void)) {
     char name[24];
 
-    SysStatePush(9);
+    SysStatePush(SYS_STATE_STALL);
     gStallLoaded = 0;
     gStallFaded = 0;
     gStallCallback = callback;
-    GameSysSetLetterBoxMode(3);
+    GameSysSetLetterBoxMode(LETTERBOX_OFF_NOW);
     EGSDisplayFade(1, fadeSpeed, StallFadeCallback);
     SysStopXA();
     sprintf(name, "%s.OVL", overlay);
@@ -567,11 +570,11 @@ static void SysEnterState(u32 state, int push) {
         SysPauseSound(0);
         UnpauseTerrainStream();
         break;
-    case 1:
-    case 2:
-    case 5:
-    case 6:
-    case 8:
+    case SYS_STATE_LOADING:
+    case SYS_STATE_HALTED:
+    case SYS_STATE_EOL:
+    case SYS_STATE_SKIP_SORT:
+    case SYS_STATE_LOADED:
     case SYS_STATE_STALL:
         break;
     case SYS_STATE_MOVIE:
@@ -594,7 +597,7 @@ static void SysEnterState(u32 state, int push) {
         break;
     case SYS_STATE_MENU:
         if (push) {
-            SysStall("MENU", 14, func_8001593C);
+            SysStall("MENU", 14, SysMenuStallDone);
         }
         break;
     case SYS_STATE_COUNT:
@@ -628,44 +631,46 @@ void SysSetState(int state) {
 }
 
 void SysSaveScreen(void) {
-    GameSysSetLetterBoxMode(3);
+    GameSysSetLetterBoxMode(LETTERBOX_OFF_NOW);
     PauseTerrainStream();
-    SysStatePush(4);
-    func_801445A4();
+    SysStatePush(SYS_STATE_TITLE);
+    TitleSaveScreen();
 }
 
 int SysIsPaused(void) {
-    return gSystemState != 0 && gSystemState != 5 && gSystemState != 6 && gSystemState != 9;
+    return gSystemState != SYS_STATE_GAME && gSystemState != SYS_STATE_EOL && gSystemState != SYS_STATE_SKIP_SORT &&
+           gSystemState != SYS_STATE_STALL;
 }
 
 void SysHalt(u8 mode) {
-    EGSDeviceControllerVibrate(2, 0, 0);
-    if (mode == 3) {
+    EGSDeviceControllerVibrate(VIBRATE_STOP, 0, 0);
+    if (mode == SYS_HALT_RESTART) {
         SysStopAllSongs();
     } else {
         SysStopSound();
     }
-    SysStatePush(2);
+    SysStatePush(SYS_STATE_HALTED);
     gSysHaltState = mode;
 }
 
 void SysUnhalt(void) {
     UnpauseTerrainStream();
     SysStatePop();
-    gSysHaltState = 0;
+    gSysHaltState = SYS_HALT_NONE;
 }
 
 u8 SysGetMovieStatus(void) {
     return gMovieInfo.playing;
 }
 
-void func_80015DDC(void) {
-    func_801470B0();
+/* SYS_MSG_INIT: run the init overlay (it reads the halt mode from msg->data[0]). */
+static void SysMsgEnterOverlay(SysMsg *msg) {
+    ENTEROverlay(msg);
 }
 
-void func_80015DFC(void) {
+void SysMovieFadeInDone(void) {
     if (gPlayerRadioFlag == 0) {
-        GameSysSetLetterBoxMode(0);
+        GameSysSetLetterBoxMode(LETTERBOX_OFF);
     }
 }
 
@@ -692,7 +697,7 @@ void SysStopMovie(void) {
         if (gSystemState != SYS_STATE_TITLE && gMovieInfo.doneMsgId != SYS_MSG_END_OF_LEVEL) {
             /* the decoder used these pages; stream their textures back in */
             for (i = 0; i < SYS_MOVIE_VRAM_PAGES; i++) {
-                page = D_800FCB28[i];
+                page = mMovieVramPages[i];
                 if (gTexturePageMap[page]) {
                     StreamVramPage(page, 0);
                 }
@@ -701,8 +706,8 @@ void SysStopMovie(void) {
         }
     }
     if (gSystemState != SYS_STATE_TITLE) {
-        GameSysSetLetterBoxMode(2);
-        EGSDisplayFade(-1, 7, func_80015DFC);
+        GameSysSetLetterBoxMode(LETTERBOX_ON_NOW);
+        EGSDisplayFade(-1, 7, SysMovieFadeInDone);
     }
 
     gMovieInfo.playing = 0;
@@ -723,8 +728,8 @@ void SysStopMovie(void) {
 
 void SysPlayMovieCB(void) {
     EGSDisplayMovieMalloc(D_80145BF0, gMovieInfo.bufferSize + 0x11000);
-    if (gSystemState != 4) {
-        SysStatePush(3);
+    if (gSystemState != SYS_STATE_TITLE) {
+        SysStatePush(SYS_STATE_MOVIE);
         SysSetMusicExciteLevel(1);
     }
     gMovieInfo.playing = 1;
@@ -760,7 +765,7 @@ void SysPlayMovie(MovieInfo *info) {
 
     /* absolute paths are used as-is, bare names live in \\MOVIES\\ */
     sprintf(path, "%s%s.STR;1",
-            (info->name[0] != '\\' && info->name[0] != '/') ? "\\MOVIES\\" : D_8010F608, info->name);
+            (info->name[0] != '\\' && info->name[0] != '/') ? "\\MOVIES\\" : mBlankString, info->name);
     gMovieInfo = *info;
 
     if (gUsePCFiles) {
@@ -851,7 +856,7 @@ s32 SysExeTickGetTimerTicks(void (*callback)(s32)) {
     return 0;
 }
 
-void func_800164D0(void) {
+void SysExeTickUpdate(void) {
     EGSListNode *node;
     EGSListNode *next;
     ExeTickTimer *timer;

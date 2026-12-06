@@ -119,7 +119,7 @@ static IfaceRect mCompassLetterRects[8][2] = { /* compass letter quads per headi
 static s32 mModeStep[8] = { -1, -1, -1, -1, -1, -1, -1, -1 }; /* per-mode animation step, [mode] for modes 1-7 */
 
 /* .sdata; the literals only asm functions use are named arrays */
-static char mEmptyString[4] = "";
+static char mIfaceEmptyString[4] = "";
 static u8 mHudColorR = 0x28;            /* interface colour */
 static u8 mHudColorG = 0x30;
 static u8 mHudColorB = 0x50;
@@ -680,7 +680,7 @@ void InterfaceSetup(void) {
     mWeaponShown = 0;
     TextSpriteInitialize(mRoundsTextSprites, 6);
     mRoundsString = TextAddPersistentString(mRoundsTemplate, mRoundsTextSprites, 400, 400);
-    mRoundsString = TextReplaceString(mRoundsString, mEmptyString);
+    mRoundsString = TextReplaceString(mRoundsString, mIfaceEmptyString);
     TextSetStringIntensity(mRoundsString, 0xD0, 0xD0, 0xD0);
     mCountdownString = 0xFFFF;
     TextSpriteInitialize(mCountdownTextSprites, 8);
