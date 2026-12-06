@@ -1178,7 +1178,6 @@ void MenuBriefingSelect(void) {
     MenuBriefingPage(mCursor + 1);
 }
 
-s32 LevelDoEOL(u8 force);
 void MenuCheatsSelect(void) {
     Gobj *player;
     s32 v;

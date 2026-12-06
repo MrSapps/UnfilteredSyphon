@@ -793,7 +793,6 @@ void iDoorStopMoveSound(Gobj *obj) {
     }
 }
 
-s32 LevelDoEOL(u8 force);
 
 /* Elevator: walk the linked objects for the next floor's object (type 0xE ends the level). */
 s32 iElevatorCheckLevelExit(Gobj *obj) {

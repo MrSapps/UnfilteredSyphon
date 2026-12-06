@@ -268,7 +268,6 @@ static void Park2DamagedCallback(s16 id, s16 by) {
     }
 }
 
-s32 LevelDoEOL(s32 arg0);
 
 static void Park2DestroyedCallback(s16 id, s16 by) {
     int type;

@@ -1318,7 +1318,6 @@ void iChopperLevelInit(void) {
     gDefaultLevelDmgFX = 3;
 }
 
-void LevelDoEOL(s32 arg0);
 
 /* Message handler for the chopper object. */
 void CHOPPERObjDispatch(SysMsg *msg) {

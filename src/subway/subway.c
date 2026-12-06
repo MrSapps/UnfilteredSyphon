@@ -1182,7 +1182,6 @@ static void Subway3ChaseUpdate(void) {
     }
 }
 
-s32 LevelDoEOL(u8 force);
 
 static void Subway3DestroyedCallback(s16 id, s16 by) {
     if (!gMissionFailed && gLevelSpecificNpcID == id) {

@@ -186,7 +186,6 @@ static void FallingStartChain(Gobj *rt) {
     GameCameraShakeStart(0, tick - gExeTick + fallingTriggered, 1, &shakeAxisStrong, 0, 0);
 }
 
-s32 LevelDoEOL(u8 force);
 
 static s32 CaveComputerCallback(void) {
     switch (++computersUsed) {

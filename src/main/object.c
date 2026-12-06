@@ -1438,7 +1438,6 @@ void ROTATINGObjDispatch(SysMsg *msg) {
     }
 }
 
-u8 LevelDoEOL(u8 force);
 
 /* Special trigger objects (quips, ambient sounds, end of level, pointers...). Message 18: triggered. */
 void SPECIALObjDispatch(SysMsg *msg) {
@@ -1494,7 +1493,7 @@ void SPECIALObjDispatch(SysMsg *msg) {
             }
             break;
         case 0xE:
-            if (!(info->flags24 & GOBJ_INFO_USED) && LevelDoEOL(0)) {
+            if (!(info->flags24 & GOBJ_INFO_USED) && (u8)LevelDoEOL(0)) {
                 info->flags24 |= GOBJ_INFO_USED;
             }
             break;
