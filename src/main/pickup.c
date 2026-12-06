@@ -1205,7 +1205,6 @@ void COMPUTERObjDispatch(SysMsg *msg) {
     }
 }
 
-u8 PathHandleEx(Gobj *gobj, s32 scale, s32 orient, u8 pingPong, s16 first, s16 last, u8 *reachedEnd);
 
 /* Per-tick door movement: sliding/path doors, lifts, and the swinging panel (type 0x3E). */
 void iDoorUpdate(Gobj *door, s32 type) {
@@ -1552,9 +1551,9 @@ void iElevatorUpdate(Gobj *door, s32 type) {
 
     if (door->flags0 & GOBJ_FLAG0_MOVING) {
         if (type != 0x40) {
-            ok = PathHandleEx(door, (s32)&gObjPathScaleVector, 1, 1, -1, -1, &done);
+            ok = PathHandleEx(door, &gObjPathScaleVector, 1, 1, -1, -1, &done);
         } else {
-            ok = PathHandleEx(door, (s32)&gObjPathScaleVector, 1, 1, 0,
+            ok = PathHandleEx(door, &gObjPathScaleVector, 1, 1, 0,
                               (door->flags0 & GOBJ_FLAG0_DEAD) ? (door->flags1 & 0x7F) - 1 : 1, &done);
         }
 #line 2510

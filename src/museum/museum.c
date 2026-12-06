@@ -841,12 +841,11 @@ void TGTMUSEUMObjDispatch(SysMsg *msg) {
     }
 }
 
-void PathHandleEx(Gobj *m, VECTOR *scale, s32 a, s32 b, s32 c, s32 d, s32 *out);
 
 /* Message handler of the breakable windows. */
 void TGTMUSEUM2ObjDispatch(SysMsg *msg) {
     Gobj *m;
-    s32 out;
+    u8 out;
 
     m = gameObjectsInfo[msg->to].runtime;
     switch (msg->id) {

@@ -132,8 +132,7 @@ u8 PathObjectIsAtClosestPoint(Gobj *gobj, Gobj *target, s16 indexA, s16 indexB, 
     return (distA < distB) == (targetDistA < targetDistB);
 }
 
-u8 PathHandleEx(Gobj *gobj, s32 unused, s32 orient, u8 pingPong, s16 first, s16 last, u8 *reachedEnd);
-u8 PathHandleEx(Gobj *gobj, s32 unused, s32 orient, u8 pingPong, s16 first, s16 last, u8 *reachedEnd) {
+u8 PathHandleEx(Gobj *gobj, VECTOR *scale, s32 orient, u8 pingPong, s16 first, s16 last, u8 *reachedEnd) {
     VECTOR cur;
     VECTOR target;
     VECTOR dir;
@@ -230,8 +229,8 @@ u8 PathHandleEx(Gobj *gobj, s32 unused, s32 orient, u8 pingPong, s16 first, s16 
 }
 
 /* Register allocation only: the original gives done/reachedEnd $s2/$s3 and
- * arg1/orient $s4/$s5. */
-u8 PathHandleOneWay(Gobj *gobj, s32 arg1, s32 orient, u8 *done, u8 *reachedEnd) {
+ * scale/orient $s4/$s5. */
+u8 PathHandleOneWay(Gobj *gobj, VECTOR *scale, s32 orient, u8 *done, u8 *reachedEnd) {
     MoveInfo *move;
     u8 ret;
 
@@ -239,7 +238,7 @@ u8 PathHandleOneWay(Gobj *gobj, s32 arg1, s32 orient, u8 *done, u8 *reachedEnd) 
         if (move->pathPoint == PathGetNumPoints(gobj) - 1 && move->pathReverse == 1) {
             ret = 1;
         } else {
-            ret = PathHandleEx(gobj, arg1, orient, 1, -1, -1, reachedEnd);
+            ret = PathHandleEx(gobj, scale, orient, 1, -1, -1, reachedEnd);
             *done = *reachedEnd;
             goto end;
         }

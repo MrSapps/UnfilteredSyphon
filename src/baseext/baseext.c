@@ -788,7 +788,6 @@ void iBaseext2Init(s32 mode) {
     gDefaultLevelDmgFX = 11;
 }
 
-void PathHandleEx(void *rt, void *scale, s32 b, s32 c, s32 d, s32 e, u8 *done);
 void BunkerMissileAction(GameObjectRuntime *rt) {
     u8 done;
     s32 ref;

@@ -1137,7 +1137,6 @@ void GLASSObjDispatch(SysMsg *msg) {
     }
 }
 
-u8 PathHandleEx(Gobj *gobj, s32 scale, s32 orient, u8 pingPong, s16 first, s16 last, u8 *reachedEnd);
 
 /* Laser tripwire: moves along its path and hurts the player on contact (message 26). */
 void LASERObjDispatch(SysMsg *msg) {
@@ -1147,7 +1146,7 @@ void LASERObjDispatch(SysMsg *msg) {
     switch (msg->id) {
     case MSG_UPDATE:
         if (gobj->move != NULL && (gobj->flags0 & GOBJ_FLAG0_ACTIVE)) {
-            if (PathHandleEx(gobj, (s32)&gObjPathScaleVector, 1, 1, -1, -1, &done) != 1) {
+            if (PathHandleEx(gobj, &gObjPathScaleVector, 1, 1, -1, -1, &done) != 1) {
                 EGSDebugAssert(1, 0, mObjectFileName, 0x8BD);
             }
             SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
