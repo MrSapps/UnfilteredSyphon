@@ -56,9 +56,107 @@ s32 gHMDSortCount = 0;
 static u8 mInfraredReset = 1; /* reset the infrared images */
 static char mIRErrorString[7] = "IR ERR"; /* SortHMDs (asm) still refers to it by name */
 
+/* .rdata: __FILE__ of the asserts, named because SortHMDs (asm) also passes it */
+static const char mEGSHMDSourceFile[] = "s/egshmd.c";
+
 /* commons */
 s32 gInfraredColor;
 
+
+/* The original keeps a dead ret=0 in s2 but returns a literal 0 on both paths: s2 needs a use that survives
+ * flow/global-alloc but emits no code. Tried (r5A..r9W): REG_EQUIV single-set ret, dead counters, in-loop
+ * `ret = ret`, ret placed after the loop's first branch (not hoisted -> real addu), combine-folded uses
+ * (`ret & count`, `ret != 0`: ret is set twice so combine's nonzero_bits is unknown). */
+s32 EGSDisplayCalculateHMDTerrainLighting(EGSListNode *node, EGSAnim *anim, SVECTOR *out) {
+    EGSPointSource acc;
+    VECTOR p;
+    EGSMasterAnim *model;
+    EGSFrame *frame;
+    s32 count;
+    s32 ret;
+
+    frame = anim->frame;
+    acc.pos[0] = frame->matrix.t[0];
+    acc.pos[1] = frame->matrix.t[1];
+    acc.pos[2] = frame->matrix.t[2];
+    acc.count = acc.sum[0] = acc.sum[1] = acc.sum[2] = 0;
+    EGSFrameGetPosition(anim->frame, NULL, &p);
+    ret = 0;
+    for (; node != NULL; node = node->next) {
+        ret = 0;
+        model = ((EGSAnim *)node->data)->master;
+        if ((model->flags & EGS_MASTER_NO_BOX) && p.vx > model->box.min.vx && p.vx < model->box.max.vx && p.vz > model->box.min.vz &&
+            p.vz < model->box.max.vz) {
+            EGSDisplayPointColor(model->model.sector, &acc);
+        }
+    }
+    count = acc.count;
+    if (count != 0) {
+        out->vx = acc.sum[0] / count * 16;
+        out->vy = acc.sum[1] / count * 16;
+        out->vz = acc.sum[2] / count * 16;
+        /* FAKE: an empty asm use of ret stands in for whatever kept ret (s2) live in the original;
+         * the in-loop `ret = 0` is hoisted and turned into a no-op `s2 = s2` deleted in final. */
+        __asm__("" : : "r"(ret));
+        return 0;
+    }
+    out->vx = out->vy = out->vz = 450;
+    return 0;
+}
+
+EGSAnim *EGSDisplayGetHMDSector(EGSAnim *anim) {
+    VECTOR pos;
+
+    pos.vx = anim->frame->matrix.t[0];
+    pos.vy = anim->frame->matrix.t[1];
+    pos.vz = anim->frame->matrix.t[2];
+    pos.vy = -pos.vy;
+    return EGSDisplayGetPointSector(&pos.vx);
+}
+
+s32 EGSDisplayHMDInActiveSector(EGSAnim *anim) {
+    EGSAnim *sector = EGSDisplayGetHMDSector(anim);
+
+    if (sector != NULL && sector->node[0] != NULL) {
+        return 1;
+    }
+    return 0;
+}
+
+s16 EGSDisplayGetAnimSector(EGSAnim *anim) {
+    EGSAnim *sector = EGSDisplayGetHMDSector(anim);
+
+    if (sector != NULL && sector->node[0] != NULL) {
+        return sector->master->model.sector->id;
+    }
+    return -1;
+}
+
+void EGSDisplayHAInterpolate(EGSAnim *anim, HAnimation *ha, s32 steps) {
+    EGSAnim *a = anim;
+    s32 count = a->master->model.hmd->numBlocks;
+    s32 i;
+    SVECTOR tmp;
+
+    for (i = 0; i < count; i++) {
+        ha->saved[i] = a->rot[i];
+    }
+    for (i = 0; i < steps; i++) {
+        EGSDisplayHAnimate(anim, ha, 0);
+    }
+    for (i = 0; i < count; i++) {
+        tmp = a->rot[i];
+        a->rot[i] = ha->saved[i];
+        ha->saved[i] = tmp;
+    }
+    ha->frame = 1;
+    ha->cur = ha->data;
+    ha->flags.all |= steps + 0x20000000;
+}
+
+void EGSDisplayHADoneCallback(void (*callback)()) {
+    gHADoneCallback = callback;
+}
 
 s32 Fooble(s32 a, s32 b);
 
@@ -80,9 +178,12 @@ void EGSDisplayInfraredOn(EGSCamera *camera, s32 mode)
     int i;
 
     area = EGSDisplayPacketAreaMalloc(40000);
-#line 261
-    ASSERT(area != NULL);
-    ASSERT(mode < 2);
+    if (area == NULL) {
+        EGSDebugAssert(1, 0, mEGSHMDSourceFile, 261);
+    }
+    if (mode >= 2) {
+        EGSDebugAssert(1, 0, mEGSHMDSourceFile, 262);
+    }
     camera->flags |= EGS_CAMERA_INFRARED;
     gInfraredColor = gInfraredModes[mode];
     for (i = 0; i < EGS_IMAGE_MAX; i++) {
@@ -188,8 +289,6 @@ typedef struct Str7 {
 } Str7;
 
 extern EGSAnim *gHMDSortArray[];
-extern GsOT gOtbl[];
-extern u8 *GsOUT_PACKET_P;
 extern VECTOR gPCGouraudLight;
 
 void EGSDisplaySetupGTE(EGSFrame *frame);
@@ -223,7 +322,7 @@ s32 EGSDisplayOnScreen(s32 dist, s32 arg1);
  * gain: splitting isSniffer/z/dist per loop, a distinct i/t/d in the later loops, gabe/count/index
  * assigned after the decls, (u16)/&= forms for fogNear. Forcing fogRange into $fp: 434 -> 365
  * before the split, but 274 -> 307 after it, so the fp/s6 choice is not the main remaining cost. */
-void SortHMDs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer)
+void SortHMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer)
 {
     EGSAnim *sorted[SORT_MAX];
     s16 depths[SORT_MAX];
@@ -441,8 +540,9 @@ void SortHMDs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer)
                 image->depths[image->levels++] = z >> 2;
                 if (model != snifferModel) {
                     hmd = gInfraredModel;
-#line 640
-                    ASSERT(hmd != NULL);
+                    if (hmd == NULL) {
+                        EGSDebugAssert(1, 0, mEGSHMDSourceFile, 640);
+                    }
                 }
             } else {
                 flags = (flags & ~0x10) | 0x8000;

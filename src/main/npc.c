@@ -1633,7 +1633,7 @@ void NPCSetChaseStopFlag(s32 id, s32 stop) {
     NPCSetAwarenessLevel(obj, NPC_AWARE_ALERT, 1, 0);
 }
 
-s32 NPCDoNoDamage(void) {
+s32 NPCDoNoDamage(s16 id) {
     return 0;
 }
 

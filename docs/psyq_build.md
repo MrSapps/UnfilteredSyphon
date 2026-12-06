@@ -2,7 +2,7 @@
 
 The game is built only with the original **Psy-Q 4.3** toolchain, under wine: every C TU
 with ccpsx (cpppsx + cc1psx `2.7.2.SN32.3.7`) and **aspsx 2.56** (the assembler the game
-was built with; egsdisp.c alone uses 4.3's 2.77, see below), the link with **psylink
+was built with, see below), the link with **psylink
 2.73** and the real 4.3 libraries (libcd from the 4.3.1 patch), the PS-X EXE with
 **cpe2exe**. The exe and all 15 overlays come out identical to `orig/`.
 
@@ -32,8 +32,9 @@ word-aligns every `.lcomm`, so plain C statics declared in address order reprodu
 original `.bss`/`.sbss` layout (2.77 aligns by size). 2.56 has no `%hi`/`%lo`;
 `psyq_cc.py --aspsx 2.56` folds `lui`/`%lo` pairs back into macro instructions or
 `(sym+0x8000)>>16` style expressions. 2.56 gp-converts any symbol defined earlier in the
-file (or `.extern`'d), and has no directive to turn that off: egsdisp.c stays on 2.77
-because its INCLUDE_ASM'd SortGs reaches the TU's small data with `lui`/`lw`.
+file (or `.extern`'d), and has no directive to turn that off, so which small data a
+function reaches with `lui`/`lw` tells which TU it was in (SortGs reaches egsdisp.c's
+data that way: it is egssortgs.c).
 
 **What it still depends on.**
 

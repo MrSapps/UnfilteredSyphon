@@ -63,11 +63,6 @@ void iMovementUpdate1(void);
 void iMovementUpdate1_2(void);
 void iMovementUpdate3(void);
 void iMovementUpdate4(void);
-/* Required: physics.c's VECTOR gPhysicsGravityAcceleration read as three scalars (D_800FE5E8/EC
- * are its .vy/.vz). The original does lui+lw per component inside iMovementUpdate3's loop;
- * with the VECTOR (physics.h) loop.c hoists its address into $s2 and the TU grows 4 bytes. */
-extern s32 D_800FE5E8;
-extern s32 D_800FE5EC;
 
 /* Movement has (nearly) stopped. Same test as museum.c's PathIsStopped. */
 static inline u8 MovementIsStopped(MoveInfo *move) {
@@ -819,9 +814,11 @@ void iMovementUpdate3(void) {
         }
         if (move->physics == 0) {
             if (move->gravity) {
-                (gobj)->move->translation.next.accel.vx += gPhysicsGravityAcceleration.vx;
-                (gobj)->move->translation.next.accel.vy += D_800FE5E8;
-                (gobj)->move->translation.next.accel.vz += D_800FE5EC;
+                /* a user variable set under a condition: loop.c leaves it in the loop */
+                VECTOR *g = &gPhysicsGravityAcceleration;
+                (gobj)->move->translation.next.accel.vx += g->vx;
+                (gobj)->move->translation.next.accel.vy += g->vy;
+                (gobj)->move->translation.next.accel.vz += g->vz;
             }
         } else {
             PhysicsGobjUpdate(gobj);

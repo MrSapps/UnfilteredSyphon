@@ -12,15 +12,6 @@
  * Keep the line count: ASSERT bakes __LINE__ into .text.
  */
 
-/* Model header fields used for the bounding box (the GMD header, egsdisp.c's GMDHeader). */
-typedef struct EGSModelHeader {
-    /* 0x00 */ u32 version; /* 0x7B */
-    /* 0x04 */ u16 nPrims;
-    /* 0x06 */ u16 vertOffset;
-    /* 0x08 */ u16 normalOffset;
-    /* 0x0A */ s16 min[3];
-    /* 0x10 */ s16 max[3];
-} EGSModelHeader;
 
 static s16 mMaxMasterAnims = 200; /* max number of master anims */
 s16 masterAnimCount = -1;
@@ -32,7 +23,7 @@ VECTOR hmdMax = { 48, 100, 128, 0 };
 void EGSDisplayGetSectorBox(void *model, EGSMasterAnim *master);
 void EGSDisplaySetupGTE(EGSFrame *frame);
 s32 EGSFastCalculateZ(s32 x, s32 y, s32 z);
-s32 EGSAnimInitBox(EGSMasterAnim *master, EGSModelHeader *model);
+s32 EGSAnimInitBox(EGSMasterAnim *master, GMDHeader *model);
 
 EGSMasterAnim *FindMasterAnim(void *model, EGSAnim *anim, u32 flags) {
     s32 idx;
@@ -127,7 +118,7 @@ s32 EGSAnimGetFrame(EGSAnim *anim, EGSFrame **frame) {
     return 0;
 }
 
-s32 EGSAnimInitBox(EGSMasterAnim *master, EGSModelHeader *model) {
+s32 EGSAnimInitBox(EGSMasterAnim *master, GMDHeader *model) {
     if (master->flags & EGS_MASTER_MODEL_BOX) {
         master->box.min.vx = model->min[0];
         master->box.min.vy = model->min[1];

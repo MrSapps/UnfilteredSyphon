@@ -3,7 +3,7 @@
 Every game TU defines its own `.rdata/.data/.sdata/.sbss/.bss`. The definitions are in
 address order, so ccpsx and psylink lay them out exactly as in `orig/siphon.map`. This
 page lists the rules that layout depends on. They come from cc1psx 2.7.2.SN32 at
-`-O2 -G8` (overlays: `-G0`), aspsx 2.56 (egsdisp.c: 2.77) and psylink 2.73. Read it
+`-O2 -G8` (overlays: `-G0`), aspsx 2.56 and psylink 2.73. Read it
 before you add, move or retype a file-scope variable.
 
 `tools/psyq_check_tu.py <tu>` compiles one TU and compares each of its sections with
@@ -55,12 +55,11 @@ section by user.
   tentative definition, in the same file. A TU that reads a small common through `$gp`
   gives it a tentative definition (`void *gHogHeader;`). Commons the original reached
   with `lui`/`addiu` stay `extern`.
-* It has no `%hi/%lo` operators for `sym+off`. A struct member at a non-zero offset is
-  reached absolutely (`lui`/`lw sym+off`), while offset 0 goes through `$gp`. That is
-  why a few interior addresses of small symbols are psylink equates
-  (`build/psyq/equates.txt`; each one has a comment where it is used).
-* egsdisp.c alone needs 2.77 (`configure.py`'s `ASPSX_VERSION`), whose `.lcomm`
-  alignment is size rounded up to a power of two, at most 16.
+* It has no `%hi/%lo` operators for `sym+off`. A struct member or array element at a
+  non-zero offset is reached absolutely (`lui`/`lw sym+off`), while offset 0 goes through
+  `$gp` (egsdisp.c's `gOutPacket[1]`, `gGabeCache.entries`).
+* So a function that reaches a TU's small data with `lui`/`lw` was not in that TU:
+  BillboardAnimate..SortGs (egssortgs.c) sit between egsdisp.c and egshmd.c.
 
 ## psylink
 
@@ -91,9 +90,9 @@ section by user.
   (the overlay sources lived in `bin/`).
 * `-G0` overlays have no small data. Initialised variables go to `.data` (`const` to
   `.rdata`), every literal goes to `.rdata`, and uninitialised statics go to `.bss`.
-* Don't retype an extern to reach into another TU's struct if doing so changes
-  codegen. For example, movement.c reads gravity's y/z as scalars, because cc1 hoists a
-  struct base into a register.
+* A struct base used in a loop can be hoisted into a register by loop.c. A user
+  variable set under a condition is not (movement.c reads gravity through
+  `VECTOR *g = &gPhysicsGravityAcceleration;` inside its `if`).
 
 ## What is still not from C
 

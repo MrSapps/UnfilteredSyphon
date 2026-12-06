@@ -280,6 +280,31 @@ extern s32 gFogFlag;
 extern s32 gPacketAreaMallocSize;
 extern s32 gPointSourceCount;
 extern s32 gTerrainFog;
+extern s32 gGameTick;
+extern s32 dTicks;
+/* flashlight beams collected for this frame's sort */
+typedef struct FLEntry {
+    /* 0x00 */ s32 x, y, z;
+    /* 0x0C */ u32 angle; /* bit 31: wide beam */
+} FLEntry;
+extern FLEntry gFLArray[];
+extern s32 gFLCount;
+extern u8 gRunFlag;
+extern GsOT gOtbl[]; /* two OTs (draw buffers) per camera */
+extern u8 *gPacketAreaEnd;
+extern s32 gPacketAreaFull;
+extern u8 *GsOUT_PACKET_P; /* libgs: next free packet */
+
+/* Defined in egssortgs.c */
+extern void *gOTStart;
+void BillboardAnimate(EGSAnim *anim);
+s32 FuzzyXZDistancePoint2Point(VECTOR *a, VECTOR *b);
+void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer);
+
+/* Defined in egstmdgte.c (hand-written asm) */
+void EGSDisplayTMDSetupGTE(EGSFrame *frame);
+s32 EGSDisplayTMDOnScreen(s32 maxDepth, s32 halfWidth);
+void EGSDisplaySortGMD(void *tmd, u8 flags, u32 *ot, s8 attr);
 s32 EGSDisplayCameraMalloc(EGSCamera *camera, s32 packets);
 void EGSDisplayNoSort(void);
 void EGSDisplayRegisterFogScrim(void *info);
@@ -292,7 +317,7 @@ void EGSAnimHMDLink(EGSAnim *anim, void *model, void *anims, s32 copies);
 void EGSAnimSetReferenceAnim(void *anim);
 s32 EGSCameraSetProjectionAngle(EGSCamera *camera, s32 angle);
 s32 EGSDisplayAddAnim(EGSCamera *camera, EGSAnim *anim);
-s32 EGSDisplayAddMovie(EGSCamera *camera);
+s32 EGSDisplayAddMovie(EGSCamera *camera, s32 mode); /* mode unused (SysPlayMovieCB passes 1) */
 s32 EGSDisplayAddPoly(EGSCamera *camera, EGSPrim *poly);
 s32 EGSDisplayAddSprite(EGSCamera *camera, struct EGSSprite *sprite);
 void EGSDisplayBuildLineF(EGSLineF *p, u32 color, u32 v0, u32 v1);

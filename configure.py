@@ -58,10 +58,9 @@ for _name in OVERLAYS:
 ASFLAGS = "-EL -march=r3000 -mtune=r3000 -no-pad-sections -O1 -G0 -Iinclude"
 
 # The game TUs were assembled with aspsx 2.56 (it word-aligns every .lcomm; 4.3's 2.77
-# aligns by size).  egsdisp.c keeps 2.77 for now: its INCLUDE_ASM SortGs reaches small
-# data of the TU with lui/lw, which 2.56 (no %hi/%lo) can only express gp-relative.
+# aligns by size).
 ASPSX_DEFAULT = "--aspsx 2.56"
-ASPSX_VERSION = {"egsdisp.c": ""}
+ASPSX_VERSION = {}
 
 
 def include_asm_deps(src):

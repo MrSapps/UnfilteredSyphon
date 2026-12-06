@@ -1171,7 +1171,7 @@ void COMPUTERObjDispatch(SysMsg *msg) {
         if (pc->healthInfo->health <= 0) {
             if (!(pc->flags0 & GOBJ_FLAG0_DEAD)) {
                 pc->flags0 |= GOBJ_FLAG0_DEAD;
-                ((void (*)())ObjectElectronicDestruction)(pc, msg->from); /* the original passes an extra argument here (only matches that way) */
+                ObjectElectronicDestruction(pc, msg->from);
             } else if (pc->anim->flags2 & EGS_ANIM2_HAS_DETAIL) {
                 EGSAnimShowDetailDef(pc->anim);
             }

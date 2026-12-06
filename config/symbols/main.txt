@@ -3437,6 +3437,7 @@ mIRErrorString = 0x8010FEA8;
 mVideoBorderBox = 0x80013724;
 mEGSDisplaySourceFile = 0x80013734;
 mDisplayUpVector = 0x80013740;
+mEGSHMDSourceFile = 0x80013750;
 mGPUErrorString = 0x8010FE38;
 mDisplayInitFlags = 0x8010FE40;
 mResetGabeView = 0x8010FE44;

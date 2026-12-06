@@ -1276,7 +1276,7 @@ s32 CollisionGobjSetModeEdgeGrab(Gobj *obj, CollisionEdgeGrab *eg) {
     return 1;
 }
 
-void CollisionGobjReleaseModeGrabCAS(s16 id) {
+void CollisionGobjReleaseModeGrabCAS(s16 id, s32 action) {
     CollisionGobjSetModeGrab(gameObjectsInfo[id].runtime, NULL);
 }
 

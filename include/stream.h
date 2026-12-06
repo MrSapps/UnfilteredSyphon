@@ -21,7 +21,7 @@ extern char cdError[];
 void FlushAllStreamRequests(void);
 void InitStreamRequests(void);
 void CheckStreamRequests(u8 noStart);
-void FlushStreamRequests(s32 tag);
+void FlushStreamRequests(); /* (s32 tag); unprototyped: terrain.c DeactivateSector calls it without one */
 s32 OpenHogForStreaming(char *path, void *header);
 void PauseTerrainStream(void);
 s32 StreamHogBlock(s32 id, void *dst, u32 size, s32 tag, void (*done)(s32));

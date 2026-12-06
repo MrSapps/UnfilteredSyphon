@@ -188,7 +188,7 @@ s32 CollisionSolveContactPlanes(VECTOR *v, VECTOR *rest, VECTOR *axis, s32 *lenO
                                 s32 *count);
 void CollisionProjectOnContacts(VECTOR *v, CollisionContact **hit, s32 planes, VECTOR *axis, VECTOR *out, s32 *len);
 s32 CollisionGobjBasicInit(Gobj *obj, s32 height, s32 restitution, s32 friction, s32 angularRestitution, s32 angularFriction);
-void CollisionGobjReleaseModeGrabCAS(s16 id);
+void CollisionGobjReleaseModeGrabCAS(s16 id, s32 action); /* CAS callback; action unused */
 s32 CollisionGobjSetModeEdgeGrab(Gobj *obj, CollisionEdgeGrab *eg);
 s32 CollisionGobjUpdate(Gobj *obj);
 s32 CollisionInit(void);

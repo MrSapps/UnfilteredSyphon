@@ -71,24 +71,6 @@ static const char mEmptyString[] = "";
 
 #define SPOTLIGHT_MAX 4
 
-/* Per-object movement block (GameObjectRuntime.move) as used here: a view of MoveInfo */
-typedef struct ChopperMove {
-    /* 0x000 */ VECTOR curPos;
-    /* 0x010 */ u8 pad10[0x30]; /* MoveInfo.translation.cur delta, vel, accel */
-    /* 0x040 */ VECTOR pos;
-    /* 0x050 */ s32 vel[3]; /* 20.12 */
-    /* 0x05C */ u8 pad5C[0x64]; /* translation.next vel, accel; rotation.cur */
-    /* 0x0C0 */ s32 rot[3];
-    /* 0x0CC */ u8 padCC[4];
-    /* 0x0D0 */ s32 rotVel[3]; /* 20.12 */
-    /* 0x0DC */ u8 padDC[4];
-    /* 0x0E0 */ VECTOR rotDelta;
-    /* 0x0F0 */ u8 padF0[0x1C]; /* rotation.next.accel, frozen .. collides */
-    /* 0x10C */ VECTOR eyePos;
-    /* 0x11C */ u8 pad11C[0x74]; /* MoveInfo.highest .. pad18C */
-    /* 0x190 */ s32 pathSpeed;
-} ChopperMove;
-
 /* The chopper model's bones (EGSAnim.data.frames) */
 #define CHOPPER_BONE_BODY 0
 #define CHOPPER_BONE_GUN_TURRET 1
@@ -103,7 +85,7 @@ typedef struct ChopperGobj {
     /* 0x02 */ s16 id;
     /* 0x04 */ u32 state; /* damage level 0..3, 4 = destroyed */
     /* 0x08 */ EGSAnim *anim;
-    /* 0x0C */ ChopperMove *move;
+    /* 0x0C */ MoveInfo *move;
     /* 0x10 */ struct CASState *cas;
     /* 0x14 */ TargetInfo *target;
     /* 0x18 */ GameObjectHealth *healthInfo;
@@ -224,12 +206,12 @@ static u8 mStrafeLeft;
 static u8 mRestored;             /* position set by MSG_RESTORE_STATE */
 static s32 mUnused;              /* never referenced, but the original .bss has it */
 /*
- * TODO: mSpotPos.vx / .vy under second names (chopper.manual.txt). Through mSpotPos itself
- * cse reuses a register holding &mSpotPos (ChopperFly) and the code changes; the original
- * shape of those two accesses is not found yet.
+ * Required: mSpotPos.vx under a second name (chopper.manual.txt) for one store in ChopperFly.
+ * The original stores it absolutely while a register holds &mSpotPos for the loads and the
+ * call around it; any C access to mSpotPos itself is cse'd onto that register (cse compares
+ * symbols by name pointer, so only a distinct symbol escapes it). No C shape found yet.
  */
 extern s32 mSpotPosX;
-extern s32 mSpotPosY;
 VECTOR chopperPos; /* common: psylink lays it out after the .bss */
 
 /* main.exe */
@@ -286,8 +268,8 @@ static void ChopperAppear(void) {
     mChopper->anim->flags &= ~EGS_ANIM_HIDDEN;
     chopperPos = mSavedPos;
     mAirborne = 1;
-    mChopper->move->pos = chopperPos;
-    mPlayerPos = PLAYER->move->curPos;
+    mChopper->move->translation.next.pos = chopperPos;
+    mPlayerPos = PLAYER->move->translation.cur.pos;
     pos.vx = mPlayerPos.vx;
     pos.vy = chopperPos.vy;
     pos.vz = mPlayerPos.vz;
@@ -437,7 +419,7 @@ static void ChopperLevelStart(void) {
     mSlowSpeed = r >> 4;
     mDiveSpeed = r >> 1;
     mDiveEndSpeed = (r >> 1) - (r >> 3);
-    mChopper->move->pathSpeed = r;
+    mChopper->move->pathVelocity = r;
     InterfaceSetRadarWorldRadius(0x14F);
     if (!mRestored) {
         if (mAttackMode == ATTACK_STRAFE) {
@@ -447,11 +429,11 @@ static void ChopperLevelStart(void) {
             EGSGeometryINT_GetDistancePointToPoint(&chopperPos, &mPlayerPos, &dist);
             chopperPos.vy = mAltBase + dist / 5;
         }
-        mChopper->move->pos = chopperPos;
+        mChopper->move->translation.next.pos = chopperPos;
     }
-    EGSGeometryFIX_VectorGetAngleFromXZPlane(&mHeading, mChopper->move->rot);
-    mChopper->move->rot[1] = ratan2(mHeading.vx, mHeading.vz);
-    mChopper->move->rot[2] = 0;
+    EGSGeometryFIX_VectorGetAngleFromXZPlane(&mHeading, &mChopper->move->rotation.next.pos.vx);
+    mChopper->move->rotation.next.pos.vy = ratan2(mHeading.vx, mHeading.vz);
+    mChopper->move->rotation.next.pos.vz = 0;
     mLightTarget = chopperPos;
     mLightTarget.vy = mPlayerPos.vy;
     ofs.vx = EGSMathFIXMul(mGunDir.vx, 0x1900);
@@ -478,8 +460,9 @@ static void ChopperLevelStart(void) {
 static const s32 strafeTurnStep = 0xB; /* strafing pass: yaw step around the player */
 
 /* The zero-initialised VECTOR locals live in .rodata (after strafeTurnStep). The
- * mSpotPosX/mSpotPosY aliases, sched barriers and register pins reproduce the original's
- * address sharing and schedule (TODO: find the original shape). */
+ * mSpotPosX alias, sched barriers and register pins reproduce the original's address
+ * sharing and schedule (TODO: find the original shape). vp, set to each spotlight vector
+ * in turn, is why &mSpotPos is not kept in a register across the spot pick. */
 /* Per-frame flight logic: patrol, spotlight runs and strafing passes. */
 static void ChopperFly(u8 *facingOut) {
     VECTOR savedPos;
@@ -490,6 +473,7 @@ static void ChopperFly(u8 *facingOut) {
     VECTOR tmp;
     VECTOR pt;
     VECTOR v;
+    VECTOR *vp; /* the spotlight vector being filled in */
     s32 d[2]; /* distance, d[1] */
     u8 inBoxA;
     u8 inBoxB;
@@ -516,20 +500,20 @@ static void ChopperFly(u8 *facingOut) {
 
     mNpc.awareness = 0;
     mThreat = THREAT_NONE;
-    mPlayerPos = PLAYER->move->curPos;
-    chopperPos = mChopper->move->curPos;
+    mPlayerPos = PLAYER->move->translation.cur.pos;
+    chopperPos = mChopper->move->translation.cur.pos;
     mHeading.vx = mChopper->anim->frame->matrix.m[0][2];
     mHeading.vy = mChopper->anim->frame->matrix.m[1][2];
     mHeading.vz = mChopper->anim->frame->matrix.m[2][2];
     mHeading.vy = -mHeading.vy;
-    v.vx = SHR_TRUNC(mChopper->move->rotVel[0], 12);
-    v.vy = SHR_TRUNC(mChopper->move->rotVel[1], 12);
-    v.vz = SHR_TRUNC(mChopper->move->rotVel[2], 12);
-    ang.vx = mChopper->move->rot[0] + v.vx;
+    v.vx = SHR_TRUNC(mChopper->move->rotation.next.delta.vx, 12);
+    v.vy = SHR_TRUNC(mChopper->move->rotation.next.delta.vy, 12);
+    v.vz = SHR_TRUNC(mChopper->move->rotation.next.delta.vz, 12);
+    ang.vx = mChopper->move->rotation.next.pos.vx + v.vx;
     WRAP_ANGLE(ang.vx);
-    ang.vy = mChopper->move->rot[1] + v.vy;
+    ang.vy = mChopper->move->rotation.next.pos.vy + v.vy;
     WRAP_ANGLE(ang.vy);
-    ang.vz = mChopper->move->rot[2] + v.vz;
+    ang.vz = mChopper->move->rotation.next.pos.vz + v.vz;
     WRAP_ANGLE(ang.vz);
     mGunPos.vx = mGunFrame->matrix.t[0];
     mGunPos.vy = mGunFrame->matrix.t[1];
@@ -568,18 +552,16 @@ static void ChopperFly(u8 *facingOut) {
                 }
                 id = spot;
                 info = OBJ_INFO_AT((s16)id);
-                mSpotPos.vx = info->matrix.t[0];
-                mSpotPos.vy = info->matrix.t[1];
-                mSpotPos.vz = info->matrix.t[2];
-                mSpotDir.vx = info->matrix.m[0][2];
-                mSpotDir.vy = info->matrix.m[1][2];
-                {
-                    s32 *p = &mSpotPosY;
-                    s32 w = info->matrix.m[2][2];
-                    *p = mAltHidden;
-                    mSpotDir.vz = w;
-                    ChopperFacePoint((VECTOR *)(p - 1));
-                }
+                vp = &mSpotPos;
+                vp->vx = info->matrix.t[0];
+                vp->vy = info->matrix.t[1];
+                vp->vz = info->matrix.t[2];
+                vp = &mSpotDir;
+                vp->vx = info->matrix.m[0][2];
+                vp->vy = info->matrix.m[1][2];
+                vp->vz = info->matrix.m[2][2];
+                mSpotPos.vy = mAltHidden;
+                ChopperFacePoint(&mSpotPos);
                 mSpotTargetId = gameObjectsInfo[id].refId;
             } else if (!mStrafeStarted && mAttackMode == ATTACK_STRAFE) {
                 mChopper->flags1 &= 0x80;
@@ -738,9 +720,9 @@ static void ChopperFly(u8 *facingOut) {
                     mSpotArrived = 1;
                     mSpotHover = 1;
                     mDiving = 1;
-                    EGSGeometryFIX_VectorGetAngleFromXZPlane(&mHeading, mChopper->move->rot);
-                    mChopper->move->rot[1] = ratan2(mHeading.vx, mHeading.vz);
-                    mChopper->move->rot[2] = 0;
+                    EGSGeometryFIX_VectorGetAngleFromXZPlane(&mHeading, &mChopper->move->rotation.next.pos.vx);
+                    mChopper->move->rotation.next.pos.vy = ratan2(mHeading.vx, mHeading.vz);
+                    mChopper->move->rotation.next.pos.vz = 0;
                     {
                         s32 k = (s16)mSpotTargetId;
                         __asm__ volatile("");
@@ -782,9 +764,9 @@ static void ChopperFly(u8 *facingOut) {
                     rotDelta.vy = 0;
                 } else if (mSpotHover || mSpotLeaving) {
                     mHeading = mSpotDir;
-                    EGSGeometryFIX_VectorGetAngleFromXZPlane(&savedDir, mChopper->move->rot);
-                    mChopper->move->rot[1] = ratan2(savedDir.vx, savedDir.vz);
-                    mChopper->move->rot[2] = 0;
+                    EGSGeometryFIX_VectorGetAngleFromXZPlane(&savedDir, &mChopper->move->rotation.next.pos.vx);
+                    mChopper->move->rotation.next.pos.vy = ratan2(savedDir.vx, savedDir.vz);
+                    mChopper->move->rotation.next.pos.vz = 0;
                 }
             }
         } else {
@@ -913,7 +895,7 @@ static void ChopperFly(u8 *facingOut) {
                 } else if (chopperPos.vy == mAltHidden) {
                     chopperPos.vy++;
                     mAirborne = 1;
-                    mChopper->move->pos = chopperPos;
+                    mChopper->move->translation.next.pos = chopperPos;
                 }
             }
             if (!mAirborne && chopperPos.vy > mAltHidden) {
@@ -946,10 +928,10 @@ static void ChopperFly(u8 *facingOut) {
     move.vx <<= 12;
     move.vy <<= 12;
     move.vz <<= 12;
-    mChopper->move->vel[0] += move.vx;
-    mChopper->move->vel[1] += move.vy;
-    mChopper->move->vel[2] += move.vz;
-    mChopper->move->rotDelta = rotDelta;
+    mChopper->move->translation.next.delta.vx += move.vx;
+    mChopper->move->translation.next.delta.vy += move.vy;
+    mChopper->move->translation.next.delta.vz += move.vz;
+    mChopper->move->rotation.next.vel = rotDelta;
     mGunDir = savedDir;
     mAttitude = ang;
     *facingOut = facing;
@@ -1158,7 +1140,7 @@ void ChopperTargeting(s32 *mode, u8 *active) {
                 fire = 0;
             }
         } else {
-            playerPos = PLAYER->move->eyePos;
+            playerPos = PLAYER->move->lowest;
             EGSGeometry_GetFuzzyDistancePoint2Point(&hitPos, &playerPos, &distPlayer);
             EGSGeometry_GetFuzzyDistancePoint2Point(&hitPos, &mPlayerPos, &distTarget);
             if (!mDiving && (distPlayer < 0x8C || distTarget < 0x8C)) {
@@ -1476,7 +1458,7 @@ void CHOPPERObjDispatch(SysMsg *msg) {
         chopperPos.vy = sv.vy;
         chopperPos.vz = sv.vz;
         mSavedPos = chopperPos;
-        mChopper->move->pos = chopperPos;
+        mChopper->move->translation.next.pos = chopperPos;
         mPlayerPos.vx = PLAYER->anim->frame->matrix.t[0];
         mPlayerPos.vy = PLAYER->anim->frame->matrix.t[1];
         mPlayerPos.vz = PLAYER->anim->frame->matrix.t[2];

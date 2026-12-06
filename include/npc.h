@@ -110,7 +110,7 @@ void NPCCopDeactivateWashingtonCallback(s16 id);
 void NPCCopKilledWashington(s16 id, s16 by, s32 refId, s32 objective, s32 objective2);
 void NPCDoAction(Gobj *obj);
 void NPCDoDamage(Gobj *obj);
-s32 NPCDoNoDamage(void);
+s32 NPCDoNoDamage(s16 id); /* stub: no NPC is damage-proof */
 void NPCDropGun(s32 id);
 void NPCDropPickupStuff(s32 id);
 void NPCEnableGenerator(s32 id);

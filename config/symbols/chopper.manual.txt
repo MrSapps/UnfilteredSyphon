@@ -1,3 +1,2 @@
 mSpotPosX = 0x801456F0; // alias of mSpotPos.vx, see chopper.c
-mSpotPosY = 0x801456F4; // alias of mSpotPos.vy
 LevelCreateGOBJ = 0x801463A4; // type:func (init.ovl)
