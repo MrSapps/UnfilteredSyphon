@@ -9,6 +9,7 @@
 #include "egsmath.h"
 #include "collision.h"
 #include "egshmd.h"
+#include "egsdisp.h"
 #include "gtegeo.h"
 #include "terrain.h"
 #include "cobj.h"
@@ -20,21 +21,6 @@ static CobjInfo *mCobjFreeList = NULL;
 CobjInfo *sectorCobj = &sectorInfo;
 
 extern u8 mFaceCollisionSectors[];
-
-typedef struct CobjSector {
-    /* 0x00 */ u8 unk00[2];
-    /* 0x02 */ s16 id;
-} CobjSector;
-
-typedef struct CobjHotBoxDisplay {
-    /* 0x00 */ u8 unk00[0x20];
-    /* 0x20 */ CobjSector *sector; /* -1 for none */
-} CobjHotBoxDisplay;
-
-typedef struct CobjHotBoxModel {
-    /* 0x00 */ u8 unk00[0x10];
-    /* 0x10 */ CobjHotBoxDisplay *display;
-} CobjHotBoxModel;
 
 s16 losEndPointZ; /* common */
 
@@ -434,49 +420,31 @@ typedef struct CobjRotBox {
     /* 0x34 */ VECTOR size;
 } CobjRotBox;
 
-typedef struct CobjBoxBounds {
-    /* 0x00 */ VECTOR min;
-    /* 0x10 */ VECTOR max;
-} CobjBoxBounds;
-
-typedef struct CobjBoxModel {
-    /* 0x00 */ u8 unk00[0xC];
-    /* 0x0C */ MATRIX *frame;
-    /* 0x10 */ CobjBoxBounds *bounds;
-} CobjBoxModel;
-
-typedef struct CobjBoxGobj {
-    /* 0x00 */ u8 unk00[2];
-    /* 0x02 */ s16 id;
-    /* 0x04 */ u8 unk04[4];
-    /* 0x08 */ CobjBoxModel *anim;
-} CobjBoxGobj;
-
 int EGSMath_MatrixInvert(MATRIX *in, MATRIX *out);
 int EGSGeometry_TransformRay(LOSRay *in, MATRIX *m, LOSRay *out);
-int EGSGeometry_GetIntersectRaySegment2UnrotBox(LOSRay *ray, CobjBoxBounds *box, s32 margin, u8 *hit,
+int EGSGeometry_GetIntersectRaySegment2UnrotBox(LOSRay *ray, EGSBox *box, s32 margin, u8 *hit,
                                                 VECTOR *point, VECTOR *normal);
 
 #define HB_ROT(node) ((CobjRotBox *)(node)->gobj)
-#define HB_GOBJ(node) (((CobjBoxGobj *)(node)->gobj)->anim)
-#define HB_MODEL(node) ((CobjBoxModel *)(node)->gobj)
+#define HB_GOBJ(node) ((node)->gobj->anim)
+#define HB_MODEL(node) ((EGSAnim *)(node)->gobj)
 #define HALVE(x) ((x) >= 0 ? (x) >> 1 : -(-(x) >> 1))
 
 static inline void CobjHotBoxGetCenter(CobjInfo *node, u8 type, VECTOR *out) {
-    CobjBoxBounds *b;
+    EGSBox *b;
 
     switch (type) {
     case 1:
         *out = HB_ROT(node)->center;
         break;
     case 2:
-        out->vx = HB_GOBJ(node)->frame->t[0];
-        out->vy = HB_GOBJ(node)->frame->t[1];
-        out->vz = HB_GOBJ(node)->frame->t[2];
+        out->vx = HB_GOBJ(node)->frame->matrix.t[0];
+        out->vy = HB_GOBJ(node)->frame->matrix.t[1];
+        out->vz = HB_GOBJ(node)->frame->matrix.t[2];
         out->vy = -out->vy;
         break;
     case 3:
-        b = HB_MODEL(node)->bounds;
+        b = &HB_MODEL(node)->master->box;
         out->vx = b->max.vx + b->min.vx;
         out->vy = b->max.vy + b->min.vy;
         out->vz = b->max.vz + b->min.vz;
@@ -488,8 +456,8 @@ static inline void CobjHotBoxGetCenter(CobjInfo *node, u8 type, VECTOR *out) {
 }
 
 static inline void CobjHotBoxGetHalfSize(CobjInfo *node, u8 type, VECTOR *size, VECTOR *out) {
-    CobjBoxBounds *b;
-    CobjBoxBounds *m;
+    EGSBox *b;
+    EGSBox *m;
 
     switch (type) {
     case 1:
@@ -499,13 +467,13 @@ static inline void CobjHotBoxGetHalfSize(CobjInfo *node, u8 type, VECTOR *size, 
         out->vz = size->vz >> 1;
         break;
     case 2:
-        b = HB_GOBJ(node)->bounds;
+        b = &HB_GOBJ(node)->master->box;
         out->vx = b->max.vx - b->min.vx;
         out->vy = b->max.vy - b->min.vy;
         out->vz = b->max.vz - b->min.vz;
         break;
     case 3:
-        m = HB_MODEL(node)->bounds;
+        m = &HB_MODEL(node)->master->box;
         out->vx = m->max.vx - m->min.vx;
         out->vy = m->max.vy - m->min.vy;
         out->vz = m->max.vz - m->min.vz;
@@ -551,19 +519,19 @@ static inline void CobjHotBoxIsUnrotated(CobjInfo *node, u8 type, u8 *out) {
         *(out) = &HB_ROT(node)->mtx;                        \
         break;                                              \
     case 2:                                                 \
-        HB_FLIP_MATRIX(mtx, HB_GOBJ(node)->frame);          \
+        HB_FLIP_MATRIX(mtx, &HB_GOBJ(node)->frame->matrix);          \
         EGSMath_MatrixInvert(&(mtx), &(mtx));               \
         *(out) = &(mtx);                                    \
         break;                                              \
     case 3:                                                 \
-        HB_FLIP_MATRIX(mtx, HB_MODEL(node)->frame);         \
+        HB_FLIP_MATRIX(mtx, &HB_MODEL(node)->frame->matrix);         \
         EGSMath_MatrixInvert(&(mtx), &(mtx));               \
         *(out) = &(mtx);                                    \
         break;                                              \
     }
 
 static inline void CobjHotBoxGetOrigin(CobjInfo *node, u8 type, VECTOR *out) {
-    CobjBoxBounds *b;
+    EGSBox *b;
 
     switch (type) {
     case 1:
@@ -572,13 +540,13 @@ static inline void CobjHotBoxGetOrigin(CobjInfo *node, u8 type, VECTOR *out) {
         out->vz = -HB_ROT(node)->mtx.t[2];
         break;
     case 2:
-        out->vx = HB_GOBJ(node)->frame->t[0];
-        out->vy = HB_GOBJ(node)->frame->t[1];
-        out->vz = HB_GOBJ(node)->frame->t[2];
+        out->vx = HB_GOBJ(node)->frame->matrix.t[0];
+        out->vy = HB_GOBJ(node)->frame->matrix.t[1];
+        out->vz = HB_GOBJ(node)->frame->matrix.t[2];
         out->vy = -out->vy;
         break;
     case 3:
-        b = HB_MODEL(node)->bounds;
+        b = &HB_MODEL(node)->master->box;
         out->vx = b->max.vx + b->min.vx;
         out->vy = b->max.vy + b->min.vy;
         out->vz = b->max.vz + b->min.vz;
@@ -589,7 +557,7 @@ static inline void CobjHotBoxGetOrigin(CobjInfo *node, u8 type, VECTOR *out) {
     }
 }
 
-static inline void CobjHotBoxGetBox(CobjInfo *node, u8 type, CobjBoxBounds *box) {
+static inline void CobjHotBoxGetBox(CobjInfo *node, u8 type, EGSBox *box) {
     VECTOR c;
     s32 t;
     s32 u;
@@ -602,7 +570,7 @@ static inline void CobjHotBoxGetBox(CobjInfo *node, u8 type, CobjBoxBounds *box)
         box->max = HB_ROT(node)->size;
         break;
     case 2:
-        *box = *HB_GOBJ(node)->bounds;
+        *box = HB_GOBJ(node)->master->box;
         t = box->min.vy;
         box->min.vy = box->max.vy;
         box->max.vy = t;
@@ -610,7 +578,7 @@ static inline void CobjHotBoxGetBox(CobjInfo *node, u8 type, CobjBoxBounds *box)
         box->max.vy = -box->max.vy;
         break;
     case 3:
-        *box = *HB_MODEL(node)->bounds;
+        *box = HB_MODEL(node)->master->box;
         u = box->min.vy;
         box->min.vy = box->max.vy;
         box->max.vy = u;
@@ -681,7 +649,7 @@ s32 CobjHandleHotBoxLosXZ(CobjInfo *node, CobjFilter *q, u8 *hit) {
     {
         LOSRay seg;
         MATRIX mtx;
-        CobjBoxBounds box;
+        EGSBox box;
         VECTOR hitPoint;
         VECTOR hitNormal;
         u8 unrotated;
@@ -718,10 +686,10 @@ s32 CobjHandleHotBoxLosXZ(CobjInfo *node, CobjFilter *q, u8 *hit) {
     return 1;
 }
 
-s32 CobjHandleHotBoxXZ(CobjHotBoxModel **box, s32 arg1, u8 *out) {
-    CobjSector *sector = (*box)->display->sector;
+s32 CobjHandleHotBoxXZ(EGSAnim **box, s32 arg1, u8 *out) {
+    EGSSectorModel *sector = (*box)->master->model.sector;
 
-    if (sector == (CobjSector *)-1) {
+    if (sector == (EGSSectorModel *)-1) {
         *out = 0;
     } else {
         *out = mFaceCollisionSectors[sector->id] != 0;
@@ -799,7 +767,7 @@ s32 CobjHandleHotBox(CobjInfo *node, CobjFilter *q, u8 *hit) {
     }
     {
         MATRIX mtx;
-        CobjBoxBounds box;
+        EGSBox box;
         u8 unrotated;
         MATRIX *m;
 
@@ -1308,7 +1276,6 @@ void GsSetProjection(s32 h);
 void EGSFrameSetPosition(void *frame, s32 arg1, VECTOR *pos);
 void EGSFrameSetOrientation(void *frame, s32 arg1, VECTOR *dir, s32 arg3);
 void LOSVectorNormal(VECTOR *in, VECTOR *out);
-void EGSDisplaySetAlternateViewpoint(void *frame);
 s16 EGSFastCalculateZ(s16 x, s16 y, s16 z);
 void EGSDisplayLOSSectorPolys(s32 sector, u8 steep, u8 arg2);
 
@@ -1388,7 +1355,7 @@ void GTELOSLoop(CobjQuery *query, u8 windows, u8 arg2) {
     dir = &query->nodeFilter.u.los.ray.dir;
     EGSFrameSetOrientation(losFrame, 0, dir, 0);
     LOSVectorNormal(dir, &normal);
-    EGSDisplaySetAlternateViewpoint(losFrame);
+    EGSDisplaySetAlternateViewpoint((MATRIX *)losFrame);
     losInvMatrix = (MATRIX *)gInvWSMatrix;
     losEndPoint.vx = query->nodeFilter.u.los.ray.origin.vx + query->nodeFilter.u.los.ray.dir.vx;
     losEndPoint.vy = query->nodeFilter.u.los.ray.origin.vy + query->nodeFilter.u.los.ray.dir.vy;
