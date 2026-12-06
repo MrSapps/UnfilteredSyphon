@@ -23,7 +23,7 @@
 
 #define abs(x) __builtin_abs(x)
 
-/* player.c's data, defined in original order (docs/data_migration.md). */
+/* player.c's data, defined in original order (docs/data_layout.md). */
 
 /* The pending use action (common). aspsx addresses .msgId through $gp but .objId, a
  * sym+2 operand, with lui/at. */

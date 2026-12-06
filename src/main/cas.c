@@ -10,7 +10,7 @@
 #include "camera.h"
 #include "gamecam.h"
 
-/* cas.c's data, defined in original order (docs/data_migration.md). */
+/* cas.c's data, defined in original order (docs/data_layout.md). */
 
 /* .sdata */
 static s32 mCASUnusedHead[2] = { 0, 0 }; /* unreferenced; between player.c's and cas.c's .sdata */

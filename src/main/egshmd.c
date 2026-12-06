@@ -10,7 +10,7 @@
 
 #define ABS(x) ((x) >= 0 ? (x) : -(x))
 
-/* This TU's .data/.sdata are defined below in original order (docs/data_migration.md). */
+/* This TU's .data/.sdata are defined below in original order (docs/data_layout.md). */
 
 
 extern GsOT hmdOtbl[24];

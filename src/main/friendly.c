@@ -9,7 +9,7 @@
 #include "cobj.h"
 #include "friendly.h"
 
-/* friendly.c's data is defined in C (docs/data_migration.md) */
+/* friendly.c's data is defined in C (docs/data_layout.md) */
 
 /* Bit-string access that tolerates an unaligned base. */
 #define BITS_WORD(arr, n, w, b)           \

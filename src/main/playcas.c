@@ -7,7 +7,7 @@
 #include "playcas.h"
 
 /*
- * playcas.c's .data (docs/data_migration.md): the player's CAS collision boxes,
+ * playcas.c's .data (docs/data_layout.md): the player's CAS collision boxes,
  * animation callback lists and action sequences, and gActionInfo (the player's
  * CASAnimSet table) pointing at them.
  */

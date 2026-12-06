@@ -19,7 +19,7 @@
 /* the original was built with gcc's builtin abs() */
 #define abs(x) __builtin_abs(x)
 
-/* target.c's data, defined in original order (docs/data_migration.md). */
+/* target.c's data, defined in original order (docs/data_layout.md). */
 
 /* CAS actions requested here */
 #define CAS_ACTION_AIM_SNIPER_OFF 13

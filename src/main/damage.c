@@ -14,7 +14,7 @@
 #include "egsdisp.h"
 #include "camera.h"
 
-/* damage.c's data is all defined in C (docs/data_migration.md). */
+/* damage.c's data is all defined in C (docs/data_layout.md). */
 
 typedef void (*DamageCallback)(s16 id, s16 by);
 

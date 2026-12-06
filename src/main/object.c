@@ -10,7 +10,7 @@
 #include "camera.h"
 #include "gamecam.h"
 
-/* object.c's data, defined in original order (docs/data_migration.md). */
+/* object.c's data, defined in original order (docs/data_layout.md). */
 
 typedef void (*ObjectCallback)();
 
