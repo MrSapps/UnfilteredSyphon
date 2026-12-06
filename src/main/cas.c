@@ -42,22 +42,6 @@ struct CASHipMotion *EGSDisplayHAGetHipMotionArray(void *ha);
 int rcos(int a);
 static void iCASFinishSlots();
 
-/* Hierarchical animation (egsdisp.c HAnimation, fields used here) */
-typedef struct HAnim {
-    /* 0x00 */ u8 unk00[4];
-    /* 0x04 */ s16 anim;
-    /* 0x06 */ u8 unk06[6];
-    /* 0x0C */ u8 *data;
-    /* 0x10 */ u8 unk10[4];
-    /* 0x14 */ s32 frame;
-    /* 0x18 */ u8 unk18[4];
-    /* 0x1C */ void (*handler)(); /* animation event handler */
-    /* 0x20 */ u32 eventMask;    /* pending animation events */
-    /* 0x24 */ void *handlerArg;
-    /* 0x28 */ s32 type; /* layer: 0x8000 lower body, 0x4000 upper body, 0 full */
-    /* 0x2C */ s32 loop; /* EGSDisplayHAStart3 arg; -1 once stopped */
-} HAnim;
-
 static void iCASRunRequests();
 static void iCASChangeAction();
 static u8 iCASSequenceAllowed();
@@ -78,7 +62,7 @@ void SYSCasInit(void) {
 static void iCASAnimEventHandler(s32 unused, u32 event, CASAnimEvent *info) {
     s32 slot;
     GameObjectRuntime *rt;
-    HAnim *ha;
+    HAnimation *ha;
     struct CASSlots *t;
     CASAction *action;
     CASDone *done;
@@ -91,7 +75,7 @@ static void iCASAnimEventHandler(s32 unused, u32 event, CASAnimEvent *info) {
 
     rt = gameObjectsInfo[info->id].runtime;
     ha = EGSDisplayGetHA(rt->anim, info->action);
-    ha->eventMask &= ~event;
+    ha->callbackFlags &= ~event;
     slot = -1;
     t = &rt->cas->queue->slots;
     action = rt->cas->actionTable;
@@ -126,9 +110,9 @@ static void iCASAnimEventHandler(s32 unused, u32 event, CASAnimEvent *info) {
                             }
                         }
                         if (hit != -1) {
-                            u32 m = ha->eventMask & ~0xFF;
+                            u32 m = ha->callbackFlags & ~0xFF;
                             s32 c = events[hit].code | 0x04000000;
-                            ha->eventMask = m | c;
+                            ha->callbackFlags = m | c;
                         }
                     } else if (kind == 0x80000000 && events[i].code == -1) {
                         found = 1;
@@ -436,10 +420,10 @@ static u8 mCASActionQueued[CAS_NUM_ACTIONS]; /* per action: already queued this 
 /* HMD animation the generated hip motion replaces (index into EGSMasterAnim.anims) */
 #define CAS_HIP_ANIM 0x59
 void CASGetCurrentAnim(s32 id, s32 *anim, s32 *frame) {
-    HAnim *ha;
+    HAnimation *ha;
 
     ha = EGSDisplayGetHAWithType(gameObjectsInfo[id].runtime->anim, 0);
-    *anim = ha->anim;
+    *anim = ha->id;
     *frame = ha->frame;
 }
 
@@ -459,7 +443,7 @@ void CASSetAnimFrame(s32 id, s32 anim, s32 frame) {
 
 CASHipMotion *CASGetHipMotion(s32 id) {
     GameObjectRuntime *rt;
-    HAnim *ha;
+    HAnimation *ha;
     s32 frame;
     CASHipMotion *hips;
     EGSMasterAnim *model;
@@ -496,7 +480,7 @@ CASHipMotion *CASGetHipMotion(s32 id) {
                     return &mCASGeneratedHip[frame - 1];
                 }
             }
-            if (frame == 1 && ha->loop == 0) {
+            if (frame == 1 && ha->loops == 0) {
                 return &hips[1];
             }
             return &hips[frame - 1];
@@ -555,7 +539,7 @@ static void iCASStartAnimSet(GameObjectRuntime *rt, CASAnimSet *set, u8 *req, s3
     CASQueue *queue;
     struct CASSlots *t;
     CASSequence *seq;
-    HAnim *ha;
+    HAnimation *ha;
     CASAnimEvent *e;
     s32 layer;
     u32 mask;
@@ -628,16 +612,16 @@ static void iCASStartAnimSet(GameObjectRuntime *rt, CASAnimSet *set, u8 *req, s3
             }
             if (action != 0xFF) {
                 ha = EGSDisplayGetHAWithType(rt->anim, layer);
-                if (ha == NULL || ha->anim != action || frame == -2 || lower != 0xFF || upper != 0xFF
+                if (ha == NULL || ha->id != action || frame == -2 || lower != 0xFF || upper != 0xFF
                     || frame == -3) {
                     if (frame == -3) {
                         frame = 0;
                     }
                     if (ha != NULL) {
                         if (keep) {
-                            frame = ha->loop;
+                            frame = ha->loops;
                         }
-                        EGSDisplayHAStop(rt->anim, ha->anim);
+                        EGSDisplayHAStop(rt->anim, ha->id);
                     }
                     if (frame != -2) {
                         EGSDisplayHAStart3(rt->anim, action, frame, layer, 20);
@@ -646,7 +630,7 @@ static void iCASStartAnimSet(GameObjectRuntime *rt, CASAnimSet *set, u8 *req, s3
                             if (seq->actions[1] == 0xFF) {
                                 ha = EGSDisplayGetHAWithType(rt->anim, 0x4000);
                                 if (ha != NULL) {
-                                    upper = ha->anim;
+                                    upper = ha->id;
                                 }
                             } else {
                                 upper = -666;
@@ -655,7 +639,7 @@ static void iCASStartAnimSet(GameObjectRuntime *rt, CASAnimSet *set, u8 *req, s3
                             if (seq->actions[0] == 0xFF) {
                                 ha = EGSDisplayGetHAWithType(rt->anim, 0x8000);
                                 if (ha != NULL) {
-                                    lower = ha->anim;
+                                    lower = ha->id;
                                 }
                             } else {
                                 lower = -666;
@@ -692,9 +676,9 @@ static void iCASStartAnimSet(GameObjectRuntime *rt, CASAnimSet *set, u8 *req, s3
                             t->events[idx].sub = sub;
                         }
                         ha = EGSDisplayGetHAWithType(rt->anim, layer);
-                        ha->handler = iCASAnimEventHandler;
-                        ha->eventMask = mask;
-                        ha->handlerArg = &t->events[idx];
+                        ha->callback = iCASAnimEventHandler;
+                        ha->callbackFlags = mask;
+                        ha->callbackArg = (s32)&t->events[idx];
                     }
                 }
             }
