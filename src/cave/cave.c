@@ -60,9 +60,6 @@ static const char mEmptyString[] = "";
 
 /* Object message ids (SysMsg.id), shared by every dispatcher */
 
-/* CaveMoveInfo.collFlags */
-#define COLL_ON_STEEP 0x100000
-
 
 #define SND_RUMBLE 0x18 /* SysPlaySong: falling rocks, missile launch */
 #define DAMAGE_EXPLOSION 0x11
@@ -73,23 +70,6 @@ static const char mEmptyString[] = "";
 #define COMPUTER_COUNTDOWN 180    /* seconds to reach the command computer after the launch */
 #define FALLING_CHAIN_DELAY 10    /* ticks between falling objects without a path speed */
 
-/* Path/movement state hanging off GameObjectRuntime+0x0C. */
-typedef struct CaveMoveInfo {
-    /* 0x000 */ VECTOR pos;
-    /* 0x010 */ u8 unk10[0x10];
-    /* 0x020 */ VECTOR vel;
-    /* 0x030 */ u8 unk30[0x40];
-    /* 0x070 */ VECTOR accel; /* next tick's */
-    /* 0x080 */ u8 unk80[0x81];
-    /* 0x101 */ u8 gravity;
-    /* 0x102 */ u8 unk102[6];
-    /* 0x108 */ u8 moved;
-    /* 0x109 */ u8 unk109[0x23];
-    /* 0x12C */ s32 floorY;
-    /* 0x130 */ u8 unk130[0x74];
-    /* 0x1A4 */ u32 collFlags;
-} CaveMoveInfo;
-
 /* GameObjectRuntime as seen by the falling objects, the silo missile and Rhoemer. */
 typedef struct CaveRuntime {
     /* 0x00 */ u8 flags0;
@@ -97,7 +77,7 @@ typedef struct CaveRuntime {
     /* 0x02 */ s16 id;
     /* 0x04 */ s32 typeData; /* falling object: tick it starts to fall; missile: top of its path */
     /* 0x08 */ EGSAnim *anim;
-    /* 0x0C */ CaveMoveInfo *move;
+    /* 0x0C */ MoveInfo *move;
     /* 0x10 */ struct CASState *cas;
     /* 0x14 */ struct TargetInfo *target;
     /* 0x18 */ GameObjectHealth *healthInfo;
@@ -446,9 +426,9 @@ void SiloMissileAction(CaveRuntime *rt) {
         ParticleExplosion(rt->id, &pos, &gExploDir, 0x800, 0);
     }
     if (rt->typeData > pos.vy) {
-        rt->move->accel.vx += missileClimbVel.vx;
-        rt->move->accel.vy += missileClimbVel.vy;
-        rt->move->accel.vz += missileClimbVel.vz;
+        rt->move->translation.next.accel.vx += missileClimbVel.vx;
+        rt->move->translation.next.accel.vy += missileClimbVel.vy;
+        rt->move->translation.next.accel.vz += missileClimbVel.vz;
         SysPostMessage(MSG_UPDATE, 4, rt->id, rt->id, 0, 0, 0, 0);
         SysSetSongVolPan(0, SND_RUMBLE, rt, -1, -1);
     } else {
@@ -466,7 +446,7 @@ static void SiloMissileLaunch(void) {
     GameObjectHealth *health;
 
     if (!missileLaunched && !launchMovieRunning && gameObjectsInfo[siloMissileId].runtime->healthInfo->health > 0) {
-        pos = ((CaveRuntime *)gObjPlayer)->move->pos;
+        pos = gObjPlayer->move->translation.cur.pos;
         burned = pos.vy < exhaustKillHeight;
         if (burned) {
             health = ((CaveRuntime *)gObjPlayer)->healthInfo;
@@ -762,11 +742,11 @@ void iSiloInit(void) {
 }
 
 /* On the ground (or not on anything) and no longer moving. */
-static inline u8 FallingLanded(CaveMoveInfo *move) {
-    if ((move->moved && (move->collFlags & COLL_ON_STEEP)) || !move->gravity) {
-        if (move->vel.vx >= -0x2000 && move->vel.vx <= 0x2000 &&
-            move->vel.vy >= -0x2000 && move->vel.vy <= 0x2000 &&
-            move->vel.vz >= -0x2000 && move->vel.vz <= 0x2000) {
+static inline u8 FallingLanded(MoveInfo *move) {
+    if ((move->moved && (move->edgeFlags & MOVE_EDGE_FLOOR)) || !move->gravity) {
+        if (move->translation.cur.vel.vx >= -0x2000 && move->translation.cur.vel.vx <= 0x2000 &&
+            move->translation.cur.vel.vy >= -0x2000 && move->translation.cur.vel.vy <= 0x2000 &&
+            move->translation.cur.vel.vz >= -0x2000 && move->translation.cur.vel.vz <= 0x2000) {
             return 1;
         }
     }
@@ -778,7 +758,7 @@ void FALLINGObjDispatch(SysMsg *msg) {
     VECTOR pos;
     CaveRuntime *rt;
     CaveRuntime *other;
-    CaveMoveInfo *move;
+    MoveInfo *move;
     GameObjectHealth *health;
     s32 ref;
     s16 hp;
@@ -798,7 +778,7 @@ void FALLINGObjDispatch(SysMsg *msg) {
                 FALLING_SET_STATE(rt, FALLING_DROPPING);
                 PathGetPoint(rt, 1, &pt);
                 MovementAddGobj(rt);
-                rt->move->floorY = pt.vy;
+                rt->move->height = pt.vy;
             } else if (FALLING_STATE(rt) == FALLING_DROPPING) {
                 landed = FallingLanded(move);
                 if (!landed) {
@@ -883,7 +863,7 @@ void FALLINGObjDispatch(SysMsg *msg) {
         PathGetPoint(rt, 0, &pt);
         MovementGobjInit(rt, 0, (s32)&pt, 0, 0);
         PhysicsGobjBasicInit(rt, 0x2000, 1);
-        CollisionGobjBasicInit(rt, rt->move->pos.vy, 0x333, 0x800, 0x800, 0x333);
+        CollisionGobjBasicInit(rt, rt->move->translation.cur.pos.vy, 0x333, 0x800, 0x800, 0x333);
         break;
     case MSG_RESTORE_STATE:
         if (rt->healthInfo->health <= 0) {

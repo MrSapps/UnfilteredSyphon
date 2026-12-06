@@ -152,7 +152,7 @@ static s32 LevelOpenHog(char *dir, char *name, s32 arg2, s32 arg3) {
 
 /* Header of \<LEVEL>\<LEVEL>.BIN; the table fields are offsets from the start of the file. */
 typedef struct WorldBin {
-    /* 0x00 */ s32 unk00;
+    /* 0x00 */ s32 version; /* 0x00980512 in every level (a 98-05-12 date), never checked */
     /* 0x04 */ s32 numSectors;
     /* 0x08 */ s32 objCount;
     /* 0x0C */ s32 uniqueObjCount;
@@ -1575,7 +1575,7 @@ extern CASAction gCASAnimInfo[];
  * - c1/c2/p4 are born before the barrier so sched2 places consts, la and sb83 in the original order; the
  *   empty asm uses of c1/c2 raise their local-alloc priority above const 2 (a1/a3 vs a2).
  * - cas[75].done.call follows its own barrier (it is the barrier insn, so it schedules first).
- * - [138].setFlags2 = 8 before unk1C: li 8 gets the higher sched1 LUID, so sched2 emits it before la WK. */
+ * - [138].setFlags2 = 8 before .events (+0x1C): li 8 gets the higher sched1 LUID, so sched2 emits it before la WK. */
 /* Sets up the per-animation callbacks and timing of the CAS animation table. */
 void CASAnimInit(void) {
     CASAction *cas = gCASAnimInfo;

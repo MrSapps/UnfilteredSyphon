@@ -114,7 +114,7 @@ typedef struct CollisionEdgeGrab {
     /* 0x30 */ s32 side; /* target offsets: along the edge, */
     /* 0x34 */ s32 up;   /* up, */
     /* 0x38 */ s32 out;  /* and away from it */
-    /* 0x3C */ s32 unk3C;
+    /* 0x3C */ s32 unused3C; /* 0 in every table, never read */
     /* 0x40 */ u8 isEdge; /* 1: aim at the ledge (else grab.target is used as is) */
     /* 0x41 */ u8 pad41[3];
     /* 0x44 */ s32 face; /* COLL_EDGE_FACE_* */

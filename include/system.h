@@ -140,7 +140,7 @@ typedef void (*SysMsgHandler)(SysMsg *msg);
 
 /* One entry per message id, in gSysMsgTable and the level overlay's table. */
 typedef struct SysMsgDesc {
-    /* 0x00 */ s32 unk00;
+    /* 0x00 */ s32 id; /* the message id (= index), never read */
     /* 0x04 */ SysMsgHandler handle;
     /* 0x08 */ void (*onPost)(SysMsg *msg, s32 d0, s32 d1, s32 d2, s32 d3);
 } SysMsgDesc; /* size 0xC */
@@ -149,10 +149,10 @@ extern SysMsgDesc gSysMsgTable[];
 
 typedef struct SysInfo {
     /* 0x00 */ s16 level;
-    /* 0x02 */ s16 unk02;
+    /* 0x02 */ s16 pad02;
     /* 0x04 */ SysMsgDesc *levelMsgTable; /* message table of the loaded level overlay */
-    /* 0x08 */ s32 unk08;
-    /* 0x0C */ s32 unk0C;
+    /* 0x08 */ s32 unused08; /* 0x08-0x0F: never accessed */
+    /* 0x0C */ s32 unused0C;
 } SysInfo; /* size 0x10 */
 
 extern SysInfo gSysInfo;
@@ -175,12 +175,12 @@ typedef struct MovieInfo {
     /* 0x86 */ s16 y;         /* nonzero (letterboxed): the smaller decode buffer will do */
     /* 0x88 */ u8 trueColor;  /* 24-bit colour mode */
     /* 0x89 */ u8 doneMsgId;  /* message posted when the movie ends (0x21: end of level) */
-    /* 0x8A */ u8 unk8A[2];
+    /* 0x8A */ u8 pad8A[2];
     /* 0x8C */ s32 doneMsgFrom;
     /* 0x90 */ s32 doneMsgTo;
     /* 0x94 */ s32 bufferSize;
     /* 0x98 */ u8 playing;
-    /* 0x99 */ u8 unk99[3];
+    /* 0x99 */ u8 pad99[3];
 } MovieInfo; /* size 0x9C */
 
 /* system.c statics, still defined in the asm .bss */

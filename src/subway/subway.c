@@ -129,11 +129,6 @@ typedef struct ChaseFlags {
 
 
 
-typedef struct SubwayMove {
-    /* 0x000 */ VECTOR pos;
-    /* 0x010 */ u8 unk10[0x180];
-    /* 0x190 */ s32 speed; /* path speed */
-} SubwayMove;
 
 /* GameObjectRuntime as used by this overlay */
 typedef struct SubwayRuntime {
@@ -142,7 +137,7 @@ typedef struct SubwayRuntime {
     /* 0x02 */ s16 id;
     /* 0x04 */ s32 pathSpeed; /* train cars: path speed at start */
     /* 0x08 */ EGSAnim *anim;
-    /* 0x0C */ SubwayMove *move;
+    /* 0x0C */ MoveInfo *move;
     /* 0x10 */ struct CASState *cas;
     /* 0x14 */ struct TargetInfo *target;
     /* 0x18 */ GameObjectHealth *healthInfo;
@@ -304,7 +299,7 @@ static void SubwayStopTexAnims(void) {
 static void TrainSystemInit(s32 near, s32 far, s32 range, s32 width, s32 shift) {
     EGSDisplayFlashlightInit(&mHeadlight);
     EGSDisplayFlashlightParams(&mHeadlight, range, width, shift);
-    mHeadlight.unk18 = 0x28;
+    mHeadlight.unused18 = 0x28;
     mTrainNearDist = near;
     mTrainFarDist = far;
     mTrains.count = 0;
@@ -407,7 +402,7 @@ static SubwayRuntime *TrainNearestCar(s32 train, SubwayRuntime *obj) {
     bestDist = 0x7FFFFFFF;
     best = NULL;
     count = mCarCounts[train];
-    pos = obj->move->pos;
+    pos = obj->move->translation.cur.pos;
     for (i = 0; i < count; i++) {
         car = RT(mCarIds[train][i]);
         if (car->flags0 & GOBJ_FLAG0_ACTIVE) {
@@ -438,7 +433,7 @@ static s32 TrainAtPlayerLevel(void) {
     bestDist = 0x7FFFFFFF;
     i = 0;
     best = NULL;
-    pos = ((SubwayRuntime *)gObjPlayer)->move->pos;
+    pos = gObjPlayer->move->translation.cur.pos;
     for (; i < mTrains.count; i++) {
         head = RT(mHeadIds[i]);
         (heads + i)->vx = head->anim->frame->matrix.t[0];
@@ -662,7 +657,7 @@ static void SubwayCommArrayPoll(SubwayRuntime *rt) {
 
     if (!(rt->flags0 & GOBJ_FLAG0_USED) && rt->healthInfo->health > 0) {
         if (rt->flags0 & GOBJ_FLAG0_ACTIVE) {
-            pos = ((SubwayRuntime *)gObjPlayer)->move->pos;
+            pos = gObjPlayer->move->translation.cur.pos;
             EGSGeometry_GetFuzzyXZDistancePoint2Point(&pos, &mCommArrayPos, &dist);
             if (dist < 0xA0) {
                 SubwayCommArrayCheckFacing(rt, &pos);
@@ -790,7 +785,7 @@ static void *SubwayUseStringCallback(s16 id, s16 kind) {
         return gPowerSwitchMsg;
     }
     if (kind == USE_KIND_COMPUTER) {
-        pos = ((SubwayRuntime *)gObjPlayer)->move->pos;
+        pos = gObjPlayer->move->translation.cur.pos;
         SubwayCommArrayCheckFacing(mCommArray, &pos);
         return (void *)mEmptyString;
     }
@@ -952,7 +947,7 @@ static void TrainRealign(s32 train) {
 
     for (i = 0; i < mCarCounts[train]; i++) {
         car = RT(mCarIds[train][i]);
-        car->move->speed = car->pathSpeed;
+        car->move->pathVelocity = car->pathSpeed;
         if (i != 0) {
             pos.vx = head.vx - mCarStartPos[train][0].vx + mCarStartPos[train][i].vx;
             pos.vy = head.vy;
@@ -969,15 +964,15 @@ static void TrainRealign(s32 train) {
 
 /* Set a train slow or fast. */
 static void TrainSetSpeed(s32 train, u8 fast) {
-    SubwayMove *move;
+    MoveInfo *move;
     int i;
 
     for (i = 0; i < mCarCounts[train]; i++) {
         move = RT(mCarIds[train][i])->move;
         if (!fast) {
-            move->speed = TRAIN_SPEED_SLOW;
+            move->pathVelocity = TRAIN_SPEED_SLOW;
         } else {
-            move->speed = TRAIN_SPEED_FAST;
+            move->pathVelocity = TRAIN_SPEED_FAST;
         }
     }
 }
@@ -1000,7 +995,7 @@ static void TrainLaunch(s32 train, u8 notify) {
             SysPostMessage(MSG_UPDATE, 4, id, id, 0, 0, 0, 0);
         }
     }
-    pos = ((SubwayRuntime *)gObjPlayer)->move->pos;
+    pos = gObjPlayer->move->translation.cur.pos;
     if (mTrainNearDist < GameSysFuzzyMathXZDistance(&pos, &mCarStartPos[train][0])) {
         TrainSetSpeed(train, 0);
     }
@@ -1114,7 +1109,7 @@ static void Subway3ChaseUpdate(void) {
     }
     if (mAramov->healthInfo->health > 0) {
         if (mAramov->move != NULL) {
-            pos = mAramov->move->pos;
+            pos = mAramov->move->translation.cur.pos;
             EGSGeometry_IsIntersectXZPoint2UnrotBox(&pos, mChaseBox, 0, &through);
         } else {
             through = 0;
@@ -1127,7 +1122,7 @@ static void Subway3ChaseUpdate(void) {
     if (mChase.done) {
         return;
     }
-    player = ((SubwayRuntime *)gObjPlayer)->move->pos;
+    player = gObjPlayer->move->translation.cur.pos;
     mAramov->npc->alertTimer = 0x7FFF;
     oldSide = mChase.side;
     wasPausing = mChase.pausing;
@@ -1360,7 +1355,7 @@ void TRAINObjDispatch(SysMsg *msg) {
                                 EGSDisplayFlashlightFrame(light, frame, 0);
                                 EGSDisplayFlashlightOn(&mHeadlight);
                             }
-                        } else if (mTrains.switchTrain && rt->move->speed > TRAIN_SPEED_SLOW && dist < 0x4600) {
+                        } else if (mTrains.switchTrain && rt->move->pathVelocity > TRAIN_SPEED_SLOW && dist < 0x4600) {
                             TrainSetSpeed(rt->flags1, mTrains.switchTrain);
                         }
                     }
@@ -1469,7 +1464,7 @@ void TRAINObjDispatch(SysMsg *msg) {
             rt->activationRange = 0x96;
         } else {
             rt->activationRange = 0xA0;
-            rt->pathSpeed = rt->move->speed;
+            rt->pathSpeed = rt->move->pathVelocity;
         }
         break;
     }

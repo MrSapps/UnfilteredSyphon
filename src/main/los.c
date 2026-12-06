@@ -87,14 +87,14 @@ u8 _LOSPoint2Point(LOSRequest *req) {
     ctx.nodeFilter.u.los.radius = halfLength + 0xF00;
     ctx.nodeFilter.u.los.length = length;
     ctx.nodeFilter.u.los.halfLength = halfLength;
-    ctx.nodeFilter.u.los.unk10 = 1;
+    ctx.nodeFilter.u.los.unused10 = 1;
     ctx.nodeFilter.u.los.nearestZ = 0x7FFFFFFF;
     ctx.nodeFilter.u.los.hit = 0;
     ctx.nodeFilter.u.los.hitPos = *req->to;
     if (req->toObj != NULL) {
         ctx.nodeFilter.u.los.hitInfo.gobj = req->toObj;
         ctx.nodeFilter.u.los.hitInfo.type = COBJ_TYPE_GOBJ;
-        ctx.nodeFilter.u.los.hitInfo.unk05 = 0;
+        ctx.nodeFilter.u.los.hitInfo.unused05 = 0;
         ctx.nodeFilter.u.los.hitInfo.flags = 0;
         ctx.nodeFilter.u.los.hitInfo.pooled = 0;
         ctx.nodeFilter.u.los.hitInfo.callback = 0;
@@ -103,7 +103,7 @@ u8 _LOSPoint2Point(LOSRequest *req) {
     } else {
         ctx.nodeFilter.u.los.hitInfo.gobj = NULL;
         ctx.nodeFilter.u.los.hitInfo.type = 0;
-        ctx.nodeFilter.u.los.hitInfo.unk05 = 0;
+        ctx.nodeFilter.u.los.hitInfo.unused05 = 0;
         ctx.nodeFilter.u.los.hitInfo.flags = 0;
         ctx.nodeFilter.u.los.hitInfo.pooled = 0;
         ctx.nodeFilter.u.los.hitInfo.callback = 0;
@@ -127,7 +127,7 @@ u8 _LOSPoint2Point(LOSRequest *req) {
         ctx.nodeFilter.u.los.hit = 0;
         ctx.nodeFilter.u.los.hitInfo.gobj = NULL;
         ctx.nodeFilter.u.los.hitInfo.type = 0;
-        ctx.nodeFilter.u.los.hitInfo.unk05 = 0;
+        ctx.nodeFilter.u.los.hitInfo.unused05 = 0;
         ctx.nodeFilter.u.los.hitInfo.flags = 0;
         ctx.nodeFilter.u.los.hitInfo.pooled = 0;
         ctx.nodeFilter.u.los.hitInfo.callback = 0;
@@ -298,14 +298,14 @@ u8 _LOSPoint2PointCollide(LOSRequest *req) {
     ctx.nodeFilter.u.los.radius = halfLength + 0xF00;
     ctx.nodeFilter.u.los.length = length;
     ctx.nodeFilter.u.los.halfLength = halfLength;
-    ctx.nodeFilter.u.los.unk10 = 1;
+    ctx.nodeFilter.u.los.unused10 = 1;
     ctx.nodeFilter.u.los.nearestZ = 0x7FFFFFFF;
     ctx.nodeFilter.u.los.hit = 0;
     ctx.nodeFilter.u.los.hitPos = *req->to;
     if (req->toObj != NULL) {
         ctx.nodeFilter.u.los.hitInfo.gobj = req->toObj;
         ctx.nodeFilter.u.los.hitInfo.type = COBJ_TYPE_GOBJ;
-        ctx.nodeFilter.u.los.hitInfo.unk05 = 0;
+        ctx.nodeFilter.u.los.hitInfo.unused05 = 0;
         ctx.nodeFilter.u.los.hitInfo.flags = 0;
         ctx.nodeFilter.u.los.hitInfo.pooled = 0;
         ctx.nodeFilter.u.los.hitInfo.callback = 0;
@@ -314,7 +314,7 @@ u8 _LOSPoint2PointCollide(LOSRequest *req) {
     } else {
         ctx.nodeFilter.u.los.hitInfo.gobj = NULL;
         ctx.nodeFilter.u.los.hitInfo.type = 0;
-        ctx.nodeFilter.u.los.hitInfo.unk05 = 0;
+        ctx.nodeFilter.u.los.hitInfo.unused05 = 0;
         ctx.nodeFilter.u.los.hitInfo.flags = 0;
         ctx.nodeFilter.u.los.hitInfo.pooled = 0;
         ctx.nodeFilter.u.los.hitInfo.callback = 0;

@@ -103,16 +103,17 @@ extern s32 npcList[6];
 /* MoveInfo +0x20 (translation.cur.vel) read as the head position */
 #define MOVE_HEAD(m) ((m)->translation.cur.vel)
 
+/* CollisionFace seen with its edge flags as words (data[-1]) */
 typedef struct TargetPoly {
     /* 0x00 */ s32 numVerts;
     /* 0x04 */ u32 *data; /* usable when word-aligned and data[-1] & 0x7FFFFFFF */
     /* 0x08 */ SVECTOR *normal;
-    /* 0x0C */ u8 unk0C[8];
+    /* 0x0C */ SVECTOR normalBuf;
     /* 0x14 */ SVECTOR *verts[1];
 } TargetPoly;
 
 typedef struct TargetPolyNode {
-    /* 0x00 */ u8 unk00[4];
+    /* 0x00 */ struct TargetPolyNode *prev;
     /* 0x04 */ struct TargetPolyNode *next;
     /* 0x08 */ TargetPoly poly;
 } TargetPolyNode;

@@ -89,24 +89,6 @@ INCLUDE_ASM("asm/main/nonmatchings/egstmdgte", EGSDisplayTMDOnScreen);
 #endif
 
 #ifdef NON_MATCHING
-/* One triangle of a GMD model (see EGSDisplaySortGMD). */
-typedef struct GMDPrim {
-    /* 0x00 */ u32 tex0; /* uv0 (bits 0-15), tpage (16-23), CLUT row - 480 (24-30), 31: semi-transparent */
-    /* 0x04 */ u32 tex1; /* uv1 (0-15), uv2 (16-31) */
-    /* 0x08 */ u32 verts; /* vertex indices (0-7, 8-15, 16-23), lighting type (24-30); bit 31 of
-                           * the first primitive: the model has packed vertices */
-    /* 0x0C */ u32 normals; /* normal indices (0-7, 8-15, 16-23) */
-} GMDPrim;
-
-/* GMD model header, the fields EGSDisplaySortGMD reads. */
-typedef struct GMDHeader {
-    /* 0x00 */ u8 unk00[4];
-    /* 0x04 */ u16 nPrims;
-    /* 0x06 */ u16 vertOffset; /* vertex table, from the header */
-    /* 0x08 */ u16 normalOffset; /* normal table, from the header */
-    /* 0x0A */ u8 unk0A[0xE];
-    /* 0x18 */ GMDPrim prims[1];
-} GMDHeader;
 
 /* The packet it builds: a libgpu POLY_GT3. */
 typedef struct GMDPoly {

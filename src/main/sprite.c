@@ -316,7 +316,7 @@ void SpriteInitTemporary(void)
     int i;
 
     for (i = 0; i < SPRITE_TEMP_MAX; i++) {
-        mTempTextures[i].unk28 = 0;
+        mTempTextures[i].unused28 = 0;
         mTempTextureRuns[i] = -1;
     }
 }

@@ -7,17 +7,22 @@
 struct EGSAnim;
 struct EGSFrame;
 
-/* One bone of an HMD model (size bytes, they follow each other). */
+/* One bone of an HMD model (size bytes, they follow each other). The header is followed by
+ * a word (offset of the normals from the model start, unused), the vertices (numVerts
+ * triplets of SVECTOR) and the normals (normalTriplets triplets). */
 typedef struct HMDBlock {
     /* 0x00 */ s32 size; /* bytes */
-    /* 0x04 */ s32 unk04;
-    /* 0x08 */ s32 numVerts;
-    /* 0x0C */ s32 unk0C;
+    /* 0x04 */ s32 numFaces; /* the whole model's (same in every block): EGSDisplaySortHMD reads
+                                the last block's for the face loop */
+    /* 0x08 */ s32 numVerts; /* vertex triplets (rtpt) */
+    /* 0x0C */ s32 normalTriplets; /* normal triplets (ncdt) */
     /* 0x10 */ s16 m[9]; /* column-major rotation */
     /* 0x22 */ s16 t[3];
-    /* 0x28 */ u8 unk28[0x10];
+    /* 0x28 */ char name[12]; /* "Head", "LeftFoot", ... (never read) */
+    /* 0x34 */ s16 vertCount; /* vertices (= normals): sort buffer stride, normal loop count */
+    /* 0x36 */ s16 normalCount; /* equal to vertCount, never read */
     /* 0x38 */ s16 parent; /* bone index, -1: the anim's frame */
-    /* 0x3A */ s16 unk3A;
+    /* 0x3A */ s16 pad3A; /* garbage in the files */
     /* 0x3C */ struct EGSFrame *frame; /* of the last instance linked (EGSAnimHMDLink) */
 } HMDBlock;
 
@@ -41,16 +46,17 @@ typedef struct EGSHMDModel {
     /* 0x00 */ u32 flags; /* bit 0: small model (EGSDisplaySortSmallHMD) */
     /* 0x04 */ s32 numBlocks; /* bones */
     /* 0x08 */ s32 primOffset; /* in words, from words[]: the first HMDBlock */
-    /* 0x0C */ u8 unk0C[4];
+    /* 0x0C */ s32 unused0C; /* 0 in the files, never read */
     /* 0x10 */ HMDCacheList *cache; /* instances, NULL: one private set per anim */
     /* 0x14 */ s32 coordOffset; /* bytes from the start: bone coordinates */
-    /* 0x18 */ u8 unk18[0xC];
+    /* 0x18 */ s32 unused18; /* 0 in the files, never read */
+    /* 0x1C */ char name[8]; /* "gabe", "hans", ... (never read) */
     /* 0x24 */ s32 words[1];
 } EGSHMDModel;
 
 /* Infrared image slots (0x44 bytes): packets of up to 6 models drawn into a private area. */
 typedef struct EGSImage {
-    /* 0x00 */ u8 unk00[4];
+    /* 0x00 */ s32 unused00; /* never accessed */
     /* 0x04 */ u8 *start;
     /* 0x08 */ u8 *end;
     /* 0x0C */ u8 *packets;

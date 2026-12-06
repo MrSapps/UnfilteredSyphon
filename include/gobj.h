@@ -127,7 +127,7 @@ typedef struct CASState {
     /* 0x04 */ u32 flags2;
     /* 0x08 */ u8 active;
     /* 0x09 */ u8 mode;
-    /* 0x0A */ u8 unk0A[2];
+    /* 0x0A */ u8 pad0A[2];
     /* 0x0C */ struct CASQueue *queue;
     /* 0x10 */ struct CASAnimSet *animSets; /* 99 sets, 0x2C bytes each */
     /* 0x14 */ void *actionTable;

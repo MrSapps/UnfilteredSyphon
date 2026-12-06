@@ -128,7 +128,7 @@ typedef struct TitleColor {
 /* EGSDisplay primitive (0x28 bytes) */
 typedef struct TitleBackground {
     /* 0x00 */ EGSListNode *node; /* in EGSCamera.polys, NULL while not displayed */
-    /* 0x04 */ u8 unk04[0x24];
+    /* 0x04 */ u8 packet[0x24]; /* OT depth and GPU packet (never built by this overlay) */
 } TitleBackground;
 
 /* Both halves of a rect at once */

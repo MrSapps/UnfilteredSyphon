@@ -38,13 +38,13 @@ typedef struct Controller {
     /* 0x00 */ u8 status;  /* PAD_STATUS_NONE when unplugged */
     /* 0x01 */ u8 present; /* pad id byte (0x41 digital, 0x73 analog...), 0 when absent */
     /* 0x02 */ u8 analog;
-    /* 0x03 */ u8 unk03;
+    /* 0x03 */ u8 pad03;
     /* 0x04 */ u16 buttons; /* PAD_* bits */
     /* 0x06 */ u8 rx;
     /* 0x07 */ u8 ry;
     /* 0x08 */ u8 lx;
     /* 0x09 */ u8 ly;
-    /* 0x0A */ u8 unk0A[2];
+    /* 0x0A */ u8 pad0A[2];
     /* 0x0C */ VECTOR axis[3]; /* d-pad, left stick, right stick (-0x7F..0x7F) */
 } Controller; /* size 0x3C */
 
