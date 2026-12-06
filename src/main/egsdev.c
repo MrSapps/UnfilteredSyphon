@@ -72,7 +72,7 @@ static EmergencySprite mCrashSprite = { /* hex digit sprite */
 
 /* commons and other TUs' data */
 extern Callback gCallbackArray[CALLBACK_COUNT];
-extern s32 GsDRAWENV;
+extern DRAWENV GsDRAWENV;
 
 static void EGSDeviceControllerDecode(Controller *c, u8 *buf, s32 port);
 static void EGSDeviceControllerVibrateStop(s32 motor);
@@ -638,7 +638,7 @@ s32 EGSDeviceGetFrameCounter(s32 *out) {
     return 0;
 }
 
-s32 EGSDeviceGraphicsGetDrawingEnvironment(void **out) {
+s32 EGSDeviceGraphicsGetDrawingEnvironment(DRAWENV **out) {
     *out = &GsDRAWENV;
     return 0;
 }

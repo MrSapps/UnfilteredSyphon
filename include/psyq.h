@@ -134,6 +134,23 @@ typedef struct {
     u8 pad0, pad1;
 } DISPENV;
 
+typedef struct {
+    u32 tag;
+    u32 code[15];
+} DR_ENV;
+
+typedef struct {
+    RECT clip;   /* clip area */
+    s16 ofs[2];  /* drawing offset */
+    RECT tw;     /* texture window */
+    u16 tpage;   /* texture page */
+    u8 dtd;      /* dither flag */
+    u8 dfe;      /* draw on display area flag */
+    u8 isbg;     /* enable to auto-clear */
+    u8 r0, g0, b0; /* initial background colour */
+    DR_ENV dr_env; /* reserved */
+} DRAWENV; /* size 0x5C */
+
 /* libgs */
 typedef struct {
     u32 attribute;

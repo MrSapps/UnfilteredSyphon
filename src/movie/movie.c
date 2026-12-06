@@ -8,10 +8,6 @@
 
 /* EGS streaming movie player (MDEC via libpress, CD streaming via libcd's St* calls). */
 
-typedef struct DrawEnv {
-    /* 0x00 */ RECT clip;
-} DrawEnv;
-
 /* STR sector type of a video frame sector */
 #define ST_TYPE_VIDEO 0x8001
 
@@ -90,7 +86,7 @@ s32 MovieStreamStart(void) {
 /* Work out the on-screen rect and carve the slice and decode buffers out of the work buffer. */
 s32 MovieSetupBuffers(StHeader *hdr, s32 x, s32 y, u8 *buf, s32 bufSize, s32 numDecode, s32 trueColor,
                   RECT *rect, RECT *slice, u8 **slices, s32 *sliceSize, u8 **decode, s32 *decodeSize) {
-    DrawEnv *env;
+    DRAWENV *env;
     RECT clip;
     s32 i;
 
@@ -256,7 +252,7 @@ fail:
 }
 
 s32 MovieDrawFrame(void) {
-    DrawEnv *env;
+    DRAWENV *env;
     RECT clip;
     s32 err;
 
