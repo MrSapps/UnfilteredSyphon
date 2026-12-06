@@ -99,23 +99,6 @@ extern s32 npcList[6];
 /* MoveInfo +0x20 (translation.cur.vel) read as the head position */
 #define MOVE_HEAD(m) ((m)->translation.cur.vel)
 
-/* CollisionFace seen with its edge flags as words (data[-1]) */
-typedef struct TargetPoly {
-    /* 0x00 */ s32 numVerts;
-    /* 0x04 */ u32 *data; /* usable when word-aligned and data[-1] & 0x7FFFFFFF */
-    /* 0x08 */ SVECTOR *normal;
-    /* 0x0C */ SVECTOR normalBuf;
-    /* 0x14 */ SVECTOR *verts[1];
-} TargetPoly;
-
-typedef struct TargetPolyNode {
-    /* 0x00 */ struct TargetPolyNode *prev;
-    /* 0x04 */ struct TargetPolyNode *next;
-    /* 0x08 */ TargetPoly poly;
-} TargetPolyNode;
-
-#define GOBJ_POLYS(rt) ((TargetPolyNode *)(rt)->anim->faceList)
-
 int TargetFindNearest();
 static u8 TargetRandomPointOnGobj(GameObjectRuntime *rt, VECTOR *eye, VECTOR *point, VECTOR *normal);
 
@@ -1152,9 +1135,9 @@ missed:
  * point on it; returns 1 with the point and the polygon normal (y up), else 0. */
 static u8 TargetRandomPointOnGobj(GameObjectRuntime *rt, VECTOR *eye, VECTOR *point, VECTOR *normal) {
     VECTOR step;
-    TargetPolyNode *node;
-    TargetPolyNode *pick;
-    TargetPoly *poly;
+    EGSFaceNode *node;
+    EGSFaceNode *pick;
+    EGSCollPoly *poly;
     s32 count;
     s32 r;
     s32 t;
@@ -1162,14 +1145,14 @@ static u8 TargetRandomPointOnGobj(GameObjectRuntime *rt, VECTOR *eye, VECTOR *po
     u8 found;
 
     count = 0;
-    for (node = GOBJ_POLYS(rt); node != NULL; node = node->next) {
+    for (node = rt->anim->faceList; node != NULL; node = node->next) {
         count++;
     }
     if (count == 0) {
         return 0;
     }
     r = rand() % count;
-    node = GOBJ_POLYS(rt);
+    node = rt->anim->faceList;
     for (count = 0; count < r;) {
         count++;
         node = node->next;
@@ -1179,15 +1162,16 @@ static u8 TargetRandomPointOnGobj(GameObjectRuntime *rt, VECTOR *eye, VECTOR *po
         found = 0;
         do {
             VECTOR d;
-            TargetPoly *p;
+            EGSCollPoly *p;
             SVECTOR *v;
             SVECTOR *n;
 
             p = &node->poly;
-            if ((u32)p->data & 3) {
+            /* the size word of the memory block holding the edge flags (0: not a real face) */
+            if ((u32)p->flags & 3) {
                 size = 0;
             } else {
-                size = p->data[-1] & 0x7FFFFFFF;
+                size = ((u32 *)p->flags)[-1] & 0x7FFFFFFF;
             }
             if (size != 0) {
                 v = p->verts[0];
@@ -1202,7 +1186,7 @@ static u8 TargetRandomPointOnGobj(GameObjectRuntime *rt, VECTOR *eye, VECTOR *po
             }
             node = node->next;
             if (node == NULL) {
-                node = GOBJ_POLYS(rt);
+                node = rt->anim->faceList;
             }
         } while (!found && node != NULL && node != pick);
     } else {
@@ -1213,7 +1197,7 @@ static u8 TargetRandomPointOnGobj(GameObjectRuntime *rt, VECTOR *eye, VECTOR *po
         point->vx = poly->verts[0]->vx;
         point->vy = poly->verts[0]->vy;
         point->vz = poly->verts[0]->vz;
-        for (count = 1; count < poly->numVerts; count++) {
+        for (count = 1; count < poly->count; count++) {
             step.vx = poly->verts[count]->vx - point->vx;
             step.vy = poly->verts[count]->vy - point->vy;
             step.vz = poly->verts[count]->vz - point->vz;

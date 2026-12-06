@@ -229,7 +229,8 @@ typedef struct IfaceRGB {
     u8 r, g, b, pad;
 } IfaceRGB;
 
-/* Sniffer gauge lines (mCursorLines[10..27]) with the x halves addressable. */
+/* Sniffer gauge lines (mCursorLines[10..27]) with the x halves addressable: the gauge moves single
+ * s16 x coordinates in place (lh/sh), which EGSLineF's packed u32 xy words cannot express. */
 typedef struct IfaceSnifferLine {
     /* 0x00 */ s32 link;
     /* 0x04 */ s32 pri; /* OT depth */
