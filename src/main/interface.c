@@ -259,6 +259,7 @@ typedef union IfaceColor {
 extern u8 gTargetModeFlag;
 
 #define SET_SEMI_TRANS(p) (((P_TAG *)(p))->code |= 2)
+#define CLEAR_SEMI_TRANS(p) (((P_TAG *)(p))->code &= ~2)
 #define CLR_SEMI_TRANS(p) (((P_TAG *)(p))->code &= ~2)
 #define PRIM_COLOR(p) (*(s32 *)&((P_TAG *)(p))->r0)
 
@@ -2576,36 +2577,11 @@ u8 InterfaceModeNormalAnimate(u8 active) {
 #define XYB(x, y) (((y) << 16) | ((x) & 0xFFFF))
 
 #ifdef NON_MATCHING
-/* regalloc in the corner-bracket loop and scheduling around the rangefinder/arrow blocks; the inlined iSetupDirectionSprites copies differ as in that function */
-/* (r7I) everything before the corner-bracket loop matches. Corner loop is pure global-alloc: orig
- * x=a1 y=a2 x2=t1 y2=t0 x3=a0 y3=a3 with the block-local p base in v1; ours gives y3 v1 (prio
- * y3 > x3 > y2 > x2 > y > x) and p a1. Direct mSniperPolys[i*2] stores, a block-local p, decl order
- * and computing the XY32s first change nothing. Second region: reg numbers off by one around the
- * /10 and /5 magic-constant divides in the rangefinder tick loop.
- * (r8T) the corner-loop order is decided by local-alloc, not global: &mSniperPolys is hoisted,
- * spilled and rematerialised by reload into p's reg, and the globals x/y/x3/y3/... just follow the
- * hard regs local-alloc gave the XY32 temps (set_preference). Orig p = v1, ours y3<<16 takes v1 first.
- * (r14AJ) correction: the base `lui/addiu mScopePolys` stays in the loop (loop.c: life 1, savings 1,
- * not desirable at 90 insns), but cse2 relates the first post-loop store (mSniperPolys[8].xy[0],
- * expanded as a reg address sym+0x130) to it -> `sw 0x130(base)`, making the base global (t3) so
- * local-alloc can't tie it into p (orig: lui/addiu straight into v1 = p, post-loop stores all
- * absolute). Tried: do{}while(0) before/inside the post-loop block, p = mSniperPolys + i*2 /
- * byte-offset forms, a dummy first store: no change.
- * (r15AP) fixed that: the zoom bars [8..13] are reached through D_801186E4 (cast to EGSPolyF4 *), a
- * different SYMBOL_REF, so cse2 can't relate them to the loop base (orig splat symbols D_801186F4... are
- * absolute). Then pinned x/y/x2/x3/y3 to a1/a2/t1/a0/a3 (orig order x3 x y y3 y2 x2 vs ours y3 x3 y2 x2 y x
- * by priority); y2 left free (pinning it is worse). x/y use `x = cx; if (!(i&1)) { x = cx+w; asm; x++ }` so loop.c
- * doesn't hoist cx+w+1 (orig computes it in the branch). 125 -> 79. Left: orig recomputes `andi i,1` per test
- * (ours cse-shares it in v1 after the y block), x2/y2&mask temps are fresh v0 in orig but in place in ours, and
- * the rangefinder loop regs are one lower in orig (t2 giv at $9, mfhi $7)
- * (r15AQ) 79 -> 34. x/y as if/else (cse skip_blocks path shared andi i,1 across the x/y blocks; an if/else
- * ends the path); the cx+w temp t is kept live by an empty asm use so local-alloc doesn't tie it to the
- * pinned x (orig: temp in v0, `addiu x,v0,1`). Rangefinder loop 1: explicit induction var j pinned $6 (loop.c
- * giv landed in $7 because a local mfhi temp took $6) + block-local d; loop 2: `top` declared before `x`
- * (puts the 0x66666667 constant back in the loop: movable no longer desirable). Arrow ay in one expression.
- * Left: (c) corner-loop final stores (orig andi x2 into a fresh v0, `or y,v0,y`; ours ties it to pinned x2 in
- * place; a use of x2 afterwards via empty asm acts as a sched barrier and is worse), loop-1 preheader order
- * (orig giv init after the hoisted 0x66666667 lui), loop 2 v0/v1 swap, arrow block load/mult schedule. */
+/* Not matching yet (34 instructions differ; the INCLUDE_ASM below is the build source). What
+ * still differs: register allocation of the corner-bracket loop's final stores (the original
+ * masks x2 into a fresh $v0), the preheader order of the first rangefinder loop, a $v0/$v1 swap
+ * in the second one, and the load/mult schedule of the arrow block. The asm-pinned registers
+ * and empty asm uses in this body reproduce the rest of the original's allocation. */
 /* Sniper view (mode 2): one zoom step of the scope frame, rangefinder and sprites. */
 u8 InterfaceModeScopeAnimate(u8 active) {
     s32 *level;
@@ -2667,7 +2643,7 @@ u8 InterfaceModeScopeAnimate(u8 active) {
                 if (i >= 8) {
                     SET_SEMI_TRANS(&mSniperPolys[i].tag);
                 } else {
-                    ((IfacePrimTag *)&mSniperPolys[i].tag)->code &= ~2;
+                    CLEAR_SEMI_TRANS(&mSniperPolys[i].tag);
                 }
                 EGSDisplayAddPoly(gInterfaceWindow, &mSniperPolys[i]);
             }

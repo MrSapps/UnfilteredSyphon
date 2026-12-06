@@ -9,7 +9,7 @@
 #define HOG_OFFSETS(hdr) ((s32 *)((u8 *)(hdr) + (hdr)->offsetTable))
 #define HOG_DATA(hdr) ((u8 *)(hdr) + (hdr)->dataStart)
 
-/* .sdata: only the literal "" (D_8010FF64), shared by the three path checks */
+/* .sdata: only the literal "" (at 0x8010FF64), shared by the three path checks */
 
 
 s32 EGSHogOpen_Common(s32 file, s32 unused, EGSHog **hog, HogHeader *buffer, u32 bufferSize) {

@@ -1,2 +1,1 @@
 D_80145DAC = 0x80145DAC; // force_not_migration:True
-initOvlSize = 0x5EE8; // size of init.ovl (linker constant)

@@ -1,4 +1,5 @@
 #include "common.h"
+#include "link.h"
 /* overlay .rdata starts with this "" and then onevector.h's mOneVector */
 static const char mEmptyString[] = "";
 #include "onevector.h"
@@ -92,11 +93,6 @@ typedef struct InitRuntime {
 #define ENTER_RESTART 3   /* restart the loaded level */
 
 
-/* main.exe */
-extern u8 initOvlSize[]; /* linker constant: size of init.ovl */
-
-extern u8 gINTRFACEHog[];
-extern u8 gSPFXHog[];
 
 extern LevelData levdata;
 extern u8 target[];
@@ -448,9 +444,9 @@ static void LoadCommonHog(char *name) {
     s32 i;
 
     if (name[8] == 'I') {
-        hog.header = (HogHeader *)gINTRFACEHog;
+        hog.header = (HogHeader *)_INTRFACEHog_org;
     } else {
-        hog.header = (HogHeader *)gSPFXHog;
+        hog.header = (HogHeader *)_SPFXHog_org;
     }
     h = &hog;
     count = EGSHogGetBlockCount(h);
@@ -541,7 +537,7 @@ void ClearHeapBelow(s32 *top) {
 
     p = top - 1;
     count = ((s32)EGSMemAvail() >> 2) - 2;
-    count -= (u32)initOvlSize >> 2;
+    count -= (u32)_init_size >> 2;
     count -= 0x1D4C0;
     for (i = 0; i < count; i++) {
         *p-- = 0;
