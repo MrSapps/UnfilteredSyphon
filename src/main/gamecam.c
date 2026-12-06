@@ -14,18 +14,7 @@
 #include "path.h"
 #include "terrain.h"
 #include "egsdisp.h"
-
-/* Camera shake (GameCameraShakeStart), 0x44 bytes, five slots.
- * cave.c still has its own copy, so it is not in gamecam.h yet. */
-typedef struct GameCamShake {
-    /* 0x00 */ u8 active;
-    /* 0x04 */ s32 magnitude; /* <0: until stopped */
-    /* 0x08 */ s32 rate;
-    /* 0x0C */ VECTOR axis;
-    /* 0x1C */ EGSFrame *frame; /* source: points at ownFrame, or a caller's frame */
-    /* 0x20 */ EGSFrame ownFrame;
-    /* 0x44 */
-} GameCamShake;
+#include "sound.h"
 
 #define GAMECAM_SHAKE_MAX 5
 
@@ -103,12 +92,6 @@ typedef struct GameCamPMI {
 } GameCamPMI;
 
 #define GAMECAM_PMI_COUNT 13
-
-/* Random XA pick list (sound.c's XARandTable with room for 32 tracks). */
-typedef struct GameCamXATable {
-    /* 0x00 */ u32 used;
-    /* 0x04 */ s16 tracks[32]; /* -1 terminated */
-} GameCamXATable;
 
 /* A collision polygon (friendly.c's CollisionFace, collision.c's CollPoly). */
 typedef struct GameCamPoly {
@@ -420,7 +403,7 @@ static s32 mGameCamPitchModes[GAMECAM_MODE_COUNT] = { /* modes with a default pi
     0, 1, 2, 3, 4, 6, 7, 9, 11, 14, 15,
     -1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 };
-GameCamXATable mQuipDeaths = { 0, { 0xBD, 0xBE, 0xBF, 0xC0, -1 } }; /* player death quips */
+XARandTable mQuipDeaths = { 0, { 0xBD, 0xBE, 0xBF, 0xC0, -1 } }; /* player death quips */
 
 /* Cheap |(x, z)| (octagonal approximation). */
 static inline s32 iApproxLength(s32 x, s32 z) {

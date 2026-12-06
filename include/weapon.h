@@ -87,4 +87,14 @@ void WeaponSpecialUse(s32 weapon);
 void WeaponUnlimitedAmmo(void);
 void WeaponUpdate(void);
 
+/* Saved dropped weapon (8 bytes). */
+typedef struct WeaponSaveInfo {
+    /* 0x00 */ s16 x, y, z;
+    /* 0x06 */ u16 info; /* anim byte 0x16 | owner << 8, 0 when owned by an object */
+} WeaponSaveInfo;
+
+typedef void (*WeaponCallback)();
+
+typedef void (*WeaponFiredCallback)(s16 id, s16 weapon);
+
 #endif /* WEAPON_H */

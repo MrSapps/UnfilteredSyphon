@@ -133,7 +133,7 @@ void InwhouseTimerEndCallback(void) {
         }
         SysPlayXA(XA_WAREHOUSE_COLLAPSE, 0, 1);
     }
-    GameCameraShakeStart(0, 5, 1, gExploShakeVector, 0, 0);
+    GameCameraShakeStart(0, 5, 1, &gExploShakeVector, 0, 0);
     EGSDisplaySetFlashTime(10);
     ParticleFireWaveDeath();
     DamageKillAllPeople(gPlayerOffset, DAMAGE_KIND_FIRE);

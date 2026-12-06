@@ -4,8 +4,10 @@
 #include "common.h"
 #include "gobj.h"
 
+typedef void (*ObjectCallback)();
+
 /* Defined in object.c */
-extern u8 gExploShakeVector[];
+extern VECTOR gExploShakeVector;
 extern u8 gNotKilledByFallingObject;
 void ObjectInitData(void);
 void ObjectRemoveAndIgnoreBulletHoles(Gobj *gobj);

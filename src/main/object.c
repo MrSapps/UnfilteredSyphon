@@ -9,10 +9,9 @@
 #include "weapon.h"
 #include "camera.h"
 #include "gamecam.h"
+#include "object.h"
 
 /* object.c's data, defined in original order (docs/data_migration.md). */
-
-typedef void (*ObjectCallback)();
 
 /* .sdata */
 static ObjectCallback mQuipObjectCallback = NULL; /* quip object callback */

@@ -49,6 +49,17 @@ typedef struct GameCamSlot {
 
 #define GAMECAM_SLOT_MAX 4
 
+/* Camera shake (GameCameraShakeStart), 0x44 bytes, five slots. */
+typedef struct GameCamShake {
+    /* 0x00 */ u8 active;
+    /* 0x04 */ s32 magnitude; /* <0: until stopped */
+    /* 0x08 */ s32 rate;
+    /* 0x0C */ VECTOR axis;
+    /* 0x1C */ EGSFrame *frame; /* source: points at ownFrame, or a caller's frame */
+    /* 0x20 */ EGSFrame ownFrame;
+    /* 0x44 */
+} GameCamShake;
+
 /* Defined in gamecam.c */
 extern struct Camera *gCamera; /* the game camera */
 u8 GameCameraCheckMode(s32 mode);

@@ -61,12 +61,6 @@ enum {
 /* The texture group the jet uses (gMultiTextures[]: the explosion frames) */
 #define TEX_GROUP_EXPLOSION 2
 
-/* SysSoundPlayRandXA table: plays a random track not yet used. */
-typedef struct XARandTable {
-    /* 0x00 */ u32 used; /* bit per track */
-    /* 0x04 */ s16 tracks[32]; /* -1 terminated */
-} XARandTable;
-
 #define MOVE(gobj) ((MoveInfo *)(gobj)->move)
 
 

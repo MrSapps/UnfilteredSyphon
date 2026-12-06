@@ -143,16 +143,6 @@ typedef struct SubwayFlashlight {
     /* 0x20 */ MATRIX ws;
 } SubwayFlashlight; /* size 0x40 */
 
-/* Camera shake (GameCamShake in gamecam.c) */
-typedef struct SubwayCamShake {
-    /* 0x00 */ u8 active;
-    /* 0x04 */ s32 magnitude;
-    /* 0x08 */ s32 rate;
-    /* 0x0C */ VECTOR axis;
-    /* 0x1C */ EGSFrame *frame;
-    /* 0x20 */ EGSFrame ownFrame;
-} SubwayCamShake; /* size 0x44 */
-
 typedef struct SubwayMove {
     /* 0x000 */ VECTOR pos;
     /* 0x010 */ u8 unk10[0x180];
@@ -277,7 +267,7 @@ static u8 mTexAnim0On;
 static u8 mTexAnim1On;
 static SubwayFlashlight mHeadlight; /* train headlight */
 static VECTOR mPlatformNormal;    /* SUBWAY3 platform line normal */
-static SubwayCamShake mTrainShake;
+static GameCamShake mTrainShake;
 static VECTOR mCarStartPos[TRAIN_MAX][TRAIN_MAX_CARS];
 static SubwayFrame *mHeadlightFrame;
 static SubwayRuntime *mAramov;
@@ -315,8 +305,8 @@ s32 GameSysFuzzyMathXZDistance(VECTOR *a, VECTOR *b);
 void EGSGeometry_GetFuzzyDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
 void EGSGeometry_GetFuzzyXZDistancePoint2Point(VECTOR *a, VECTOR *b, s32 *dist);
 void EGSGeometry_IsIntersectXZPoint2UnrotBox(VECTOR *pt, VECTOR *box, s32 arg2, u8 *out);
-void GameCameraShakeStart(SubwayCamShake *shake, s32 magnitude, s32 rate, VECTOR *axis, EGSFrame *frame, VECTOR *pos);
-void GameCameraShakeStop(SubwayCamShake *shake);
+void GameCameraShakeStart(GameCamShake *shake, s32 magnitude, s32 rate, VECTOR *axis, EGSFrame *frame, VECTOR *pos);
+void GameCameraShakeStop(GameCamShake *shake);
 void GameCameraSetScrimOnFlag(s32 on);
 void GameCameraSetScrimScrollRate(s32 rate);
 u16 TextAddMarker(u16 id, void *msg, s32 ticks, s32 arg3);

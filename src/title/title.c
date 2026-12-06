@@ -174,10 +174,6 @@ typedef struct TitleLineF2 {
 
 #define XY(x, y) (((x) & 0xFFFF) | ((y) << 16))
 
-typedef struct TitleRect {
-    s16 x, y, w, h;
-} TitleRect;
-
 /* EGSDisplay primitive (0x28 bytes) */
 typedef struct TitleBackground {
     /* 0x00 */ void *next;
@@ -241,7 +237,7 @@ void TextSpriteInitialize(void *buf, s32 count);
 u16 TextAddString(u8 window, char *str, s32 ticks, EGSSprite *sprites);
 void TextAddStringMulti(u8 window, s32 count, char **strs, s32 ticks, EGSSprite *sprites, u16 *ids);
 void TextSetStringIntensity(u16 id, s32 r, s32 g, s32 b);
-TitleRect *TextStringRect(u16 id, s32 arg1);
+RECT *TextStringRect(u16 id, s32 arg1);
 s32 TextStringLength(u16 id, s32 arg1);
 
 /* .bss */
@@ -252,7 +248,7 @@ static TitleLineF2 mCardGrid[30];     /* memory card grid */
 static TitlePolyF4 mSelectionHighlight;         /* selection highlight */
 
 /* commons: psylink lays them out after the .bss */
-TitleRect mTitleSelection[3]; /* highlight: current, target, step (10.6 fixed point) */
+RECT mTitleSelection[3]; /* highlight: current, target, step (10.6 fixed point) */
 u8 mFileBuffer[0x200];
 u16 mTitleString[8];
 s32 mNewMenu;
@@ -1083,7 +1079,7 @@ static void TitleMenuSelect(s32 item) {
     TitleMenuEntry *menu;
     s32 count;
     u16 *ids;
-    TitleRect *rect;
+    RECT *rect;
 
     if (mTitleMode != TITLE_MODE_MESSAGE || mMessageType == DLG_NO_YES) {
         menu = mTitleMenuTable[mTitleMode];
@@ -1109,7 +1105,7 @@ static void TitleMenuSelect(s32 item) {
 
 static void TitleSlotsSelect(s32 item) {
     TitleMenuEntry *entry;
-    TitleRect *rect;
+    RECT *rect;
 
     if (item <= 0) {
         item = mTitleMenuLines[TITLE_MODE_SLOTS] - 1;

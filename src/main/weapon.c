@@ -18,9 +18,6 @@
 
 /* weapon.c's data, defined in original order (docs/data_migration.md). */
 
-typedef void (*WeaponCallback)();
-typedef void (*WeaponFiredCallback)(s16 id, s16 weapon);
-
 /* Master anim of a weapon model, with its dropped ("X") variant */
 typedef struct WeaponMasterAnim {
     /* 0x00 */ u8 unk00[0x24];
@@ -157,12 +154,6 @@ static WeaponAnim *mWeaponAnims[WEAPON_ANIM_MAX + 1];
 static EGSFrame mWeaponFrames[WEAPON_ANIM_MAX];
 static s32 mWeaponAnimOwner[WEAPON_ANIM_MAX + 2]; /* owner per slot: -1 free, negative = dropped */
 #define WEAPON_FIRST_SELECTOR WEAPON_ANIM_MAX /* mWeaponAnimOwner[]: first object to select a weapon, -1 until then */
-
-/* Saved dropped weapon (8 bytes). */
-typedef struct WeaponSaveInfo {
-    /* 0x00 */ s16 x, y, z;
-    /* 0x06 */ u16 info; /* anim byte 0x16 | owner << 8, 0 when owned by an object */
-} WeaponSaveInfo;
 
 void WeaponDrop(Gobj *gobj, u8 keep);
 WeaponAnim *iWeaponAllocateAnim(s32 owner, s32 *slotOut);

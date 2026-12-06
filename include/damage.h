@@ -8,6 +8,8 @@
 /* Blast damage of an explosive weapon */
 #define WEAPON_BLAST_DAMAGE(w) (gWeaponInfo[w].damageNear)
 
+typedef void (*DamageCallback)(s16 id, s16 by);
+
 /* Defined in damage.c */
 void DamageGOBJHierarchy(s16 id, s16 by);
 void DamageInit(void);

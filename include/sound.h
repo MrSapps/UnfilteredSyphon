@@ -68,6 +68,12 @@ enum {
     XA_SUBWAY_DONE = 0x172,
 };
 
+/* Random XA pick list */
+typedef struct XARandTable {
+    /* 0x00 */ u32 used; /* bit n: tracks[n] already played */
+    /* 0x04 */ s16 tracks[32]; /* -1 terminated */
+} XARandTable;
+
 /* Defined in sound.c */
 extern s32 xaLevelStartIndex[];
 s32 CanIHaveTheCDPlease(s32 pos, s16 chan, s32 arg);

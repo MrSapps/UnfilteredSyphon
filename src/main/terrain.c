@@ -26,13 +26,6 @@ typedef struct SectorMapEntry {
     /* 0x0E */ u8 unk0E[2];
 } SectorMapEntry;
 
-/* Completed stream request as passed to the callbacks. */
-typedef struct StreamReq {
-    /* 0x00 */ u8 unk00[0x18];
-    /* 0x18 */ s32 tag;
-    /* 0x1C */ u8 unk1C[8];
-} StreamReq; /* size 0x24, see stream.c */
-
 #define VRAM_PAGES_PER_BANK 32
 
 /* Per sector runtime state (gTerrSector[], 0x3C bytes each). */
@@ -76,17 +69,6 @@ typedef struct VramMapEntry {
 } VramMapEntry;
 
 #define VRAM_MAP_PAGES 33
-#define EMD_OFFSET_COUNT 33
-
-/* Sector/object model data as loaded (EMD). Offsets are segment:offset until fixed up. */
-typedef struct EMDHeader {
-    /* 0x00 */ u8 unk00[2];
-    /* 0x02 */ s16 fixed; /* -1 once the offsets are pointers */
-    /* 0x04 */ s32 offsets[EMD_OFFSET_COUNT]; /* segment in bits 14+, offset in the low 14 */
-    /* 0x88 */ u8 unk88[4];
-    /* 0x8C */ u8 *segments[4]; /* 64K each */
-    /* 0x9C */ s32 unk9C;        /* segment:offset like offsets[] */
-} EMDHeader;
 
 
 typedef struct Vec3 {
@@ -145,7 +127,7 @@ void EGSDisplayDeleteAnim(void *camera, void *anim);
 
 void VramSwap(StreamReq *req) {
     RECT rect = mTexturePageRect;
-    s32 tag = req->tag;
+    s32 tag = req->arg;
     s32 page = tag & 0x1F;
     s32 bank = tag >> 5;
     s32 other;
@@ -395,7 +377,7 @@ void SetupTerrain(s32 sectorsPerBlock, u8 preload) {
             gTerrainCacheInactiveBlocks--;
             if (sector != last) {
                 if (last != 0xFE) {
-                    req.tag = last;
+                    req.arg = last;
                     TerrainStreamCallback(&req);
                 }
                 part = 0;
@@ -406,7 +388,7 @@ void SetupTerrain(s32 sectorsPerBlock, u8 preload) {
             }
             gTerrSector[sector].parts[part] = entry->data;
         }
-        req.tag = last;
+        req.arg = last;
         TerrainStreamCallback(&req);
     }
     SysLoadTextureCacheOverlay(0, 0);
@@ -603,7 +585,7 @@ void FlushedStreamCallback(s32 *req) {
 }
 
 void TerrainStreamCallback(StreamReq *req) {
-    s32 sector = req->tag;
+    s32 sector = req->arg;
     TerrSector *ts = &gTerrSector[sector];
     EMDHeader *emd = ts->parts[0];
     EGSAnim *anim = ts->anim;

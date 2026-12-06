@@ -14,60 +14,11 @@
 
 /* snddrv.c's data is defined below its types */
 
-/* One sound in a bank (0x18 bytes) */
-typedef struct SoundEntry {
-    /* 0x00 */ u16 flags; /* low 5 bits: SND_TYPE_* */
-    /* 0x02 */ u8 vab;
-    /* 0x03 */ u8 seq;    /* SEQ/SEP access number (SND_TYPE_SEQ) */
-    /* 0x04 */ s8 sepNum; /* -1: a SEQ */
-    /* 0x05 */ u8 prog;   /* group: member count */
-    /* 0x06 */ u8 firstTone;
-    /* 0x07 */ u8 tone;
-    /* 0x08 */ u8 note;
-    /* 0x09 */ u8 vol;
-    /* 0x0A */ s16 pan;
-    /* 0x0C */ u8 defVol;
-    /* 0x0D */ u8 pad0D;
-    /* 0x0E */ s16 defPan;
-    /* 0x10 */ s8 numVoices; /* -1: not playing */
-    /* 0x11 */ u8 playTone; /* tone keyed on */
-    /* 0x12 */ u8 channel; /* volume channel: mSndMasterVol index */
-    /* 0x13 */ u8 pad13;
-    /* 0x14 */ s32 voices; /* bit field of SPU voices */
-} SoundEntry;
-
 #define SND_TYPE_ONESHOT 0
 #define SND_TYPE_LOOP 1
 #define SND_TYPE_SEQ 2
 #define SND_TYPE_GROUP 0xB
 #define SND_TYPE_VOICED 0xE
-
-/* A registered sound bank (the head of the loaded .VH) */
-typedef struct SoundBlock {
-    /* 0x00 */ s32 id;
-    /* 0x04 */ SoundEntry *sounds; /* an offset from the block until registered */
-    /* 0x08 */ s32 vabId;
-    /* 0x0C */ u32 numSounds; /* low byte: count; bit 31: resolved */
-} SoundBlock;
-
-/* A registered XA stream */
-typedef struct XABlock {
-    /* 0x00 */ s32 id;
-    /* 0x04 */ char name[0x80];
-    /* 0x84 */ s32 pos; /* CD sector of the file */
-    /* 0x88 */ s32 offsets[1]; /* sector offsets of the later sub-files */
-} XABlock;
-
-/* A registered MIDI underscore */
-typedef struct MIDIDesc {
-    /* 0x00 */ s32 id;
-    /* 0x04 */ s16 type; /* 0: SEQ, else SEP */
-    /* 0x06 */ s16 numSeqs;
-    /* 0x08 */ s32 blockId; /* the sound block holding its VAB */
-    /* 0x0C */ s16 seq;     /* libsnd access number */
-    /* 0x0E */ s16 pad0E;
-    /* 0x10 */ u8 data[1];
-} MIDIDesc;
 
 /* A pending sound event (0x1C bytes) */
 typedef struct SoundEvent {

@@ -16,8 +16,6 @@
 
 /* damage.c's data is all defined in C (docs/data_migration.md). */
 
-typedef void (*DamageCallback)(s16 id, s16 by);
-
 #define USE_MSG_FLAK_JACKET 24 /* gUseMsgs[] index */
 
 /* .sdata mHitLimitsDirty (bone angle limits not yet computed): defined below */

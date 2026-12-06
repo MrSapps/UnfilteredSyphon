@@ -26,6 +26,7 @@ static const char mEmptyString[] = "";
 #include "terrain.h"
 #include "text.h"
 #include "egstex.h"
+#include "egshog.h"
 
 /*
  * init.ovl: level loading (overlay, data and hog files), game object creation and
@@ -112,11 +113,6 @@ int strcmp(const char *, const char *);
 extern u8 gINTRFACEHog[];
 extern u8 gSPFXHog[];
 extern u8 gMultiTextures[];
-/* An open hog file (egshog.c's EGSHog) */
-typedef struct EGSHog {
-    /* 0x00 */ void *data; /* the hog header, the file itself */
-    /* 0x04 */ u8 unk04[0xC]; /* a local one takes 0x10 bytes of LoadCommonHog's frame */
-} EGSHog;
 
 s32 EGSHogGetBlockCount(EGSHog *hog);
 s32 EGSHogGetBlock(EGSHog *hog, s32 index, void *out);
@@ -540,14 +536,15 @@ static void LoadCommonHog(char *name) {
     char unused[32];
     EGSTexture tex;
     EGSHog hog;
+    char unused2[8]; /* the frame has 8 more bytes of locals above the hog */
     EGSHog *h;
     s32 count;
     s32 i;
 
     if (name[8] == 'I') {
-        hog.data = gINTRFACEHog;
+        hog.header = (HogHeader *)gINTRFACEHog;
     } else {
-        hog.data = gSPFXHog;
+        hog.header = (HogHeader *)gSPFXHog;
     }
     h = &hog;
     count = EGSHogGetBlockCount(h);
@@ -699,7 +696,7 @@ void ENTEROverlay(SysMsg *msg) {
     if (mode == ENTER_FRONT_END) {
         LoadCommonHog(mInterfaceHogName);
         LoadCommonHog(mSpfxHogName);
-        gFakeHanHog.data = gPCHan;
+        gFakeHanHog.header = (HogHeader *)gPCHan;
         gHanHogFile = &gFakeHanHog;
         LoadPlayerAnimations(1);
         SetupSound(1);
@@ -740,9 +737,9 @@ void ENTEROverlay(SysMsg *msg) {
         if (EGSHogOpen(path, 0, (s32)&hog) != 0) {
             EGSDebugAssert(1, 0, mInitSourceFile, 0x444);
         }
-        pages = *(u32 *)hog->data; /* bit per texture page in the file */
+        pages = *(u32 *)hog->header; /* bit per texture page in the file */
         page = 0;
-        data = (u32 *)hog->data;
+        data = (u32 *)hog->header;
         do {
             InitRect rect = { 0, 0, 64, 256 };
 
@@ -776,17 +773,17 @@ void ENTEROverlay(SysMsg *msg) {
         if (EGSHogOpen(path, 0, (s32)&hog) != 0) {
             EGSDebugAssert(1, 0, mInitSourceFile, 0x470);
         }
-        file = (LevelLoadHeader *)hog->data;
+        file = (LevelLoadHeader *)hog->header;
         levelLoadHeader = (LevelLoadHeader *)((u8 *)file + file->headerCopy);
         EGSMiscMemcpy(levelLoadHeader, file, sizeof(LevelLoadHeader) / 4);
         levelLoadHeader->base = (u8 *)file;
         EGSMiscMemcpy(&levdata, (u8 *)file + file->levData, sizeof(LevelData) / 4);
         gLevData = &levdata;
         EGSDisplaySetCollideXZ(levdata.collideX, levdata.collideZ);
-        permHogFile.data = (u8 *)file + file->permHog;
+        permHogFile.header = (HogHeader *)((u8 *)file + file->permHog);
         gPermHogFile = (s32)&permHogFile;
         if (file->hanHog != file->cacheOffset) {
-            hanLvlHogFile.data = (u8 *)file + file->hanHog;
+            hanLvlHogFile.header = (HogHeader *)((u8 *)file + file->hanHog);
             gHanLvlHogFile = &hanLvlHogFile;
             LoadPlayerAnimations(0);
         }

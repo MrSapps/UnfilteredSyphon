@@ -7,14 +7,6 @@
 #define CALLBACK_FREE 0xCACACACA
 #define CALLBACK_COUNT 5
 
-/* Periodic vsync callback, run from ServiceCallbacks (VSync IRQ). */
-typedef struct Callback {
-    /* 0x0 */ void (*func)(struct Callback *);
-    /* 0x4 */ s32 period; /* CALLBACK_FREE when the slot is unused */
-    /* 0x8 */ s32 counter;
-    /* 0xC */ struct Callback *next;
-} Callback;
-
 typedef struct EGSRect {
     s16 x, y, w, h;
 } EGSRect;

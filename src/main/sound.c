@@ -14,12 +14,6 @@
 #include "camera.h"
 #include "gamecam.h"
 
-/* Random XA pick list */
-typedef struct XARandTable {
-    /* 0x00 */ u32 used; /* bit n: tracks[n] already played */
-    /* 0x04 */ s16 tracks[1]; /* -1 terminated */
-} XARandTable;
-
 #define SURFACE_COUNT 26 /* surface materials (gSoundFootstep) */
 
 /* Sound block types (SysPlaySong & co. `type`, mSound.blocks index) */
@@ -137,12 +131,8 @@ void iSndCalcVolPan(s32 type, s32 song, GameObjectRuntime *src, VECTOR *pos, s16
 
 /* .data */
 s32 xaLevelStartIndex[20] = { 118, 118, 118, 83, 83, 52, 52, 34, 34, 34, 34, 20, 20, 0, 157, 166, 8, 8, 111, 118 };
-typedef struct XARandTable32 {
-    u32 used;
-    s16 tracks[32];
-} XARandTable32;
 #define CAS_EVENT_XA 0x55 /* CAS animation event that may play a random NPC voice-over */
-static XARandTable32 mCasAnimXATable = { 0, { 0x285, 0x286, 0x287, -1 } }; /* SoundPlayXACASAnimCB */
+static XARandTable mCasAnimXATable = { 0, { 0x285, 0x286, 0x287, -1 } }; /* SoundPlayXACASAnimCB */
 /* SoundProcessThreat tuning: a weight per nearest threatening NPC, then: */
 #define EXCITE_NEAREST_NPCS 4
 #define EXCITE_DIST_DIVISOR 4
@@ -598,7 +588,7 @@ void SoundPlayXACASAnimCB(s32 id, s32 event) {
         chance = rand() & 0x63;
         rt = gameObjectsInfo[(s16)id].runtime;
         if (chance < 10 && rt->npc != NULL && !rt->npc->voice) {
-            SysSoundPlayRandXA((XARandTable *)&mCasAnimXATable);
+            SysSoundPlayRandXA(&mCasAnimXATable);
         }
     }
 }

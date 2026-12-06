@@ -100,6 +100,14 @@ static inline void ClearBit(u8 *bits, s32 n) {
 #define VIBRATE_ENABLE 3
 #define VIBRATE_DISABLE 4 /* also stops both motors */
 
+/* Periodic vsync callback, run from ServiceCallbacks (VSync IRQ). */
+typedef struct Callback {
+    /* 0x0 */ void (*func)(struct Callback *);
+    /* 0x4 */ s32 period; /* CALLBACK_FREE when the slot is unused */
+    /* 0x8 */ s32 counter;
+    /* 0xC */ struct Callback *next;
+} Callback;
+
 /* Defined in egsdev.c */
 extern s32 HANGpc;
 extern s32 lastCounterTick;

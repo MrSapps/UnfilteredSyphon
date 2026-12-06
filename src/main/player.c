@@ -20,6 +20,7 @@
 #include "camera.h"
 #include "weapon.h"
 #include "target.h"
+#include "sound.h"
 
 #define abs(x) __builtin_abs(x)
 
@@ -344,14 +345,8 @@ static EdgeGrabProbe mEdgeHangProbes[1] = {
     { { 2, 0, 0, 0, 0, -1, 0, 0, 0,
         0, 0, 0, 0, -4, 6, 0, 1, 1 } },
 };
-static s16 mOrdersConfirmedXA[0x22] = { /* "orders confirmed" XA list */
-    0, 0, 0xCE, 0xCF, 0xD0, 0xD1, 0xD2, 0xD3, 0xD4, 0xD5, 0xD6, 0xD7, 0xD8, -1, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-};
-static s16 mMissionFailedXA[0x22] = { /* "mission failed" XA list */
-    0, 0, 0xE3, 0xE4, 0xE5, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-};
+static XARandTable mOrdersConfirmedXA = { 0, { 0xCE, 0xCF, 0xD0, 0xD1, 0xD2, 0xD3, 0xD4, 0xD5, 0xD6, 0xD7, 0xD8, -1 } };
+static XARandTable mMissionFailedXA = { 0, { 0xE3, 0xE4, 0xE5, -1 } };
 
 void PlayerCreate(Gobj *gobj, struct EGSFrame **frameOut, MoveInfo *move);
 void TargetInitGobj(Gobj *gobj, TargetInfo *target, s32 kind, u8 level);
@@ -1772,12 +1767,12 @@ void PlayerReinit(void) {
 
 void PlayerConfirmOrders(void) {
     SysStopXA();
-    SysSoundPlayRandXA(mOrdersConfirmedXA);
+    SysSoundPlayRandXA(&mOrdersConfirmedXA);
     if (gPlayerRadioFlag) {
         SysPostMessage(MSG_RADIO_DONE, 4, gPlayerOffset, gPlayerOffset, 0, 0, 0, 0);
     }
 }
 
 void PlayerFailMission(void) {
-    SysSoundPlayRandXA(mMissionFailedXA);
+    SysSoundPlayRandXA(&mMissionFailedXA);
 }

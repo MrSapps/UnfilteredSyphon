@@ -91,10 +91,7 @@ static u16 mTextNextString = 0;      /* next free string slot */
 static EGSListNode *mTextPersistent = NULL; /* persistent strings and markers */
 extern s32 mTextLastUpdateTick;
 extern s32 mTextLastClickTick;          /* tick of the last typing click */
-typedef struct TextRect {
-    s16 x, y, w, h;
-} TextRect;
-static TextRect mTextRect;     /* .sbss: TextStringRect result */
+static RECT mTextRect;     /* .sbss: TextStringRect result */
 extern u8 mTextCameraParams[];
 
 /* A flat-shaded line primitive built by EGSDisplayBuildLineF (0x18 bytes). */
@@ -138,7 +135,7 @@ void EGSDisplayBuildLineF(TextLine *line, s32 arg1, s32 arg2, s32 arg3);
 void iTextGetWindowOffsets(TextWindow *w, s16 *x, s16 *y);
 void EGSListAddToEnd(EGSListNode **list, EGSListNode *after, void *data);
 void TextSpriteInitialize(TextChar *sprites, s32 n);
-TextRect *TextStringRect(u16 id, s32 all);
+RECT *TextStringRect(u16 id, s32 all);
 void iTextMove();
 void EGSDisplayDeleteSprite(void *camera, TextChar *sprite);
 void iTextExpire(TextString *s); /* also called from hotbox.c */
@@ -1155,7 +1152,7 @@ s32 TextStringLength(u8 id, s32 all) {
     return len;
 }
 
-TextRect *TextStringRect(u16 id, s32 all) {
+RECT *TextStringRect(u16 id, s32 all) {
     TextString *s;
     TextChar *ch;
     s32 i;

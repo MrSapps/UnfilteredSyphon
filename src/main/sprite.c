@@ -10,12 +10,6 @@ typedef struct {
     u8 r, g, b, pad;
 } SpriteColor;
 
-/* A group of sprites moved/shown together. */
-typedef struct {
-    /* 0x00 */ s16 x, y;
-    /* 0x04 */ EGSListNode *sprites;
-} SpriteMulti;
-
 typedef struct {
     s16 x, y;
 } ScreenPos;

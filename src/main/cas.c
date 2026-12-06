@@ -422,11 +422,6 @@ void CASReset(s32 id) {
     rt->cas->flags2 = 0;
 }
 
-/* Per-frame hip offset of an animation. */
-typedef struct CASHipMotion {
-    s8 x, y, z, pad;
-} CASHipMotion;
-
 #define CAS_NUM_ACTIONS 0x68
 
 /* .bss */

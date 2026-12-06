@@ -5,6 +5,7 @@
 #include "terrain.h"
 #include "egsfile.h"
 #include "main.h"
+#include "stream.h"
 
 #define STREAM_NOT_INITIALISED ((EGSListNode *)0xCACACACA) /* gCurrentStreamReq before InitStreamRequests */
 
@@ -20,19 +21,6 @@ static s32 mLastSystemState = SYS_STATE_HALTED;
 
 /* .data */
 char cdError[20] = { 0 }; /* status text shown while streaming */
-
-typedef struct StreamReq {
-    /* 0x00 */ void *addr;       /* destination buffer */
-    /* 0x04 */ s32 sector;       /* absolute CD sector */
-    /* 0x08 */ s32 numSectors;
-    /* 0x0C */ u8 sync;          /* keep the CD busy / chain requests */
-    /* 0x0D */ u8 unk0D[3];
-    /* 0x10 */ void (*callback)(struct StreamReq *req);
-    /* 0x14 */ void (*doneCallback)(s32 arg);
-    /* 0x18 */ s32 arg;          /* tag passed to doneCallback */
-    /* 0x1C */ s32 free;         /* nonzero when the slot is unused */
-    /* 0x20 */ s32 index;
-} StreamReq; /* size 0x24 */
 
 #define STREAM_REQ_MAX 30
 #define STREAM_TAG_OVERLAY 0xFF /* top byte of an overlay stream's tag; the low byte is its name's first char */

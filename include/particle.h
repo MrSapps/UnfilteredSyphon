@@ -4,6 +4,36 @@
 #include "common.h"
 #include "gobj.h"
 
+/* A group of particles sharing an emitter (0x34 bytes, group[] has mNumGroups of them). */
+typedef struct ParticleGroup {
+    /* 0x00 */ u32 fade; /* 0x80000000 | fade steps when fading out */
+    /* 0x04 */ u32 flags;
+    /* 0x08 */ s16 x; /* emitter position */
+    /* 0x0A */ s16 y;
+    /* 0x0C */ s16 z;
+    /* 0x0E */ s16 dx; /* group drift velocity */
+    /* 0x10 */ s16 dy;
+    /* 0x12 */ s16 dz;
+    /* 0x14 */ s16 gobjId; /* object the particles stick to */
+    /* 0x16 */ s16 detonate; /* nonzero: explode (DamageExplosion) once the group is over */
+    /* 0x18 */ s16 owner; /* object id of the shooter */
+    /* 0x1A */ s16 wind;
+    /* 0x1C */ s16 aux; /* floor height, or the texture set of sprite groups */
+    /* 0x1E */ s16 head; /* first particle index, -1 when the group is free */
+    /* 0x20 */ s16 id;
+    /* 0x22 */ u8 halfLife;
+    /* 0x23 */ u8 size;
+    /* 0x24 */ u8 maxSize;
+    /* 0x25 */ u8 subType; /* glass: shard plane (3: xy, 6: zy); sprites (drawType 4): sprites are in the display */
+    /* 0x26 */ s8 depthBias; /* OT depth bias + 16 */
+    /* 0x27 */ u8 count;
+    /* 0x28 */ u8 index; /* own index in group[] */
+    /* 0x29 */ u8 slot; /* index in groupUpdateList */
+    /* 0x2A */ u8 pad2A[2];
+    /* 0x2C */ s32 updateType; /* index into updateFunc[] */
+    /* 0x30 */ s32 drawType; /* index into drawFunc[] */
+} ParticleGroup; /* size 0x34 */
+
 /* Defined in particle.c */
 extern s32 particleBreathFlag;
 extern s32 particleTaserState;

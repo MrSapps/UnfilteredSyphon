@@ -63,16 +63,6 @@ static const char mEmptyString[] = "";
 #define COMPUTER_COUNTDOWN 180    /* seconds to reach the command computer after the launch */
 #define FALLING_CHAIN_DELAY 10    /* ticks between falling objects without a path speed */
 
-/* Camera shake (GameCameraShakeStart, gamecam.c), 0x44 bytes. */
-typedef struct GameCamShake {
-    /* 0x00 */ u8 active;
-    /* 0x04 */ s32 magnitude; /* <0: until stopped */
-    /* 0x08 */ s32 rate;
-    /* 0x0C */ VECTOR axis;
-    /* 0x1C */ EGSFrame *frame;
-    /* 0x20 */ EGSFrame ownFrame;
-} GameCamShake;
-
 /* Path/movement state hanging off GameObjectRuntime+0x0C. */
 typedef struct CaveMoveInfo {
     /* 0x000 */ VECTOR pos;
