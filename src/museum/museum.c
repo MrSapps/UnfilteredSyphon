@@ -27,6 +27,7 @@ static const char mEmptyString[] = "";
 #include "gamecam.h"
 #include "pickup.h"
 #include "save.h"
+#include "museum.h"
 
 /*
  * museum.ovl holds the level code for MUSEUM and MUSEUM2 (iMuseumInit, iMuseum2Init),
@@ -53,7 +54,6 @@ static const char mEmptyString[] = "";
 #define PARAM_ARAMOV_ALIVE 1
 
 /* Object message ids (SysMsg.id), shared by every dispatcher */
-
 
 /* falling plane states (MOVER_STATE) */
 #define PLANE_HANGING 0
@@ -156,7 +156,6 @@ static inline u8 PathIsStopped(MoveInfo *path) {
 extern ActivationList *objActivationList;
 
 /* museum passes no movement vector ($a3 is left unset) */
-void PlaneFallSetup(Gobj *m, s16 id);
 void ObjectMakeMinimumBox(Gobj *m, s32 w, s32 h, s32 d); /* init.ovl */
 
 #define START_TEX_ANIM(n) \

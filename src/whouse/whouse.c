@@ -24,6 +24,7 @@ static const char mEmptyString[] = "";
 #include "npc.h"
 #include "pickup.h"
 #include "save.h"
+#include "whouse.h"
 
 /* Object types */
 #define TYPE_VIRAL_CACHE 0x59  /* crate of viral carriers: tag it (UseSetLevSpecObjCallback) */
@@ -43,8 +44,6 @@ enum {
 /* Mission parameters */
 #define WHOUSE_PARAM_ERIKSON 0   /* do not kill Erikson */
 #define INWHOUSE_PARAM_ESCAPE 0  /* out before the building collapses */
-
-
 
 #define LEVEL_MODE_RESTART 3 /* iXxxInit(mode): restarted, no intro movie */
 #define USE_KIND_INTERACT 3  /* SetUseStringCallback kinds */
@@ -119,7 +118,6 @@ static u8 mEriksonHitReported;
 /* main.exe */
 extern u8 gElectricFenceFlag;
 
-void InwhouseTimerEndCallback(void);
 static void InwhouseStartMusic(void);
 static void WhouseUpdateCachesText(void);
 static void WhouseDamagedCallback(s16 id, s16 by);
@@ -383,7 +381,6 @@ void iWhouseInit(void) {
  * movement.c's MoveInfo.
  */
 #define MOVE(gobj) ((MoveInfo *)(gobj)->move)
-
 
 /* Platform state: GameObjectRuntime.flags1 bits 0-2, flags0 counts the shake ticks. */
 enum {

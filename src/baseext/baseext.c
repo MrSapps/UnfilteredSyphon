@@ -30,6 +30,7 @@ static const char mEmptyString[] = "";
 #include "target.h"
 #include "egsmem.h"
 #include "text.h"
+#include "baseext.h"
 
 /*
  * baseext.ovl holds the level code for BASEEXT, BASEEXT2 and BUNKER (iBaseextInit,
@@ -279,18 +280,10 @@ static u8 skipIntroMovie;   /* restarted from a continue: the alert music may st
 
 /* main.exe */
 
-
 /* Low 7 bits of flags1 (a u8 bitfield would get word accesses from cc1). */
 #define LIGHT_TIMER(rt) ((rt)->flags1 & 0x7F)
 #define LIGHT_SET_TIMER(rt, t) ((rt)->flags1 = ((rt)->flags1 & 0x80) | ((t) & 0x7F))
 
-
-
-
-
-void iBaseextDetonateExplosives(GameObjectRuntime *rt);
-void iBaseextExplosivesDeath(s16 reason);
-void BaseextAlert(void);
 static void BaseextUpdateChargesText(void);
 static u8 BaseextCheckChargeDestroyed(s16 id, s16 by, s16 reason);
 static void BaseextCheckPlayerLit(EGSAnim *anim);
