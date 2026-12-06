@@ -13,23 +13,23 @@
 /* Targeting profile (TargetInfo.profile), one per targeting kind 1..3 (0x36 bytes). */
 typedef struct TargetProfile {
     /* 0x00 */ s16 range;     /* rangeScore = (range - distance) >> 5 */
-    /* 0x02 */ s16 unk02[3];
+    /* 0x02 */ s16 unused02[3]; /* the unused* fields are never read */
     /* 0x08 */ u16 aimStep;   /* aim score per consecutive shot */
     /* 0x0A */ s16 aimMax;
     /* 0x0C */ s16 aimTime;   /* max ticks between shots that still count as consecutive */
-    /* 0x0E */ s16 unk0E[3];
+    /* 0x0E */ s16 unused0E[3];
     /* 0x14 */ s16 holdStep;  /* hold score per 4 ticks of steady aim */
     /* 0x16 */ s16 holdMax;
     /* 0x18 */ s16 engageStep; /* engage score per 4 ticks of attacking (kind 2: from the level header) */
     /* 0x1A */ s16 engageMax;
-    /* 0x1C */ s16 unk1C[2];
+    /* 0x1C */ s16 unused1C[2];
     /* 0x20 */ u16 targetCasFlag8Score;   /* stance score when the target's CAS flags have 8 */
     /* 0x22 */ u16 targetCasFlag400Score; /* ... have 0x400 */
-    /* 0x24 */ s16 unk24[2];
+    /* 0x24 */ s16 unused24[2];
     /* 0x28 */ u16 engageIdle; /* engage score while not attacking */
-    /* 0x2A */ s16 unk2A;
+    /* 0x2A */ s16 unused2A;
     /* 0x2C */ u16 pose2Score; /* posture score (player crouched/aiming, NPC target in CAS state 2) */
-    /* 0x2E */ s16 unk2E[4];
+    /* 0x2E */ s16 unused2E[4];
 } TargetProfile; /* size 0x36 */
 
 /* TargetInfo.scores[]: summed into the hit chance by TargetCalcProb */

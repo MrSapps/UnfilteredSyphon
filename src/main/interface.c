@@ -69,11 +69,6 @@ typedef struct IfaceLine {
     /* 0x14 */ s32 xy1;
 } IfaceLine;
 
-/* PsyQ RECT */
-typedef struct IfaceRect {
-    s16 x, y, w, h;
-} IfaceRect;
-
 /* Flat-shaded quad as built by EGSDisplayBuildPoly4F; nonzero link while displayed. */
 typedef struct IfacePoly4 {
     /* 0x00 */ s32 link;
@@ -87,12 +82,6 @@ typedef struct IfacePoly4 {
     /* 0x20 */ s32 unk20;
 } IfacePoly4;
 
-/* NPC info as far as the radar cares (GameObjectRuntime.npc). */
-typedef struct IfaceNpc {
-    /* 0x00 */ u8 unk00[0x4C];
-    /* 0x4C */ s8 radarSlot;
-} IfaceNpc;
-
 /* Radar scale matrix pieces. */
 typedef struct IfaceSV3 {
     s16 vx, vy, vz;
@@ -102,7 +91,7 @@ typedef struct IfaceSV3 {
  * interface.c's data (docs/data_migration.md), each section in address order.
  */
 /* .data */
-static IfaceRect mCompassLetterRects[8][2] = { /* compass letter quads per heading */
+static RECT mCompassLetterRects[8][2] = { /* compass letter quads per heading */
     { { -129, 72, 3, 16 }, { 0, 0, 0, 0 } },
     { { -139, 60, 13, -2 }, { -129, 60, 3, 8 } },
     { { -163, 60, 20, -2 }, { 0, 0, 0, 0 } },
@@ -164,7 +153,7 @@ static s32 mScopeNoise;
 static s32 mTargetCursorSize;                  /* target cursor size */
 static s16 mRadarScaleX;                  /* radar scale */
 static s16 mRadarScaleZ;
-static IfaceRect mHealthClutRect;            /* health meter clut */
+static RECT mHealthClutRect;            /* health meter clut */
 static s32 mWeaponShown;                  /* weapon shown */
 static s32 mDanger;                  /* danger, 0x1000 = none */
 static s32 mCountdownTicks;                  /* countdown ticks */
@@ -220,7 +209,7 @@ u8 AnimateMemCardScreen(u8 on, s32 level); /* title.ovl */
 /* Health meter texture header handed to InterfaceHealthMeterTexture. */
 typedef struct IfaceTexture {
     /* 0x00 */ u8 unk00[0x1C];
-    /* 0x1C */ IfaceRect rect; /* clut position, w = entries */
+    /* 0x1C */ RECT rect; /* clut position, w = entries */
     /* 0x24 */ u16 *clut;
 } IfaceTexture;
 
@@ -546,7 +535,7 @@ void EGSDisplayAddSprite(void *window, IfaceSprite *sprite);
 void EGSDisplayBuildPoly3F(void *prim, s32 color, s32 xy0, s32 xy1, s32 xy2);
 void EGSDisplayBuildPoly3G(void *prim, s32 c0, s32 xy0, s32 xy1, s32 xy2, s32 c1, s32 c2);
 void EGSDisplayBuildPoly4G(void *prim, s32 c0, s32 xy0, s32 xy1, s32 xy2, s32 xy3, s32 c1, s32 c2, s32 c3);
-void LoadImage(IfaceRect *rect, void *pixels);
+void LoadImage(RECT *rect, void *pixels);
 void SpriteSuperSetXY(IfaceSprite *sprites, s32 count, s32 x, s32 y);
 void TextSpriteInitialize(void *buf, s32 count);
 
@@ -1120,11 +1109,11 @@ void InterfaceSetViewColors(s32 polyColor, s32 lineColor, s32 textColor) {
 }
 
 void InterfaceRemoveNPC(s32 id) {
-    IfaceNpc *npc = (IfaceNpc *)gameObjectsInfo[id].runtime->npc;
+    NPC *npc = gameObjectsInfo[id].runtime->npc;
     s32 slot;
 
     if (npc != NULL) {
-        slot = npc->radarSlot;
+        slot = npc->slot;
         if (mRadarNPCIds[slot] != -1) {
             mRadarNPCIds[slot] = -1;
         }
@@ -1192,7 +1181,7 @@ void InterfaceRadarUpdateBombPointer(VECTOR *pos) {
 }
 
 void InterfaceAddNPC(s32 id) {
-    mRadarNPCIds[((IfaceNpc *)gameObjectsInfo[id].runtime->npc)->radarSlot] = id;
+    mRadarNPCIds[gameObjectsInfo[id].runtime->npc->slot] = id;
     if (gLevelSpecificNpcName != NULL && id == gLevelSpecificNpcID) {
         TextAddMarker(id, gLevelSpecificNpcName, 60, 0);
         if (mAddNPCCallback != NULL) {
@@ -1728,7 +1717,7 @@ void InterfaceRadarUpdatePlayerArrow(MATRIX *m) {
     s32 xy1;
     s32 xy2;
     s32 angle;
-    IfaceRect *r;
+    RECT *r;
     IfacePoly4 *poly;
     s32 i;
 

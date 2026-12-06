@@ -61,7 +61,7 @@ static TargetProfile mTargetProfiles[3] = {
 extern u8 gTargetModeFlag;
 typedef struct TargetTimer {
     s16 id;
-    u8 unk02[2];
+    u8 pad02[2];
     s32 tick;
 } TargetTimer;
 extern TargetTimer mTargetTimerList[8];

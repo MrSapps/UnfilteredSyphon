@@ -37,7 +37,7 @@ typedef struct NPC {
     /* 0x4D */ u8 hitTimer;
     /* 0x4E */ u8 activeTicks;
     /* 0x4F */ u8 xaTimer; /* ticks until the next random XA line */
-    /* 0x50 */ u8 unk50;
+    /* 0x50 */ u8 unused50; /* never accessed */
     /* 0x51 */ u8 voice; /* row of mNPCXALines */
     /* 0x52 */ u8 pad52[2];
 } NPC; /* size 0x54 */

@@ -12,7 +12,7 @@ typedef struct Hotbox {
         u8 type;   /* HOTBOX_* */
         u32 flags; /* low byte: type; HOTBOX_FLAG_INSIDE */
     } hdr;
-    /* 0x04 */ u8 unk04[0x40];
+    /* 0x04 */ u8 box[0x40]; /* box geometry, read by cobj.c (CobjHotBox*) */
     /* 0x44 */ s32 data; /* per type, see below */
 } Hotbox;
 

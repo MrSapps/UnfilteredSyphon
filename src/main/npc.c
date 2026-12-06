@@ -1815,6 +1815,7 @@ void doShootingLogic(Gobj *obj, s32 dist) {
             }
             if (shoot) {
                 mult = 3;
+                /* indexed by the object id, not its weapon: probably a bug in the original */
                 if (!gWeaponInfo[obj->id].fireMode) {
                     mult = 1;
                 }
@@ -2358,6 +2359,7 @@ void NPCRandomActions(Gobj *obj) {
             if ((*(u8 *)&gameObjectsInfo[obj->id].flags24 != 0
                  || ((flags = GOBJ_INFO_WORD(&gameObjectsInfo[obj->id])) & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GRENADES || (flags & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GAS_GRENADES)
                 && (obj->target->flags & 8) && (npc->flags & 0x20001) == 0x20000) {
+                /* gWeaponInfo[obj->id]: by object id, not weapon (probably a bug in the original) */
                 npc->burstShots = !gWeaponInfo[obj->id].fireMode ? 1 : 3;
             }
             npc->idleTicks = 0;
