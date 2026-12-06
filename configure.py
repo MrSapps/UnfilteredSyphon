@@ -69,6 +69,9 @@ CFLAGS = "-quiet -O2 -G$gsize -mgas -mgpOPT -mgpopt -msoft-float -fno-builtin -f
 # --use-comm-section: uninitialised globals stay `.comm` so they resolve to the splat
 # .sbss/.bss definitions (psylink places commons after all objects, in hash order),
 # instead of maspsx allocating a private copy in the object (docs/data_migration.md).
+# TUs the original assembled with an older aspsx than 4.3's 2.77 (psyq_cc.py --aspsx):
+# 2.56 word-aligns every .lcomm, which is how particle.c's u8/s16 statics sit 4 apart.
+ASPSX_VERSION = {"particle.c": "--aspsx 2.56"}
 MASPSX = f"{TOOLS}/maspsx/maspsx.py --aspsx-version=2.77 -G$gsize --expand-div --use-comm-section"
 
 
@@ -317,7 +320,7 @@ def write_psyq_ninja():
         # parallel.  psylink/cpe2exe write fixed file names in build/psyq: one job at a time.
         n.rule(
             "psyqcc",
-            f"{sys.executable} {TOOLS}/psyq_cc.py -O2 -G$gsize -Iinclude -Isrc --srcname $srcname "
+            f"{sys.executable} {TOOLS}/psyq_cc.py -O2 -G$gsize -Iinclude -Isrc --srcname $srcname $aspsx "
             "--depfile $out.d -c $in -o$out",
             description="CCPSX $in",
             depfile="$out.d",
@@ -350,7 +353,8 @@ def write_psyq_ninja():
                         continue
                     obj = f"{PSYQ}/cc/{tu}.obj"
                     n.build(obj, "psyqcc", src, implicit=include_asm_deps(src) + tool_deps,
-                            variables=dict(srcname=f"s/{Path(src).name}", gsize="8" if m["exe"] else "0"))
+                            variables=dict(srcname=f"s/{Path(src).name}", gsize="8" if m["exe"] else "0",
+                                           aspsx=ASPSX_VERSION.get(Path(src).name, "")))
                     link_objs.append(obj)
                     objflags.append(f"--obj {tu}={obj}")
                 elif src.endswith(".s"):

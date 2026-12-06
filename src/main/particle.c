@@ -74,21 +74,8 @@ typedef struct Particle {
 #define PARTICLE_UPDATE_NONE 10
 #define PARTICLE_DRAW_NONE 5
 
-/*
- * .sbss (0x80110030..0x80110118): every slot is 4 apart whatever its size. The original
- * assembler word-aligned each .lcomm (as aspsx 2.56 does); 2.77 and maspsx pack by size.
- * The u8/s16 slots must stay scalars (cc1 reloads array elements and struct members), so
- * padding statics fill the gaps; define LCOMM_WORD for a word-aligning aspsx (2.56).
- */
-#ifdef LCOMM_WORD
-#define SBSS_PAD1(n)
-#define SBSS_PAD2(n)
-#define SBSS_PAD3(n)
-#else
-#define SBSS_PAD1(n) static u8 n;
-#define SBSS_PAD2(n) static s16 n;
-#define SBSS_PAD3(n) static u8 n; static s16 n##_2;
-#endif
+/* .sbss (0x80110030..0x80110118): particle.c was assembled with aspsx 2.56, which
+ * word-aligns every .lcomm, so the u8/s16 statics sit 4 apart. */
 static s32 D_80110030; /* wire sag amplitude */
 static s32 D_80110034; /* wire swing amplitude */
 static s32 D_80110038; /* wire swing phase */
@@ -99,8 +86,8 @@ static s32 D_80110048;
 static s32 D_8011004C; /* glow pulse phase */
 static s32 D_80110050; /* glow pulse counter */
 static s32 D_80110054; /* screen size shift of the current triangle group */
-static u8 D_80110058; SBSS_PAD3(D_80110058_pad) /* fire light fade */
-static u8 D_8011005C; SBSS_PAD3(D_8011005C_pad)
+static u8 D_80110058; /* fire light fade */
+static u8 D_8011005C;
 static s32 D_80110060; /* number of groups */
 static ParticleGroup *D_80110064; /* last shell group */
 static ParticleGroup *D_80110068; /* last tracer group */
@@ -128,25 +115,25 @@ static s32 D_801100BC; /* color */
 static s32 D_801100C0; /* color fade */
 static s32 D_801100C4; /* direction random range >> 8 */
 static s32 D_801100C8; /* direction speed */
-static s16 D_801100CC; SBSS_PAD2(D_801100CC_pad) /* taser wire length (dist >> 8) */
-static s16 D_801100D0; SBSS_PAD2(D_801100D0_pad) /* wire segments still flying out */
-static s16 D_801100D4; SBSS_PAD2(D_801100D4_pad) /* wire sag */
-static s16 D_801100D8; SBSS_PAD2(D_801100D8_pad) /* initial sag amplitude */
+static s16 D_801100CC; /* taser wire length (dist >> 8) */
+static s16 D_801100D0; /* wire segments still flying out */
+static s16 D_801100D4; /* wire sag */
+static s16 D_801100D8; /* initial sag amplitude */
 static ParticleGroup *D_801100DC; /* taser wire group */
 static GameObjectRuntime *D_801100E0;
-static u8 D_801100E4; SBSS_PAD3(D_801100E4_pad) /* taser target bone */
-static u8 D_801100E8; SBSS_PAD3(D_801100E8_pad) /* player's target info byte 0x60 when fired */
-static u8 D_801100EC; SBSS_PAD3(D_801100EC_pad)
-static s16 D_801100F0; SBSS_PAD2(D_801100F0_pad) /* glass texture mapping, set up by the pane functions: tpage */
-static s16 D_801100F4; SBSS_PAD2(D_801100F4_pad) /* clut */
-static s16 D_801100F8; SBSS_PAD2(D_801100F8_pad) /* texture VRAM x */
-static s16 D_801100FC; SBSS_PAD2(D_801100FC_pad) /* texture VRAM y */
-static s16 D_80110100; SBSS_PAD2(D_80110100_pad) /* texture width */
-static s16 D_80110104; SBSS_PAD2(D_80110104_pad) /* texture height */
-static s16 D_80110108; SBSS_PAD2(D_80110108_pad) /* pane origin x */
-static s16 D_8011010C; SBSS_PAD2(D_8011010C_pad) /* pane origin y */
-static s16 D_80110110; SBSS_PAD2(D_80110110_pad) /* pane width */
-static s16 D_80110114; SBSS_PAD2(D_80110114_pad) /* pane height */
+static u8 D_801100E4; /* taser target bone */
+static u8 D_801100E8; /* player's target info byte 0x60 when fired */
+static u8 D_801100EC;
+static s16 D_801100F0; /* glass texture mapping, set up by the pane functions: tpage */
+static s16 D_801100F4; /* clut */
+static s16 D_801100F8; /* texture VRAM x */
+static s16 D_801100FC; /* texture VRAM y */
+static s16 D_80110100; /* texture width */
+static s16 D_80110104; /* texture height */
+static s16 D_80110108; /* pane origin x */
+static s16 D_8011010C; /* pane origin y */
+static s16 D_80110110; /* pane width */
+static s16 D_80110114; /* pane height */
 /* commons (psylink places them after every object; tentative definitions so aspsx
  * reaches them through $gp) */
 ParticleGroup *group;

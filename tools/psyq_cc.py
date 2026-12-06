@@ -22,6 +22,7 @@ is identical to plain `ccpsx -c`.
                 record): a private temp dir gets a symlink <dirname NAME> -> the
                 source's directory.  The original's names are "s/<file>.c".
 --depfile F     write a make-style depfile (taken from cpppsx's line markers).
+--aspsx VER     assemble with /home/snake/dev/psyq_sdk/aspsx/VER/aspsx.exe instead of 4.3's 2.77
 --keep-s DIR    keep the intermediate files in DIR (default: OUT minus .obj plus
                 .work, removed afterwards).
 
@@ -75,10 +76,21 @@ def depfile(ifile, cwd, out, path):
         fp.write("%s: %s\n" % (os.path.relpath(out), " \\\n  ".join(d.replace(" ", "\\ ") for d in deps)))
 
 
+def la_for_hilo(lines):
+    out = []
+    for l in lines:
+        m = re.match(r"\taddiu\t(\$\d+), \1, %lo\((\w+)\)$", l)
+        if m and out and out[-1] == "\tlui\t%s, %%hi(%s)" % (m.group(1), m.group(2)):
+            out[-1] = "\tla\t%s, %s" % (m.group(1), m.group(2))
+            continue
+        out.append(l)
+    return out
+
+
 def main():
     argv = sys.argv[1:]
     opts = {}
-    for k in ("--keep-s", "--srcname", "--depfile"):
+    for k in ("--keep-s", "--srcname", "--depfile", "--aspsx"):
         if k in argv:
             i = argv.index(k)
             opts[k] = argv[i + 1]
@@ -143,8 +155,15 @@ def main():
             sys.exit(1)
         text = open(cc1_s, newline="").read().replace("\r\n", "\n")
         lines = psyq_asm.filter_cc1(text, ROOT)
+        if opts.get("--aspsx") == "2.56":
+            # 2.56 has no %hi/%lo: give it the address load as the `la` macro it expands
+            # to the same lui/addiu pair
+            lines = la_for_hilo(lines)
         with open(as_s, "w", newline="") as f:
             f.write("\r\n".join(lines) + "\r\n")
+        if "--aspsx" in opts:
+            # this TU was assembled with another aspsx (e.g. 2.56, which word-aligns .lcomm)
+            os.environ["PSYQ_BIN"] = "/home/snake/dev/psyq_sdk/aspsx/" + opts["--aspsx"]
         rc, log2 = wine(["aspsx", "-q"] + g + [as_s, "-o", out], cwd)
         if not os.path.exists(out) or rc:
             sys.stderr.write(log + log1 + log2)
