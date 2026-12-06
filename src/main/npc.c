@@ -2440,7 +2440,7 @@ s32 NPCFaceDirection(Gobj *obj, VECTOR *dir) {
 
 /* Levers that matched it: step/mode are s32 and `kind` is reused for the npc->flags re-reads,
  * but the script action is its own s32 (set once, so sched1's birthing boost orders its load
- * after moveMode's and leaves the unk2C load early); ?: threat split into if/else; the
+ * after moveMode's and leaves the actionTimer (+0x2C) load early); ?: threat split into if/else; the
  * targetId >= 0 arms each end in their own `v = &mMoveDir` + GTEMath_VectorNormal(v, v)
  * (jump2 cross-jumps them); the mode-5 path calls MovementGobjRegister.. in both arms;
  * NPCRethinkNextPoint takes (obj, path). The volatile flags re-read in the kind == 0 arm is
