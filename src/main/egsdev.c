@@ -10,10 +10,6 @@
 #define CALLBACK_FREE 0xCACACACA
 #define CALLBACK_COUNT 5
 
-typedef struct EGSPoint {
-    s16 x, y;
-} EGSPoint;
-
 /* SPRT used by the crash screen */
 typedef struct EmergencySprite {
     /* 0x00 */ u32 tag;

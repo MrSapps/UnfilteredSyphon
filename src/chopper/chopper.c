@@ -114,8 +114,8 @@ static Briefing mPostSwitchBriefings = {
 static char *mObjectiveTexts[2] = {"Disable radar tracking", "Shoot down attack helicopter"};
 static char *mRadarOverrideMsg = "Radar Tracking Override.";
 /* texture animation: VRAM destination and source frames (x, y) */
-static s16 mTexAnimDest[2] = {0x240, 0x100};
-static s16 mTexAnimFrames[4][2] = {{0x250, 0x100}, {0x260, 0x100}, {0x270, 0x100}, {0x240, 0x140}};
+static DVECTOR mTexAnimDest = {0x240, 0x100};
+static DVECTOR mTexAnimFrames[4] = {{0x250, 0x100}, {0x260, 0x100}, {0x270, 0x100}, {0x240, 0x140}};
 static LevelObjectives mObjectives = {2, mObjectiveTexts};
 static EGSFrame *mBodyFrame = NULL;
 static EGSFrame *mLightFrame = NULL;

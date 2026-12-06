@@ -159,8 +159,8 @@ typedef struct EGSTexAnim {
     /* 0x09 */ u8 h;
     /* 0x0A */ u8 pad0A[2];
     /* 0x0C */ s32 lastTick;
-    /* 0x10 */ s16 *dest; /* VRAM x, y the frames are copied to */
-    /* 0x14 */ s16 (*frames)[2]; /* VRAM x, y of each frame */
+    /* 0x10 */ DVECTOR *dest; /* VRAM x, y the frames are copied to */
+    /* 0x14 */ DVECTOR *frames; /* VRAM x, y of each frame */
 } EGSTexAnim; /* size 0x18 */
 
 /* Billboard texture animation (EGSAnim.data.billboard, 0xC bytes). */
@@ -357,7 +357,7 @@ void EGSDisplayHAStartUnique(EGSAnim *anim, s32 animId, u8 flags);
 s32 EGSDisplayHAStop(EGSAnim *anim, s32 id);
 void EGSDisplayHMDCache(EGSAnim *anim, s32 add);
 s32 EGSDisplayInit(void);
-EGSTexAnim *EGSDisplayInitTextureAnimation(s16 *dest, s16 (*frames)[2], s32 numFrames, s32 delay, s32 frame);
+EGSTexAnim *EGSDisplayInitTextureAnimation(DVECTOR *dest, DVECTOR *frames, s32 numFrames, s32 delay, s32 frame);
 s32 EGSDisplayMalloc(u32 size);
 s32 EGSDisplayMovieMalloc(u8 *buf, s32 size);
 void EGSDisplayPacketAreaFree(void);

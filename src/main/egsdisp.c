@@ -664,7 +664,7 @@ void EGSDisplayRunTextureAnimations(void) {
     EGSListNode *node;
     EGSTexAnim *ta;
     RECT rect;
-    s16 *xy;
+    DVECTOR *xy;
 
     for (node = gTextureAnimationList; node != NULL; node = node->next) {
         ta = node->data;
@@ -674,10 +674,10 @@ void EGSDisplayRunTextureAnimations(void) {
             return;
         }
         ta->lastTick = dTicks;
-        xy = ta->frames[(s16)ta->frame++];
-        rect.x = xy[0];
-        rect.y = xy[1];
-        MoveImage(&rect, ta->dest[0], ta->dest[1]);
+        xy = &ta->frames[(s16)ta->frame++];
+        rect.x = xy->vx;
+        rect.y = xy->vy;
+        MoveImage(&rect, ta->dest->vx, ta->dest->vy);
         if ((s16)ta->frame == ta->numFrames) {
             ta->frame = 0;
         }
@@ -2244,7 +2244,7 @@ void EGSDisplayFlashEffect(s32 effect, s32 intensity) {
 void EGSDisplayRedFlashEffect(void) {
 }
 
-EGSTexAnim *EGSDisplayInitTextureAnimation(s16 *dest, s16 (*frames)[2], s32 numFrames, s32 delay, s32 frame) {
+EGSTexAnim *EGSDisplayInitTextureAnimation(DVECTOR *dest, DVECTOR *frames, s32 numFrames, s32 delay, s32 frame) {
     EGSTexAnim *ta = EGSMemMalloc(sizeof(EGSTexAnim));
 
     ta->w = 0x10;

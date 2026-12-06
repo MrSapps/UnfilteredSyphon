@@ -151,8 +151,8 @@ static char *missileAccessInitiatedText = "Missile Access Initiated";
 static char *missileName = "OTR-23 Oka Missile";
 static char *missileIndexedFmt = "Missile indexed.\n%d remaining";
 /* bunker texture animation: VRAM x, y of the target and of the frames */
-static s32 bunkerTexAnimSource[1] = {0x004002F0};
-static s32 bunkerTexAnimFrames[6] = {0x005002F0, 0x006002F0, 0x007002F0, 0x008002F0, 0x009002F0, 0x009002F8};
+static DVECTOR bunkerTexAnimSource[1] = {{0x2F0, 0x40}};
+static DVECTOR bunkerTexAnimFrames[6] = {{0x2F0, 0x50}, {0x2F0, 0x60}, {0x2F0, 0x70}, {0x2F0, 0x80}, {0x2F0, 0x90}, {0x2F8, 0x90}};
 static LevelObjectives baseextObjectives = {7, baseextObjectiveTexts, 3, baseextParameterTexts};
 static u8 playerLitOnce = 0; /* the player was brightly lit at the previous check */
 static s16 fogScrimVerts[121][4] = {
