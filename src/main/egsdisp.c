@@ -207,7 +207,6 @@ extern s32 gAmbientLight; /* 0x00BBGGRR */
 extern s32 gFlashlightIntensity;
 extern s32 gFlashlightShift;
 extern s32 gEmergencyRA;
-extern EGSPointSource gPointSourceArray[];
 
 EGSListNode *EGSListAdd(EGSListNode **list, void *data);
 void EGSListRemove(EGSListNode **list, EGSListNode *node);
@@ -3050,23 +3049,16 @@ extern s32 dTicksNoGp2[] __asm__("dTicks+0+0");
 void EGSDisplayTMDSetupGTE(EGSFrame *frame);
 s32 EGSDisplayTMDOnScreen(s32 dist, s32 size);
 void EGSDisplaySortGMD(void *tmd, u8 flags, u32 *ot, s8 attr);
-void DoSortHMD(void *hmd, s32 flags, u32 *ot, EGSAnim *anim);
+s32 DoSortHMD(EGSHMDModel *hmd, s32 flags, u32 *ot, EGSAnim *anim);
 void EGSDisplayAnimateHMD(EGSAnim *anim);
 void EGSFrameUpdateHierarchy(EGSFrame *frame);
 void EGSFrameSetRotationMatrix(EGSFrame *frame, EGSFrame *parent, MATRIX *m);
-void EGSGeometry_UnitVectorToRotationMatrix(VECTOR *v, s32 arg1, MATRIX *m);
 s32 EGSDisplayCalculateHMDTerrainLighting(EGSListNode *node, EGSAnim *anim, SVECTOR *out);
 void BillboardAnimate(EGSAnim *anim);
 
 /* GTE far (back) colour: RBK, GBK, BBK */
 #define gte_SetBackColor(r, g, b) \
     __asm__ volatile("ctc2 %0, $13\n\tctc2 %1, $14\n\tctc2 %2, $15" : : "r"(r), "r"(g), "r"(b))
-
-/* Attached light of an attached anim (EGSAnim.dla viewed as HMDSortLight in egshmd.c) */
-typedef struct SortGsLight {
-    /* 0x00 */ void *dla;
-    /* 0x04 */ s16 r, g, b;
-} SortGsLight;
 
 void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
     VECTOR pos;
@@ -3098,7 +3090,7 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
     EGSFrame *f;
     EGSFrame *cf;
     FLEntry *e;
-    SortGsLight *light;
+    EGSAnimLight *light;
     void *tmd;
     s32 z;
     s32 d;
@@ -3187,10 +3179,10 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
             dist = 20000;
         } else if (mflags & 0x10000) {
             dist = 2000;
-            att = anim->unk18;
+            att = anim->data.holder;
             if (att != NULL) {
                 dist = 4500;
-            } else if (model->detail.any != 0) {
+            } else if (model->detail.any != NULL) {
                 f = anim->frame;
                 if (f->node == NULL) {
                     f->matrix.m[0][0] = rot.m[0][0];
@@ -3286,15 +3278,15 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
             r = 0;
             g = 0x3FF;
         } else if (anim->lightAttr & 0x40) {
-            c = (s32)anim->unk18;
+            c = anim->data.color;
             r = c >> 16;
             if (c == 0) {
                 EGSDisplayCalculateHMDTerrainLighting(gCameraArray[0].anims, anim, (SVECTOR *)&n);
                 c = ((((SVECTOR *)&n)->vx >> 4) << 16) + ((((SVECTOR *)&n)->vy >> 4) << 8) +
                     (((SVECTOR *)&n)->vz >> 4);
-                anim->unk18 = (void *)c;
+                anim->data.color = c;
                 if (c == 0) {
-                    anim->unk18 = (void *)1;
+                    anim->data.color = 1;
                 }
                 r = c >> 16;
             }
@@ -3330,7 +3322,7 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
         }
         anim->flags2 &= 0x7F;
         if (att != NULL) {
-            light = (SortGsLight *)att->dla;
+            light = att->light;
             if (!run || att->node[0] == NULL) {
                 goto next;
             }
@@ -3378,14 +3370,14 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
         }
         if (mflags & 0x400000) {
             EGSDisplayAnimateHMD(anim);
-            DoSortHMD(model->info, camera->flags << 16, gOtbl[sortBuffer].org, anim);
+            DoSortHMD(model->model.hmd, camera->flags << 16, gOtbl[sortBuffer].org, anim);
         } else {
             if (anim->flags2 & 4) {
-                tmd = (void *)model->detail.any;
+                tmd = model->detail.any;
             } else {
-                tmd = model->info;
+                tmd = model->model.any;
             }
-            if ((mflags & 0x10000) && att == NULL && model->detail.any != 0) {
+            if ((mflags & 0x10000) && att == NULL && model->detail.any != NULL) {
                 t = dTicksNoGp2[0] & 0xF;
                 if (t >= 8) {
                     c = 0xFFF - (15 - t) * 250;
@@ -3395,7 +3387,7 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
                 if (!(flags & 0x10)) {
                     gte_SetBackColor(c, c, c);
                 }
-                tmd = (void *)model->detail.any;
+                tmd = model->detail.any;
             }
             if (boost) {
                 gte_SetBackColor(300, 300, 300);

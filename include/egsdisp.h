@@ -201,6 +201,7 @@ typedef struct DisplayInterrupt {
 
 /* Defined in egsdisp.c */
 extern EGSCamera gCameraArray[]; /* by EGSCamera.id */
+extern EGSPointSource gPointSourceArray[]; /* this frame's point sources: 0 the player, 1 the camera */
 extern s32 gColorCollisionFaces;
 extern s16 gCurrentDrawBuffer;
 extern char gErrorString[];
