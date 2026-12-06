@@ -532,7 +532,7 @@ s32 GameSysJoystickSetMode(s32 mode) {
     mJoy.mode = mode;
     mJoy.btns = mJoyBtnInfo[mode];
     for (; i < JOY_BUTTONS; i++) {
-        *(s32 *)((u8 *)mJoy.btns + i * sizeof(JoyBtnInfo) + 0x14) = mJoyBtnInfo[old][i].holdCount;
+        mJoy.btns[i].holdCount = mJoyBtnInfo[old][i].holdCount;
     }
     return old;
 }
