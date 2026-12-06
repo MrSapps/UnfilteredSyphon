@@ -171,8 +171,8 @@ typedef struct MovieInfo {
     /* 0x00 */ char name[0x80]; /* bare name -> \\MOVIES\\<name>.STR;1, or a full path */
     /* 0x80 */ s16 width;
     /* 0x82 */ s16 height;
-    /* 0x84 */ s16 unk84;     /* passed to MovieOpen */
-    /* 0x86 */ s16 halfSize;  /* selects the smaller decode buffer */
+    /* 0x84 */ s16 x;         /* screen position (MovieOpen) */
+    /* 0x86 */ s16 y;         /* nonzero (letterboxed): the smaller decode buffer will do */
     /* 0x88 */ u8 trueColor;  /* 24-bit colour mode */
     /* 0x89 */ u8 doneMsgId;  /* message posted when the movie ends (0x21: end of level) */
     /* 0x8A */ u8 unk8A[2];

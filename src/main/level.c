@@ -161,8 +161,8 @@ void LevelPlaySOLMovie(void) {
     sprintf(info.name, "\\SOL\\%s", gLevelNames[gSysInfo.level]);
     info.width = 320;
     info.height = 240;
-    info.halfSize = 40;
-    info.unk84 = 0;
+    info.y = 40;
+    info.x = 0;
     info.trueColor = 1;
     info.doneMsgId = 0;
     SysPlayMovie(&info);
@@ -206,10 +206,10 @@ void LevelDoEOLMovie(s32 unused) {
     sprintf(info.name, "\\EOL\\%s", gLevelNames[gSysInfo.level]);
     info.width = 320;
     info.height = 240;
-    info.halfSize = 40;
+    info.y = 40;
     info.trueColor = 1;
     info.doneMsgId = MSG_END_OF_LEVEL;
-    info.unk84 = 0;
+    info.x = 0;
     info.doneMsgFrom = SYS_MSG_LEVEL;
     info.doneMsgTo = SYS_MSG_LEVEL;
     SysPlayMovie(&info);

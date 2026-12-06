@@ -782,12 +782,12 @@ void SysPlayMovie(MovieInfo *info) {
         if (info->trueColor) {
             EGSDeviceGraphicsSetColorMode(1);
         }
-        if (info->halfSize) {
+        if (info->y) {
             gMovieInfo.bufferSize = 0x20F58;
         } else {
             gMovieInfo.bufferSize = 0x25D78;
         }
-        err = MovieOpen(path, info->unk84, info->halfSize, -1, SysStopMovie, buf, gMovieInfo.bufferSize);
+        err = MovieOpen(path, info->x, info->y, -1, SysStopMovie, buf, gMovieInfo.bufferSize);
     }
 
     if (err == 0) {
