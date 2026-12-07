@@ -997,7 +997,10 @@ s32 iJoyMoveStick(JoyController *joy) {
 /* Look stick to camera: sniper zoom, side pans, and the camera turn rate.
  * Matching notes: `(void)&speed`/`&hole` (memory-resident speed, 4-byte hole before it), the
  * 2-slot pad[] (aggregate, so it is placed before vec), the 8-byte zoom (shares the los slot), the movement locals
- * living in a scope that spans the rest of the function, and the empty asm uses are all load-bearing. */
+ * living in a scope that spans the rest of the function, and the empty asm use of still are all
+ * load-bearing. The along clamp goes through t2 = along - rate.vz copied into t: t2 is used again
+ * in the last arm, so it outlives t and stays cse's canonical register (make_regs_eqv), which
+ * keeps the copy instead of retargeting the subtraction to t. */
 s32 iJoyLookStick(JoyController *joy) {
     VECTOR cam;
     VECTOR flags;
@@ -1007,8 +1010,6 @@ s32 iJoyLookStick(JoyController *joy) {
     JoyStickState *look;
     Gobj *gobj;
     u8 still;
-    s32 stillTmp;
-    s32 ty;
     u8 fpsCam;
     u8 behindCam;
     s32 maxSpeed;
@@ -1019,16 +1020,14 @@ s32 iJoyLookStick(JoyController *joy) {
     Camera *rc;
     s32 i;
 
-    stillTmp = 0;
     move = &joy->sticks[1];
     gobj = gameObjectsInfo[gCASJoystickGobjID].runtime;
     flags = mJoyZeroVector;
     look = &joy->sticks[2];
-    ty = gobj->move->charMove->type;
-    if ((gobj->cas->flags & 2) || ty == 5 || ty == 8 || ty == 9) {
-        stillTmp = 1;
-    }
-    still = stillTmp;
+    still = JoyGobjIsStill(gobj);
+    /* FAKE: the empty asm use keeps the still copy above `fpsCam = 0`. `still` is set once, so
+     * sched1's birthing boost (adjust_priority, reg_n_sets == 1) sinks the copy into the jal
+     * delay slot; flow deletes a dead second set and no live one fits the code. */
     __asm__("" : : "r"(still));
     fpsCam = 0;
     if (GameCameraCheckMode(0xE) || GameCameraCheckMode(0xF) || GameCameraCheckMode(0x10) ||
@@ -1246,7 +1245,7 @@ s32 iJoyLookStick(JoyController *joy) {
         JoyDot(&cur, &side, &across);
         if (along > speed) {
             t2 = along - rate.vz;
-            __asm__("" : "=r"(t) : "0"(t2));
+            t = t2;
             if (speed >= t) {
                 t = speed;
             }
@@ -1258,7 +1257,11 @@ s32 iJoyLookStick(JoyController *joy) {
             }
             along = t;
         } else {
-            along = along + rate.vz > 0 ? 0 : along + rate.vz;
+            t2 = along + rate.vz;
+            if (t2 > 0) {
+                t2 = 0;
+            }
+            along = t2;
         }
         if (across > 0) {
             across = across - rate.vy < 0 ? 0 : across - rate.vy;
