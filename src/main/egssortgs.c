@@ -82,7 +82,6 @@ s32 FuzzyXZDistancePoint2Point(VECTOR *a, VECTOR *b) {
     return sum;
 }
 
-#ifdef NON_MATCHING
 /* Sorts a camera's models into its OT: for each shown model, the GTE back colour comes from the
  * flashlights in range (gFLArray), the terrain fog and the infrared/sniffer view, then the model is
  * animated and sorted (HMDs through DoSortHMD).
@@ -112,6 +111,9 @@ s32 FuzzyXZDistancePoint2Point(VECTOR *a, VECTOR *b) {
  * - because of the reload rotation, cross-jumping merges the continue's anims->next with the one
  *   at `next`, which the original keeps apart.
  * The empty asm uses of sumG/sumB reproduce the original's register priorities (angle in $fp). */
+
+#define MIN(a, b) ((a) > (b) ? (b) : (a))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
 
 /* GTE far (back) colour: RBK, GBK, BBK */
 #define gte_SetBackColor(r, g, b) \
@@ -161,8 +163,7 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
     s32 sum;
     s32 sumG;
     s32 sumB;
-    s32 lev;
-    s32 r;
+    int lev;
     s16 R;
     s16 g;
     s16 b;
@@ -328,12 +329,7 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
         } else {
             lev = 0xC00;
         }
-        lev += sum * 16;
-        r = 0xFFF;
-        if (lev < 0x1000) {
-            r = lev;
-        }
-        R = r;
+        lev = MIN(lev + sum * 16, 0xFFF);
         if (flags & 0x10) {
             b = 0;
             R = 0;
@@ -349,27 +345,25 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
                     anim->data.color = 1;
                 }
             }
-            r = c >> 16;
-            R = r;
+            R = c >> 16;
             g = (c >> 8) & 0xFF;
             b = c & 0xFF;
             if (sum != 0) {
-                R = r + sum < 0x100 ? sum + r : 0xFF;
-                g = g + sumG < 0x100 ? sumG + g : 0xFF;
-                b = b + sumB < 0x100 ? sumB + b : 0xFF;
+                R = MIN(R + sum, 0xFF);
+                g = MIN(g + sumG, 0xFF);
+                b = MIN(b + sumB, 0xFF);
             }
             R <<= 4;
             g <<= 4;
             b <<= 4;
         } else {
-            b = R;
+            b = lev;
             if (sum >= 31 && sumB < sum) {
-                t = R >> 6;
-                R = (t < (sum < 0x100 ? sum : 0xFF) ? (sum < 0x100 ? sum : 0xFF) : t) << 4;
+                R = MAX(MIN(sum, 0xFF), lev >> 6) << 4;
                 b = 0;
                 g = 0;
             } else {
-                g = b;
+                g = R = b;
             }
         }
         if (fogOn && fogNear < z) {
@@ -467,6 +461,3 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
         anims = anims->next;
     }
 }
-#else
-INCLUDE_ASM("asm/main/nonmatchings/egssortgs", SortGs);
-#endif
