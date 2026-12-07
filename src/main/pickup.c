@@ -218,13 +218,14 @@ void PickupAddUseMsg(s16 objId, s16 msgId) {
         obj = gameObjectsInfo[objId].runtime;
         type = GOBJ_TYPE(objId);
         state = obj->kind;
-        if (state != 0xB) {
-            if ((state != 0xD || (*(u32 *)obj & 0xA) != 0xA) &&
+        if (state != GOBJ_KIND_PICKUP) {
+            if ((state != GOBJ_KIND_ELEVATOR ||
+                 (*(u32 *)obj & (GOBJ_FLAG0_ON | GOBJ_FLAG0_MOVING)) != (GOBJ_FLAG0_ON | GOBJ_FLAG0_MOVING)) &&
                 (gPlayerFlashlight.node != NULL ||
                  (type != GOBJ_TYPE_ELEVATOR_DARK && type != GOBJ_TYPE_C4_CACHE && type != GOBJ_TYPE_SWITCH_DARK &&
                   type != GOBJ_TYPE_KEYPAD_DARK && type != GOBJ_TYPE_SWITCH_PROTECTED_DARK &&
                   type != GOBJ_TYPE_POWER_SWITCH_DARK))) {
-                if (state != 9 || !(obj->flags0 & GOBJ_FLAG0_LOCKED)) {
+                if (state != GOBJ_KIND_DOOR || !(obj->flags0 & GOBJ_FLAG0_LOCKED)) {
                     if (mUseStringCallback != NULL) {
                         str = mUseStringCallback(objId, msgId, obj);
                     }
