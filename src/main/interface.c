@@ -1386,7 +1386,7 @@ void InterfaceMetersUpdate(void) {
         level = 0;
     }
     if (level != targetShown) {
-        register s32 hi __asm__("$4");
+        s32 hi;
         level = MAX(level, targetShown - 5);
         hi = targetShown + 5;
         level = MIN(level, hi);
@@ -1439,7 +1439,7 @@ void InterfaceMetersUpdate(void) {
     }
     InterfaceMeterBracketResize(2, level);
     if (level != shown) {
-        register s32 hi __asm__("$3");
+        s32 hi;
         level = MAX(level, shown - 5);
         hi = shown + 5;
         level = MIN(level, hi);
