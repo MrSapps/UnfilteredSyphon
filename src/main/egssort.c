@@ -33,7 +33,7 @@ u8 gGabeInCamera;    /* common, $gp: the player is drawn in this view */
 
 extern EGSSubdividePoly gSubdividePolys[];
 extern EGSDamagePoly gDamagePolys[DAMAGE_MAX];
-extern u16 gCurrentCamera;
+extern u16 gCurrentCamera; /* s16 in egsdisp.c; read with lhu here */
 extern EGSAnim *gGabeSectorAnim;
 extern s32 gTerrainPolys;   /* terrain polygons sorted this frame */
 extern s32 gCollisionPolys; /* collision faces gathered this frame */
@@ -62,7 +62,7 @@ void SortDamage(s32 sortBuffer) {
 
 /* Subdivides the polygons EGSDisplaySortSector queued, while the packet area has room. */
 void EGSDisplaySubdividePolys(s32 sortBuffer) {
-    SVECTOR unused;
+    SVECTOR unused; /* never used; the original's frame has the 8 bytes */
     u32 i = 0;
 
     if (gSubdivideCount != 0) {
