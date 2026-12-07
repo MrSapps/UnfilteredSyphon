@@ -1521,7 +1521,17 @@ void EGSDisplayPacketAreaFree(void) {
  *    there, so its a0 copy was not yet ready: some insn after it in the prologue group wrote a0
  *    or read/wrote s7. None does in the final code, and a barrier (do-while, volatile asm)
  *    cannot be it: it would also force `sw ra/s1/s0` above the loads. The do {} while (0)
- *    keeps sched1 from sinking the argument copies (s2-s6 as in the original). */
+ *    keeps sched1 from sinking the argument copies (s2-s6 as in the original).
+ * Traced (tools/nm alloc/sched, 2026-12-07): local-alloc ties the sll and sra pseudos
+ * (combine_regs: the sll result dies in the sra) and the pair gets $3 because the gCameraID
+ * value (r87) dies at the `index` copy before the chain. a1 needs $2, $3 and $4 all live over
+ * the sra value. $4 can only be the incoming parent ($a0): the outgoing `$4 = camera` needs
+ * the whole chain first, and sched1 pins the leading argument copies (`parent = $4` is one) at
+ * the block head. A variant whose (s16) value outlives `$4 = camera`
+ * (`index = gCameraID; camera = GetCam(index); gCameraID = index + 1;`) does put it in a1 (with
+ * `la gCameraArray` early in v1), so both differences point at the original keeping $a0 (or a
+ * value tied to it) live across the chain. No C shape that does this without changing other
+ * code has been found. */
 static inline EGSCamera *GetCam(s32 i) { return &gCameraArray[(s16)i]; }
 s32 EGSCameraCreate(EGSFrame *parent, VECTOR *pos, u16 dist, void *region, u16 priority, u8 otShift, s32 unused, EGSCamera **out) {
     s32 id;
