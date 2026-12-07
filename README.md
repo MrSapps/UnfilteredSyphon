@@ -12,7 +12,7 @@ psylink 2.73 and the real 4.3 libraries.
 ```sh
 tools/setup.sh                      # venv (ninja, pycparser), mipsel binutils, m2c (no root)
 # copy from the disc: scus_942.40, siphon.map -> orig/ ; bin/*.ovl -> orig/bin/
-# Psy-Q SDK in /home/snake/dev/psyq_sdk, and wine
+# Psy-Q SDK in /home/snake/dev/psyq_sdk (4.3, aspsx/2.56/aspsx.exe), and wine
 tools/check_all.sh                  # configure + build in a memory-capped slice: PSYQ: OK
 ```
 
@@ -20,7 +20,9 @@ or by hand: `. .venv/bin/activate && python3 configure.py && ninja`. `configure.
 `tools/extract.py`, which copies the game data and library bytes that are not committed
 out of `orig/` (checked against `orig/SHA1SUMS`) into `build/assets/`, then writes
 `build.ninja`; `ninja` builds `build/psyq/scus_942.40` + `build/psyq/bin/*.ovl` and checks
-their SHA1s. See [docs/psyq_build.md](docs/psyq_build.md).
+their SHA1s. See [docs/psyq_build.md](docs/psyq_build.md) for the build,
+[docs/data_layout.md](docs/data_layout.md) for the rules the C data layout depends on, and
+[docs/formats.md](docs/formats.md) for the game's file formats.
 
 ## Layout
 
@@ -31,6 +33,7 @@ their SHA1s. See [docs/psyq_build.md](docs/psyq_build.md).
 - `config/blobs.txt` - what `tools/extract.py` copies out of `orig/`
 - `config/psyq_libs.txt` - the Psy-Q library modules of the main exe
 - `config/sections.txt` - where each object's sections are in the original files
+- `docs/` - the build, the data layout rules, the file formats
 - `orig/` - the original files (only `SHA1SUMS` is committed); `build/` - generated
 
 ## Tools
