@@ -2673,13 +2673,13 @@ u8 InterfaceModeScopeAnimate(u8 active) {
         d = lvl / 3 + 18;
         line->xy1.packed = XY32(mSniperViewMax - d, (i - 4) * h / 10);
     }
-    for (i = 0, line = &mCursorLines[13]; i < 9; i++, line++) {
+    for (i = 0; i < 9; i++) {
+        EGSLineF *l = &mCursorLines[13 + i];
         s32 top = mSniperViewTop + mSniperViewHeight;
         s32 x = (i - 4) * w / 10;
 
-        line->xy0.packed = XY32(x, top + (d = lvl / 4 + 15));
-        __asm__ volatile("" : "=r"(line) : "0"(line));
-        line->xy1.packed = XY32(x, top + 15 - ((i & 1) ? lvl / 3 : lvl / 2));
+        l->xy0.packed = XY32(x, top + (d = lvl / 4 + 15));
+        l->xy1.packed = XY32(x, top + 15 - ((i & 1) ? lvl / 3 : lvl / 2));
     }
 
     {
