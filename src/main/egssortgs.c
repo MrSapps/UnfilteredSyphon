@@ -87,8 +87,8 @@ s32 FuzzyXZDistancePoint2Point(VECTOR *a, VECTOR *b) {
 /* Sorts a camera's models into its OT: for each shown model, the GTE back colour comes from the
  * flashlights in range (gFLArray), the terrain fog and the infrared/sniffer view, then the model is
  * animated and sorted (HMDs through DoSortHMD).
- * Not matching yet (the INCLUDE_ASM below is the build source): 0xd68 bytes against 0xd7c, 75
- * differing lines once the t1/t2/t3 reload-register names and frame offsets are ignored (reload
+ * Not matching yet (the INCLUDE_ASM below is the build source): 0xd68 bytes against 0xd7c, about
+ * 53 differing lines once the t1/t2/t3 reload-register names and frame offsets are ignored (reload
  * hands t1..t3 out in rotation, so every earlier extra or missing reload renames all later ones).
  * Matching now: the prologue (separate fogShift), the initialiser stores (attr before att), the
  * loop-head stores (pos.vz before the pos.vy negation, so a possibly aliasing load sits between
@@ -106,20 +106,23 @@ s32 FuzzyXZDistancePoint2Point(VECTOR *a, VECTOR *b) {
  *   COND_EXPR, which then is `A <= B ? A : B` and becomes a MIN_EXPR;
  * - `g = R = b` in the plain branch: fewer references to lev, so lev falls behind the clamp temp
  *   in global-alloc's order and shares $a1 with R as in the original.
+ * And the callee-saved registers of the flashlight loop (sumB $22, sumG $23, angle $fp): global-alloc
+ * ranks angle by floor_log2(6) * 6 / live length, so it falls below sumG (3103) only when its live
+ * length is at least 39. The order angle, pos.vx, wide puts the angle load right after the e
+ * computation in sched1 (the wide word load, whose consumer is the late srl, no longer fills the
+ * slot ahead of it), which gives 39 (wide first: 37; angle first then wide: 38; tools/nm alloc).
  * Still different:
  * - one stack slot: the original has an unreferenced slot at 0x138 before the sortBuffer * 20
  *   spill (loop.c's pseudo), so one more pseudo was spilled and then all its references went
  *   away in reload (reload1.c: the store into the previous insn, or delete_output_reload);
  * - g and b swap $a2/$a3 (global-alloc takes g first: priority 22608 vs b's 18571, b being live
  *   longer), and the plain branch copies b into R where the original has R already in $a1;
- * - the frame load at the loop head is scheduled before the e->angle load, and srav/andi swap at
- *   the wide test (reorg then fills the delay slots differently);
+ * - at the loop head the original loads the e->angle word (for wide) first, right after e; here
+ *   sched1 uses it to fill a load stall after the pos.vy store (it is TAIL-boosted, set once, and
+ *   ready once the later pos stores, which may alias it, are placed); and srav/andi swap at the
+ *   wide test (reorg then fills the delay slots differently);
  * - because of the reload rotation, cross-jumping merges the continue's anims->next with the one
- *   at `next`, which the original keeps apart.
- * - without codegen asm, sumG/sumB rank below angle in global-alloc (sumG 3103, sumB 3278,
- *   angle 3243), so angle gets $23 and sumG $fp where the original has sumB $22, sumG $23,
- *   angle $fp: sumG/sumB need a couple more references after the flashlight loop than this C
- *   has (moving the sum inits into the loop or an s16 angle is worse). */
+ *   at `next`, which the original keeps apart. */
 
 /* GTE far (back) colour: RBK, GBK, BBK */
 #define gte_SetBackColor(r, g, b) \
@@ -272,9 +275,9 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
             s32 in;
 
             e = &gFLArray[i];
-            wide = e->angle >> 31;
             angle = *(s16 *)&e->angle;
             pos.vx = anim->frame->matrix.t[0];
+            wide = e->angle >> 31;
             pos.vy = anim->frame->matrix.t[1];
             pos.vz = anim->frame->matrix.t[2];
             pos.vy = -pos.vy;

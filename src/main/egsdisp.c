@@ -1531,7 +1531,17 @@ void EGSDisplayPacketAreaFree(void) {
  * (`index = gCameraID; camera = GetCam(index); gCameraID = index + 1;`) does put it in a1 (with
  * `la gCameraArray` early in v1), so both differences point at the original keeping $a0 (or a
  * value tied to it) live across the chain. No C shape that does this without changing other
- * code has been found. */
+ * code has been found.
+ * Round 3 (2026-12-07): for difference 2, sched2 at that tick has the a0 copy as the only
+ * unblocked ready insn, so in the original it was not ready: one of the insns the original puts
+ * after it and before `sw s2` (sw fp, lw fp, sw/lhu s5, lhu gCameraID, sw/lbu s6) depended on it,
+ * i.e. read $23 or wrote $4/$23 (after reload a REG_DEAD note counts as a use). None does in the
+ * final code, so the original had an insn there that left no code. For difference 1, besides
+ * $2-$4 being busy, local-alloc's first pass gives a qty its suggested hard reg (qty_phys_sugg, from
+ * a copy to or from $5); the sll and sra being in different regs means they were not tied either.
+ * Tried without success: an s16 `index`, `gCameraArray + (s16)index`, `index = gCameraID++`
+ * without `id`, GetCam taking s16/u16, a NextID() inline, gCameraID through a struct view, the
+ * do {} while (0) before the gCameraID read. */
 static inline EGSCamera *GetCam(s32 i) { return &gCameraArray[(s16)i]; }
 s32 EGSCameraCreate(EGSFrame *parent, VECTOR *pos, u16 dist, void *region, u16 priority, u8 otShift, s32 unused, EGSCamera **out) {
     s32 id;
