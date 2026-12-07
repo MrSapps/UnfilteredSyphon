@@ -59,7 +59,11 @@ section by user.
   non-zero offset is reached absolutely (`lui`/`lw sym+off`), while offset 0 goes through
   `$gp` (egsdisp.c's `gOutPacket[1]`, `gGabeCache.entries`).
 * So a function that reaches a TU's small data with `lui`/`lw` was not in that TU:
-  BillboardAnimate..SortGs (egssortgs.c) follow egsdisp.c, then egstmdgte.c and egshmd.c.
+  BillboardAnimate..SortGs (egssortgs.c) follow egsdisp.c, then egstmdgte.s and egshmd.c.
+* The same rule finds C inside the hand-written asm: SortDamage..SortEMDs (egssort.c,
+  cc1 prologues and temps) reach gSectorOffset, mSortOddFrame and the commons
+  gSubdivideCount/gGabeInCamera through `$gp`, so the 8 bytes of `.sdata` after egshmd.c
+  are theirs, and the asm on either side (egshmdgte.s, egsemda.s) has none.
 
 ## psylink
 
@@ -104,9 +108,17 @@ section by user.
 Every game data section is C. What is not:
 
 * the hand-written assembly, committed under `asm/main/`: the GTE/sort routines
-  (`egsgte.s`, `egshmdgte.s`, `egssort.s`, `losgte.s`) with the words they keep in
-  `.text` (gLOSFace, gSortInfo, lowColor, gAmbientLight, ...) and egssort's three
-  `.sdata` items (gIndoorsOffset, gSectorOffset, mSortOddFrame);
+  (`losgte.s`, `egsgte.s`, `egstmdgte.s`, `egshmdgte.s`, `egsemda.s`) with the words they keep in
+  `.text` (gLOSFace, gSortInfo, lowColor, gAmbientLight, ...). Every function in them
+  was checked for cc1 shape (spimdisasm's "handwritten" marks every COP2 op, so they say
+  nothing) and none is: trapping `add`/`addi`/`sub`/`neg`, `$at` as a temp (`slt $at`,
+  `beq r, -1`), prologues that save from `0($sp)` upwards, odd frame sizes or `$ra`
+  mid-frame, `$t0`.. temps in leaves where cc1 takes `$v0`/`$v1` (EGSMath_VectorAdd,
+  EGSMiscWordCopy, LOSMathFIX_*), unfilled delay slots, register-convention helpers
+  (`$t5` inputs, `bal`), libgte clones (EGSRotMatYXZ, EGSCompMatrixLV, GTEMath_VectorNormal).
+  LOSMathFIX_ValueMultiply and EGSDisplaySetGTEAmbient could be cc1 + inline asm, but no
+  variant tried reproduces ValueMultiply's registers, and both sit inside asm objects
+  with no data of their own;
 * the `INCLUDE_ASM` functions that have no matching C yet, committed under
   `asm/main/nonmatchings/<tu>/` (most have a `NON_MATCHING` C version next to them);
 * bytes copied out of `orig/` at build time (`config/blobs.txt`, `tools/extract.py`):

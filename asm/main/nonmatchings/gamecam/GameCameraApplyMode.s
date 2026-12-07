@@ -19,7 +19,6 @@ dlabel mGameCamGainScale
     /* A20 80010220 00000000 */ .word 0x00000000
 enddlabel mGameCamGainScale
 
-
 .endif
 .if INC_PART == 2
 .section .text

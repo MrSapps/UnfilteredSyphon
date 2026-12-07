@@ -47,10 +47,11 @@ src/main/snddrv.c
 asm/main/egsgte.s
 src/main/egsdisp.c
 src/main/egssortgs.c
-src/main/egstmdgte.c
+asm/main/egstmdgte.s
 src/main/egshmd.c
 asm/main/egshmdgte.s
-asm/main/egssort.s
+src/main/egssort.c
+asm/main/egsemda.s
 src/main/egsdev.c
 src/main/egsanim.c
 src/main/egsmath.c

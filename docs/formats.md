@@ -156,7 +156,7 @@ The sector's culling box is the union of its subsector boxes (`EGSDisplayGetSect
 
 `s16 x, y, z; u16 color` — 5:5:5 (bits 0-4 R, 5-9 G, 10-14 B, each ×8). **Vertex colour is the baked lighting**; there are no vertex normals. Bit 15 is a runtime "burn-in" mark — write 0.
 
-### Polygon, 16 bytes (asm `EGSDisplaySortSector` in `asm/main/egssort.s`; `LOSTerrFace` in `include/cobj.h`)
+### Polygon, 16 bytes (asm `EGSDisplaySortSector` in `asm/main/egsemda.s`; `LOSTerrFace` in `include/cobj.h`)
 
 Vertex indices are stored **pre-multiplied by 3** (ordinal = byte / 3).
 
@@ -627,8 +627,8 @@ Start with a read-only viewer that mounts a level directory, decodes WLDEMD sect
 - Subsector bytes 0x00-0x03, 0x14-0x23, 0x28-0x2B (no C struct yet); the 2-bit edge-flag values; sector-name prefix `'8'`.
 - Animated sector-light script op-codes beyond the on/off delta words.
 - Whether unpacked GMD vertices occur.
-- Hand-written GTE assembly with no C yet: `SortEMDs`, `EGSDisplaySortSector`, `EGSDisplaySectorOnScreen`, `EGSDisplayLOSSectorPolys` (`egssort.s`), `EGSDisplaySortHMD`, `EGSDisplaySortSmallHMD`, `EGSDisplayGetSectorBox`, `EGSDisplayPointColor` (`egshmdgte.s`), the light-array routines (`egsgte.s`); `INCLUDE_ASM` with a `NON_MATCHING` C version: `EGSDisplaySortGMD`, `SortHMDs`, `SortGs`.
+- Hand-written GTE assembly: `EGSDisplaySortSector`, `EGSDisplaySectorOnScreen`, `EGSDisplayLOSSectorPolys` (`egsemda.s`), `EGSDisplaySortHMD`, `EGSDisplaySortSmallHMD`, `EGSDisplayGetSectorBox`, `EGSDisplayPointColor` (`egshmdgte.s`), `EGSDisplaySortGMD` (`egstmdgte.s`), the light-array routines (`egsgte.s`); `INCLUDE_ASM` with a `NON_MATCHING` C version: `SortEMDs`, `SortHMDs`, `SortGs`.
 
 ### Sources
 
-All facts are from this decompilation: `src/main/{egsfile,egshog,stream,terrain,collision,friendly,los,cobj,hotbox,egsdisp,egshmd,egsanim,egstex,sprite,animate,cas,playcas,object,path,npc,pickup,level,save,sniper}.c`, `src/init/init.c`, `include/{gameobj,level,egsanim,egsdisp,egshmd,egshog,terrain,cobj,npc,path,cas,hotbox,egsframe}.h`, `asm/main/egssort.s`, `egsgte.s`, `egshmdgte.s`, `losgte.s`, `asm/main/nonmatchings/`, and the overlays under `src/<level>/`.
+All facts are from this decompilation: `src/main/{egsfile,egshog,stream,terrain,collision,friendly,los,cobj,hotbox,egsdisp,egshmd,egsanim,egstex,sprite,animate,cas,playcas,object,path,npc,pickup,level,save,sniper}.c`, `src/init/init.c`, `include/{gameobj,level,egsanim,egsdisp,egshmd,egshog,terrain,cobj,npc,path,cas,hotbox,egsframe}.h`, `asm/main/egsemda.s`, `egsgte.s`, `egshmdgte.s`, `losgte.s`, `asm/main/nonmatchings/`, and the overlays under `src/<level>/`.

@@ -19,7 +19,7 @@ Everything the build reads is committed, except the original files in `orig/`:
 | input | what it is |
 |---|---|
 | `src/`, `include/` | the C TUs and headers |
-| `asm/` | the hand-written game asm (`asm/main/losgte.s`, `egsgte.s`, `egshmdgte.s`, `egssort.s`, with the words they keep in `.text`), the 12 INCLUDE_ASM'd functions and one INCLUDE_RODATA jump table (`asm/main/nonmatchings/<tu>/`), and the `.s` files that `.incbin` the extracted bytes (`pchan_hog.s`, `hogs.s`, `asm/movie/psyq_libs.s`) |
+| `asm/` | the hand-written game asm (`asm/main/losgte.s`, `egsgte.s`, `egstmdgte.s`, `egshmdgte.s`, `egsemda.s`, with the words they keep in `.text`), the 10 INCLUDE_ASM'd functions and one INCLUDE_RODATA jump table (`asm/main/nonmatchings/<tu>/`), and the `.s` files that `.incbin` the extracted bytes (`pchan_hog.s`, `hogs.s`, `asm/movie/psyq_libs.s`) |
 | `include/macro.inc`, `labels.inc`, `gte_macros.inc` | the asm macros (`glabel`, `dlabel`, GTE ops) |
 | `config/link_order.txt` | each module's objects in psylink include order |
 | `config/blobs.txt` | the bytes `tools/extract.py` copies out of `orig/` into `build/assets/` |
@@ -273,7 +273,7 @@ How it works:
   the common names, sizes and order are read from `orig/siphon.map`.
 * The 12 INCLUDE_ASM'd functions in `asm/main/nonmatchings/` have no matching C yet
   (most have a `NON_MATCHING` C version next to the INCLUDE_ASM), and the GTE/sort
-  routines are hand-written asm (`asm/main/*gte.s`, `egssort.s`).
+  routines are hand-written asm (`asm/main/*gte.s`, `egsemda.s`).
 * movie.ovl's libpress/libmcrd/libcard code and data are extracted bytes. They are 4.3
   library modules except DecDCTvlcSize2/DecDCTvlc2 (0x390 bytes at 0x801392F0, which
   match no SDK module); linking the real modules into the overlay would make all but
