@@ -38,21 +38,21 @@ static const char mEmptyString[] = "";
  */
 
 /* Object types (gameObjectsModelInfo[].type) of these levels */
-#define BASEEXT_TYPE_GABREK 0x01         /* NPC; the level-specific NPC when present */
-#define BASEEXT_TYPE_BUNKER_EXIT 0x0C    /* freight elevator, unlocked once the missiles are cataloged */
-#define BASEEXT_TYPE_LASER 0x12          /* bunker motion sensor */
-#define BASEEXT_TYPE_SPOTLIGHT 0x16      /* SPOTLIGHTObjDispatch */
-#define BASEEXT_TYPE_SWITCH 0x1D
-#define BASEEXT_TYPE_ALARM 0x21          /* destroying it alerts the base */
-#define BASEEXT_TYPE_ALARM_B 0x3D
-#define BASEEXT_TYPE_CHARGE 0x58         /* explosive charge placement point */
-#define BASEEXT_TYPE_AMBIENT_ZONE 0x5F   /* unlinked: switches the snow on/off */
-#define BASEEXT_TYPE_SENSOR_POWER 0x61   /* motion sensor power box behind a switch */
-#define BASEEXT_TYPE_MISSILE 0x64        /* missile to catalog */
-#define BASEEXT_TYPE_FUEL_TANK 0x67      /* fuel tank the charge is planted on */
-#define BASEEXT_TYPE_SENSOR_LIGHT 0x6B   /* motion sensor lamp next to its power switch */
-#define BASEEXT_TYPE_ALERT_LIGHT 0x6E    /* ALERTLIGHTObjDispatch */
-#define BASEEXT_TYPE_SWITCH_B 0x7C
+#define BASEEXT_TYPE_GABREK GOBJ_TYPE_NPC         /* NPC; the level-specific NPC when present */
+#define BASEEXT_TYPE_BUNKER_EXIT GOBJ_TYPE_ELEVATOR_LOCKED    /* freight elevator, unlocked once the missiles are cataloged */
+#define BASEEXT_TYPE_LASER GOBJ_TYPE_LASER          /* bunker motion sensor */
+#define BASEEXT_TYPE_SPOTLIGHT GOBJ_TYPE_SPOTLIGHT      /* SPOTLIGHTObjDispatch */
+#define BASEEXT_TYPE_SWITCH GOBJ_TYPE_POWER_SWITCH
+#define BASEEXT_TYPE_OIL_BARREL GOBJ_TYPE_EXPLODING_BARREL /* blowing one up alerts the base */
+#define BASEEXT_TYPE_OIL_BARREL_B GOBJ_TYPE_FLYING_BARREL
+#define BASEEXT_TYPE_CHARGE GOBJ_TYPE_C4_SPOT         /* explosive charge placement point */
+#define BASEEXT_TYPE_AMBIENT_ZONE GOBJ_TYPE_TRIGGER   /* unlinked: switches the snow on/off */
+#define BASEEXT_TYPE_SENSOR_POWER GOBJ_TYPE_DOOR_SWITCHED /* TBAYDR: motion sensor power box behind a switch */
+#define BASEEXT_TYPE_MISSILE GOBJ_TYPE_MISSILE_TO_SCAN        /* missile to catalog */
+#define BASEEXT_TYPE_FUEL_TANK GOBJ_TYPE_EXPLOSIVE_TANK      /* fuel tank the charge is planted on */
+#define BASEEXT_TYPE_SENSOR_LIGHT GOBJ_TYPE_LIGHT_BLINKING   /* motion sensor lamp next to its power switch */
+#define BASEEXT_TYPE_ALERT_LIGHT GOBJ_TYPE_ALERT_LIGHT    /* ALERTLIGHTObjDispatch */
+#define BASEEXT_TYPE_SWITCH_B GOBJ_TYPE_POWER_SWITCH_DARK
 
 /* Object message ids (SysMsg.id), shared by every dispatcher */
 
@@ -360,7 +360,7 @@ static void BaseextDestroyedCallback(s16 id, s16 by) {
 
     if (!BaseextCheckChargeDestroyed(id, by, PARAM_CHARGES_INTACT)) {
         type = GOBJ_TYPE(id);
-        if (type == BASEEXT_TYPE_ALARM || type == BASEEXT_TYPE_ALARM_B) {
+        if (type == BASEEXT_TYPE_OIL_BARREL || type == BASEEXT_TYPE_OIL_BARREL_B) {
             BaseextAlert();
             return;
         }

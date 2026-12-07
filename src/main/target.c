@@ -554,7 +554,7 @@ int TargetFindNearest(rt)
             if (other != NULL && other->healthInfo != NULL) {
                 type = GOBJ_TYPE(id);
                 if (rt->id == gPlayerOffset) {
-                    ok = type != GOBJ_TYPE_COP && type != GOBJ_TYPE_AGENT && type != GOBJ_TYPE_SUBJECT;
+                    ok = type != GOBJ_TYPE_COP && type != GOBJ_TYPE_PHAGAN && type != GOBJ_TYPE_SUBJECT;
                 } else {
                     ok = 1;
                 }
@@ -690,7 +690,7 @@ int TargetFindNext(GameObjectRuntime *rt) {
             }
             type = GOBJ_TYPE(other->id);
             if (rt->id == gPlayerOffset) {
-                ok = type != GOBJ_TYPE_COP && type != GOBJ_TYPE_AGENT;
+                ok = type != GOBJ_TYPE_COP && type != GOBJ_TYPE_PHAGAN;
             } else {
                 ok = 1;
             }
@@ -998,7 +998,7 @@ s32 TargetShoot(GameObjectRuntime *rt, u8 canHit, s32 unused) {
     if (ref >= 0 && rt->kind == GOBJ_KIND_NPC && ref != target->shotGobj && (rt->npc->flags & NPC_FLAG_GUARDS_REF)) {
         r = gameObjectsInfo[ref].runtime;
         type = GOBJ_TYPE(r->id);
-        if ((type == GOBJ_TYPE_GLASS_37 || type == GOBJ_TYPE_CAR) && r->healthInfo->health > 0) {
+        if ((type == GOBJ_TYPE_GLASS_PANE || type == GOBJ_TYPE_CAR) && r->healthInfo->health > 0) {
             DamageGOBJ(rt->id, rt->id, ref, gWeaponInfo[weapon].damageNear, DAMAGE_ACTION_ARMOR);
         }
     }

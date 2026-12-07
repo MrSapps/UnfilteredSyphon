@@ -35,7 +35,8 @@ s16 losEndPointZ; /* common */
 static inline s32 LOSIsCameraBlocker(s32 type, s32 kind) {
     s32 ret = 0;
 
-    if (type == 0x2C || type == 0x62 || type == 0x38 || type == 0x1E || kind == 9) {
+    if (type == GOBJ_TYPE_CAR || type == GOBJ_TYPE_TARGET_62 || type == GOBJ_TYPE_CAR_TOP || type == GOBJ_TYPE_TRAIN ||
+        kind == GOBJ_KIND_DOOR) {
         ret = 1;
     }
     return ret;
@@ -1009,11 +1010,11 @@ s32 LOSGetCameraBlocker(VECTOR *point, VECTOR *normal) {
         if (hit->z >= losEndPointZ) {
             break;
         }
-        if (hit->type == 0) {
+        if (hit->type == LOS_HIT_TERRAIN) {
             blocker = hit;
             break;
         }
-        if (hit->type == 1 && (id = hit->owner->owner) != 0 &&
+        if (hit->type == LOS_HIT_GOBJ && (id = hit->owner->owner) != 0 &&
             LOSIsCameraBlocker(GOBJ_TYPE(gameObjectsInfo[id & EGS_ANIM_OWNER_INDEX].runtime->id),
                                gameObjectsInfo[hit->owner->owner & EGS_ANIM_OWNER_INDEX].runtime->kind)) {
             blocker = hit;
@@ -1048,7 +1049,7 @@ s32 LOSGetSortOrder(void) {
             }
         } else if ((s32)hit->z < endZ) {
             blocks = 1;
-            if (hit->type == 1) {
+            if (hit->type == LOS_HIT_GOBJ) {
                 gobj = gameObjectsInfo[hit->owner->owner & EGS_ANIM_OWNER_INDEX].runtime;
                 blocks = LOSIsCameraBlocker(GOBJ_TYPE(gobj->id), gobj->kind);
             }

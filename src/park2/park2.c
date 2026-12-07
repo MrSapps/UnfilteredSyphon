@@ -31,8 +31,7 @@ static const char mEmptyString[] = "";
 #include "sprite.h"
 
 /* Object types */
-#define TYPE_HANS 0x3C /* the boss: killing him ends the level */
-#define TYPE_42 0x42   /* breakable part (damage sets its ref's health to 1); the first one is drawn near only */
+#define TYPE_HANS GOBJ_TYPE_BOSS /* the boss: killing him ends the level */
 
 /* Objectives and mission parameters */
 #define OBJ_KILL_GIRDEUX 0
@@ -329,7 +328,7 @@ void iPark2Init(void) {
     DamageSetDestroyedCallback(Park2DestroyedCallback);
     WeaponSetWeaponFiredCallback(Park2WeaponFiredCallback);
     for (j = 0; j < gLevelGameObjCount; j++) {
-        if (GOBJ_TYPE(j) == TYPE_42) {
+        if (GOBJ_TYPE(j) == GOBJ_TYPE_BOSS_PACK) { /* the first one is drawn near only */
             model = gameObjectsInfo[j].runtime->anim->master;
             model->flags |= MODEL_FLAG_NEAR_DRAW;
             break;

@@ -292,7 +292,7 @@ u8 bone[4][4] = { { 11, 9, 11, 13 }, { 5, 3, 5, 13 }, { 12, 10, 12, 14 }, { 6, 4
 #define NPC_ALERT(obj, npc)                                                                 \
     {                                                                                      \
         NPCSetAwarenessLevel(obj, NPC_AWARE_ALERT, 0, 1);                                                \
-        if ((npc)->curPoint != (npc)->nextPoint && GOBJ_TYPE((obj)->id) != 2) {             \
+        if ((npc)->curPoint != (npc)->nextPoint && GOBJ_TYPE((obj)->id) != GOBJ_TYPE_NPC_BOSS) {             \
             (npc)->flags |= 0x4000000;                                                     \
         }                                                                                  \
     }
@@ -892,7 +892,7 @@ void NPCGobjInit(Gobj *obj) {
             npc->nameMsgId = 0;
             npc->voice = 1;
             npc->flags |= 8;
-        } else if ((obj)->npc->nameMsgId != 2 && (type == 0x37 || type == 0x2C)) {
+        } else if ((obj)->npc->nameMsgId != 2 && (type == GOBJ_TYPE_GLASS_PANE || type == GOBJ_TYPE_CAR)) {
             npc->flags |= 0x20000000;
         }
     }
@@ -3029,7 +3029,7 @@ void NPCTryToDeactivate(s32 force, s32 unused1, s32 unused2) {
             type = GOBJ_TYPE(id);
             obj = gameObjectsInfo[id].runtime;
             npc = (obj)->npc;
-            if (type != 0x65 && type != GOBJ_TYPE_SUBJECT && id != gLevelSpecificNpcID && id != gLevelSpecificNpcID2
+            if (type != GOBJ_TYPE_SCIENTIST && type != GOBJ_TYPE_SUBJECT && id != gLevelSpecificNpcID && id != gLevelSpecificNpcID2
                 && (force || (npc->flags & NPC_FLAG_GENERATED)
                     || (obj->healthInfo->health == -1 && obj->kind != GOBJ_KIND_CHOPPER && !(obj->anim->flags & EGS_ANIM_DRAWN))
                     || !EGSDisplayHMDInActiveSector(obj->anim))
@@ -3135,7 +3135,7 @@ s32 NPCActivationOK(s32 id) {
             force = 0;
             if (gSysInfo.level == LEVEL_CHURCH || gSysInfo.level == LEVEL_CHURCH2 || gSysInfo.level == LEVEL_CATACOMB) {
                 type = GOBJ_TYPE(id);
-                if (type == 0x65 || type == 0x5C) {
+                if (type == GOBJ_TYPE_SCIENTIST || type == GOBJ_TYPE_SUBJECT) {
                     force = 1;
                 }
             }
@@ -3250,7 +3250,7 @@ s32 NPCKill(s32 id, VECTOR *dir) {
             obj->move->height = b.vy;
             refId = gameObjectsInfo[obj->id].refId;
             ret = 15;
-            if (refId >= 0 && (ref = gameObjectsInfo[refId].runtime) != NULL && (type = GOBJ_TYPE(ref->id)) == 0x37
+            if (refId >= 0 && (ref = gameObjectsInfo[refId].runtime) != NULL && (type = GOBJ_TYPE(ref->id)) == GOBJ_TYPE_GLASS_PANE
                 && !(npc->flags & 0x20000000)) {
                 DamageGOBJ(obj->id, obj->id, ref->id, gWeaponInfo[NPC_WEAPON_ID(obj->id, f)].damageNear, 0x892);
                 ret = 17;
@@ -3285,7 +3285,7 @@ s32 NPCKill(s32 id, VECTOR *dir) {
             obj->move->rotation.next.pos.vy = ratan2(a.vx, a.vz);
             obj->move->rotation.next.pos.vz = 0;
             refId = gameObjectsInfo[obj->id].refId;
-            if (refId >= 0 && (ref = gameObjectsInfo[refId].runtime) != NULL && (type = GOBJ_TYPE(ref->id)) == 0x37
+            if (refId >= 0 && (ref = gameObjectsInfo[refId].runtime) != NULL && (type = GOBJ_TYPE(ref->id)) == GOBJ_TYPE_GLASS_PANE
                 && !(npc->flags & 0x20000000)) {
                 DamageGOBJ(obj->id, obj->id, ref->id, gWeaponInfo[NPC_WEAPON_ID(obj->id, f)].damageNear, 0x892);
             }
@@ -3500,7 +3500,7 @@ void NPCPickAimer(s32 id, s32 dist) {
                         || ((flags = GOBJ_INFO_WORD(&gameObjectsInfo[obj->id])) & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GRENADES
                         || (flags & GOBJ_INFO_WEAPON_KIND) == GOBJ_INFO_GAS_GRENADES)
                      : gCurrentWeapon != 0)
-                && GOBJ_TYPE(id) != GOBJ_TYPE_AGENT && !(npc->flags & 0x2000)) {
+                && GOBJ_TYPE(id) != GOBJ_TYPE_PHAGAN && !(npc->flags & 0x2000)) {
                 mActiveNPCId = id;
             }
         } else if (id == mActiveNPCId) {
@@ -3570,7 +3570,7 @@ void NPCAimAll(Gobj *obj) {
         } else if (gCurrentWeapon == 0) {
             return;
         }
-        if (GOBJ_TYPE(obj->id) != GOBJ_TYPE_AGENT && !((obj)->npc->flags & 0x2000)) {
+        if (GOBJ_TYPE(obj->id) != GOBJ_TYPE_PHAGAN && !((obj)->npc->flags & 0x2000)) {
             t = gameObjectsInfo[tid].runtime;
             if (t->anim != NULL && (t->npc == NULL || ((t)->npc->flags & NPC_FLAG_ACTIVE))) {
                 if (t->kind == GOBJ_KIND_PLAYER || t->kind == GOBJ_KIND_NPC) {
@@ -3605,13 +3605,13 @@ void LOSOverride(VECTOR *pos) {
     }
 }
 
-/* Is the object linked to a key (type 0x1C)? */
+/* Is the object linked to a keypad (GOBJ_TYPE_KEYPAD)? */
 static inline u8 NPCHasKey(Gobj *obj) {
     s32 ref = gameObjectsInfo[obj->id].refId;
     s32 ret = 0;
 
     if (ref != -1 && ref != GOBJ_ID_666) {
-        ret = gameObjectsModelInfo[gameObjectsInfo[ref].modelIndex].type == 0x1C;
+        ret = gameObjectsModelInfo[gameObjectsInfo[ref].modelIndex].type == GOBJ_TYPE_KEYPAD;
     }
     return ret;
 }
@@ -3835,7 +3835,7 @@ static inline s32 LOSHitGobjId(LOSHit *hit) {
     if (hit == NULL) {
         return -1;
     }
-    if (hit->type == 1) {
+    if (hit->type == LOS_HIT_GOBJ) {
         return hit->owner->owner & EGS_ANIM_OWNER_INDEX;
     }
     return -1;
@@ -4015,7 +4015,7 @@ void NPCLosCheck(void) {
                 if (target->targetId != gPlayerOffset && id != gObjPlayer->target->targetId
                     && ((self)->npc->flags & 0x10000000)) {
                     type = GOBJ_TYPE(id);
-                    if (type != GOBJ_TYPE_COP && type != GOBJ_TYPE_AGENT && type != GOBJ_TYPE_SUBJECT) {
+                    if (type != GOBJ_TYPE_COP && type != GOBJ_TYPE_PHAGAN && type != GOBJ_TYPE_SUBJECT) {
                         forced = 1;
                     }
                 }
@@ -4178,7 +4178,7 @@ void NPCLosCheck(void) {
                             hit = 0;
                             break;
                         }
-                    } else if (h->type != 2) {
+                    } else if (h->type != LOS_HIT_WINDOW) {
                         hit = 0;
                         break;
                     }
@@ -4187,7 +4187,7 @@ void NPCLosCheck(void) {
                     target->losPos = last->point;
                     target->losNormal = last->normal;
                     target->dmgFX = last->u.face->hdr.flags >> 16 & 0x3F;
-                    if (last->type == 1) {
+                    if (last->type == LOS_HIT_GOBJ) {
                         target->losVictim = last->owner->owner & EGS_ANIM_OWNER_INDEX;
                     } else {
                         target->losVictim = -1;
@@ -4575,7 +4575,7 @@ void NPCHazmatKill(s32 id, s32 by) {
 void NPCCopDamagedCallback(s16 id, s16 by) {
     s32 type = GOBJ_TYPE(id);
 
-    if (!mCopDamagedXAPlayed && (type == GOBJ_TYPE_COP || type == GOBJ_TYPE_AGENT)) {
+    if (!mCopDamagedXAPlayed && (type == GOBJ_TYPE_COP || type == GOBJ_TYPE_PHAGAN)) {
         mCopDamagedXAPlayed = 1;
         SysPlayXA(0x7F, (s32)gameObjectsInfo[id].runtime, 0);
     }
@@ -4618,7 +4618,7 @@ void NPCDamagedByPC(s32 id) {
     if (gSysInfo.level != LEVEL_WHOUSE) {
         if ((obj)->npc->flags & 1) {
             type = GOBJ_TYPE(id);
-            if (type != GOBJ_TYPE_COP && type != GOBJ_TYPE_AGENT && type != GOBJ_TYPE_SUBJECT) {
+            if (type != GOBJ_TYPE_COP && type != GOBJ_TYPE_PHAGAN && type != GOBJ_TYPE_SUBJECT) {
                 mNonCopDamagedByPC = 1;
             } else if (gSysInfo.level == LEVEL_SUBWAY && !copKilledByPCFlag && obj->healthInfo->health <= 0) {
                 copKilledByPCFlag = 1;
@@ -4632,7 +4632,7 @@ void NPCDamagedByPC(s32 id) {
 
 s32 NPCGetCamera(s32 id) {
     s32 ret;
-    s32 cam = ObjectInvisibleMatchToRefID(id, 0x77);
+    s32 cam = ObjectInvisibleMatchToRefID(id, GOBJ_TYPE_USE_CAMERA);
 
     ret = -1;
     if (id != cam) {

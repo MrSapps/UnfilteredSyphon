@@ -36,22 +36,20 @@ static const char mEmptyString[] = "";
  */
 
 /* Object types used by this overlay (index into gDispatchFunctions) */
-#define SUBWAY_TYPE_NPC 0x01           /* NPC (Kravitch is the level-specific one) */
-#define SUBWAY_TYPE_BOSS 0x02          /* NPC: Aramov (SUBWAY3) */
-#define SUBWAY_TYPE_COMM_ARRAY 0x05    /* COMPUTER: Rhoemer's comm array (objective 0) */
-#define SUBWAY_TYPE_ELEVATOR 0x0B      /* ELEVATOR */
-#define SUBWAY_TYPE_POWER_SWITCH 0x1D  /* SWITCH: terminal power */
-#define SUBWAY_TYPE_TRAIN 0x1E         /* TRAIN: train head, SUBWAY */
-#define SUBWAY_TYPE_TRAIN3 0x1F        /* TRAIN: train head, SUBWAY3 */
-#define SUBWAY_TYPE_TARGET_2C 0x2C     /* TGT: the first one's model is moved up 0x20 */
-#define SUBWAY_TYPE_CAR 0x38           /* TGT: parked car (ObjectSetupCar) */
-#define SUBWAY_TYPE_GLASS 0x4D         /* GLASS: shatters its neighbours when blown up */
-#define SUBWAY_TYPE_LOCKED_DOOR 0x54   /* DOOR: terminal security door */
-#define SUBWAY_TYPE_VIRUS 0x58         /* INTERACT: the viral device, blows up the level */
-#define SUBWAY_TYPE_QUIP_TRIGGER 0x5D  /* SPECIAL: plays an XA line once */
-#define SUBWAY_TYPE_OBJ_TRIGGER 0x5F   /* SPECIAL: adds an objective */
-#define SUBWAY_TYPE_FOG 0x73           /* SPECIAL: tunnel fog ambient object */
-#define SUBWAY_TYPE_POWER_SWITCH2 0x7C /* SWITCH: terminal power, second model */
+#define SUBWAY_TYPE_NPC GOBJ_TYPE_NPC           /* NPC (Kravitch is the level-specific one) */
+#define SUBWAY_TYPE_BOSS GOBJ_TYPE_NPC_BOSS          /* NPC: Aramov (SUBWAY3) */
+#define SUBWAY_TYPE_COMM_ARRAY GOBJ_TYPE_COMPUTER_LOCKED    /* COMPUTER: Rhoemer's comm array (objective 0) */
+#define SUBWAY_TYPE_ELEVATOR GOBJ_TYPE_ELEVATOR      /* ELEVATOR */
+#define SUBWAY_TYPE_POWER_SWITCH GOBJ_TYPE_POWER_SWITCH  /* SWITCH: terminal power */
+#define SUBWAY_TYPE_TRAIN GOBJ_TYPE_TRAIN         /* TRAIN: train head, SUBWAY */
+#define SUBWAY_TYPE_TRAIN3 GOBJ_TYPE_TRAIN_2        /* TRAIN: train head, SUBWAY3 */
+#define SUBWAY_TYPE_GLASS GOBJ_TYPE_GLASS_SHATTER         /* GLASS: shatters its neighbours when blown up */
+#define SUBWAY_TYPE_LOCKED_DOOR GOBJ_TYPE_GATE_SWITCHED   /* DOOR: terminal security door */
+#define SUBWAY_TYPE_VIRUS GOBJ_TYPE_C4_SPOT         /* INTERACT: the viral device, blows up the level */
+#define SUBWAY_TYPE_QUIP_TRIGGER GOBJ_TYPE_SCRIPT_XA  /* SPECIAL: plays an XA line once */
+#define SUBWAY_TYPE_OBJ_TRIGGER GOBJ_TYPE_TRIGGER   /* SPECIAL: adds an objective */
+#define SUBWAY_TYPE_FOG GOBJ_TYPE_AMBIENT           /* SPECIAL: tunnel fog ambient object */
+#define SUBWAY_TYPE_POWER_SWITCH2 GOBJ_TYPE_POWER_SWITCH_DARK /* SWITCH: terminal power, second model */
 
 /* Object messages (SysMsg.id) */
 
@@ -844,9 +842,9 @@ void iSubwayInit(void) {
             if (rt->id == gLevelSpecificNpcID && rt->healthInfo->health <= 0) {
                 mSubwayFlags.kravitchDead |= 1;
             }
-        } else if (type == SUBWAY_TYPE_CAR) {
+        } else if (type == GOBJ_TYPE_CAR_TOP) {
             ObjectSetupCar(i);
-        } else if (type == SUBWAY_TYPE_TARGET_2C && !bumped) {
+        } else if (type == GOBJ_TYPE_CAR && !bumped) {
             bumped = 1;
             rt->anim->master->box.max.vy += 0x20;
         } else if (rt->kind == GOBJ_KIND_TRAIN_CAR && gameObjectsInfo[i].refId == -1) {

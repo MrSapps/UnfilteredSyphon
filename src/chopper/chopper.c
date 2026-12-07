@@ -33,10 +33,10 @@ static const char mEmptyString[] = "";
  */
 
 /* Object types used by this level (index into gDispatchFunctions) */
-#define CHOPPER_TYPE_CHOPPER 3        /* CHOPPERObjDispatch */
-#define CHOPPER_TYPE_RADAR 4          /* COMPUTER: radar tracking panel */
-#define CHOPPER_TYPE_SPOTLIGHT 0x22   /* SPECIAL */
-#define CHOPPER_TYPE_LIGHT_TARGET 0x5F /* SPECIAL: what a spotlight shines on */
+#define CHOPPER_TYPE_CHOPPER GOBJ_TYPE_CHOPPER        /* CHOPPERObjDispatch */
+#define CHOPPER_TYPE_RADAR GOBJ_TYPE_COMPUTER          /* COMPUTER: radar tracking panel */
+#define CHOPPER_TYPE_SPOTLIGHT GOBJ_TYPE_MARKER   /* SPECIAL */
+#define CHOPPER_TYPE_LIGHT_TARGET GOBJ_TYPE_TRIGGER /* SPECIAL: what a spotlight shines on */
 
 /* Object messages (SysMsg.id) */
 

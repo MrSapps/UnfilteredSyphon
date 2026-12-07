@@ -27,10 +27,10 @@ static const char mEmptyString[] = "";
 #include "whouse.h"
 
 /* Object types */
-#define TYPE_VIRAL_CACHE 0x59  /* crate of viral carriers: tag it (UseSetLevSpecObjCallback) */
-#define TYPE_FENCE_SWITCH 0x24 /* electric fence power switch */
-#define TYPE_FENCE_SWITCH2 0x7B
-#define TYPE_FENCE 0x60        /* electric fence segment */
+#define TYPE_VIRAL_CACHE GOBJ_TYPE_VIRUS_CACHE  /* crate of viral carriers: tag it (UseSetLevSpecObjCallback) */
+#define TYPE_FENCE_SWITCH GOBJ_TYPE_SWITCH_PROTECTED /* electric fence power switch */
+#define TYPE_FENCE_SWITCH2 GOBJ_TYPE_SWITCH_PROTECTED_DARK
+#define TYPE_FENCE GOBJ_TYPE_FENCE        /* electric fence segment */
 
 /* Objectives (mObjectiveTexts, shared by both levels) */
 enum {
