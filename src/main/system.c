@@ -211,7 +211,7 @@ void CopyMsgToSysQueue(SysMsg *msg) {
  * (`lw -4(s4)`); `table = gDispatchFunctions` inside the loop is hoisted by loop.c after the
  * duplicated exit test; the global/level arms call the handler directly (cross-jumping
  * merges their jalr with the dispatch arm's, skipping its NULL test); "XX" goes through a
- * local so it stays in s1; the final SPAD restore carries the load-delay nop itself. */
+ * local so it stays in s1 (aspsx puts the load-delay nop after the final SPAD_LEAVE). */
 void SysExecute(void) {
     char *noDmgText[2];
     s16 loadA;
@@ -313,7 +313,7 @@ void SysExecute(void) {
     SPAD_LEAVE();
     SPAD_ENTER();
     CameraUpdateBeforeDisplay();
-    __asm__ volatile("lui $29, 0x1F80\n\tlw $29, 0($29)\n\tnop");
+    SPAD_LEAVE();
 }
 
 void SysPostMessage(u8 id, u8 priority, s32 from, s32 to, s32 d0, s32 d1, s32 d2, s32 d3) {

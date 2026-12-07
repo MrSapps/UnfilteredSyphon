@@ -894,7 +894,6 @@ s32 MovementUpdateBeforeDisplay(void) {
     SPAD_ENTER();
     iMovementUpdate7();
     SPAD_LEAVE();
-    __asm__ volatile("nop"); /* load delay: $sp is used right away */
     return 1;
 }
 
@@ -1332,7 +1331,6 @@ void MovementGobjMoveCAS(s16 id, s32 arg1) {
         MovementWorldRelative(id, arg1);
         SPAD_LEAVE();
     }
-    __asm__ volatile("nop"); /* load delay after restoring $sp */
 }
 
 void MovementGobjJumpCAS(s16 id) {

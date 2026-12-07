@@ -896,7 +896,6 @@ void CameraUpdate(Camera *cam) {
     SCRATCH_CALL1(CameraUpdateMoves, cam);
     cam->funcs->update(cam);
     SCRATCH_CALL1(CameraUpdateSelfFrame, cam);
-    __asm__ volatile("nop"); /* load delay after restoring $sp */
 }
 
 void CameraMotionUpdate(CameraMotion *m, VECTOR *value, u8 full) {

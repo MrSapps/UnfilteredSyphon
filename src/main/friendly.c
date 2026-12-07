@@ -28,9 +28,6 @@
         }                                 \
     }
 
-/* SPAD_LEAVE followed by a use of $sp: the assembler put a load-delay nop there. */
-#define SPAD_LEAVE_NOP() __asm__ volatile("lui $29, 0x1F80\n\tlw $29, 0($29)\n\tnop")
-
 /* Temporary faces (CollisionGobjAddFakeFace), cleared after every collision update. */
 typedef struct FakeFacePool {
     /* 0x000 */ s32 count;
@@ -1122,13 +1119,13 @@ u8 FriendlyGobjGetFoundEdge(Gobj *gobj, s32 kind) {
 void FriendlyGobjNegateFaceListYs(Gobj *gobj) {
     SPAD_ENTER();
     iFriendlyGobjNegateFaceListYs(gobj, 0);
-    SPAD_LEAVE_NOP();
+    SPAD_LEAVE();
 }
 
 void FriendlyGobjUnNegateFaceListYs(Gobj *gobj) {
     SPAD_ENTER();
     iFriendlyGobjNegateFaceListYs(gobj, 1);
-    SPAD_LEAVE_NOP();
+    SPAD_LEAVE();
 }
 
 void FriendlyGobjCollectGameObjectBoxFaces(Gobj *gobj) {
@@ -1159,7 +1156,7 @@ void FriendlyGobjUpdateAfterCollision(Gobj *gobj) {
     SPAD_LEAVE();
     SPAD_ENTER();
     CollisionClearFakeFaces();
-    SPAD_LEAVE_NOP();
+    SPAD_LEAVE();
 }
 
 void FriendlyPreparePlayerAndCameraFaceListsBeforeUse(u8 collect) {
