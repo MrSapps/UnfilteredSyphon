@@ -94,6 +94,11 @@ section by user.
   variable set under a condition is not (movement.c reads gravity through
   `VECTOR *g = &gPhysicsGravityAcceleration;` inside its `if`).
 
+* Each overlay starts with its id word in a section psylink names `$<ovl>`:
+  `static const s32 mOverlayId __attribute__((section("$<ovl>")))` at the end of the
+  overlay's C file (tcache.ovl has only that, a padding word and its bss: tcache.c).
+  egsdisp.c's `gEmergencyRA` is a word in `.text` the same way.
+
 ## What is still not from C
 
 Every game data section is C. What is not:
@@ -101,11 +106,9 @@ Every game data section is C. What is not:
 * the hand-written assembly, committed under `asm/main/`: the GTE/sort routines
   (`egsgte.s`, `egshmdgte.s`, `egssort.s`, `losgte.s`) with the words they keep in
   `.text` (gLOSFace, gSortInfo, lowColor, gAmbientLight, ...) and egssort's three
-  `.sdata` items (gIndoorsOffset, gSectorOffset, mSortOddFrame), plus gEmergencyRA
-  (`gEmergencyRA.s`), a word in `.text` before egsdisp.c;
+  `.sdata` items (gIndoorsOffset, gSectorOffset, mSortOddFrame);
 * the `INCLUDE_ASM` functions that have no matching C yet, committed under
   `asm/main/nonmatchings/<tu>/` (most have a `NON_MATCHING` C version next to them);
-* each overlay's id word (`asm/<ovl>/header.s`);
 * bytes copied out of `orig/` at build time (`config/blobs.txt`, `tools/extract.py`):
   gPCHan, the INTRFACEHog/SPFXHog hogs, and movie.ovl's library code and data;
 * the main exe's library code and data, linked from the real Psy-Q 4.3 libraries

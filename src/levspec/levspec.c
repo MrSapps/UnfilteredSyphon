@@ -512,3 +512,6 @@ void iChurchInit(void) {
     ChurchUpdateSubjectsText();
     gDefaultLevelDmgFX = DMGFX_DEFAULT;
 }
+
+/* The overlay id word at the start of levspec.ovl (psylink section $levspec). */
+static const s32 mOverlayId __attribute__((section("$levspec"))) = 0x8;

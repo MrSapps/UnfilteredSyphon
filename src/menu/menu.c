@@ -3134,3 +3134,6 @@ void MenuExecute(void) {
         InterfaceAnimate();
     }
 }
+
+/* The overlay id word at the start of menu.ovl (psylink section $menu). */
+static const s32 mOverlayId __attribute__((section("$menu"))) = 0x6;

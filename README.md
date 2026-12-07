@@ -26,8 +26,7 @@ their SHA1s. See [docs/psyq_build.md](docs/psyq_build.md).
 
 - `src/`, `include/` - decompiled C and headers
 - `asm/` - the hand-written game asm, the INCLUDE_ASM'd functions without matching C
-  (`asm/main/nonmatchings/`), the overlay id words, and the `.s` files that `.incbin`
-  the extracted bytes
+  (`asm/main/nonmatchings/`), and the `.s` files that `.incbin` the extracted bytes
 - `config/link_order.txt` - each module's objects in link order
 - `config/blobs.txt` - what `tools/extract.py` copies out of `orig/`
 - `config/psyq_libs.txt` - the Psy-Q library modules of the main exe

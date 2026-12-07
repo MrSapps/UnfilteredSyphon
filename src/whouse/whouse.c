@@ -511,3 +511,6 @@ void PLATFORMObjDispatch(SysMsg *msg) {
         break;
     }
 }
+
+/* The overlay id word at the start of whouse.ovl (psylink section $whouse). */
+static const s32 mOverlayId __attribute__((section("$whouse"))) = 0x11;

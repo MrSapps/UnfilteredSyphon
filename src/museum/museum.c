@@ -882,3 +882,6 @@ void TGTMUSEUM2ObjDispatch(SysMsg *msg) {
         break;
     }
 }
+
+/* The overlay id word at the start of museum.ovl (psylink section $museum). */
+static const s32 mOverlayId __attribute__((section("$museum"))) = 0x10;

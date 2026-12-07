@@ -1180,3 +1180,6 @@ void SPOTLIGHTObjDispatch(SysMsg *msg) {
         break;
     }
 }
+
+/* The overlay id word at the start of baseext.ovl (psylink section $baseext). */
+static const s32 mOverlayId __attribute__((section("$baseext"))) = 0x9;

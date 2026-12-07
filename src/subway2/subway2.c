@@ -361,3 +361,6 @@ void iSubway2Init(s32 mode) {
     }
     gDefaultLevelDmgFX = 11;
 }
+
+/* The overlay id word at the start of subway2.ovl (psylink section $subway2). */
+static const s32 mOverlayId __attribute__((section("$subway2"))) = 0xD;

@@ -1434,3 +1434,6 @@ void CHOPPERObjDispatch(SysMsg *msg) {
         break;
     }
 }
+
+/* The overlay id word at the start of chopper.ovl (psylink section $chopper). */
+static const s32 mOverlayId __attribute__((section("$chopper"))) = 0xB;

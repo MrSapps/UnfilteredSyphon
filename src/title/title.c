@@ -1426,3 +1426,6 @@ void TitleSaveScreen(void) {
     mCurItem = 1;
     mCardMessagesOff = 1;
 }
+
+/* The overlay id word at the start of title.ovl (psylink section $title). */
+static const s32 mOverlayId __attribute__((section("$title"))) = 0x12;

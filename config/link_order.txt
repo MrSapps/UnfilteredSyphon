@@ -45,7 +45,6 @@ src/main/shadow.c
 asm/main/pchan_hog.s
 src/main/snddrv.c
 asm/main/egsgte.s
-asm/main/gEmergencyRA.s
 src/main/egsdisp.c
 src/main/egssortgs.c
 src/main/egstmdgte.c
@@ -66,59 +65,46 @@ src/main/egsgeom.c
 asm/main/hogs.s
 
 [tcache]
-asm/tcache/header.s
+src/tcache/tcache.c
 
 [menu]
-asm/menu/header.s
 src/menu/menu.c
 
 [movie]
-asm/movie/header.s
 src/movie/movie.c
 asm/movie/psyq_libs.s
 
 [levspec]
-asm/levspec/header.s
 src/levspec/levspec.c
 
 [baseext]
-asm/baseext/header.s
 src/baseext/baseext.c
 
 [cave]
-asm/cave/header.s
 src/cave/cave.c
 
 [chopper]
-asm/chopper/header.s
 src/chopper/chopper.c
 
 [subway]
-asm/subway/header.s
 src/subway/subway.c
 
 [subway2]
-asm/subway2/header.s
 src/subway2/subway2.c
 
 [park]
-asm/park/header.s
 src/park/park.c
 
 [park2]
-asm/park2/header.s
 src/park2/park2.c
 
 [museum]
-asm/museum/header.s
 src/museum/museum.c
 
 [whouse]
-asm/whouse/header.s
 src/whouse/whouse.c
 
 [title]
-asm/title/header.s
 src/title/title.c
 
 [init]

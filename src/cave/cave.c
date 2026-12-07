@@ -852,3 +852,6 @@ void FALLINGObjDispatch(SysMsg *msg) {
         break;
     }
 }
+
+/* The overlay id word at the start of cave.ovl (psylink section $cave). */
+static const s32 mOverlayId __attribute__((section("$cave"))) = 0xA;

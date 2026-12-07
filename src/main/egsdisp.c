@@ -102,7 +102,7 @@ extern u8 gFogScrimFlag;
 extern s32 gAmbientLight; /* 0x00BBGGRR */
 extern s32 gFlashlightIntensity;
 extern s32 gFlashlightShift;
-extern s32 gEmergencyRA;
+s32 gEmergencyRA __attribute__((section(".text"))) = 0; /* EGSEmergencyBreak's saved return address */
 
 
 extern CollisionFaceNode gFaceList[EGS_FACE_POOL_SIZE]; /* face cache */

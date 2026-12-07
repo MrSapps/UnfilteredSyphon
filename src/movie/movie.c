@@ -519,3 +519,6 @@ s32 EGSMovieWaitTillFinishDrawFrame(void) {
     }
     return 0;
 }
+
+/* The overlay id word at the start of movie.ovl (psylink section $movie). */
+static const s32 mOverlayId __attribute__((section("$movie"))) = 0x7;

@@ -880,3 +880,6 @@ static s32 FlamethrowerFire(VECTOR *target) {
     }
     return -1;
 }
+
+/* The overlay id word at the start of park2.ovl (psylink section $park2). */
+static const s32 mOverlayId __attribute__((section("$park2"))) = 0xF;

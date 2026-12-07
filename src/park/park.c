@@ -563,3 +563,6 @@ void iParkInit(s32 mode) {
     }
     gDefaultLevelDmgFX = DMGFX_DEFAULT;
 }
+
+/* The overlay id word at the start of park.ovl (psylink section $park). */
+static const s32 mOverlayId __attribute__((section("$park"))) = 0xE;

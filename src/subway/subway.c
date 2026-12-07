@@ -1441,3 +1441,6 @@ void TRAINObjDispatch(SysMsg *msg) {
         break;
     }
 }
+
+/* The overlay id word at the start of subway.ovl (psylink section $subway). */
+static const s32 mOverlayId __attribute__((section("$subway"))) = 0xC;
