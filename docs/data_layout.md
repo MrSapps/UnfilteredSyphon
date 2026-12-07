@@ -60,6 +60,10 @@ section by user.
   `$gp` (egsdisp.c's `gOutPacket[1]`, `gGabeCache.entries`).
 * So a function that reaches a TU's small data with `lui`/`lw` was not in that TU:
   BillboardAnimate..SortGs (egssortgs.c) sit between egsdisp.c and egshmd.c.
+* The same rule finds C inside the hand-written asm: SortDamage..SortEMDs (egssort.c,
+  cc1 prologues and temps) reach gSectorOffset, mSortOddFrame and the commons
+  gSubdivideCount/gGabeInCamera through `$gp`, so the 8 bytes of `.sdata` after egshmd.c
+  are theirs, and the asm on either side (egshmdgte.s, egsemda.s) has none.
 
 ## psylink
 
@@ -104,9 +108,8 @@ section by user.
 Every game data section is C. What is not:
 
 * the hand-written assembly, committed under `asm/main/`: the GTE/sort routines
-  (`egsgte.s`, `egshmdgte.s`, `egssort.s`, `losgte.s`) with the words they keep in
-  `.text` (gLOSFace, gSortInfo, lowColor, gAmbientLight, ...) and egssort's three
-  `.sdata` items (gIndoorsOffset, gSectorOffset, mSortOddFrame);
+  (`losgte.s`, `egsgte.s`, `egshmdgte.s`, `egsemda.s`) with the words they keep in
+  `.text` (gLOSFace, gSortInfo, lowColor, gAmbientLight, ...);
 * the `INCLUDE_ASM` functions that have no matching C yet, committed under
   `asm/main/nonmatchings/<tu>/` (most have a `NON_MATCHING` C version next to them);
 * bytes copied out of `orig/` at build time (`config/blobs.txt`, `tools/extract.py`):

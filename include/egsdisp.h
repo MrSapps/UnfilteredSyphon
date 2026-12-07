@@ -341,6 +341,9 @@ extern s32 gColorCollisionFaces;
 extern s16 gCurrentDrawBuffer;
 extern char gErrorString[];
 extern s32 gFogFlag;
+extern s32 gFogEnd;
+extern s32 gFlashEffect;
+extern EGSListNode *gFlashlightList;
 extern s32 gPacketAreaMallocSize;
 extern s32 gPointSourceCount;
 extern s32 gTerrainFog;
@@ -474,12 +477,19 @@ void GsSortClear(u8 r, u8 g, u8 b, GsOT *ot);
 s32 GetVideoMode(void);
 void SetDispMask(s32 mask);
 
-/* Defined in egssort.s */
+/* Defined in egshmdgte.s */
 u32 EGSDisplayFindAnimBoneVertexNearAndFacing(EGSAnim *anim, s32 bone, VECTOR *in, VECTOR *out);
 u32 EGSDisplayFindHMDBoneNormalFacing(struct EGSHMDModel *hmd, s32 bone, VECTOR *in, EGSAnim *anim);
+
+/* Defined in egssort.c */
+extern u8 gGabeInCamera;
+void SortDamage(s32 sortBuffer);
+void EGSDisplaySubdividePolys(s32 sortBuffer);
+void SortEMDs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer);
+
+/* Defined in egsemda.s */
 void EGSDisplayLOSSectorPolys(s32 sector, u8 steep, u8 arg2);
 void EGSDisplaySortFog(struct EGSFogInfo *info, u32 *ot);
-void SortEMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer);
 
 /* Defined in egsgte.s */
 void EGSDisplaySetupGTE(MATRIX *m); /* rotation/translation registers from m (an EGSFrame's matrix) */

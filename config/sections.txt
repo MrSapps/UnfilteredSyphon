@@ -109,8 +109,9 @@ main     egsdisp              .text     800C28A0 800C8320
 main     egssortgs            .text     800C8320 800C9220
 main     egstmdgte            .text     800C9220 800C9A14
 main     egshmd               .text     800C9A14 800CB8D8
-main     egshmdgte            .text     800CB8D8 800CCE80
-main     egssort              .text     800CCE80 800D0E74
+main     egshmdgte            .text     800CB8D8 800CD2FC
+main     egssort              .text     800CD2FC 800CDAAC
+main     egsemda              .text     800CDAAC 800D0E74
 main     egsdev               .text     800D0E74 800D26AC
 main     egsanim              .text     800D26AC 800D2E08
 main     egsmath              .text     800D2E08 800D5178

@@ -57,7 +57,7 @@ void GTEMath_VectorNormal(VECTOR *in, VECTOR *out);
 int EGSMathFIXMul(int a, int b);
 int EGSMathFIXDiv(int a, int b);
 
-/* egssort.s data */
+/* Defined in egsframe.c */
 extern MATRIX gEGSIdentityMatrix;
 
 /* Defined in egsmath.c */
