@@ -86,7 +86,7 @@ void EGSDisplayHAnimate(EGSAnim *anim, HAnimation *ha, u8 apply);
 void EGSDisplayInfraredOff(EGSCamera *camera);
 void EGSDisplayInfraredOn(EGSCamera *camera, s32 mode);
 void EGSDisplayRegisterInfraredModel(void *model);
-void SortHMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer);
+void SortHMDs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer);
 extern u8 gDLA_npc_gun_flash[0xB4];
 
 /* Defined in egshmdgte.s */
