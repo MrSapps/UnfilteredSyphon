@@ -564,7 +564,9 @@ static inline s32 iBlendColor(IfaceColor *a, IfaceColor *b, s32 k) {
     s32 ik = 0x100 - k;
     u8 *p;
 
-    /* the asm use of a copy of mix makes cse2 give the loop pointer its own copy (`move v1,v0`) */
+    /* Kept lever: the asm gives p (= sp+0x20) a second use. cse2 then rewrites the loop giv's
+     * init as `giv = p` (`move v1,v0`). With one use, combine folds p's addiu into that copy.
+     * Tried without success: p[i], p[3] = 0 (cse1 folds it to sp+0x23), *p++, returning *(s32 *)p. */
     p = mix;
     __asm__("" : : "r"(p));
     mix[3] = 0;
@@ -1243,8 +1245,15 @@ static inline void iMeterEdge(DVECTOR *xy, s16 top, s16 bottom) {
     n = MAX(want, (cur) - 5);     \
     n = MIN(n, (cur) + 5)
 
-/* The empty asm on the edge base pointers (so cse never sees them as constants) and the
- * register pins reproduce the original's addressing and allocation. targetShown is its own
+/* Kept levers (no plain C found yet):
+ * - edge blocks: the "=r"/"0" asm on P/xy and e/a/b hides P's la from cse2. Otherwise fold_rtx in
+ *   find_best_addr folds (plus P k) to an absolute address (per-store lui $at), whereas the
+ *   original keeps P-relative stores and e = P + k in its own reg. Setting P before IFACE_STEP
+ *   does not help: cse2 skip_blocks follows the MIN join, so P is still known there.
+ * - register pins: without them local-alloc gives P $4 and global-alloc gives target $3 (target
+ *   conflicts only with level and $2). The original has $5 for both, so something we haven't
+ *   reproduced blocks $3/$4.
+ * targetShown is its own
  * variable (set once, unlike shown): sched1 then gives its subtraction the birthing boost and
  * keeps it below setSemiTrans, so sched2 puts the xy[0] lh in the lbu delay slot. */
 /* Status meters: armor/health, target health and danger, each with its caption. The bars
@@ -1386,10 +1395,7 @@ void InterfaceMetersUpdate(void) {
         level = 0;
     }
     if (level != targetShown) {
-        register s32 hi __asm__("$4");
-        level = MAX(level, targetShown - 5);
-        hi = targetShown + 5;
-        level = MIN(level, hi);
+        IFACE_STEP(level, level, targetShown);
         {
             register DVECTOR *P __asm__("$5") = METER_XY(2);
             register DVECTOR *e __asm__("$6");
@@ -1439,10 +1445,7 @@ void InterfaceMetersUpdate(void) {
     }
     InterfaceMeterBracketResize(2, level);
     if (level != shown) {
-        register s32 hi __asm__("$3");
-        level = MAX(level, shown - 5);
-        hi = shown + 5;
-        level = MIN(level, hi);
+        IFACE_STEP(level, level, shown);
         {
             register DVECTOR *P __asm__("$5") = METER_XY(3);
             register DVECTOR *e __asm__("$6");
@@ -2452,7 +2455,9 @@ u8 InterfaceModeNormalAnimate(u8 active) {
 /* Sniper view (mode 2): one zoom step of the scope frame, rangefinder and sprites.
  * Shape notes (each is what the original's code needs): p = mScopePolys; p += i * 2 sets p twice,
  * so cse2 cannot reuse the base after the loop; the first rangefinder loop leaves (i - 4) to a
- * loop.c giv; d in the second is assigned inside the xy0 store so x is masked before its branch;
+ * loop.c giv; the second takes a block-local l = &mCursorLines[13 + i] (a `line++` biv is
+ * eliminated by loop.c in favour of a line+20 giv, giving -4/0 offsets), and d in it is assigned
+ * inside the xy0 store so x is masked before its branch;
  * the arrow temps u/t are set once each (sched birthing boost) and keep top - (q - 15) unfolded. */
 u8 InterfaceModeScopeAnimate(u8 active) {
     s32 *level;
@@ -2542,29 +2547,23 @@ u8 InterfaceModeScopeAnimate(u8 active) {
 
     /* corner brackets: two quads per corner */
     for (i = 0; i < 4; i++) {
-        register s32 x __asm__("$5");
-        register s32 y __asm__("$6");
+        s32 x;
+        s32 y;
         s32 x2;
         s32 y2;
-        register s32 x3 __asm__("$4");
-        register s32 y3 __asm__("$7");
+        s32 x3;
+        s32 y3;
         EGSPolyF4 *p;
 
         if (i & 1) {
             x = cx;
         } else {
-            s32 t = cx + w;
-            __asm__ volatile("" : "=r"(t) : "0"(t));
-            x = t + 1;
-            __asm__ volatile("" : : "r"(t));
+            x = cx + w + 1;
         }
         if (i & 2) {
             y = cy;
         } else {
-            s32 t = cy + h;
-            __asm__ volatile("" : "=r"(t) : "0"(t));
-            y = t + 1;
-            __asm__ volatile("" : : "r"(t));
+            y = cy + h + 1;
         }
         x2 = (i & 1) ? x + 20 : x - 20;
         y2 = (i & 2) ? y + 15 : y - 15;
@@ -2673,13 +2672,13 @@ u8 InterfaceModeScopeAnimate(u8 active) {
         d = lvl / 3 + 18;
         line->xy1.packed = XY32(mSniperViewMax - d, (i - 4) * h / 10);
     }
-    for (i = 0, line = &mCursorLines[13]; i < 9; i++, line++) {
+    for (i = 0; i < 9; i++) {
+        EGSLineF *l = &mCursorLines[13 + i];
         s32 top = mSniperViewTop + mSniperViewHeight;
         s32 x = (i - 4) * w / 10;
 
-        line->xy0.packed = XY32(x, top + (d = lvl / 4 + 15));
-        __asm__ volatile("" : "=r"(line) : "0"(line));
-        line->xy1.packed = XY32(x, top + 15 - ((i & 1) ? lvl / 3 : lvl / 2));
+        l->xy0.packed = XY32(x, top + (d = lvl / 4 + 15));
+        l->xy1.packed = XY32(x, top + 15 - ((i & 1) ? lvl / 3 : lvl / 2));
     }
 
     {
