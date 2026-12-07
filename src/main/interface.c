@@ -2542,29 +2542,23 @@ u8 InterfaceModeScopeAnimate(u8 active) {
 
     /* corner brackets: two quads per corner */
     for (i = 0; i < 4; i++) {
-        register s32 x __asm__("$5");
-        register s32 y __asm__("$6");
+        s32 x;
+        s32 y;
         s32 x2;
         s32 y2;
-        register s32 x3 __asm__("$4");
-        register s32 y3 __asm__("$7");
+        s32 x3;
+        s32 y3;
         EGSPolyF4 *p;
 
         if (i & 1) {
             x = cx;
         } else {
-            s32 t = cx + w;
-            __asm__ volatile("" : "=r"(t) : "0"(t));
-            x = t + 1;
-            __asm__ volatile("" : : "r"(t));
+            x = cx + w + 1;
         }
         if (i & 2) {
             y = cy;
         } else {
-            s32 t = cy + h;
-            __asm__ volatile("" : "=r"(t) : "0"(t));
-            y = t + 1;
-            __asm__ volatile("" : : "r"(t));
+            y = cy + h + 1;
         }
         x2 = (i & 1) ? x + 20 : x - 20;
         y2 = (i & 2) ? y + 15 : y - 15;
