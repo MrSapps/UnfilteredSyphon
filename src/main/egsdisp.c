@@ -1511,11 +1511,17 @@ void EGSDisplayPacketAreaFree(void) {
 #ifdef NON_MATCHING
 /* Creates camera gCameraID (EGSCamera slot, frame under `parent`, GsCOORDINATE2 view) at pos,
  * looking dist ahead, and links it into the camera list by priority.
- * Not matching yet (2 diff lines; the INCLUDE_ASM below is the build source): the copy of the
- * parent argument (`addu s7,a0` and its `sw`) is scheduled after the lbu pair instead of first.
- * The asm in the body forces the original's a1 for the (s16) index extension; the do {} while (0)
- * keeps sched1 from sinking the argument copies, which gives pos/dist/region/priority/otShift
- * the original's s2-s6. */
+ * Not matching yet (the INCLUDE_ASM below is the build source). Two differences:
+ * 1. the (s16) index extension lands in v1 (sll/sra tied); the original has `sll v0; sra a1`, i.e.
+ *    local-alloc found v0, v1 and a0 busy over the chain. An asm doing the sll/sra itself with
+ *    $2-$4 clobbers gave exact bytes there, but that is an instruction-emitting asm (not kept).
+ * 2. `sw s7; addu s7,a0` comes after the lbu s6 pair; the original has it first. sched2 dump
+ *    (backward): after `sw s2` the stack-arg loads are blocked a cycle (memory unit) and the a0
+ *    copy (insn 4) is the only other ready insn, so it fills the gap. The original took a load
+ *    there, so its a0 copy was not yet ready: some insn after it in the prologue group wrote a0
+ *    or read/wrote s7. None does in the final code, and a barrier (do-while, volatile asm)
+ *    cannot be it: it would also force `sw ra/s1/s0` above the loads. The do {} while (0)
+ *    keeps sched1 from sinking the argument copies (s2-s6 as in the original). */
 static inline EGSCamera *GetCam(s32 i) { return &gCameraArray[(s16)i]; }
 s32 EGSCameraCreate(EGSFrame *parent, VECTOR *pos, u16 dist, void *region, u16 priority, u8 otShift, s32 unused, EGSCamera **out) {
     s32 id;
