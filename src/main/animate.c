@@ -283,8 +283,9 @@ static inline void AnimUse(VECTOR *v) {
  * slot whose address is taken is promoted one block level outward at each statement end, so
  * it outlives its block. The AnimUse()/AnimSetS32() calls, the doubly/triply nested blocks, the
  * pad AnimVecs and the block-local x/y/z column swaps all exist to reproduce the original
- * 0x380 frame; use tools/nm/slottrace.py to see the allocation order. The
- * volatile asm after `crouched = 0` pins that store before the first lw, and AnimMatrixFacing
+ * 0x380 frame; use tools/nm/slottrace.py to see the allocation order. `target` is set right
+ * after `crouched = 0`: sched1 then still has it ready while the aimRequest load waits out its
+ * latency, so the crouched store is not used to fill that stall and stays first. AnimMatrixFacing
  * has two dummy locals so its inline frame is 48 bytes like the original's.
  */
 void iAnimateAimTrack(AnimSlot *slot) {
@@ -326,13 +327,12 @@ void iAnimateAimTrack(AnimSlot *slot) {
     CASState *state;
 
     crouched = 0;
-    __asm__ volatile("");
+    target = &slot->aimPoint;
     aiming = slot->aimRequest != 0;
     gobj = slot->gobj;
     aimType = slot->aimType;
     twoHanded = slot->aimTwoHanded;
     state = gobj->cas;
-    target = &slot->aimPoint;
     recoil = slot->recoil;
     hit = slot->hit;
     if (state->active == 1) {
