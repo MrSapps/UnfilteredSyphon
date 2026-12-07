@@ -784,7 +784,7 @@ s32 CobjHandleHotBox(CobjInfo *node, CobjFilter *q, u8 *hit) {
  * (loop.c moves exit blocks to the barrier after the entry jump), and count is reloaded on each pass
  * because those blocks store through the node pointer. The entry test is duplicated by hand so the
  * tails cross-jump. links[i] and the sector loads go through pointer-param inlines so loop.c does not
- * strength-reduce them; FOUR() rebuilds constant 4 at each use. */
+ * strength-reduce them. */
 static inline TerrSector *CobjGetTerrSector(s32 sector) {
     TerrSector *ts = NULL;
 
@@ -810,15 +810,9 @@ static inline s32 CobjByteAt(u8 *p) {
     return *p;
 }
 
-static inline s32 CobjIdxValid(u32 idx, u32 count) {
-    return idx < count;
-}
-
 /* Run a collision query over the dummy sectors (game objects, rotated boxes), the query's
  * sector and its neighbours. Kinds 0 and 4 of a terrain sector walk its rotated boxes. */
 #define LIST ((CobjInfo *)ts)
-/* constant 4 rebuilt at each use: the original has no register for it (loop.c would hoist it) */
-#define FOUR(r) ({ s32 r; __asm__ volatile("addiu %0,$0,4" : "=r"(r)); r; })
 s32 CobjLoop(CobjQuery *q) {
     u8 ok;
     u32 count;
@@ -881,7 +875,7 @@ s32 CobjLoop(CobjQuery *q) {
             node.callback = 0;
             node.inside = 0;
             node.next = NULL;
-            if (i >= -1 && (kind == FOUR(f1) || kind == 0)) {
+            if (i >= -1 && (kind == 4 || kind == 0)) {
                 hasList = 1;
                 EGSDisplayGetSectorRotBoxList(ts->anim, &count, &boxes);
                 ts = (TerrSector *)&node;
@@ -909,7 +903,7 @@ s32 CobjLoop(CobjQuery *q) {
                         if (kind == 0 && (*box & 1)) {
                             goto hit0;
                         }
-                        if (kind == FOUR(f2) && (*box & 0x10)) {
+                        if (kind == 4 && (*box & 0x10)) {
                             goto hit4;
                         }
                         idx++;
@@ -1227,14 +1221,6 @@ extern u8 gInvWSMatrix[];
 MATRIX *losInvMatrix; /* common */
 u16 losGCount; /* common */
 
-/* GTELOSFinish(q, w, z) called on the scratchpad stack */
-#define GTELOS_FINISH(q, w, z)                                                            \
-    __asm__ volatile(SCRATCH_ENTER "move $4, %0\n\tmove $5, %1\n\tmove $6, %2\n\tjal GTELOSFinish\n\t" \
-                     SCRATCH_LEAVE                                                         \
-                     :                                                                     \
-                     : "r"(q), "r"(w), "r"(z)                                              \
-                     : SCRATCH_CLOBBERS)
-
 static inline void GTELOSSectors(CobjQuery *query, VECTOR *origin, u8 windows, u8 steep, u8 arg2, s16 endX, s16 endZ,
                                  s16 x, s16 z) {
     s32 i;
@@ -1275,7 +1261,7 @@ static inline void GTELOSSectors(CobjQuery *query, VECTOR *origin, u8 windows, u
                 EGSDisplayLOSSectorPolys(anim->master->model.addr, steep, arg2);
             }
         }
-        GTELOS_FINISH(query, windows, 0);
+        SCRATCH_CALL3(GTELOSFinish, query, windows, 0);
     }
 }
 
@@ -1317,6 +1303,4 @@ void GTELOSLoop(CobjQuery *query, u8 windows, u8 arg2) {
         steep = 1;
     }
     GTELOSSectors(query, origin, windows, steep, arg2, losEndPoint.vx, losEndPoint.vz, origin->vx, origin->vz);
-    /* load delay slot after restoring $sp; the shared exit starts with it */
-    __asm__ volatile("nop");
 }

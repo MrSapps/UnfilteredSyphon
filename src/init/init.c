@@ -1659,6 +1659,10 @@ void CASAnimInit(void) {
     cas[84].hasEvents = 1;
     cas[84].setFlags = c1;
     cas[84].clearFlags = c2;
+    /* FAKE (kept): local-alloc priority floor_log2(refs)*refs/life; with 3 refs c1/c2 (1071/1153)
+     * lose to the const 2 qty (1194) and take a2 instead of a1/a3. Setting them after the barrier
+     * fixes the allocation but moves their li/ori after la Pul4/sb (sched order); no fourth
+     * natural use exists. */
     __asm__("" : : "r"(c1), "r"(c2));
     }
     cas[84].done.event = 0x80000000;
