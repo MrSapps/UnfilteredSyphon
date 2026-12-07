@@ -22,9 +22,9 @@ static const char mEmptyString[] = "";
 #include "text.h"
 
 /* Object types */
-#define TYPE_TERRORIST 0x01   /* enemy NPC; one holds a CBDC agent hostage */
-#define TYPE_COMM_ARRAY 0x04  /* terrorist comm. array */
-#define TYPE_EOL_TRIGGER 0x0E /* Freedom Memorial: end of level */
+#define TYPE_TERRORIST GOBJ_TYPE_NPC   /* enemy NPC; one holds a CBDC agent hostage */
+#define TYPE_COMM_ARRAY GOBJ_TYPE_COMPUTER  /* terrorist comm. array */
+#define TYPE_EOL_TRIGGER GOBJ_TYPE_LEVEL_EXIT /* Freedom Memorial: end of level */
 #define TYPE_CBDC GOBJ_TYPE_COP /* CBDC agent (strike team) */
 
 /* Objectives */

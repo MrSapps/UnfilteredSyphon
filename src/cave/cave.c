@@ -34,19 +34,19 @@ static const char mEmptyString[] = "";
  */
 
 /* Object types (gameObjectsModelInfo[].type) of these levels */
-#define CAVE_TYPE_COMPUTER 0x04          /* power room safety computer; GOBJ_FLAG0_USED once used */
-#define CAVE_TYPE_SILO_DOOR 0x06         /* opened at load until the missile has launched */
-#define CAVE_TYPE_SILO_LIFT 0x0B         /* its top marks how high the launch exhaust reaches */
-#define CAVE_TYPE_ELEVATOR_CALL 0x1B
-#define CAVE_TYPE_ELEVATOR_PANEL 0x1C
-#define CAVE_TYPE_POWER_SWITCH 0x1D
-#define CAVE_TYPE_LAUNCH_FIRE 0x30       /* exhaust fire, shown at launch */
-#define CAVE_TYPE_LAUNCH_SMOKE 0x36      /* fire (path start 1) or smoke, fades out at launch */
-#define CAVE_TYPE_TRIGGER 0x5F           /* linked to the missile: launch trigger; else the silo marker */
-#define CAVE_TYPE_MISSILE 0x6C           /* R-9 Devyatka */
-#define CAVE_TYPE_ELEVATOR_CALL_B 0x79
-#define CAVE_TYPE_ELEVATOR_PANEL_B 0x7A
-#define CAVE_TYPE_POWER_SWITCH_B 0x7C
+#define CAVE_TYPE_COMPUTER GOBJ_TYPE_COMPUTER          /* power room safety computer; GOBJ_FLAG0_USED once used */
+#define CAVE_TYPE_SILO_DOOR GOBJ_TYPE_DOOR         /* opened at load until the missile has launched */
+#define CAVE_TYPE_SILO_LIFT GOBJ_TYPE_ELEVATOR         /* its top marks how high the launch exhaust reaches */
+#define CAVE_TYPE_ELEVATOR_CALL GOBJ_TYPE_SWITCH
+#define CAVE_TYPE_ELEVATOR_PANEL GOBJ_TYPE_KEYPAD
+#define CAVE_TYPE_POWER_SWITCH GOBJ_TYPE_POWER_SWITCH
+#define CAVE_TYPE_LAUNCH_FIRE GOBJ_TYPE_FIRE_LARGE       /* exhaust fire, shown at launch */
+#define CAVE_TYPE_LAUNCH_SMOKE GOBJ_TYPE_SMOKE      /* fire (path start 1) or smoke, fades out at launch */
+#define CAVE_TYPE_TRIGGER GOBJ_TYPE_TRIGGER           /* linked to the missile: launch trigger; else the silo marker */
+#define CAVE_TYPE_MISSILE GOBJ_TYPE_MISSILE           /* R-9 Devyatka */
+#define CAVE_TYPE_ELEVATOR_CALL_B GOBJ_TYPE_SWITCH_DARK
+#define CAVE_TYPE_ELEVATOR_PANEL_B GOBJ_TYPE_KEYPAD_DARK
+#define CAVE_TYPE_POWER_SWITCH_B GOBJ_TYPE_POWER_SWITCH_DARK
 
 /* Objectives (caveObjectiveTexts) and parameters (siloParameterTexts) */
 #define OBJ_DESTROY_POWER_ROOM 0

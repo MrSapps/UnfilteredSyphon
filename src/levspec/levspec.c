@@ -19,11 +19,11 @@ static const char mEmptyString[] = "";
 #include "interface.h"
 
 /* Object types */
-#define TYPE_PHAGAN_CELL_TRIGGER 0x22 /* special object at Phagan's cell (movie trigger) */
-#define TYPE_MOVIE_TRIGGER 0x5F       /* special object that plays a movie */
-#define TYPE_SUBJECT 0x5C             /* test subject (church) */
-#define TYPE_SCIENTIST 0x65
-#define TYPE_ELECTRONIC_DOOR 0x0A     /* locked door: "electronically locked" */
+#define TYPE_PHAGAN_CELL_TRIGGER GOBJ_TYPE_MARKER /* special object at Phagan's cell (movie trigger) */
+#define TYPE_MOVIE_TRIGGER GOBJ_TYPE_TRIGGER       /* special object that plays a movie */
+#define TYPE_SUBJECT GOBJ_TYPE_SUBJECT             /* test subject (church) */
+#define TYPE_SCIENTIST GOBJ_TYPE_SCIENTIST
+#define TYPE_ELECTRONIC_DOOR GOBJ_TYPE_DOOR_LOCKED     /* locked door: "electronically locked" */
 
 /* Objectives (mObjectiveTexts, shared by the church and catacomb levels) */
 enum {
