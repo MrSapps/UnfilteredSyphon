@@ -1272,6 +1272,8 @@ void InterfaceMetersUpdate(void) {
     s32 targetShown;
     s32 shown;
     u16 str;
+    DVECTOR *P;
+    DVECTOR *e;
 
     msg = NULL;
     if (mModeKeepsCursor[mRequestedMode] == 0) {
@@ -1325,23 +1327,21 @@ void InterfaceMetersUpdate(void) {
         s32 n;
         s16 top;
         s16 bottom;
-        register DVECTOR *xy __asm__("$5");
-        register DVECTOR *a __asm__("$4");
-        register DVECTOR *b __asm__("$6");
+        DVECTOR *a;
 
         IFACE_STEP(n, armor, armorShown);
-        xy = METER_XY(0);
-        __asm__("" : "=r"(xy) : "0"(xy));
-        b = &xy[1];
-        a = &xy[9];
+        P = METER_XY(0);
+        __asm__("" : "=r"(P) : "0"(P));
+        e = &P[1];
+        a = &P[9];
         __asm__("" : "=r"(a) : "0"(a));
-        __asm__("" : "=r"(b) : "0"(b));
-        top = xy[0].vx + n;
-        bottom = xy[2].vx + n;
-        xy[9].vx = top;
-        xy[1].vx = top;
+        __asm__("" : "=r"(e) : "0"(e));
+        top = P[0].vx + n;
+        bottom = P[2].vx + n;
+        P[9].vx = top;
+        P[1].vx = top;
         a[2].vx = bottom;
-        b[2].vx = bottom;
+        e[2].vx = bottom;
         health = MAX(health, n);
     } else {
         health = MAX(health, armor);
@@ -1349,10 +1349,9 @@ void InterfaceMetersUpdate(void) {
     if (health != healthShown) {
         IFACE_STEP(health, health, healthShown);
         {
-            register DVECTOR *P __asm__("$5") = METER_XY(0);
-            register DVECTOR *e __asm__("$6");
             s16 top;
             s16 bottom;
+            P = METER_XY(0);
             __asm__("" : "=r"(P) : "0"(P));
             e = &P[10];
             __asm__("" : "=r"(e) : "0"(e));
@@ -1397,10 +1396,9 @@ void InterfaceMetersUpdate(void) {
     if (level != targetShown) {
         IFACE_STEP(level, level, targetShown);
         {
-            register DVECTOR *P __asm__("$5") = METER_XY(2);
-            register DVECTOR *e __asm__("$6");
             s16 top;
             s16 bottom;
+            P = METER_XY(2);
             __asm__("" : "=r"(P) : "0"(P));
             e = &P[1];
             __asm__("" : "=r"(e) : "0"(e));
@@ -1447,10 +1445,9 @@ void InterfaceMetersUpdate(void) {
     if (level != shown) {
         IFACE_STEP(level, level, shown);
         {
-            register DVECTOR *P __asm__("$5") = METER_XY(3);
-            register DVECTOR *e __asm__("$6");
             s16 top;
             s16 bottom;
+            P = METER_XY(3);
             __asm__("" : "=r"(P) : "0"(P));
             e = &P[1];
             __asm__("" : "=r"(e) : "0"(e));
