@@ -997,8 +997,9 @@ s32 iJoyMoveStick(JoyController *joy) {
 /* Look stick to camera: sniper zoom, side pans, and the camera turn rate.
  * Matching notes: `(void)&speed`/`&hole` (memory-resident speed, 4-byte hole before it), the
  * 2-slot pad[] (aggregate, so it is placed before vec), the 8-byte zoom (shares the los slot), the movement locals
- * living in a scope that spans the rest of the function, and the empty asm use of still are all
- * load-bearing. The along clamp goes through t2 = along - rate.vz copied into t: t2 is used again
+ * living in a scope that spans the rest of the function, and the do {} while (0) after the still
+ * copy are all load-bearing (still is set once, so without the barrier sched1's birthing boost
+ * sinks the copy into the jal delay slot). The along clamp goes through t2 = along - rate.vz copied into t: t2 is used again
  * in the last arm, so it outlives t and stays cse's canonical register (make_regs_eqv), which
  * keeps the copy instead of retargeting the subtraction to t. */
 s32 iJoyLookStick(JoyController *joy) {
@@ -1025,10 +1026,7 @@ s32 iJoyLookStick(JoyController *joy) {
     flags = mJoyZeroVector;
     look = &joy->sticks[2];
     still = JoyGobjIsStill(gobj);
-    /* FAKE: the empty asm use keeps the still copy above `fpsCam = 0`. `still` is set once, so
-     * sched1's birthing boost (adjust_priority, reg_n_sets == 1) sinks the copy into the jal
-     * delay slot; flow deletes a dead second set and no live one fits the code. */
-    __asm__("" : : "r"(still));
+    do {} while (0); /* loop notes: sched1 barrier, the still copy stays above fpsCam = 0 */
     fpsCam = 0;
     if (GameCameraCheckMode(0xE) || GameCameraCheckMode(0xF) || GameCameraCheckMode(0x10) ||
         GameCameraCheckMode(0x11)) {
