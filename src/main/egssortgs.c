@@ -86,11 +86,32 @@ s32 FuzzyXZDistancePoint2Point(VECTOR *a, VECTOR *b) {
 /* Sorts a camera's models into its OT: for each shown model, the GTE back colour comes from the
  * flashlights in range (gFLArray), the terrain fog and the infrared/sniffer view, then the model is
  * animated and sorted (HMDs through DoSortHMD).
- * Not matching yet (about 108 diff lines; the INCLUDE_ASM below is the build source). The control
- * flow follows the original. Still different: the original has one more stack slot (a hole at 0x138
- * before the sortBuffer * 20 spill), the loop-head load order of e->angle, the store order of the
- * bias/far/range/att initialisers, and the r/g/b temp copies in the 0x40 branch. The empty asm uses
- * of sumG/sumB reproduce the original's register priorities (angle in $fp). */
+ * Not matching yet (the INCLUDE_ASM below is the build source): 0xd4c bytes against 0xd7c, about
+ * 100 differing lines once the t1/t2/t3 reload-register names and frame offsets are ignored (reload
+ * hands t1..t3 out in rotation, so every earlier extra or missing reload renames all later ones).
+ * Matching now: the prologue (separate fogShift), the initialiser stores (attr before att), the
+ * loop-head stores (pos.vz before the pos.vy negation, so a possibly aliasing load sits between
+ * the two pos.vy stores), the a1 copy of att (`holder`, used only for flags3/side), the reload of
+ * `anims` at the loop test (the early-out is `anims = anims->next; continue;`, so a label sits
+ * before the test), the r/R copies (s32 r, s16 R: the clamp and c >> 16 go through r) and the
+ * b ternary (its arm is not the compared expression, so fold makes no MIN_EXPR and the arm is
+ * narrowed to 16 bits: a sign-extended compare and a second, unextended add).
+ * Still different:
+ * - one stack slot: the original has an unreferenced slot at 0x138 before the sortBuffer * 20
+ *   spill (loop.c's pseudo), so one more pseudo was spilled and then all its references went
+ *   away in reload (reload1.c: the store into the previous insn, or delete_output_reload);
+ * - the 0x40 branch: g gets a copy (andi into a3, g in a0) and an unextended compare; R's compare
+ *   and arm are cse'd into one add, while the original computes it twice;
+ * - the else branch is MAX(MIN(sum, 0xFF), R >> 6) << 4 as an unfolded COND_EXPR in the original
+ *   (the compare is distributed over it, R >> 6 sits in a SAVE_EXPR and is recomputed for the
+ *   value, MIN << 4 becomes sum << 4 : 4080), but every C spelling of MIN(sum, 0xFF) tried here
+ *   folds to MIN_EXPR;
+ * - the base light level gets a1 in the original (v1 here), the frame load at the loop head is
+ *   scheduled before the e->angle load, and srav/andi swap at the wide test (reorg then fills
+ *   the delay slots differently);
+ * - because of the reload rotation, cross-jumping merges the continue's anims->next with the one
+ *   at `next`, which the original keeps apart.
+ * The empty asm uses of sumG/sumB reproduce the original's register priorities (angle in $fp). */
 
 /* GTE far (back) colour: RBK, GBK, BBK */
 #define gte_SetBackColor(r, g, b) \
@@ -108,6 +129,7 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
     u32 *ot;
     s32 index;
     s32 fogNear;
+    s32 fogShift;
     s32 fogFar;
     s32 fogRange;
     s32 fogOn;
@@ -141,6 +163,7 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
     s32 sumB;
     s32 lev;
     s32 r;
+    s16 R;
     s16 g;
     s16 b;
     s32 c;
@@ -150,7 +173,8 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
     sniffer = 0;
     ot = gOtbl[sortBuffer].org;
     fogNear = gTerrainFog & 0xFFFF;
-    fogFar = fogNear + ((0x1000 - fogNear) >> (gTerrainFog >> 16));
+    fogShift = gTerrainFog >> 16;
+    fogFar = fogNear + ((0x1000 - fogNear) >> fogShift);
     fogRange = fogFar - fogNear;
     flags = camera->flags;
     index = camera->index;
@@ -209,8 +233,8 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
         bias = 0;
         far = fogFar;
         range = fogRange;
-        att = NULL;
         attr = anim->lightAttr;
+        att = NULL;
         if ((mflags & EGS_MASTER_HMD) && (anim->flags2 & EGS_ANIM2_NO_CULL)) {
             dist = 20000;
         } else if (mflags & EGS_MASTER_ATTACHED) {
@@ -241,12 +265,12 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
             s32 in;
 
             e = &gFLArray[i];
+            wide = e->angle >> 31;
             angle = *(s16 *)&e->angle;
             pos.vx = anim->frame->matrix.t[0];
             pos.vy = anim->frame->matrix.t[1];
-            wide = e->angle >> 31;
-            pos.vy = -pos.vy;
             pos.vz = anim->frame->matrix.t[2];
+            pos.vy = -pos.vy;
             d = FuzzyXZDistancePoint2Point(&pos, (VECTOR *)e);
             if (wide) {
                 in = d < 0x501;
@@ -309,13 +333,13 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
         if (lev < 0x1000) {
             r = lev;
         }
+        R = r;
         if (flags & 0x10) {
             b = 0;
-            r = 0;
+            R = 0;
             g = 0x3FF;
         } else if (anim->lightAttr & EGS_ANIM_LIGHT_TERRAIN) {
             c = anim->data.color;
-            r = c >> 16;
             if (c == 0) {
                 EGSDisplayCalculateHMDTerrainLighting(gCameraArray[0].anims, anim, (SVECTOR *)&n);
                 c = ((((SVECTOR *)&n)->vx >> 4) << 16) + ((((SVECTOR *)&n)->vy >> 4) << 8) +
@@ -324,24 +348,24 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
                 if (c == 0) {
                     anim->data.color = 1;
                 }
-                r = c >> 16;
             }
+            r = c >> 16;
+            R = r;
             g = (c >> 8) & 0xFF;
             b = c & 0xFF;
-            __asm__("" : "=r"(b) : "0"(b)); /* b twice-set: keeps the (s16)b sign extension */
             if (sum != 0) {
-                r = r + sum < 0x100 ? r + sum : 0xFF;
-                g = g + sumG < 0x100 ? g + sumG : 0xFF;
-                b = b + sumB < 0x100 ? b + sumB : 0xFF;
+                R = r + sum < 0x100 ? sum + r : 0xFF;
+                g = g + sumG < 0x100 ? sumG + g : 0xFF;
+                b = b + sumB < 0x100 ? sumB + b : 0xFF;
             }
-            r <<= 4;
+            R <<= 4;
             g <<= 4;
             b <<= 4;
         } else {
-            b = r;
+            b = R;
             if (sum >= 31 && sumB < sum) {
-                t = r >> 6;
-                r = (t < (sum < 0x100 ? sum : 0xFF) ? (sum < 0x100 ? sum : 0xFF) : t) << 4;
+                t = R >> 6;
+                R = (t < (sum < 0x100 ? sum : 0xFF) ? (sum < 0x100 ? sum : 0xFF) : t) << 4;
                 b = 0;
                 g = 0;
             } else {
@@ -350,17 +374,20 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
         }
         if (fogOn && fogNear < z) {
             t = far - z;
-            r = (s16)r * t / range;
+            R = R * t / range;
             g = g * t / range;
-            gte_SetBackColor(r, g, b * t / range);
+            gte_SetBackColor(R, g, b * t / range);
         } else {
-            gte_SetBackColor(r, g, b);
+            gte_SetBackColor(R, g, b);
         }
         anim->flags2 &= 0x7F;
         if (att != NULL) {
+            EGSAnim *holder = att;
+
             light = att->light;
             if (!run || att->node[0] == NULL) {
-                goto next;
+                anims = anims->next;
+                continue;
             }
             if (((flags & 0x10) || (gCameraArray[3].flags & 1)) && att == gabe) {
                 goto next;
@@ -372,7 +399,7 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
             if (!(flags & 0x10)) {
                 gte_SetBackColor(light->r, light->g, light->b);
             }
-            fb = att->flags3;
+            fb = holder->flags3;
             if (fb & 0x10) {
                 bias = -72;
             } else if (fb & 0x20) {
@@ -382,9 +409,9 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
                 if (att == gabe) {
                     v = 12;
                 }
-                if (att->side == 1) {
+                if (holder->side == 1) {
                     bias = v;
-                } else if (att->side == -1) {
+                } else if (holder->side == -1) {
                     bias = -v;
                 }
                 if (z < 60 && bias < 0) {
