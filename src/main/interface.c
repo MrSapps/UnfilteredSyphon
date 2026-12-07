@@ -556,22 +556,21 @@ static inline s32 iFadeColor(s32 from, s32 to) {
     return want.w;
 }
 
-/* k/256 of colour a plus the rest of b, per channel. */
-static inline s32 iBlendColor(IfaceColor *a, IfaceColor *b, s32 k) {
-    u8 unused[8];
+/* Pulses between colours a and b with the system tick: k/256 of a plus the rest of b, per
+ * channel (k follows a cosine of the tick).
+ * p is set before the rcos call: combine never merges across a call, so the loop's giv
+ * stays a copy of p (`move v1,v0`) once sched1 has moved p's addiu below the jal.
+ * The colours go by value, so they land in their argument slots (sp+16/20). */
+static inline s32 iBlendColor(IfaceColor a, IfaceColor b) {
     u8 mix[4];
-    s32 i;
+    u8 *p = mix;
+    s32 k = (rcos(gSystemTick << 8) + 0x1000) >> 5;
     s32 ik = 0x100 - k;
-    u8 *p;
+    s32 i;
 
-    /* Kept lever: the asm gives p (= sp+0x20) a second use. cse2 then rewrites the loop giv's
-     * init as `giv = p` (`move v1,v0`). With one use, combine folds p's addiu into that copy.
-     * Tried without success: p[i], p[3] = 0 (cse1 folds it to sp+0x23), *p++, returning *(s32 *)p. */
-    p = mix;
-    __asm__("" : : "r"(p));
-    mix[3] = 0;
+    p[3] = 0;
     for (i = 0; i < 3; i++) {
-        mix[i] = (k * a->c[i] + ik * b->c[i]) >> 8;
+        p[i] = (k * a.c[i] + ik * b.c[i]) >> 8;
     }
     return *(s32 *)mix;
 }
@@ -1290,7 +1289,7 @@ void InterfaceMetersUpdate(void) {
         if (armor == 0) {
             from.w = 0xFF;
             to.w = 0;
-            k = iBlendColor(&from, &to, (rcos(gSystemTick << 8) + 0x1000) >> 5);
+            k = iBlendColor(from, to);
             msg = gHealthMsg;
             mMeters[1].color = k | 0x28000000;
         } else {
@@ -1423,7 +1422,7 @@ void InterfaceMetersUpdate(void) {
     if (level >= 49) {
         from.w = 0;
         to.w = 0xFF;
-        mMeters[3].color = iBlendColor(&from, &to, (rcos(gSystemTick << 8) + 0x1000) >> 5) | 0x28000000;
+        mMeters[3].color = iBlendColor(from, to) | 0x28000000;
     } else {
         mMeters[3].color = mMeterColors[3] | 0x28000000;
         setSemiTrans(&mMeters[3].tag, 1);
