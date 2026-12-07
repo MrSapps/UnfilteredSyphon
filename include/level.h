@@ -54,8 +54,8 @@ typedef struct LevelSectors {
     /* 0x00 */ u8 pad00[0xC]; /* 0xFF in the files */
     /* 0x0C */ s32 count;
     /* 0x10 */ s32 gabeSector; /* the player's sector (start, then saved by continue points) */
-    /* 0x14 */ u8 links[LEVEL_MAX_SECTORS][LEVEL_SECTOR_LINKS]; /* per sector: linked sectors,
-                                                                   0xFF = itself, 0xFE = none */
+    /* 0x14 */ u8 links[LEVEL_MAX_SECTORS][LEVEL_SECTOR_LINKS]; /* per sector: its neighbours,
+                                                                   near ones, 0xFE, far ones, 0xFF = end */
 } LevelSectors; /* size 0x794 */
 
 /* Level data: \<LEVEL>\<LEVEL>.DAT, or its copy in DLF.RFF (gLevData, the levdata buffer) */
