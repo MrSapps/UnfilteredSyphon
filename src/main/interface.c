@@ -1245,15 +1245,15 @@ static inline void iMeterEdge(DVECTOR *xy, s16 top, s16 bottom) {
     n = MAX(want, (cur) - 5);     \
     n = MIN(n, (cur) + 5)
 
-/* Kept levers (no plain C found yet):
- * - edge blocks: the "=r"/"0" asm on P/xy and e/a/b hides P's la from cse2. Otherwise fold_rtx in
- *   find_best_addr folds (plus P k) to an absolute address (per-store lui $at), whereas the
- *   original keeps P-relative stores and e = P + k in its own reg. Setting P before IFACE_STEP
- *   does not help: cse2 skip_blocks follows the MIN join, so P is still known there.
- * - register pins: without them local-alloc gives P $4 and global-alloc gives target $3 (target
- *   conflicts only with level and $2). The original has $5 for both, so something we haven't
- *   reproduced blocks $3/$4.
- * targetShown is its own
+/* One pointer P serves every meter's edge array and, through a cast, the player's target. It
+ * is a single pseudo, so global-alloc's conflicts across all those uses put it in $5 (e in $6),
+ * which is where the original has them.
+ * Kept lever (no plain C found yet): the "=r"/"0" asm on P, e and a hides P's la from cse2.
+ * Without it, find_best_addr/fold_rtx turns (plus P k) into an absolute address (lui $at per
+ * store), but the original stores relative to P and keeps e = P + k in its own reg. P being set
+ * in several places does not stop this, because cse records each set's constant. Setting P
+ * before IFACE_STEP does not either: cse2 skip_blocks follows through the MIN join. */
+/* targetShown is its own
  * variable (set once, unlike shown): sched1 then gives its subtraction the birthing boost and
  * keeps it below setSemiTrans, so sched2 puts the xy[0] lh in the lbu delay slot. */
 /* Status meters: armor/health, target health and danger, each with its caption. The bars
@@ -1272,7 +1272,7 @@ void InterfaceMetersUpdate(void) {
     s32 targetShown;
     s32 shown;
     u16 str;
-    DVECTOR *P;
+    DVECTOR *P; /* meter edge base, also the player's target */
     DVECTOR *e;
 
     msg = NULL;
@@ -1364,10 +1364,10 @@ void InterfaceMetersUpdate(void) {
 
     level = -1;
     if (mModeKeepsCursor[mRequestedMode] == 0) {
-        register TargetInfo *target __asm__("$5") = gObjPlayer->target;
+        P = (DVECTOR *)gObjPlayer->target;
 
-        if (target->targetId >= 0 && gTargetModeFlag) {
-            level = target->hitChance;
+        if (((TargetInfo *)P)->targetId >= 0 && gTargetModeFlag) {
+            level = ((TargetInfo *)P)->hitChance;
             if (level > 100) {
                 level = 100;
             }
