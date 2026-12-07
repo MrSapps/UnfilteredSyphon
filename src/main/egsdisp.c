@@ -42,7 +42,6 @@ s16 gHMDVertTriplets; /* common, $gp */
 extern MATRIX GsIDMATRIX2;
 extern u8 gGabeInCamera;
 s32 gFLCount; /* common, $gp */
-extern s16 gCurrentCamera;
 extern VECTOR gPCGouraudLight;
 extern MATRIX gCameraWSMatrix;
 u8 gRunFlag; /* common, $gp */
@@ -74,14 +73,12 @@ extern s32 gPacketAreaSafeSize;
 u8 *gOutPacket[2]; /* common, $gp: packet area per draw buffer */
 extern EGSListNode *gTextureAnimationList;
 extern EGSListNode *gPointSourceList;
-extern EGSListNode *gFlashlightList;
 extern void (*gFadeCallback)();
 HMDCacheList gGabeCache; /* common, $gp: the player's HMD instance list (one entry, gGabeCacheEntry) */
 extern HMDCacheEntry gGabeCacheEntry;
 static const char mEGSDisplaySourceFile[12]; /* __FILE__, defined below where cc1 emitted it */
 extern const GsBOXF mVideoBorderBox; /* video-mode border box */
 extern u16 gCameraID;
-extern s32 gFlashEffect;
 extern s32 gFlashIntensity;
 extern s16 gFrameRate;
 extern void *gSectorsCollidedArray;
@@ -111,7 +108,7 @@ extern CollisionFaceNode gFaceList[EGS_FACE_POOL_SIZE]; /* face cache */
 s32 gLRTick = -1; /* unreferenced */
 s32 gGameTick = 0;
 u16 gCameraID = 0;
-s16 gCurrentCamera = 0;
+u16 gCurrentCamera = 0;
 s32 gFogFlag = 0;
 s32 gFogEnd = 0;
 s32 gTerrainFog = 0x107FF;

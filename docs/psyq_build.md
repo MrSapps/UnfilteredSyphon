@@ -271,7 +271,7 @@ How it works:
 
 * The ranges of the main commons are hard-coded in `gen_psylink.py` (`COMMONS`), and
   the common names, sizes and order are read from `orig/siphon.map`.
-* The 12 INCLUDE_ASM'd functions in `asm/main/nonmatchings/` have no matching C yet
+* The 10 INCLUDE_ASM'd functions in `asm/main/nonmatchings/` have no matching C yet
   (most have a `NON_MATCHING` C version next to the INCLUDE_ASM), and the GTE/sort
   routines are hand-written asm (`asm/main/*gte.s`, `egsemda.s`).
 * movie.ovl's libpress/libmcrd/libcard code and data are extracted bytes. They are 4.3

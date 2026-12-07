@@ -33,7 +33,6 @@ u8 gGabeInCamera;    /* common, $gp: the player is drawn in this view */
 
 extern EGSSubdividePoly gSubdividePolys[];
 extern EGSDamagePoly gDamagePolys[DAMAGE_MAX];
-extern u16 gCurrentCamera; /* s16 in egsdisp.c; read with lhu here */
 extern EGSAnim *gGabeSectorAnim;
 extern s32 gTerrainPolys;   /* terrain polygons sorted this frame */
 extern s32 gCollisionPolys; /* collision faces gathered this frame */

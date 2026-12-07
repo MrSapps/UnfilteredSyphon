@@ -341,6 +341,7 @@ extern s32 gColorCollisionFaces;
 extern s16 gCurrentDrawBuffer;
 extern char gErrorString[];
 extern s32 gFogFlag;
+extern u16 gCurrentCamera; /* index into gCameraArray */
 extern s32 gFogEnd;
 extern s32 gFlashEffect;
 extern EGSListNode *gFlashlightList;
