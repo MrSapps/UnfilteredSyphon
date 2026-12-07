@@ -5,11 +5,10 @@ static u8 mDebugLevel = 0;               /* debug output level */
 static void (*mAssertCallback)(void) = NULL; /* assert callback */
 
 
-register s32 __sp asm("$29");
-
-/* The stack lives in KSEG0 (negative) on the dev kit. The empty volatile asms
- * keep reorg from filling the bgez $sp delay slots, as in the original. */
-#define ON_DEV_KIT() ({ __asm__ volatile(""); __sp < 0; })
+/* The stack lives in KSEG0 (negative) on the dev kit. $sp is read through an asm output into a
+ * register variable bound to $29 (genuine: the original tests $sp directly, bgez $sp, and the
+ * volatile read is what keeps reorg from moving the preceding insn into the bgez slot). */
+#define ON_DEV_KIT() ({ register s32 sp __asm__("$29"); __asm__ volatile("" : "=r"(sp)); sp < 0; })
 
 s32 EGSDebugInit(u8 level) {
     mDebugLevel = level;
@@ -38,6 +37,9 @@ void DoAssertPrint(char *msg) {
 int EGSDebugAssert(u8 halt, char *msg, char *file, int line) {
     if (halt) {
         if (ON_DEV_KIT()) {
+            /* FAKE: an asm insn at the head of the body makes reorg's stop_search_p end the scan of the
+             * fallthrough thread, so fill_eager_delay_slots doesn't steal `move a1,s1` into the bgez slot
+             * (the original leaves a nop). No plain C stops it: the arg moves are always eligible. */
             __asm__ volatile("");
             printf("Assertion Failed in file %s on line %d:\n", file, line);
             if (msg != NULL) {
@@ -52,7 +54,7 @@ int EGSDebugAssert(u8 halt, char *msg, char *file, int line) {
         }
     }
     if (ON_DEV_KIT() && mDebugLevel == 1) {
-        __asm__ volatile("");
+        __asm__ volatile(""); /* FAKE: as above, for the bne slot */
         printf("Assertion Failed in file %s on line %d:\n", file, line);
         if (msg != NULL) {
             printf("\t%s\n", msg); /* -G8: this 5-byte literal lands in .sdata */
