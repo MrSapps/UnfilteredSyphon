@@ -537,7 +537,7 @@ Stored per terrain sector (`EGSSectorModel.rotBoxes`, EMD +0x84: `s32 count` the
 
 ### Object types (`gDispatchFunctions[125]`, system.c; init functions `<CLASS>ObjInit` in `src/init/init.c`)
 
-Fields: M matrix, P path, R refId, F flags, H health.
+Every type id has a name and a one-line description, with the model names that use it in the shipped levels, in `enum GobjType` (`GOBJ_TYPE_*`, `include/gameobj.h`); the table below groups them by class. Fields: M matrix, P path, R refId, F flags, H health.
 
 | Type ids | Class | Fields | Notes |
 | --- | --- | --- | --- |
@@ -557,7 +557,7 @@ Fields: M matrix, P path, R refId, F flags, H health.
 | 0x1B 0x1C 0x1D 0x24 0x3A 0x41 0x6A 0x79-0x7C | SWITCH | M R | use → msg 0x14 down refId chain; 0x3A shoot-switch; 0x79-0x7C need flashlight |
 | 0x20 0x2D 0x37 0x4D 0x51 0x52 0x55 0x56 0x70 | GLASS | M H | 0x2D breaks on touch, 0x56 invulnerable, 0x70 gas canister |
 | 0x21 0x2C 0x38 0x3D 0x42 0x44 0x45 0x4A 0x4B 0x62 0x66 0x67 | TGT (destructible) | M R F H | 0x2C vehicle, 0x3D/0x66 debris, 0x21/0x67 explode |
-| 0x22 | invisible anchor | M R | teleport-camera target (`OBJ_TYPE_CAMERA_VIEW`, init.c) |
+| 0x22 | invisible anchor (`GOBJ_TYPE_MARKER`) | M R | view/teleport spot of a use object or door; triggered: level callback |
 | 0x29 | ANIMATED | M | |
 | 0x2A | generated-NPC slot | | reserved |
 | 0x2E | BOMB (viral device) | M R H | refId = generator/NPC enabled on defuse |
@@ -567,7 +567,7 @@ Fields: M matrix, P path, R refId, F flags, H health.
 | 0x5D / 0x5F | quip (XA) / level trigger | M F | overlay callbacks |
 | 0x63 | keycard | M R | dropped by NPC with same refId target; locks a switch with refId == switch |
 | 0x68 0x69 / 0x73 0x74 | ambient on/off / fog, scrim | F | paired by pathStart |
-| 0x77 | teleport point | M | invisible |
+| 0x77 | use camera (`GOBJ_TYPE_USE_CAMERA`) | M | invisible; fixed camera for using its linked object |
 | 0x03 0x0F 0x16 0x17 0x1E 0x1F 0x3C 0x43 0x6E 0x72 | overlay-specific (chopper, falling, spotlight, train, boss, museum targets) | | |
 | 0x26 0x2B 0x32 | unused | | |
 
