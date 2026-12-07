@@ -1645,11 +1645,16 @@ void CASAnimInit(void) {
     cas[132].clearFlags = 0x80;
     cas[77] = gCASAnimInfo[132];
     {
-    s32 c1 = 0x82000, c2 = 0x882000;
-    void (*p4)() = iCallbackPul4;
-    cas[83].hasEvents = 1;
+    s32 c1, c2;
+    void (*p4)();
+    /* flow weights refs by loop depth, so the sets inside the do/while count twice: c1/c2 then
+     * outrank the long-lived constant-2 qty in local-alloc and get a1/v1 (the 2 keeps a2). */
     do {
+        c1 = 0x82000;
+        c2 = 0x882000;
+        p4 = iCallbackPul4;
     } while (0);
+    cas[83].hasEvents = 1;
     cas[83].events = p4;
     cas[84].events = iCallbackPul8;
     cas[83].setFlags = c1;
@@ -1659,11 +1664,6 @@ void CASAnimInit(void) {
     cas[84].hasEvents = 1;
     cas[84].setFlags = c1;
     cas[84].clearFlags = c2;
-    /* FAKE (kept): local-alloc priority floor_log2(refs)*refs/life; with 3 refs c1/c2 (1071/1153)
-     * lose to the const 2 qty (1194) and take a2 instead of a1/a3. Setting them after the barrier
-     * fixes the allocation but moves their li/ori after la Pul4/sb (sched order); no fourth
-     * natural use exists. */
-    __asm__("" : : "r"(c1), "r"(c2));
     }
     cas[84].done.event = 0x80000000;
     cas[84].done.call = 1;
