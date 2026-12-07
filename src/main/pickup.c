@@ -221,7 +221,9 @@ void PickupAddUseMsg(s16 objId, s16 msgId) {
         if (state != 0xB) {
             if ((state != 0xD || (*(u32 *)obj & 0xA) != 0xA) &&
                 (gPlayerFlashlight.node != NULL ||
-                 (type != 0x78 && type != 0x57 && type != 0x79 && type != 0x7A && type != 0x7B && type != 0x7C))) {
+                 (type != GOBJ_TYPE_ELEVATOR_DARK && type != GOBJ_TYPE_C4_CACHE && type != GOBJ_TYPE_SWITCH_DARK &&
+                  type != GOBJ_TYPE_KEYPAD_DARK && type != GOBJ_TYPE_SWITCH_PROTECTED_DARK &&
+                  type != GOBJ_TYPE_POWER_SWITCH_DARK))) {
                 if (state != 9 || !(obj->flags0 & GOBJ_FLAG0_LOCKED)) {
                     if (mUseStringCallback != NULL) {
                         str = mUseStringCallback(objId, msgId, obj);
@@ -232,7 +234,7 @@ void PickupAddUseMsg(s16 objId, s16 msgId) {
             } else {
                 str = mEmptyUseString;
             }
-        } else if (gPlayerFlashlight.node == NULL && type == 0x4F) {
+        } else if (gPlayerFlashlight.node == NULL && type == GOBJ_TYPE_CRATE_DARK) {
             str = mEmptyUseString;
         }
         if (str == NULL) {
@@ -257,7 +259,7 @@ void PickupRemoveUseMsg(s16 objId) {
         }
     }
     type = GOBJ_TYPE(objId);
-    if (type == 0x4F || type == 0x50 || type == 0x2C) {
+    if (type == GOBJ_TYPE_CRATE_DARK || type == GOBJ_TYPE_CRATE || type == GOBJ_TYPE_CAR) {
         for (i = 0; i < mPickupPendingCount; i++) {
             if (objId == mPickupPending[i].objId) {
                 iPickupPendingRemoveAt(i);
@@ -273,8 +275,9 @@ void UseMsgUpdate4FlashlightChange(void) {
 
     for (i = 0; i < mUseMsgCount; i++) {
         type = GOBJ_TYPE(mUseMsgs[i].objId);
-        if (type == 0x4F || type == 0x78 || type == 0x57 || type == 0x79 || type == 0x7A || type == 0x7B ||
-            type == 0x7C) {
+        if (type == GOBJ_TYPE_CRATE_DARK || type == GOBJ_TYPE_ELEVATOR_DARK || type == GOBJ_TYPE_C4_CACHE ||
+            type == GOBJ_TYPE_SWITCH_DARK || type == GOBJ_TYPE_KEYPAD_DARK || type == GOBJ_TYPE_SWITCH_PROTECTED_DARK ||
+            type == GOBJ_TYPE_POWER_SWITCH_DARK) {
             s32 objId = mUseMsgs[i].objId;
             s32 msgId = mUseMsgs[i].msgId;
             PickupRemoveUseMsg(objId);
@@ -495,7 +498,8 @@ u8 PickupObjectTake(u8 manual) {
                 took = 0;
                 type = p->objId != -1 ? GOBJ_TYPE(p->objId) : -1;
                 consumed = 0;
-                if (type == -1 || gameObjectsInfo[p->objId].runtime->kind == GOBJ_KIND_NPC || type == 0x63) {
+                if (type == -1 || gameObjectsInfo[p->objId].runtime->kind == GOBJ_KIND_NPC ||
+                    type == GOBJ_TYPE_KEYCARD) {
                     consumed = 1;
                 }
                 wpn = mPickupPending[i].weapon;
@@ -599,7 +603,7 @@ s32 UseKey(void) {
 
     for (i = 0; i < mUseMsgCount; i++) {
         if (mUseMsgs[i].msgId == 4 &&
-            ObjectMatchToRefID(mUseMsgs[i].objId, 0x63)->id != mUseMsgs[i].objId) {
+            ObjectMatchToRefID(mUseMsgs[i].objId, GOBJ_TYPE_KEYCARD)->id != mUseMsgs[i].objId) {
             PlayerUseCAS((s16)gPlayerOffset, 0x22);
             return 1;
         }
@@ -614,7 +618,7 @@ void KeyDroppedByNPC(Gobj *npc) {
     s32 ref = gameObjectsInfo[npc->id].refId;
 
     if (ref != -1) {
-        key = ObjectMatchToRefID(ref, 0x63);
+        key = ObjectMatchToRefID(ref, GOBJ_TYPE_KEYCARD);
         if (key->id != npc->id && !(*(u32 *)key & 0x22)) {
             key->flags0 |= GOBJ_FLAG0_ON;
             gameObjectsInfo[key->id].matrix = npc->anim->data.frames[2]->matrix;
@@ -773,7 +777,7 @@ void iDoorPlayOpenSound(Gobj *obj) {
     pos.vy = obj->anim->frame->matrix.t[1];
     pos.vz = obj->anim->frame->matrix.t[2];
     pos.vy = -pos.vy;
-    if (type != 7 && type != 0x3B) {
+    if (type != GOBJ_TYPE_GATE_07 && type != GOBJ_TYPE_GATE) {
         if (!(obj->flags1 & 0x80)) {
             SysPlaySong(0, 0x1E, 0, (s32)&pos);
             if (obj->flags0 & GOBJ_FLAG0_ACTIVE) {
@@ -791,13 +795,13 @@ void iDoorPlayOpenSound(Gobj *obj) {
 void iDoorStopMoveSound(Gobj *obj) {
     s32 type = GOBJ_TYPE(obj->id);
 
-    if (type == 7 || type == 0x3B || (*(u32 *)obj & 0x8040) == 0x40) {
+    if (type == GOBJ_TYPE_GATE_07 || type == GOBJ_TYPE_GATE || (*(u32 *)obj & 0x8040) == 0x40) {
         SysStopSong(0, 0x15);
     }
 }
 
 
-/* Elevator: walk the linked objects for the next floor's object (type 0xE ends the level). */
+/* Elevator: walk the linked objects for the next floor's object (GOBJ_TYPE_LEVEL_EXIT ends the level). */
 s32 iElevatorCheckLevelExit(Gobj *obj) {
     s16 floors = 1;
     u16 ref = obj->id;
@@ -813,8 +817,8 @@ eol:
 start:
     while ((s16)(ref = gameObjectsInfo[(s16)ref].refId) != -1) {
         type = GOBJ_TYPE((s16)ref);
-        if (type == 0xE) goto eol;
-        if (type != 0x22) {
+        if (type == GOBJ_TYPE_LEVEL_EXIT) goto eol;
+        if (type != GOBJ_TYPE_MARKER) {
             if (++floors >= 3) {
                 return 0;
             }
@@ -870,7 +874,8 @@ s32 UseLevelSpecificObject(void) {
     for (i = 0; i < mUseMsgCount; i++) {
         if (mUseMsgs[i].msgId == 3) {
             type = GOBJ_TYPE(mUseMsgs[i].objId);
-            if ((data == 0x19 && type == 0x5C) || (data == 0x18 && type == 0x58)) {
+            if ((data == WEAPON_SYRINGE && type == GOBJ_TYPE_SUBJECT) ||
+                (data == WEAPON_C4 && type == GOBJ_TYPE_C4_SPOT)) {
                 PlayerUseCAS((s16)gPlayerOffset, 0x22);
                 return 1;
             }
@@ -1196,15 +1201,15 @@ void COMPUTERObjDispatch(SysMsg *msg) {
 }
 
 
-/* Per-tick door movement: sliding/path doors, lifts, and the swinging panel (type 0x3E). */
+/* Per-tick door movement: sliding/path doors, lifts, and the swinging panel (GOBJ_TYPE_GRATE). */
 void iDoorUpdate(Gobj *door, s32 type) {
     switch (type) {
-    case 0x60:
-    case 0x71:
-    case 0x76:
-    case 0x49:
-    case 0xA:
-    case 0x6:
+    case GOBJ_TYPE_FENCE:
+    case GOBJ_TYPE_DOOR_BREAKABLE:
+    case GOBJ_TYPE_RUBBLE:
+    case GOBJ_TYPE_BARRIER:
+    case GOBJ_TYPE_DOOR_LOCKED:
+    case GOBJ_TYPE_DOOR:
         if (door->move != NULL) {
             u8 done;
 
@@ -1384,7 +1389,8 @@ void DOORObjDispatch(SysMsg *msg) {
         break;
     case MSG_TRIGGER:
         if (!(door->flags0 & GOBJ_FLAG0_LOCKED)) {
-            if (!(door->flags0 & GOBJ_FLAG0_USED) && type != 0x61 && type != 0x54) {
+            if (!(door->flags0 & GOBJ_FLAG0_USED) && type != GOBJ_TYPE_DOOR_SWITCHED &&
+                type != GOBJ_TYPE_GATE_SWITCHED) {
                 SysPostMessage(MSG_OPEN, 3, door->id, gPlayerOffset, 0, 0, 0, 0);
             }
         } else {
@@ -1394,7 +1400,7 @@ void DOORObjDispatch(SysMsg *msg) {
     case MSG_UNTRIGGER:
         if (!(door->flags0 & GOBJ_FLAG0_USED)) {
             if (!(door->flags0 & GOBJ_FLAG0_LOCKED)) {
-                if (type != 0x61 && type != 0x54) {
+                if (type != GOBJ_TYPE_DOOR_SWITCHED && type != GOBJ_TYPE_GATE_SWITCHED) {
                     SysPostMessage(MSG_USE_CANCEL, 3, door->id, gPlayerOffset, 0, 0, 0, 0);
                 }
             } else {
@@ -1403,10 +1409,10 @@ void DOORObjDispatch(SysMsg *msg) {
         }
         break;
     case MSG_TOGGLE:
-        if ((door->flags0 & GOBJ_FLAG0_MOVING) && (type == 7 || type == 0x3B)) {
+        if ((door->flags0 & GOBJ_FLAG0_MOVING) && (type == GOBJ_TYPE_GATE_07 || type == GOBJ_TYPE_GATE)) {
             break;
         }
-        if (type == 0x61 || type == 0x54) {
+        if (type == GOBJ_TYPE_DOOR_SWITCHED || type == GOBJ_TYPE_GATE_SWITCHED) {
             door->flags0 &= ~GOBJ_FLAG0_LOCKED;
             door->flags23 |= GOBJ_FLAG23_DISABLED;
             door->healthInfo->health = -1;
@@ -1417,7 +1423,7 @@ void DOORObjDispatch(SysMsg *msg) {
         if (!(door->flags1 & 0x80)) {
             ObjectRemoveAndIgnoreBulletHoles(door);
         }
-        if (type != 0x3E) {
+        if (type != GOBJ_TYPE_GRATE) {
             iDoorPlayOpenSound(door);
             iDoorUpdate(door, type);
             break;
@@ -1428,12 +1434,12 @@ void DOORObjDispatch(SysMsg *msg) {
         }
         iDoorPlayOpenSound(door);
         switch (type) {
-        case 0x49:
-        case 0x71:
-        case 0x76:
-        case 0x60:
-        case 0xA:
-        case 0x6:
+        case GOBJ_TYPE_BARRIER:
+        case GOBJ_TYPE_DOOR_BREAKABLE:
+        case GOBJ_TYPE_RUBBLE:
+        case GOBJ_TYPE_FENCE:
+        case GOBJ_TYPE_DOOR_LOCKED:
+        case GOBJ_TYPE_DOOR:
             iDoorUpdateOpenerSide(door, msg->from);
             ref = door->id;
             while ((ref = gameObjectsInfo[ref].refId) != -1) {
@@ -1448,7 +1454,7 @@ void DOORObjDispatch(SysMsg *msg) {
                 }
             }
             break;
-        case 0x3E:
+        case GOBJ_TYPE_GRATE:
             if (door->flags0 & GOBJ_FLAG0_USED) {
                 return;
             }
@@ -1461,9 +1467,9 @@ void DOORObjDispatch(SysMsg *msg) {
             door->move->rotation.next.accel.vy += rot.vy;
             door->move->rotation.next.accel.vz += rot.vz;
             break;
-        case 0x3B:
-        case 0x54:
-        case 0x61:
+        case GOBJ_TYPE_GATE:
+        case GOBJ_TYPE_GATE_SWITCHED:
+        case GOBJ_TYPE_DOOR_SWITCHED:
             break;
         }
         door->flags0 |= 0x28;
@@ -1487,11 +1493,11 @@ void DOORObjDispatch(SysMsg *msg) {
             state |= door->move->pathPoint << 16;
         }
         *dst = state;
-        if ((door->flags0 & 1) && type != 0x3E) {
+        if ((door->flags0 & 1) && type != GOBJ_TYPE_GRATE) {
             door->flags0 ^= 2;
         }
         *(s16 *)msg->data[1] = door->flags0 | (door->flags1 << 8);
-        if ((door->flags0 & 1) && type != 0x3E) {
+        if ((door->flags0 & 1) && type != GOBJ_TYPE_GRATE) {
             door->flags0 ^= 2;
         }
         break;
@@ -1503,7 +1509,7 @@ void DOORObjDispatch(SysMsg *msg) {
         }
         door->flags0 = ((u8 *)msg->data[1])[0];
         door->flags1 = ((u8 *)msg->data[1])[1];
-        if (type != 0x3E) {
+        if (type != GOBJ_TYPE_GRATE) {
             if (door->move != NULL) {
                 door->move->pathPoint = ((s16 *)msg->data[0])[1];
                 door->move->pathReverse = door->move->pathPoint != 0;
@@ -1511,7 +1517,7 @@ void DOORObjDispatch(SysMsg *msg) {
                 door->flags0 &= ~GOBJ_FLAG0_MOVING;
             }
             if ((door->flags0 & GOBJ_FLAG0_MOVING) ||
-                ((door->flags0 & 1) && (door->move == NULL || type == 7 || type == 0x3B))) {
+                ((door->flags0 & 1) && (door->move == NULL || type == GOBJ_TYPE_GATE_07 || type == GOBJ_TYPE_GATE))) {
                 SysPostMessage(MSG_UPDATE, 4, door->id, door->id, 0, 0, 0, 0);
             }
         } else if (door->flags0 & 1) {
@@ -1540,7 +1546,7 @@ void iElevatorUpdate(Gobj *door, s32 type) {
     s32 timer;
 
     if (door->flags0 & GOBJ_FLAG0_MOVING) {
-        if (type != 0x40) {
+        if (type != GOBJ_TYPE_ELEVATOR_CALLED) {
             ok = PathHandleEx(door, &gObjPathScaleVector, 1, 1, -1, -1, &done);
         } else {
             ok = PathHandleEx(door, &gObjPathScaleVector, 1, 1, 0,
@@ -1573,12 +1579,12 @@ void iElevatorUpdate(Gobj *door, s32 type) {
         SysStopSong(0, 0x15);
         SysPlaySong(0, 0x12, (s32)door, 0);
         door->flags0 = (door->flags0 & ~GOBJ_FLAG0_MOVING) | 1;
-        if ((door->flags0 & GOBJ_FLAG0_DEAD) && type == 0x40) {
+        if ((door->flags0 & GOBJ_FLAG0_DEAD) && type == GOBJ_TYPE_ELEVATOR_CALLED) {
             door->flags0 &= ~GOBJ_FLAG0_DEAD;
             door->move->pathPoint = 0;
             return;
         }
-        if (type == 0xD) {
+        if (type == GOBJ_TYPE_ELEVATOR_EXIT) {
             door->flags0 ^= 4;
             if (door->flags0 & 4) {
                 door->flags1 = (door->flags1 & 0x80) | 0x3C;
@@ -1591,7 +1597,7 @@ void iElevatorUpdate(Gobj *door, s32 type) {
             }
             door->typeData = gExeTick;
         }
-    } else if ((door->flags0 & 4) && type == 0xD) {
+    } else if ((door->flags0 & 4) && type == GOBJ_TYPE_ELEVATOR_EXIT) {
         timer = GOBJ_TIMER(door) - 1;
         GOBJ_SET_TIMER(door, timer);
         SysPostMessage(GOBJ_TIMER(door) ? 0xA : 0x23, 4, door->id, door->id, 0, 0, 0, 0);
@@ -1632,7 +1638,7 @@ void ELEVATORObjDispatch(SysMsg *msg) {
         break;
     case MSG_TOUCH:
         lift->typeData = gExeTick;
-        if (type != 0xD && (lift->flags0 & GOBJ_FLAG0_MOVING)) {
+        if (type != GOBJ_TYPE_ELEVATOR_EXIT && (lift->flags0 & GOBJ_FLAG0_MOVING)) {
             rider = gameObjectsInfo[msg->from].runtime;
             if (lift->flags0 & 1) {
                 pos.vx = lift->anim->frame->matrix.t[0];
@@ -1665,7 +1671,7 @@ void ELEVATORObjDispatch(SysMsg *msg) {
         }
         break;
     case MSG_TOGGLE:
-        if (type != 0xD) {
+        if (type != GOBJ_TYPE_ELEVATOR_EXIT) {
             if (lift->flags0 & GOBJ_FLAG0_LOCKED) {
                 lift->flags0 &= ~GOBJ_FLAG0_LOCKED;
             }
@@ -1682,14 +1688,14 @@ void ELEVATORObjDispatch(SysMsg *msg) {
         if (!(lift->flags0 & GOBJ_FLAG0_LOCKED)) {
             if (!(lift->flags0 & GOBJ_FLAG0_MOVING)) {
                 UseObject(lift->id);
-                if (type == 0x40 && GOBJ_TYPE(msg->from) == 0x41) {
+                if (type == GOBJ_TYPE_ELEVATOR_CALLED && GOBJ_TYPE(msg->from) == GOBJ_TYPE_ELEVATOR_SWITCH) {
                     lift->flags0 |= GOBJ_FLAG0_DEAD;
                     lift->move->pathReverse = 0;
                     lift->move->pathPoint = (lift->flags1 & 0x7F) - 1;
                 }
                 recent = (u32)(lift->typeData + 1) >= (u32)gExeTick;
                 if (recent) {
-                    if (type == 0xD) {
+                    if (type == GOBJ_TYPE_ELEVATOR_EXIT) {
                         SysPlayXA(0xA9, 0, 1);
                     }
                     SysPostMessage(MSG_RIDE_START, 5, lift->id, gPlayerOffset, 0, 0, 0, 0);
@@ -1729,7 +1735,7 @@ void ELEVATORObjDispatch(SysMsg *msg) {
         lift->flags0 = ((u8 *)msg->data[1])[0];
         lift->move->pathPoint = ((u8 *)msg->data[1])[1];
         lift->move->pathReverse = lift->move->pathPoint != 0;
-        if (type == 0x40 && PathObjectIsAtPoint(lift, PathGetNumPoints(lift) - 1)) {
+        if (type == GOBJ_TYPE_ELEVATOR_CALLED && PathObjectIsAtPoint(lift, PathGetNumPoints(lift) - 1)) {
             lift->move->pathReverse = 1;
         }
         if (lift->flags0 & GOBJ_FLAG0_MOVING) {
@@ -1754,7 +1760,7 @@ void INTERACTObjDispatch(SysMsg *msg) {
     switch (msg->id) {
     case MSG_UPDATE:
         if (obj->move != NULL) {
-            if (type == 0x64) {
+            if (type == GOBJ_TYPE_MISSILE_TO_SCAN) {
                 BunkerMissileAction(obj);
             } else {
                 SiloMissileAction(obj);
@@ -1762,17 +1768,17 @@ void INTERACTObjDispatch(SysMsg *msg) {
         }
         break;
     case MSG_ACTIVATE:
-        if (type == 0x59) {
+        if (type == GOBJ_TYPE_VIRUS_CACHE) {
             InterfaceAddBomb(obj->id);
-        } else if (type != 0x58 || (obj->flags0 & GOBJ_FLAG0_USED)) {
-            CobjAddBulletCollisionBoxGobj(obj, 1, 0, type == 0x58 || type == 0x64);
+        } else if (type != GOBJ_TYPE_C4_SPOT || (obj->flags0 & GOBJ_FLAG0_USED)) {
+            CobjAddBulletCollisionBoxGobj(obj, 1, 0, type == GOBJ_TYPE_C4_SPOT || type == GOBJ_TYPE_MISSILE_TO_SCAN);
             CobjAddCollisionBoxGobj(obj, 1, 0, 1, 0);
         }
         break;
     case MSG_DEACTIVATE:
-        if (type == 0x59) {
+        if (type == GOBJ_TYPE_VIRUS_CACHE) {
             InterfaceDeleteBomb();
-        } else if (type != 0x58 || (obj->flags0 & GOBJ_FLAG0_USED)) {
+        } else if (type != GOBJ_TYPE_C4_SPOT || (obj->flags0 & GOBJ_FLAG0_USED)) {
             CobjRemoveBulletCollisionBoxGobj(obj);
             CobjRemoveCollisionBoxGobj(obj);
         }
@@ -1787,9 +1793,9 @@ void INTERACTObjDispatch(SysMsg *msg) {
                 pos.vz = obj->anim->frame->matrix.t[2];
                 pos.vy = -pos.vy;
                 other = gObjPlayer->move->lowest;
-                SysPostMessage((pos.vy < other.vy + 0x69 && type != 0x6C) ? 0x24 : 0x14, 4, obj->id, gPlayerOffset,
-                               0, 0, 0, 0);
-            } else if (mLockedStringCallback != NULL && type == 0x58) {
+                SysPostMessage((pos.vy < other.vy + 0x69 && type != GOBJ_TYPE_MISSILE) ? 0x24 : 0x14, 4, obj->id,
+                               gPlayerOffset, 0, 0, 0, 0);
+            } else if (mLockedStringCallback != NULL && type == GOBJ_TYPE_C4_SPOT) {
                 str = mLockedStringCallback(obj->id, 0x58);
                 if (str != NULL) {
                     TextStatusMessage(str, 0);
@@ -1817,12 +1823,12 @@ void INTERACTObjDispatch(SysMsg *msg) {
             pos.vz = obj->anim->frame->matrix.t[2];
             pos.vy = -pos.vy;
             SysPlaySong(1, 0x14, 0, (s32)&pos);
-            if (type != 0x58) {
+            if (type != GOBJ_TYPE_C4_SPOT) {
                 if (obj->anim->flags2 & EGS_ANIM2_HAS_DETAIL) {
                     EGSAnimShowDetailDef(obj->anim);
                 }
                 EGSDisplayRemoveDamage(obj);
-                if (type == 0x59) {
+                if (type == GOBJ_TYPE_VIRUS_CACHE) {
                     UseBeaconUpdate(obj);
                 }
             } else {
@@ -1834,7 +1840,7 @@ void INTERACTObjDispatch(SysMsg *msg) {
         }
         break;
     case MSG_SAVE_STATE:
-        if (obj->move != NULL && (type == 0x64 || type == 0x6C)) {
+        if (obj->move != NULL && (type == GOBJ_TYPE_MISSILE_TO_SCAN || type == GOBJ_TYPE_MISSILE)) {
             other.vx = obj->anim->frame->matrix.t[0];
             other.vy = obj->anim->frame->matrix.t[1];
             other.vz = obj->anim->frame->matrix.t[2];
@@ -1849,13 +1855,13 @@ void INTERACTObjDispatch(SysMsg *msg) {
         flags = *(u16 *)msg->data[1];
         obj->flags0 = flags;
         if (obj->move != NULL) {
-            if (type == 0x64) {
+            if (type == GOBJ_TYPE_MISSILE_TO_SCAN) {
                 if (flags & 8) {
                     obj->move->pathPoint = PathGetNumPoints(obj) - 1;
                     obj->move->pathReverse = 0;
                     SysPostMessage(MSG_UPDATE, 4, obj->id, obj->id, 0, 0, 0, 0);
                 }
-            } else if (type == 0x6C) {
+            } else if (type == GOBJ_TYPE_MISSILE) {
                 if (flags & 8) {
                     SiloMissileStart(obj->id);
                 } else if (obj->typeData <= other.vy) { /* reads other before it is set */
@@ -1871,9 +1877,10 @@ void INTERACTObjDispatch(SysMsg *msg) {
             other.vy = *(s32 *)msg->data[0];
             EGSFrameSetPosition(obj->anim->frame, 0, &other);
         }
-        if (type != 0x58 && (obj->anim->flags2 & EGS_ANIM2_HAS_DETAIL)) {
+        if (type != GOBJ_TYPE_C4_SPOT && (obj->anim->flags2 & EGS_ANIM2_HAS_DETAIL)) {
             show = (*(u32 *)obj & 0x28) == 0x20;
-            if (type == 0x64 && show && obj->move != NULL && !PathObjectIsAtPoint(obj, PathGetNumPoints(obj) - 1)) {
+            if (type == GOBJ_TYPE_MISSILE_TO_SCAN && show && obj->move != NULL &&
+                !PathObjectIsAtPoint(obj, PathGetNumPoints(obj) - 1)) {
                 show = 0;
             }
             if (show) {
@@ -2003,11 +2010,12 @@ void SWITCHObjDispatch(SysMsg *msg) {
         }
         break;
     case MSG_DAMAGED:
-        if (type == 0x1C || type == 0x7A || type == 0x24 || type == 0x7B || type == 0x79 || type == 0x7C ||
-            type == 0x6A) {
+        if (type == GOBJ_TYPE_KEYPAD || type == GOBJ_TYPE_KEYPAD_DARK || type == GOBJ_TYPE_SWITCH_PROTECTED ||
+            type == GOBJ_TYPE_SWITCH_PROTECTED_DARK || type == GOBJ_TYPE_SWITCH_DARK ||
+            type == GOBJ_TYPE_POWER_SWITCH_DARK || type == GOBJ_TYPE_ACTIVATOR) {
             return;
         }
-        if (type == 0x3A) {
+        if (type == GOBJ_TYPE_LOCK) {
             if (msg->from != gPlayerOffset) {
                 return;
             }
@@ -2045,23 +2053,23 @@ void SWITCHObjDispatch(SysMsg *msg) {
             }
             sw->flags0 |= GOBJ_FLAG0_USED;
             switch (type) {
-            case 0x3A:
+            case GOBJ_TYPE_LOCK:
                 break;
-            case 0x6A:
+            case GOBJ_TYPE_ACTIVATOR:
                 if (msg->from == gPlayerOffset) {
                     sw->flags0 &= ~GOBJ_FLAG0_USED;
                     break;
                 }
-            case 0x1B:
-            case 0x1C:
-            case 0x1D:
-            case 0x24:
-            case 0x41:
-            case 0x79:
-            case 0x7A:
-            case 0x7B:
-            case 0x7C:
-                if (ObjectMatchToRefID(sw->id, 0x63)->id != sw->id) {
+            case GOBJ_TYPE_SWITCH:
+            case GOBJ_TYPE_KEYPAD:
+            case GOBJ_TYPE_POWER_SWITCH:
+            case GOBJ_TYPE_SWITCH_PROTECTED:
+            case GOBJ_TYPE_ELEVATOR_SWITCH:
+            case GOBJ_TYPE_SWITCH_DARK:
+            case GOBJ_TYPE_KEYPAD_DARK:
+            case GOBJ_TYPE_SWITCH_PROTECTED_DARK:
+            case GOBJ_TYPE_POWER_SWITCH_DARK:
+                if (ObjectMatchToRefID(sw->id, GOBJ_TYPE_KEYCARD)->id != sw->id) {
                     words = (u32 *)gWeaponsAvailable;
                     bit = 0x17;
                     misalign = (u32)words & 3;
@@ -2081,7 +2089,7 @@ void SWITCHObjDispatch(SysMsg *msg) {
                 pos.vy = -pos.vy;
                 SysPlaySong(0, 0x14, 0, (s32)&pos);
                 result = 1;
-                if (type != 0x1D && type != 0x6A) {
+                if (type != GOBJ_TYPE_POWER_SWITCH && type != GOBJ_TYPE_ACTIVATOR) {
                     result = 3;
                 }
                 if (mSwitchCallback != NULL) {
@@ -2131,7 +2139,7 @@ void SWITCHObjDispatch(SysMsg *msg) {
         }
         if (*(s32 *)msg->data[0] != 0) {
             sw->flags23 |= GOBJ_FLAG23_DISABLED;
-            if (type == 0x3A) {
+            if (type == GOBJ_TYPE_LOCK) {
                 ref = sw->id;
                 linked = 1;
                 while (linked) {

@@ -330,8 +330,9 @@ void ObjectSetLights(s32 state) {
     for (i = 0; i < gLevelGameObjCount; i++) {
         gobj = gameObjectsInfo[i].runtime;
         type = GOBJ_TYPE(i);
-        if (gobj != NULL && gobj->healthInfo->health > 0 && gobj->kind == GOBJ_KIND_LIGHT && type != 0x14 &&
-            type != 0x28 && type != 0x6D && type != 0x34) {
+        if (gobj != NULL && gobj->healthInfo->health > 0 && gobj->kind == GOBJ_KIND_LIGHT &&
+            type != GOBJ_TYPE_LIGHT_ANIMATED && type != GOBJ_TYPE_LIGHT_GINGER && type != GOBJ_TYPE_LAMP_FALLING &&
+            type != GOBJ_TYPE_LAMP) {
             ObjectSetLightState(gobj, state);
         }
     }
@@ -386,7 +387,8 @@ void ObjectSetLightState(Gobj *gobj, s32 on) {
         anim = ts->anim;
         if (EGSDisplayFindSectorWithLight(anim, ref) == 0) {
             type = GOBJ_TYPE(gobj->id);
-            if (type != 0x14 && type != 0x28 && type != 0x6D && type != 0x34) {
+            if (type != GOBJ_TYPE_LIGHT_ANIMATED && type != GOBJ_TYPE_LIGHT_GINGER && type != GOBJ_TYPE_LAMP_FALLING &&
+                type != GOBJ_TYPE_LAMP) {
                 EGSDisplaySectorLight(anim->master->model.addr, ref, on);
             } else {
                 EGSDisplayKillAnimatedLight(anim->master->model.addr, ref);
@@ -415,7 +417,8 @@ s32 ObjectSetSectorLighting(s32 sector) {
             if (gobj != NULL && gobj->kind == GOBJ_KIND_LIGHT && !(gobj->flags0 & GOBJ_FLAG0_ON)) {
                 type = GOBJ_TYPE(i);
                 ref = gameObjectsInfo[gobj->id].refId;
-                if (type != 0x14 && type != 0x28 && type != 0x6D && type != 0x34) {
+                if (type != GOBJ_TYPE_LIGHT_ANIMATED && type != GOBJ_TYPE_LIGHT_GINGER &&
+                    type != GOBJ_TYPE_LAMP_FALLING && type != GOBJ_TYPE_LAMP) {
                     EGSDisplaySectorLight(lightSector, ref, 0);
                 } else {
                     EGSDisplayKillAnimatedLight(lightSector, ref);
@@ -549,14 +552,14 @@ static inline void ObjectAmbientSndOff(s32 id, s32 path, GameObjectInfo *other) 
     }
 }
 
-/* Ambient sound objects come in pairs (0x68/0x69): the ones on the path switch on, the others off. */
+/* Ambient sound objects come in pairs (GOBJ_TYPE_AMBIENT_SND_ON/OFF): the ones on the path switch on, the others off. */
 void ObjectUpdateAmbientSndObjectSetting(s32 id, s32 type) {
     s32 i;
-    s32 other = 0x68;
+    s32 other = GOBJ_TYPE_AMBIENT_SND_ON;
     s32 path = gameObjectsInfo[id].pathStart;
 
-    if (type == 0x68) {
-        other = 0x69;
+    if (type == GOBJ_TYPE_AMBIENT_SND_ON) {
+        other = GOBJ_TYPE_AMBIENT_SND_OFF;
     }
     for (i = 0; i < gLevelGameObjCount; i++) {
         if (i != GOBJ_ID_666 ? type == gameObjectsModelInfo[gameObjectsInfo[i].modelIndex].type : type == GOBJ_ID_666) {
@@ -583,7 +586,7 @@ void iObjectBlowUp(Gobj *gobj, s16 type, s32 from, u8 *intact) {
     pos.vz = gobj->anim->frame->matrix.t[2];
     pos.vy = -pos.vy;
     DamageExplosion(from, &pos, 0);
-    if (type == 0x3D || type == 0x66) {
+    if (type == GOBJ_TYPE_FLYING_BARREL || type == GOBJ_TYPE_FLYING_BARREL_66) {
         gobj->flags0 |= GOBJ_FLAG0_MOVING;
         MovementAddGobj(gobj);
         vel.vz = 0;
@@ -721,9 +724,9 @@ void iObjectUpdateTwoPartDamage(Gobj *gobj, s16 type) {
     } else {
         state = 0;
     }
-    if (type == 0x2C) {
+    if (type == GOBJ_TYPE_CAR) {
         main = gobj;
-        part = ObjectMatchToRefID(main->id, 0x38);
+        part = ObjectMatchToRefID(main->id, GOBJ_TYPE_CAR_TOP);
         part->healthInfo->health = main->healthInfo->health;
     } else {
         main = gameObjectsInfo[gameObjectsInfo[gobj->id].refId].runtime;
@@ -757,7 +760,7 @@ typedef struct ObjectKick {
     s32 spin; /* rotation impulse around z */
 } ObjectKick;
 
-/* Destroy a two-part object (type 0x2C with its 0x38 part): explosions at both ends,
+/* Destroy a two-part object (GOBJ_TYPE_CAR with its GOBJ_TYPE_CAR_TOP): explosions at both ends,
  * then throw the main part into the air with a random spin. */
 void iObjectDestroyTwoPart(Gobj *gobj, s16 type, s32 from) {
     VECTOR v;
@@ -774,9 +777,9 @@ void iObjectDestroyTwoPart(Gobj *gobj, s16 type, s32 from) {
     pos.vy = gobj->anim->frame->matrix.t[1];
     pos.vz = gobj->anim->frame->matrix.t[2];
     pos.vy = -pos.vy;
-    if (type == 0x2C) {
+    if (type == GOBJ_TYPE_CAR) {
         main = gobj;
-        part = ObjectMatchToRefID(main->id, 0x38);
+        part = ObjectMatchToRefID(main->id, GOBJ_TYPE_CAR_TOP);
         part->healthInfo->health = main->healthInfo->health;
         part->flags0 |= GOBJ_FLAG0_DEAD;
     } else {
@@ -860,14 +863,14 @@ void EFFECTSObjDispatch(SysMsg *msg) {
     switch (msg->id) {
     case MSG_ACTIVATE:
         gobj->flags0 |= GOBJ_FLAG0_ACTIVE;
-        if (type != 0x75) {
+        if (type != GOBJ_TYPE_SCRIM_SCROLL) {
             pos.vx = gobj->anim->frame->matrix.t[0];
             pos.vy = gobj->anim->frame->matrix.t[1];
             pos.vz = gobj->anim->frame->matrix.t[2];
             pos.vy = -pos.vy;
-            if (type == 0x36) {
+            if (type == GOBJ_TYPE_SMOKE) {
                 ParticleFireShow(gobj->id, &pos, 0xC00, 1);
-            } else if (type == 0x53) {
+            } else if (type == GOBJ_TYPE_VAPOR) {
                 ParticleFireShow(gobj->id, &pos, 0x1000, 2);
             }
         } else {
@@ -879,7 +882,7 @@ void EFFECTSObjDispatch(SysMsg *msg) {
         break;
     case MSG_DEACTIVATE:
         gobj->flags0 &= ~GOBJ_FLAG0_ACTIVE;
-        if (type != 0x75) {
+        if (type != GOBJ_TYPE_SCRIM_SCROLL) {
             ParticleFireHide(gobj->id, type, gobj);
         } else if (--mScrimEffectCount <= 0) {
             GameCameraSetScrimScrollRate(0);
@@ -976,16 +979,16 @@ void FIREObjDispatch(SysMsg *msg) {
         gobj->flags0 = (gobj->flags0 & 0x7F) | 0x40;
         kind = 0;
         switch (type) {
-        case 0x30:
+        case GOBJ_TYPE_FIRE_LARGE:
             size = 0x999;
             break;
-        case 0x25:
+        case GOBJ_TYPE_FIRE_MEDIUM:
             size = 0x800;
             break;
-        case 0x27:
+        case GOBJ_TYPE_FIRE_SMALL:
             size = 0x4CC;
             break;
-        case 0x5A:
+        case GOBJ_TYPE_FIRE_TINY:
             size = 0xC8;
             kind = 3;
             break;
@@ -1002,7 +1005,8 @@ void FIREObjDispatch(SysMsg *msg) {
         CobjRemoveCollisionBoxGobj(gobj);
         gobj->typeData = 0;
         gobj->flags0 &= ~GOBJ_FLAG0_ACTIVE;
-        if (type == 0x30 || type == 0x25 || type == 0x27 || type == 0x5A) {
+        if (type == GOBJ_TYPE_FIRE_LARGE || type == GOBJ_TYPE_FIRE_MEDIUM || type == GOBJ_TYPE_FIRE_SMALL ||
+            type == GOBJ_TYPE_FIRE_TINY) {
             ParticleFireHide(gobj->id);
             iObjectFireSoundStop(gobj, &mFireSoundCount, mFireSoundHandle);
         }
@@ -1074,9 +1078,9 @@ void GLASSObjDispatch(SysMsg *msg) {
         break;
     case MSG_TOUCH:
         if (gobj->healthInfo->health > 0) {
-            if (type == 0x20) {
+            if (type == GOBJ_TYPE_GLASS) {
                 SysPostMessage(MSG_TOUCH, 4, gobj->id, gPlayerOffset, 0, 0, 0, 0);
-            } else if (type != 0x55) {
+            } else if (type != GOBJ_TYPE_GLASS_FALLING) {
                 pos.vx = gobj->anim->frame->matrix.t[0];
                 pos.vy = gobj->anim->frame->matrix.t[1];
                 pos.vz = gobj->anim->frame->matrix.t[2];
@@ -1085,8 +1089,8 @@ void GLASSObjDispatch(SysMsg *msg) {
                 player.vy = gObjPlayer->anim->frame->matrix.t[1];
                 player.vz = gObjPlayer->anim->frame->matrix.t[2];
                 player.vy = -player.vy;
-                if (type == 0x2D ||
-                    ((type == 0x37 || pos.vy < player.vy + 0x69) &&
+                if (type == GOBJ_TYPE_GLASS_SKYLIGHT ||
+                    ((type == GOBJ_TYPE_GLASS_PANE || pos.vy < player.vy + 0x69) &&
                      ((gObjPlayer->cas->flags & 8) || gObjPlayer->cas->active == 8 || (gObjPlayer->cas->flags & 0x400)))) {
                     DamageGOBJ(-1, msg->from, gobj->id, gobj->healthInfo->health, 0xF);
                 }
@@ -1106,7 +1110,7 @@ void GLASSObjDispatch(SysMsg *msg) {
             } else {
                 EGSAnimShowDetailDef(gobj->anim);
             }
-            if (type == 0x70) {
+            if (type == GOBJ_TYPE_GLASS_GAS) {
                 pos.vx = gobj->anim->frame->matrix.t[0];
                 pos.vy = gobj->anim->frame->matrix.t[1];
                 pos.vz = gobj->anim->frame->matrix.t[2];
@@ -1215,7 +1219,7 @@ void LIGHTObjDispatch(SysMsg *msg) {
 
     switch (msg->id) {
     case MSG_UPDATE:
-        if (type == 0x6B || type == 0x6F) {
+        if (type == GOBJ_TYPE_LIGHT_BLINKING || type == GOBJ_TYPE_BEACON) {
             if ((*(u32 *)gobj & 0xC8) == 0x48 && gobj->healthInfo->health > 0) {
                 if (--gobj->flags1 == 0) {
                     gobj->flags1 = gobj->typeData;
@@ -1230,7 +1234,7 @@ void LIGHTObjDispatch(SysMsg *msg) {
                 }
                 SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
             }
-        } else if (type == 0x6D) {
+        } else if (type == GOBJ_TYPE_LAMP_FALLING) {
             done = 0;
             pos = gobj->move->translation.cur.pos;
             list = &objActivationList[gobj->typeData];
@@ -1284,29 +1288,30 @@ void LIGHTObjDispatch(SysMsg *msg) {
         break;
     case MSG_ACTIVATE:
         gobj->flags0 |= GOBJ_FLAG0_ACTIVE;
-        if (type != 0x6F) {
-            if (type != 0x34) {
+        if (type != GOBJ_TYPE_BEACON) {
+            if (type != GOBJ_TYPE_LAMP) {
                 CobjAddWindowGobj(gobj, 1, 0, 0);
             } else {
                 CobjAddBulletCollisionBoxGobj(gobj, 1, 0, 0);
             }
-            if (type == 0x5E) {
+            if (type == GOBJ_TYPE_LIGHT_FRAGILE) {
                 CobjAddCollisionBoxGobj(gobj, 1, 0, 1, 1);
             }
         }
-        if ((type == 0x6B || type == 0x6F) && (*(u32 *)gobj & 0xC8) == 0x48 && gobj->healthInfo->health > 0) {
+        if ((type == GOBJ_TYPE_LIGHT_BLINKING || type == GOBJ_TYPE_BEACON) && (*(u32 *)gobj & 0xC8) == 0x48 &&
+            gobj->healthInfo->health > 0) {
             SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
         }
         break;
     case MSG_DEACTIVATE:
         gobj->flags0 &= ~GOBJ_FLAG0_ACTIVE;
-        if (type != 0x6F) {
-            if (type != 0x34) {
+        if (type != GOBJ_TYPE_BEACON) {
+            if (type != GOBJ_TYPE_LAMP) {
                 CobjRemoveWindowGobj(gobj);
             } else {
                 CobjRemoveBulletCollisionBoxGobj(gobj);
             }
-            if (type == 0x5E) {
+            if (type == GOBJ_TYPE_LIGHT_FRAGILE) {
                 CobjRemoveCollisionBoxGobj(gobj);
             }
         }
@@ -1317,7 +1322,7 @@ void LIGHTObjDispatch(SysMsg *msg) {
             if (gobj->flags0 & GOBJ_FLAG0_ON) {
                 ObjectSetLightState(gobj, 0);
             }
-            if (type != 0x6F) {
+            if (type != GOBJ_TYPE_BEACON) {
                 if (!(gobj->flags0 & GOBJ_FLAG0_ON)) {
                     DamageGOBJ(-1, msg->from, gobj->id, gobj->healthInfo->health, 0xF);
                 }
@@ -1330,18 +1335,18 @@ void LIGHTObjDispatch(SysMsg *msg) {
         }
         break;
     case MSG_TOUCH:
-        if (gobj->healthInfo->health > 0 && type == 0x5E) {
+        if (gobj->healthInfo->health > 0 && type == GOBJ_TYPE_LIGHT_FRAGILE) {
             DamageGOBJ(-1, msg->from, gobj->id, gobj->healthInfo->health, 0xF);
         }
         break;
     case MSG_SAVE_STATE:
-        if (gobj->healthInfo->health > 0 && type == 0x6B) {
+        if (gobj->healthInfo->health > 0 && type == GOBJ_TYPE_LIGHT_BLINKING) {
             *(s32 *)msg->data[0] = gobj->flags0 & GOBJ_FLAG0_MOVING;
         }
         break;
     case MSG_RESTORE_STATE:
         if (gobj->healthInfo->health > 0) {
-            if (type == 0x6B) {
+            if (type == GOBJ_TYPE_LIGHT_BLINKING) {
                 if (*(s32 *)msg->data[0] != 0) {
                     gobj->flags0 |= GOBJ_FLAG0_MOVING;
                 } else if (gobj->anim->flags2 & EGS_ANIM2_HAS_DETAIL) {
@@ -1354,17 +1359,17 @@ void LIGHTObjDispatch(SysMsg *msg) {
         gobj->flags1 |= 0x80;
     case MSG_DAMAGED:
         if (gobj->healthInfo->health <= 0 && !(gobj->flags0 & GOBJ_FLAG0_DEAD)) {
-            if (type != 0x34) {
+            if (type != GOBJ_TYPE_LAMP) {
                 gobj->flags0 |= GOBJ_FLAG0_DEAD;
-                if (type != 0x6D || msg->id != MSG_DAMAGED) {
+                if (type != GOBJ_TYPE_LAMP_FALLING || msg->id != MSG_DAMAGED) {
                     if (gobj->flags0 & GOBJ_FLAG0_ON) {
                         ObjectSetLightState(gobj, 0);
                     }
                 }
-                if (type == 0x6B) {
+                if (type == GOBJ_TYPE_LIGHT_BLINKING) {
                     gobj->flags0 &= ~GOBJ_FLAG0_MOVING;
                 }
-                if (type == 0x6D && msg->id != MSG_RESTORE_STATE) {
+                if (type == GOBJ_TYPE_LAMP_FALLING && msg->id != MSG_RESTORE_STATE) {
                     if (!(gobj->flags0 & GOBJ_FLAG0_MOVING)) {
                         VECTOR at;
 
@@ -1451,15 +1456,15 @@ void SPECIALObjDispatch(SysMsg *msg) {
     case MSG_TRIGGER:
         type = GOBJ_TYPE(id);
         switch (type) {
-        case 0x5D:
+        case GOBJ_TYPE_SCRIPT_XA:
             if (!(info->flags24 & GOBJ_INFO_USED) && (mQuipObjectCallback == NULL || ((u8(*)())mQuipObjectCallback)((s16)id, msg))) {
                 gAddingObjectiveViaQuip = 0;
                 info->flags24 |= GOBJ_INFO_USED;
                 ObjectDoQuip(id);
             }
             break;
-        case 0x5F:
-        case 0x22:
+        case GOBJ_TYPE_TRIGGER:
+        case GOBJ_TYPE_MARKER:
             if (!(info->flags24 & GOBJ_INFO_USED)) {
                 info->flags24 |= GOBJ_INFO_USED;
                 if (mSpecialObjectCallback != NULL) {
@@ -1467,7 +1472,7 @@ void SPECIALObjDispatch(SysMsg *msg) {
                 }
             }
             break;
-        case 0x69:
+        case GOBJ_TYPE_AMBIENT_SND_OFF:
             song = gameObjectsInfo[id].pathStart - 1;
             if (song < 0 && mAmbientSndIdxCallback != NULL) {
                 song = ((s32(*)())mAmbientSndIdxCallback)((s16)id, msg);
@@ -1477,7 +1482,7 @@ void SPECIALObjDispatch(SysMsg *msg) {
                 SysStopSong(0, song);
             }
             break;
-        case 0x68:
+        case GOBJ_TYPE_AMBIENT_SND_ON:
             song = gameObjectsInfo[id].pathStart - 1;
             if (song < 0 && mAmbientSndIdxCallback != NULL) {
                 song = ((s32(*)())mAmbientSndIdxCallback)((s16)id, msg);
@@ -1490,25 +1495,25 @@ void SPECIALObjDispatch(SysMsg *msg) {
                 SysPlaySong(0, song, NULL, (s32)&pos);
             }
             break;
-        case 0xE:
+        case GOBJ_TYPE_LEVEL_EXIT:
             if (!(info->flags24 & GOBJ_INFO_USED) && (u8)LevelDoEOL(0)) {
                 info->flags24 |= GOBJ_INFO_USED;
             }
             break;
-        case 0x73:
-            ObjectUpdateAmbientObjectSetting(id, 0x73);
+        case GOBJ_TYPE_AMBIENT:
+            ObjectUpdateAmbientObjectSetting(id, GOBJ_TYPE_AMBIENT);
             if (mSpecialAmbientCallback != NULL) {
-                mSpecialAmbientCallback((s16)id, 0x73);
+                mSpecialAmbientCallback((s16)id, GOBJ_TYPE_AMBIENT);
             }
             break;
-        case 0x18:
+        case GOBJ_TYPE_POINTER:
             if (LevelGetDirectionPointerFlag()) {
                 LevelSetPointer(id);
             }
             break;
-        case 0x74:
+        case GOBJ_TYPE_SCRIM:
             path = gameObjectsInfo[id].pathStart;
-            ObjectUpdateAmbientObjectSetting(id, 0x74);
+            ObjectUpdateAmbientObjectSetting(id, GOBJ_TYPE_SCRIM);
             if (path != 1) {
                 GameCameraSetScrimOnFlag(1);
             } else {
@@ -1519,7 +1524,8 @@ void SPECIALObjDispatch(SysMsg *msg) {
         break;
     case MSG_MOVIE_DONE:
         kind = GOBJ_TYPE(id);
-        if ((kind == 0x5F || kind == 0x22) && gObjectMovieDoneCallback != NULL && (info->flags24 & GOBJ_INFO_USED)) {
+        if ((kind == GOBJ_TYPE_TRIGGER || kind == GOBJ_TYPE_MARKER) && gObjectMovieDoneCallback != NULL &&
+            (info->flags24 & GOBJ_INFO_USED)) {
             gObjectMovieDoneCallback((s16)id, msg);
         }
         break;
@@ -1529,7 +1535,8 @@ void SPECIALObjDispatch(SysMsg *msg) {
     case MSG_RESTORE_STATE:
         kind = GOBJ_TYPE(id);
         info->flags24 = *(u8 *)msg->data[0];
-        if ((info->flags24 & GOBJ_INFO_USED) && ((u32)(kind - 0x68) < 2 || kind == 0x74)) {
+        if ((info->flags24 & GOBJ_INFO_USED) &&
+            ((u32)(kind - GOBJ_TYPE_AMBIENT_SND_ON) < 2 || kind == GOBJ_TYPE_SCRIM)) {
             SysPostMessage(MSG_TRIGGER, 3, id, id, 0, 0, 0, 0);
         }
         break;
@@ -1581,7 +1588,7 @@ void TGTObjDispatch(SysMsg *msg) {
 
     switch (msg->id) {
     case MSG_UPDATE:
-        if (!gUsingSndBigFire && (*(u32 *)gobj & 0x48) == 0x40 && type == 0x2C) {
+        if (!gUsingSndBigFire && (*(u32 *)gobj & 0x48) == 0x40 && type == GOBJ_TYPE_CAR) {
             pos.vx = gobj->anim->frame->matrix.t[0];
             pos.vy = gobj->anim->frame->matrix.t[1];
             pos.vz = gobj->anim->frame->matrix.t[2];
@@ -1589,7 +1596,7 @@ void TGTObjDispatch(SysMsg *msg) {
             SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
         } else if (gobj->move != NULL && (gobj->flags0 & GOBJ_FLAG0_MOVING)) {
             done = 0;
-            if (type == 0x3D || type == 0x66) {
+            if (type == GOBJ_TYPE_FLYING_BARREL || type == GOBJ_TYPE_FLYING_BARREL_66) {
                 if ((gExeTick & 3) == (gobj->id & 3)) {
                     at.vx = gobj->anim->frame->matrix.t[0];
                     at.vy = gobj->anim->frame->matrix.t[1];
@@ -1609,7 +1616,7 @@ void TGTObjDispatch(SysMsg *msg) {
                     gobj->flags23 |= GOBJ_FLAG23_DISABLED;
                     gobj->flags0 &= ~GOBJ_FLAG0_MOVING;
                 }
-            } else if (type == 0x2C) {
+            } else if (type == GOBJ_TYPE_CAR) {
                 pos.vx = gobj->anim->frame->matrix.t[0];
                 pos.vy = gobj->anim->frame->matrix.t[1];
                 pos.vz = gobj->anim->frame->matrix.t[2];
@@ -1623,7 +1630,7 @@ void TGTObjDispatch(SysMsg *msg) {
                     SysPostMessage(MSG_DAMAGED, 4, GOBJ_ID_666, gPlayerOffset, 0, 0, 0, 0);
                 }
                 if (TGTHasSettled(gobj->move)) {
-                    ref = ObjectMatchToRefID(gobj->id, 0x38);
+                    ref = ObjectMatchToRefID(gobj->id, GOBJ_TYPE_CAR_TOP);
                     gobj->flags0 &= ~GOBJ_FLAG0_MOVING;
                     gobj->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
                     ref->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
@@ -1654,23 +1661,23 @@ void TGTObjDispatch(SysMsg *msg) {
         break;
     case MSG_ACTIVATE:
         gobj->flags0 |= GOBJ_FLAG0_ACTIVE;
-        if ((*(u32 *)gobj & 0x88) == 0x80 && type == 0x2C) {
+        if ((*(u32 *)gobj & 0x88) == 0x80 && type == GOBJ_TYPE_CAR) {
             iObjectUpdateBurning(gobj);
             SysPostMessage(MSG_UPDATE, 4, gobj->id, gobj->id, 0, 0, 0, 0);
         }
         CobjAddBulletCollisionBoxGobj(gobj, 1, 0, 0);
-        CobjAddCollisionBoxGobj(gobj, 1, 0, 1, type == 0x2C);
+        CobjAddCollisionBoxGobj(gobj, 1, 0, 1, type == GOBJ_TYPE_CAR);
         break;
     case MSG_DEACTIVATE:
         gobj->flags0 &= ~GOBJ_FLAG0_ACTIVE;
-        if ((*(u32 *)gobj & 0x88) == 0x80 && type == 0x2C) {
+        if ((*(u32 *)gobj & 0x88) == 0x80 && type == GOBJ_TYPE_CAR) {
             iObjectStopBurning(gobj);
         }
         CobjRemoveBulletCollisionBoxGobj(gobj);
         CobjRemoveCollisionBoxGobj(gobj);
         break;
     case MSG_TOUCH:
-        if ((gobj->flags0 & GOBJ_FLAG0_MOVING) && type == 0x2C && gNotKilledByFallingObject) {
+        if ((gobj->flags0 & GOBJ_FLAG0_MOVING) && type == GOBJ_TYPE_CAR && gNotKilledByFallingObject) {
             DamageGOBJ(-1, gobj->id, gPlayerOffset, gObjPlayer->healthInfo->armor + gObjPlayer->healthInfo->health,
                        0x11);
             gNotKilledByFallingObject = 0;
@@ -1681,15 +1688,16 @@ void TGTObjDispatch(SysMsg *msg) {
             if (!(gobj->flags0 & GOBJ_FLAG0_DEAD)) {
                 intact = 1;
                 gobj->flags0 |= GOBJ_FLAG0_DEAD;
-                if (type == 0x45) {
+                if (type == GOBJ_TYPE_ELECTRONIC) {
                     intact = 0;
                     ObjectElectronicDestruction(gobj, msg->from);
-                } else if (type == 0x21 || type == 0x66 || type == 0x67 || type == 0x3D) {
+                } else if (type == GOBJ_TYPE_EXPLODING_BARREL || type == GOBJ_TYPE_FLYING_BARREL_66 ||
+                           type == GOBJ_TYPE_EXPLOSIVE_TANK || type == GOBJ_TYPE_FLYING_BARREL) {
                     iObjectBlowUp(gobj, type, msg->from, &intact);
-                } else if (type == 0x2C || type == 0x38) {
+                } else if (type == GOBJ_TYPE_CAR || type == GOBJ_TYPE_CAR_TOP) {
                     intact = 0;
                     iObjectDestroyTwoPart(gobj, type, msg->from);
-                } else if (type == 0x44) {
+                } else if (type == GOBJ_TYPE_CABLE) {
                     rid = gameObjectsInfo[gobj->id].refId;
                     if (rid != -1) {
                         gameObjectsInfo[rid].runtime->flags1 &= ~7;
@@ -1698,7 +1706,7 @@ void TGTObjDispatch(SysMsg *msg) {
                     }
                     intact = 0;
                 } else {
-                    if (type == 0x42) {
+                    if (type == GOBJ_TYPE_BOSS_PACK) {
                         gameObjectsInfo[(s16)gameObjectsInfo[gobj->id].refId].runtime->healthInfo->health = 1;
                     }
                     DamageGOBJHierarchy(gobj->id, msg->from);
@@ -1712,9 +1720,10 @@ void TGTObjDispatch(SysMsg *msg) {
                     }
                 }
             }
-        } else if (type == 0x2C || type == 0x38) {
+        } else if (type == GOBJ_TYPE_CAR || type == GOBJ_TYPE_CAR_TOP) {
             iObjectUpdateTwoPartDamage(gobj, type);
-        } else if (type != 0x21 && !(type == 0x66 || type == 0x67)) {
+        } else if (type != GOBJ_TYPE_EXPLODING_BARREL &&
+                   !(type == GOBJ_TYPE_FLYING_BARREL_66 || type == GOBJ_TYPE_EXPLOSIVE_TANK)) {
             DamageGOBJHierarchy(gobj->id, msg->from);
         }
         break;

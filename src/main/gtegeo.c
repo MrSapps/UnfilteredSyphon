@@ -678,7 +678,7 @@ void GobjCollideLoop(GameObjectRuntime *gobj) {
                 if (flags & EGS_ANIM3_BULLETS) {
                     LOSSetupGTEBoth(&anim->frame->matrix, &losRevMatrix);
                     hitp->owner = anim;
-                    if (GOBJ_TYPE(anim->owner & EGS_ANIM_OWNER_INDEX) == 0x20) {
+                    if (GOBJ_TYPE(anim->owner & EGS_ANIM_OWNER_INDEX) == GOBJ_TYPE_GLASS) {
                         InitBxv2(&box, &model->box, -0x29A);
                     } else {
                         InitBxv2(&box, &model->box, -0x32);

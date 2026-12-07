@@ -36,14 +36,14 @@ static const char mEmptyString[] = "";
  */
 
 /* Object types (gameObjectsModelInfo[].type) of these levels */
-#define MUSEUM_TYPE_KEYPAD 0x1C
-#define MUSEUM_TYPE_PATH_SWITCH 0x22      /* MUSEUM: meeting trigger; MUSEUM2: Aramov movie trigger */
-#define MUSEUM_TYPE_ELEVATOR_SWITCH 0x41
-#define MUSEUM_TYPE_PLANE_ANCHOR 0x44     /* the two cables the plane hangs from */
-#define MUSEUM_TYPE_PHAGAN 0x4C
-#define MUSEUM_TYPE_BIG_EXHIBIT 0x56      /* drawn from far away */
-#define MUSEUM_TYPE_KEYCARD 0x63
-#define MUSEUM_TYPE_CAMERA 0x77
+#define MUSEUM_TYPE_KEYPAD GOBJ_TYPE_KEYPAD
+#define MUSEUM_TYPE_PATH_SWITCH GOBJ_TYPE_MARKER      /* MUSEUM: meeting trigger; MUSEUM2: Aramov movie trigger */
+#define MUSEUM_TYPE_ELEVATOR_SWITCH GOBJ_TYPE_ELEVATOR_SWITCH
+#define MUSEUM_TYPE_PLANE_ANCHOR GOBJ_TYPE_CABLE     /* the two cables the plane hangs from */
+#define MUSEUM_TYPE_PHAGAN GOBJ_TYPE_PHAGAN
+#define MUSEUM_TYPE_BIG_EXHIBIT GOBJ_TYPE_GLASS_CEILING      /* drawn from far away */
+#define MUSEUM_TYPE_KEYCARD GOBJ_TYPE_KEYCARD
+#define MUSEUM_TYPE_CAMERA GOBJ_TYPE_USE_CAMERA
 
 /* Objectives (museumObjectiveTexts) and parameters */
 #define OBJ_SHADOW_PHAGAN 0
@@ -656,7 +656,7 @@ void iMuseum2Init(void) {
         gLevelSpecificNpcName = gPhaganMsg;
         phagan = gameObjectsInfo[gLevelSpecificNpcID].runtime;
         phagan->flags23 |= GOBJ_FLAG23_ALWAYS_ACTIVE;
-        aramov = ObjectMatchToRefID(phagan->id, 1);
+        aramov = ObjectMatchToRefID(phagan->id, GOBJ_TYPE_NPC);
         id = aramov->id;
         if (id != phagan->id) {
             gLevelSpecificNpcID2 = id;

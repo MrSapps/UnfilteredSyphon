@@ -35,7 +35,8 @@ s16 losEndPointZ; /* common */
 static inline s32 LOSIsCameraBlocker(s32 type, s32 kind) {
     s32 ret = 0;
 
-    if (type == 0x2C || type == 0x62 || type == 0x38 || type == 0x1E || kind == 9) {
+    if (type == GOBJ_TYPE_CAR || type == GOBJ_TYPE_TARGET_62 || type == GOBJ_TYPE_CAR_TOP || type == GOBJ_TYPE_TRAIN ||
+        kind == GOBJ_KIND_DOOR) {
         ret = 1;
     }
     return ret;

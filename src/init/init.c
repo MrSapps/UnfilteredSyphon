@@ -60,11 +60,6 @@ static const char mEmptyString[] = "";
  * the per-type object init functions (objinit.c is #included into this file).
  */
 
-/* gameObjectsModelInfo[].type values used here by name */
-#define OBJ_TYPE_CAMERA_VIEW 0x22 /* view the camera cuts to when a use object/door is used */
-#define OBJ_TYPE_CAR 0x2C
-#define OBJ_TYPE_CAMERA 0x77      /* CAMERAObjDispatch */
-
 #define HEALTH_INVULNERABLE 0x7FFF
 
 /* level ids (gSysInfo.level) used here */
@@ -857,16 +852,16 @@ void ObjectRaiseTopOfBoxIfTooShort(Gobj *rt, s32 h) {
     }
 }
 
-/* Remembers the view the camera cuts to when a use object is used: the OBJ_TYPE_CAMERA_VIEW
+/* Remembers the view the camera cuts to when a use object is used: the GOBJ_TYPE_MARKER
  * linked to the camera object the use object is linked to (typeData, -1 if none). */
 void UseObjectTeleportCameraSetup(Gobj *rt) {
     s16 camera;
     s16 view;
 
     rt->typeData = -1;
-    camera = ObjectInvisibleMatchToRefID(rt->id, OBJ_TYPE_CAMERA);
+    camera = ObjectInvisibleMatchToRefID(rt->id, GOBJ_TYPE_USE_CAMERA);
     if (rt->id != camera && rt->kind != GOBJ_KIND_NPC) {
-        view = ObjectInvisibleMatchToRefID(camera, OBJ_TYPE_CAMERA_VIEW);
+        view = ObjectInvisibleMatchToRefID(camera, GOBJ_TYPE_MARKER);
         if (view != camera) {
             rt->typeData = view;
         }
@@ -951,7 +946,7 @@ void COMPUTERObjInit(Gobj *rt, s32 type) {
     LevelCreateGOBJ(rt->id, 0);
     rt->anim->lightAttr = EGS_ANIM_LIGHT_TERRAIN;
     rt->flags0 &= 0x16;
-    if (type != 5) {
+    if (type != GOBJ_TYPE_COMPUTER_LOCKED) {
         rt->flags0 &= ~GOBJ_FLAG0_LOCKED;
     } else {
         rt->flags0 |= GOBJ_FLAG0_LOCKED;
@@ -976,12 +971,14 @@ static void DoorFindCameraView(Gobj *rt) {
     while (id != -1) {
         runtime = info[id].runtime;
         type = id != GOBJ_ID_666 ? gameObjectsModelInfo[info[id].modelIndex].type : GOBJ_ID_666;
-        if (type == OBJ_TYPE_CAMERA_VIEW) {
+        if (type == GOBJ_TYPE_MARKER) {
             rt->typeData = id;
             return;
         }
-        if (runtime != NULL && type != 6 && type != 0x49 && type != 0x71 && type != 0x76 && type != 0x3E &&
-            type != 0xA && type != 0x60 && type != 0x61 && type != 0x54 && type != 7 && type != 0x3B) {
+        if (runtime != NULL && type != GOBJ_TYPE_DOOR && type != GOBJ_TYPE_BARRIER &&
+            type != GOBJ_TYPE_DOOR_BREAKABLE && type != GOBJ_TYPE_RUBBLE && type != GOBJ_TYPE_GRATE &&
+            type != GOBJ_TYPE_DOOR_LOCKED && type != GOBJ_TYPE_FENCE && type != GOBJ_TYPE_DOOR_SWITCHED &&
+            type != GOBJ_TYPE_GATE_SWITCHED && type != GOBJ_TYPE_GATE_07 && type != GOBJ_TYPE_GATE) {
             return;
         }
         if (++depth >= 3) {
@@ -1010,17 +1007,19 @@ void DOORObjInit(Gobj *rt, s32 type) {
         rt->flags0 &= 0xD0;
         rt->flags1 = a;
     }
-    if (type != 0xA && type != 0x60 && type != 0x61 && type != 0x54) {
+    if (type != GOBJ_TYPE_DOOR_LOCKED && type != GOBJ_TYPE_FENCE && type != GOBJ_TYPE_DOOR_SWITCHED &&
+        type != GOBJ_TYPE_GATE_SWITCHED) {
         rt->flags0 &= ~GOBJ_FLAG0_LOCKED;
     } else {
         rt->flags0 |= GOBJ_FLAG0_LOCKED;
     }
-    if (type != 0x49 && type != 0x60 && type != 0x3B && type != 0x76 && type != 0x54 && type != 0x3E) {
+    if (type != GOBJ_TYPE_BARRIER && type != GOBJ_TYPE_FENCE && type != GOBJ_TYPE_GATE && type != GOBJ_TYPE_RUBBLE &&
+        type != GOBJ_TYPE_GATE_SWITCHED && type != GOBJ_TYPE_GRATE) {
         rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         rt->flags1 &= 0x7F;
     } else {
         rt->flags1 |= 0x80;
-        if (type == 0x3E) {
+        if (type == GOBJ_TYPE_GRATE) {
             u8 f = rt->flags1;
             f &= 0xF8;
             rt->flags1 = f;
@@ -1029,7 +1028,7 @@ void DOORObjInit(Gobj *rt, s32 type) {
             CollisionGobjBasicInit(rt, rt->move->translation.cur.pos.vy, 0x666, 0x800, 1, 0xC00);
         }
     }
-    if (type == 0x71 || type == 0x76) {
+    if (type == GOBJ_TYPE_DOOR_BREAKABLE || type == GOBJ_TYPE_RUBBLE) {
         TargetInitGobj(rt, target, 0, 0);
         rt->flags20 |= GOBJ_FLAG20_IGNORE_OBJECT_DAMAGE;
     }
@@ -1038,13 +1037,13 @@ void DOORObjInit(Gobj *rt, s32 type) {
     rt->anim->master->flags |= EGS_MASTER_BXV_WIDE;
     rt->flags1 &= 0x80;
     hi = rt->flags1;
-    if (type != 0x3B && type != 7) {
+    if (type != GOBJ_TYPE_GATE && type != GOBJ_TYPE_GATE_07) {
         rt->flags1 = IsWideDoor(rt) ? hi | 0xF : hi | 6;
     } else {
         rt->flags1 = hi;
     }
     rt->typeData = -1;
-    if (type != 0x3E) {
+    if (type != GOBJ_TYPE_GRATE) {
         DoorFindCameraView(rt);
     }
 }
@@ -1055,7 +1054,7 @@ void EFFECTSObjInit(Gobj *rt, s32 type) {
     rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
     rt->anim->flags |= EGS_ANIM_HIDDEN;
-    if (type == 0x75) {
+    if (type == GOBJ_TYPE_SCRIM_SCROLL) {
         if (gameObjectsInfo[rt->id].pathStart != 0) {
             n = gameObjectsInfo[rt->id].pathStart;
         } else {
@@ -1084,7 +1083,7 @@ void ELEVATORObjInit(Gobj *rt, s32 type) {
     PathSetupEX(rt, 1);
     if (rt->move != NULL) {
         rt->flags1 |= 0x80;
-        if (type != 0x40) {
+        if (type != GOBJ_TYPE_ELEVATOR_CALLED) {
             PathSetPositionToPoint(rt, 0);
         } else {
             PathSetPositionToPoint(rt, PathGetNumPoints(rt) - 1);
@@ -1105,9 +1104,9 @@ void ELEVATORObjInit(Gobj *rt, s32 type) {
     rt->flags0 &= ~0x0A;
     rt->flags0 |= 1;
     rt->flags0 &= ~GOBJ_FLAG0_DEAD;
-    if (type != 0xC) {
+    if (type != GOBJ_TYPE_ELEVATOR_LOCKED) {
         rt->flags0 &= ~GOBJ_FLAG0_LOCKED;
-        if (type == 0xD) {
+        if (type == GOBJ_TYPE_ELEVATOR_EXIT) {
             rt->flags0 &= ~4;
         }
     } else {
@@ -1122,10 +1121,10 @@ void FIREObjInit(Gobj *rt, s32 type) {
     LevelCreateGOBJ(rt->id, 0);
     rt->flags0 &= ~GOBJ_FLAG0_DEAD;
     switch (type) {
-    case 0x25:
-    case 0x27:
-    case 0x30:
-    case 0x5A:
+    case GOBJ_TYPE_FIRE_MEDIUM:
+    case GOBJ_TYPE_FIRE_SMALL:
+    case GOBJ_TYPE_FIRE_LARGE:
+    case GOBJ_TYPE_FIRE_TINY:
         rt->anim->flags3 |= EGS_ANIM3_BEHIND;
         rt->anim->flags |= EGS_ANIM_HIDDEN;
         break;
@@ -1141,15 +1140,15 @@ void GENObjInit(Gobj *rt) {
     rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
     switch (type) {
-    case 0x11:
+    case GOBJ_TYPE_SCENERY:
         rt->anim->lightAttr = EGS_ANIM_LIGHT_TERRAIN;
         rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         break;
-    case 0x4E:
+    case GOBJ_TYPE_SCENERY_UPRIGHT:
         rt->anim->lightAttr = EGS_ANIM_LIGHT_TERRAIN;
         rt->flags20 |= GOBJ_FLAG20_KEEP_UPRIGHT;
         break;
-    case 0x19:
+    case GOBJ_TYPE_SCENERY_UNLIT:
         rt->anim->data.color = 0;
         rt->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 8;
         rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
@@ -1165,12 +1164,12 @@ void GLASSObjInit(Gobj *rt, s32 type) {
     rt->cas = NULL;
     rt->flags0 &= 0x7D;
     rt->flags1 &= 0x7F;
-    if (type == 0x20) {
+    if (type == GOBJ_TYPE_GLASS) {
         InitBxv(rt->anim->master);
         rt->anim->master->bxv.verts[0].pad = 0x180;
     }
-    if (type != 0x4D && type != 0x70) {
-        if (type != 0x51 && type != 0x52) {
+    if (type != GOBJ_TYPE_GLASS_SHATTER && type != GOBJ_TYPE_GLASS_GAS) {
+        if (type != GOBJ_TYPE_GLASS_NO_COLLISION && type != GOBJ_TYPE_GLASS_NO_COLLISION_52) {
             rt->flags0 &= ~1;
         } else {
             rt->flags0 |= 1;
@@ -1188,7 +1187,7 @@ void GLASSObjInit(Gobj *rt, s32 type) {
     } else {
         rt->flags20 &= 0x7F;
     }
-    if (type != 0x56) {
+    if (type != GOBJ_TYPE_GLASS_CEILING) {
         TargetInitGobj(rt, target, 0, 0);
     } else {
         health = rt->healthInfo;
@@ -1208,7 +1207,7 @@ void INTERACTObjInit(Gobj *rt, s32 type) {
     PathSetupEX(rt, 1);
     rt->flags0 &= 0x97;
     switch (type) {
-    case 0x57:
+    case GOBJ_TYPE_C4_CACHE:
         ObjectRaiseTopOfBoxIfTooShort(rt, 0x30);
         rt->anim->data.color = 0;
         rt->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 0;
@@ -1223,11 +1222,11 @@ void INTERACTObjInit(Gobj *rt, s32 type) {
         health->armor = HEALTH_INVULNERABLE;
         health->health = HEALTH_INVULNERABLE;
         break;
-    case 0x58:
+    case GOBJ_TYPE_C4_SPOT:
         rt->anim->flags |= EGS_ANIM_HIDDEN;
         TargetInitGobj(rt, target, 0, 0);
         break;
-    case 0x59:
+    case GOBJ_TYPE_VIRUS_CACHE:
         anim = rt->anim;
         anim->flags |= EGS_ANIM_HIDDEN;
         health = rt->healthInfo;
@@ -1235,7 +1234,7 @@ void INTERACTObjInit(Gobj *rt, s32 type) {
         health->health = HEALTH_INVULNERABLE;
         SysExeTickQueueTimer(UseBeaconUpdate, 1, rt);
         break;
-    case 0x64:
+    case GOBJ_TYPE_MISSILE_TO_SCAN:
         TargetInitGobj(rt, target, 0, 0);
         if (rt->move != NULL) {
             rt->anim->data.color = 0;
@@ -1247,7 +1246,7 @@ void INTERACTObjInit(Gobj *rt, s32 type) {
             rt->anim->flags |= EGS_ANIM_HIDDEN;
         }
         break;
-    case 0x6C:
+    case GOBJ_TYPE_MISSILE:
         TargetInitGobj(rt, target, 0, 0);
         break;
     }
@@ -1279,36 +1278,37 @@ void LIGHTObjInit(Gobj *rt, s32 type) {
     rt->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 7;
     rt->flags0 = (rt->flags0 | 2) & 0x37;
     rt->flags1 &= 0x7F;
-    PathSetupEX(rt, type == 0x6D);
-    if (type == 0x34) {
+    PathSetupEX(rt, type == GOBJ_TYPE_LAMP_FALLING);
+    if (type == GOBJ_TYPE_LAMP) {
         rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
     } else {
         rt->flags20 &= 0x7F;
     }
     ObjectMakeMinimumBox(rt, 0x20, 0x20, 0x20);
-    if (type == 0x15 || type == 0x23 || type == 0x6B || type == 0x6F || type == 0x28) {
+    if (type == GOBJ_TYPE_LIGHT_GLOW || type == GOBJ_TYPE_LIGHT_SPOT || type == GOBJ_TYPE_LIGHT_BLINKING ||
+        type == GOBJ_TYPE_BEACON || type == GOBJ_TYPE_LIGHT_GINGER) {
         rt->flags20 |= GOBJ_FLAG20_ALIGN_TO_SURFACE;
         ObjectMakeMaximumBox(rt, 0x40, 0x40, 0x20);
-        if (type == 0x6B || type == 0x6F) {
+        if (type == GOBJ_TYPE_LIGHT_BLINKING || type == GOBJ_TYPE_BEACON) {
             v = PathGetVelocity(rt);
             rt->typeData = v;
             rt->flags1 = v;
             rt->flags0 |= GOBJ_FLAG0_MOVING;
-            if (type == 0x6F) {
+            if (type == GOBJ_TYPE_BEACON) {
                 health = rt->healthInfo;
                 health->armor = HEALTH_INVULNERABLE;
                 health->health = HEALTH_INVULNERABLE;
             }
         }
-    } else if (type == 0x6D) {
+    } else if (type == GOBJ_TYPE_LAMP_FALLING) {
         MovementGobjInit(rt, 0, 0, 0, 0);
         PhysicsGobjBasicInit(rt, 0x10000, 1);
         CollisionGobjBasicInit(rt, rt->move->translation.cur.pos.vy, 0, 0x1000, 0, 0x1000);
-    } else if (type == 0x34) {
+    } else if (type == GOBJ_TYPE_LAMP) {
         rt->typeData = 0;
         rt->activationRange = 0xA0;
     }
-    if (type != 0x6F) {
+    if (type != GOBJ_TYPE_BEACON) {
         TargetInitGobj(rt, target, 0, 0);
     }
 }
@@ -1323,7 +1323,7 @@ void PICKUPObjInit(Gobj *rt) {
     }
     if (LevelGameObjectHasModel(rt->id)) {
         LevelCreateGOBJ(rt->id, 0);
-        if (GOBJ_TYPE(rt->id) != 0x4F) {
+        if (GOBJ_TYPE(rt->id) != GOBJ_TYPE_CRATE_DARK) {
             rt->anim->lightAttr = EGS_ANIM_LIGHT_TERRAIN;
         } else {
             rt->anim->data.color = 0;
@@ -1352,30 +1352,33 @@ void SWITCHObjInit(Gobj *rt, s32 type) {
 
     rt->kind = GOBJ_KIND_GENERIC;
     LevelCreateGOBJ(rt->id, 0);
-    if (type != 0x79 && type != 0x7A && type != 0x7B && type != 0x7C) {
+    if (type != GOBJ_TYPE_SWITCH_DARK && type != GOBJ_TYPE_KEYPAD_DARK && type != GOBJ_TYPE_SWITCH_PROTECTED_DARK &&
+        type != GOBJ_TYPE_POWER_SWITCH_DARK) {
         rt->anim->lightAttr = EGS_ANIM_LIGHT_TERRAIN;
     } else {
         rt->anim->data.color = 0;
         rt->anim->lightAttr = EGS_ANIM_LIGHT_FIXED | 0;
     }
     rt->flags0 &= 0x9F;
-    if (type != 0x1C && type != 0x7A) {
+    if (type != GOBJ_TYPE_KEYPAD && type != GOBJ_TYPE_KEYPAD_DARK) {
         rt->flags0 &= ~GOBJ_FLAG0_LOCKED;
     } else {
         rt->flags0 |= GOBJ_FLAG0_LOCKED;
     }
-    if (type != 0x3A) {
+    if (type != GOBJ_TYPE_LOCK) {
         health = rt->healthInfo;
         rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         health->armor = HEALTH_INVULNERABLE;
         health->health = HEALTH_INVULNERABLE;
     }
-    if (type == 0x3A || (type != 0x1C && type != 0x7A && type != 0x24 && type != 0x7B && type != 0x79 &&
-                         type != 0x7C && type != 0x6A)) {
+    if (type == GOBJ_TYPE_LOCK ||
+        (type != GOBJ_TYPE_KEYPAD && type != GOBJ_TYPE_KEYPAD_DARK && type != GOBJ_TYPE_SWITCH_PROTECTED &&
+         type != GOBJ_TYPE_SWITCH_PROTECTED_DARK && type != GOBJ_TYPE_SWITCH_DARK &&
+         type != GOBJ_TYPE_POWER_SWITCH_DARK && type != GOBJ_TYPE_ACTIVATOR)) {
         TargetInitGobj(rt, target, 0, 0);
     }
     ObjectMakeMinimumBox(rt, 0x20, 0x20, 0x10);
-    if (type != 0x41 && type != 0x6A && type != 0x3A) {
+    if (type != GOBJ_TYPE_ELEVATOR_SWITCH && type != GOBJ_TYPE_ACTIVATOR && type != GOBJ_TYPE_LOCK) {
         UseObjectTeleportCameraSetup(rt);
     } else {
         rt->typeData = -1;
@@ -1417,7 +1420,7 @@ void ObjectSetupCar(s16 id) {
         return;
     }
     type = GOBJ_TYPE(next);
-    if (type == OBJ_TYPE_CAR) {
+    if (type == GOBJ_TYPE_CAR) {
         car = (Gobj *)gameObjectsInfo[next].runtime;
         carPos.vx = car->anim->frame->matrix.t[0];
         carPos.vy = car->anim->frame->matrix.t[1];
@@ -1439,7 +1442,7 @@ void ObjectSetupCar(s16 id) {
 }
 
 void TGTObjInit(Gobj *rt, s32 type) {
-    if (type == OBJ_TYPE_CAR && *(s32 *)&gameObjectsInfo[rt->id].flags24 != 0) {
+    if (type == GOBJ_TYPE_CAR && *(s32 *)&gameObjectsInfo[rt->id].flags24 != 0) {
         rt->flags1 = PickupGetData((Gobj *)rt);
         *(s32 *)&gameObjectsInfo[rt->id].flags24 = 0;
     }
@@ -1450,18 +1453,18 @@ void TGTObjInit(Gobj *rt, s32 type) {
     rt->flags0 &= 0x37;
     ObjectMakeMinimumBox(rt, 0x10, 0x10, 0x10);
     switch (type) {
-    case 0x67:
+    case GOBJ_TYPE_EXPLOSIVE_TANK:
         rt->anim->flags |= EGS_ANIM_HIDDEN;
         break;
-    case 0x3D:
-    case 0x66:
+    case GOBJ_TYPE_FLYING_BARREL:
+    case GOBJ_TYPE_FLYING_BARREL_66:
         MovementGobjInit(rt, 0, 0, 0, 0);
         PhysicsGobjBasicInit(rt, 0x3000, 1);
         CollisionGobjBasicInit(rt, rt->move->translation.cur.pos.vy, 0x666, 0x1000, 0x800, 0);
         rt->anim->lightAttr = EGS_ANIM_LIGHT_TERRAIN;
         rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         break;
-    case OBJ_TYPE_CAR:
+    case GOBJ_TYPE_CAR:
         rt->activationRange = 0x8C;
         rt->typeData = 0;
         rt->flags0 &= ~GOBJ_FLAG0_USED;
@@ -1475,20 +1478,20 @@ void TGTObjInit(Gobj *rt, s32 type) {
         CollisionGobjBasicInit(rt, rt->move->translation.cur.pos.vy, 0x666, 0x800, -1, 0xC00);
         rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         break;
-    case 0x38:
+    case GOBJ_TYPE_CAR_TOP:
         rt->typeData = 0;
         rt->activationRange = 0x8C;
         rt->anim->flags |= EGS_ANIM_HIDDEN;
         rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         break;
-    case 0x44:
+    case GOBJ_TYPE_CABLE:
         rt->anim->lightAttr = EGS_ANIM_LIGHT_TERRAIN;
         rt->flags20 |= GOBJ_FLAG20_KEEP_UPRIGHT;
         break;
-    case 0x42:
+    case GOBJ_TYPE_BOSS_PACK:
         rt->anim->lightAttr = EGS_ANIM_LIGHT_TERRAIN;
         break;
-    case 0x21:
+    case GOBJ_TYPE_EXPLODING_BARREL:
     default:
         rt->anim->lightAttr = EGS_ANIM_LIGHT_TERRAIN;
         rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
