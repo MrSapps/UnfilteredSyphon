@@ -97,20 +97,11 @@ void EGSDisplaySubdividePolys(s32 sortBuffer) {
 #define FOG_END(start, shift) ((start) + ((0x1000 - (start)) >> (shift)))
 
 /* Sorts the camera's terrain sector models (one EMD per sector) into the OT, then the
- * damage decals and the polygons queued for subdivision, then runs the animated lights. */
-#ifdef NON_MATCHING
-/* Not matching yet (39 differing words, all in the straight-line block between the fog
- * setup and the EGSDisplayGetPointSector call; the INCLUDE_ASM below is the build source).
- * Shape facts that are matched: `node` is the param itself, one skip duplicates
- * `node = node->next` (14 refs: node outranks nLit, s5 outweighs s4, so reload spills
- * s4/s7 and isIdentity lands at 0xA8), `visible` if/else, block-local `offset` (loop.c
- * hoists the 18, reload rematerializes it), `i` reused for the fog start (lives to the
- * lights loop: cse keeps it as the copy's canonical reg, global gives it $s0).
- * Left: the original schedules gabeSector's `lui $s0,2`/and early and loads frame->t[0]
- * once for both the 0x1F8003FC store and pos.vx; sched1 here boosts the single-set
- * gabeSector `and` to just before the call. A temp for t[0] gets one load but 0x7a8 size
- * (pos.vx's store floats above the 0x1F8003FC store, so the pos.vy loads fill the nops);
- * making the temp twice-set with an empty asm does not change that. */
+ * damage decals and the polygons queued for subdivision, then runs the animated lights.
+ * The camera x/z for the hand-written EMD code (egsemda.s reads it back from 0x1F8003FC) is
+ * stored with an asm statement, not a C store: cse keeps frame->t[0] in its register across it
+ * (pos.vx reuses the load) and sched1 treats the volatile asm as a barrier, so the pos loads stay
+ * below it. */
 void SortEMDs(EGSCamera *camera, EGSListNode *node, s32 sortBuffer) {
     EGSSectorModel *lit[20];
     VECTOR pos;
@@ -142,7 +133,7 @@ void SortEMDs(EGSCamera *camera, EGSListNode *node, s32 sortBuffer) {
     nLit = 0;
     ot = (u32 *)gOtbl[sortBuffer].org;
     gabeSector = gGabeSectorAnim->master->flags & EGS_MASTER_SECTOR_O;
-    *(s32 *)0x1F8003FC = camera->frame->matrix.t[0] + (camera->frame->matrix.t[2] << 16);
+    SCRATCH_SW(0x1F8003FC, camera->frame->matrix.t[0] + (camera->frame->matrix.t[2] << 16));
     pos.vx = camera->frame->matrix.t[0];
     pos.vy = camera->frame->matrix.t[1];
     pos.vz = camera->frame->matrix.t[2];
@@ -253,6 +244,3 @@ void SortEMDs(EGSCamera *camera, EGSListNode *node, s32 sortBuffer) {
         }
     }
 }
-#else
-INCLUDE_ASM("asm/main/nonmatchings/egssort", SortEMDs);
-#endif

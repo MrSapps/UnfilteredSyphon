@@ -11,6 +11,7 @@
 #include "egsmem.h"
 #include "egsgeom.h"
 #include "egsdebug.h"
+#include "minmax.h"
 
 /*
  * Billboard animation and the per-camera sort of the anim list (SortGs), between egsdisp.c
@@ -86,29 +87,33 @@ s32 FuzzyXZDistancePoint2Point(VECTOR *a, VECTOR *b) {
 /* Sorts a camera's models into its OT: for each shown model, the GTE back colour comes from the
  * flashlights in range (gFLArray), the terrain fog and the infrared/sniffer view, then the model is
  * animated and sorted (HMDs through DoSortHMD).
- * Not matching yet (the INCLUDE_ASM below is the build source): 0xd4c bytes against 0xd7c, about
- * 100 differing lines once the t1/t2/t3 reload-register names and frame offsets are ignored (reload
+ * Not matching yet (the INCLUDE_ASM below is the build source): 0xd68 bytes against 0xd7c, 63
+ * differing lines once the t1/t2/t3 reload-register names and frame offsets are ignored (reload
  * hands t1..t3 out in rotation, so every earlier extra or missing reload renames all later ones).
  * Matching now: the prologue (separate fogShift), the initialiser stores (attr before att), the
  * loop-head stores (pos.vz before the pos.vy negation, so a possibly aliasing load sits between
  * the two pos.vy stores), the a1 copy of att (`holder`, used only for flags3/side), the reload of
  * `anims` at the loop test (the early-out is `anims = anims->next; continue;`, so a label sits
- * before the test), the r/R copies (s32 r, s16 R: the clamp and c >> 16 go through r) and the
- * b ternary (its arm is not the compared expression, so fold makes no MIN_EXPR and the arm is
- * narrowed to 16 bits: a sign-extended compare and a second, unextended add).
+ * before the test) and the whole colour block's shape, which comes from minmax.h's MIN/MAX (see
+ * there why they stay COND_EXPRs):
+ * - lev = MIN(lev + sum * 16, 0xFFF) clamps through a temp (lev is in the expression) into lev;
+ * - R/g/b are single s16 variables: R = c >> 16 then MIN(R + sum, 0xFF) compares the SImode
+ *   c >> 16 (combine drops the extension) and recomputes the narrowed arm;
+ * - MAX(MIN(sum, 0xFF), lev >> 6) << 4: compare distributed over the MIN, lev >> 6 in a SAVE_EXPR
+ *   and recomputed for the value, the shift distributed (sum << 4 : 0xFF0). lev must be a plain
+ *   int: with s32 (a typedef copy of int, c-decl.c pushdecl) shorten_compare's common type is s32,
+ *   convert() wraps the int-typed MIN in a NOP_EXPR, fold pushes it into the arms and refolds the
+ *   COND_EXPR, which then is `A <= B ? A : B` and becomes a MIN_EXPR;
+ * - `g = R = b` in the plain branch: fewer references to lev, so lev falls behind the clamp temp
+ *   in global-alloc's order and shares $a1 with R as in the original.
  * Still different:
  * - one stack slot: the original has an unreferenced slot at 0x138 before the sortBuffer * 20
  *   spill (loop.c's pseudo), so one more pseudo was spilled and then all its references went
  *   away in reload (reload1.c: the store into the previous insn, or delete_output_reload);
- * - the 0x40 branch: g gets a copy (andi into a3, g in a0) and an unextended compare; R's compare
- *   and arm are cse'd into one add, while the original computes it twice;
- * - the else branch is MAX(MIN(sum, 0xFF), R >> 6) << 4 as an unfolded COND_EXPR in the original
- *   (the compare is distributed over it, R >> 6 sits in a SAVE_EXPR and is recomputed for the
- *   value, MIN << 4 becomes sum << 4 : 4080), but every C spelling of MIN(sum, 0xFF) tried here
- *   folds to MIN_EXPR;
- * - the base light level gets a1 in the original (v1 here), the frame load at the loop head is
- *   scheduled before the e->angle load, and srav/andi swap at the wide test (reorg then fills
- *   the delay slots differently);
+ * - g and b swap $a2/$a3 (global-alloc takes g first: priority 22608 vs b's 18571, b being live
+ *   longer), and the plain branch copies b into R where the original has R already in $a1;
+ * - the frame load at the loop head is scheduled before the e->angle load, and srav/andi swap at
+ *   the wide test (reorg then fills the delay slots differently);
  * - because of the reload rotation, cross-jumping merges the continue's anims->next with the one
  *   at `next`, which the original keeps apart.
  * The empty asm uses of sumG/sumB reproduce the original's register priorities (angle in $fp). */
@@ -161,8 +166,7 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
     s32 sum;
     s32 sumG;
     s32 sumB;
-    s32 lev;
-    s32 r;
+    int lev;
     s16 R;
     s16 g;
     s16 b;
@@ -328,12 +332,7 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
         } else {
             lev = 0xC00;
         }
-        lev += sum * 16;
-        r = 0xFFF;
-        if (lev < 0x1000) {
-            r = lev;
-        }
-        R = r;
+        lev = MIN(lev + sum * 16, 0xFFF);
         if (flags & 0x10) {
             b = 0;
             R = 0;
@@ -349,27 +348,24 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
                     anim->data.color = 1;
                 }
             }
-            r = c >> 16;
-            R = r;
+            R = c >> 16;
             g = (c >> 8) & 0xFF;
             b = c & 0xFF;
             if (sum != 0) {
-                R = r + sum < 0x100 ? sum + r : 0xFF;
-                g = g + sumG < 0x100 ? sumG + g : 0xFF;
-                b = b + sumB < 0x100 ? sumB + b : 0xFF;
+                R = MIN(R + sum, 0xFF);
+                g = MIN(g + sumG, 0xFF);
+                b = MIN(b + sumB, 0xFF);
             }
             R <<= 4;
             g <<= 4;
             b <<= 4;
         } else {
-            b = R;
+            b = lev;
             if (sum >= 31 && sumB < sum) {
-                t = R >> 6;
-                R = (t < (sum < 0x100 ? sum : 0xFF) ? (sum < 0x100 ? sum : 0xFF) : t) << 4;
-                b = 0;
-                g = 0;
+                R = MAX(MIN(sum, 0xFF), lev >> 6) << 4;
+                b = g = 0;
             } else {
-                g = b;
+                g = R = b;
             }
         }
         if (fogOn && fogNear < z) {
