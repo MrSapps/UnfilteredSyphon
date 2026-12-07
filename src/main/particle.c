@@ -82,7 +82,7 @@ static s32 mParticlesInUse; /* particles in use */
 static s32 mTrianglesDrawn; /* triangles drawn */
 static Particle *mLastBouncedShell; /* last shell that bounced */
 static s32 mDefaultFloorY; /* default floor height */
-static EGSFrame **mCameraFrame; /* camera frame */
+static EGSCamera *mCameraDisplay; /* the current camera's display camera (its frame gives the view position/facing) */
 static s32 mGroupAllocCursor; /* group allocation cursor */
 static ParticleGroup *mFireLightGroup; /* group carrying the fire light */
 static ParticleGroup *mFireLightGroupLit;
@@ -1965,14 +1965,12 @@ void ParticleUpdateGrenadeLauncher(ParticleGroup *g) {
     EGSFrameSetPosition(mPointLights[0].frame, 0, &v);
 }
 
-#ifdef NON_MATCHING
 /* Fire wave death, once until ParticleInit clears particleFireWaveFlag: three fire bursts side by
  * side on the floor a quarter of the camera's facing vector (matrix column 2) ahead of it, spaced
  * across that direction, their particles thrown back along -facing; then a screen flash. Each
  * burst's particles start staggered (state counts up by 4 per particle).
- * 9/155 differing words: only the schedule of the prologue (orig computes pos.vx += vel.vx >> 2
- * before the m[1][2] load and stores the flag before the first vel.vy store); statement order
- * permutations (192 tried) do not reach it. */
+ * The camera is read as mCameraDisplay->frame (a struct field): that load is MEM_IN_STRUCT, so the
+ * scheduler may move the particleFireWaveFlag store above it (it could not past a plain `*pp`). */
 void ParticleFireWaveDeath(void) {
     VECTOR pos;
     VECTOR vel;
@@ -1984,13 +1982,13 @@ void ParticleFireWaveDeath(void) {
     s32 delay;
 
     if (!particleFireWaveFlag) {
-        pos.vx = (*mCameraFrame)->matrix.t[0];
-        pos.vy = (*mCameraFrame)->matrix.t[1];
-        pos.vz = (*mCameraFrame)->matrix.t[2];
+        pos.vx = mCameraDisplay->frame->matrix.t[0];
+        pos.vy = mCameraDisplay->frame->matrix.t[1];
+        pos.vz = mCameraDisplay->frame->matrix.t[2];
         pos.vy = -pos.vy;
-        vel.vx = (*mCameraFrame)->matrix.m[0][2];
-        vel.vy = (*mCameraFrame)->matrix.m[1][2];
-        vel.vz = (*mCameraFrame)->matrix.m[2][2];
+        vel.vx = mCameraDisplay->frame->matrix.m[0][2];
+        vel.vy = mCameraDisplay->frame->matrix.m[1][2];
+        vel.vz = mCameraDisplay->frame->matrix.m[2][2];
         particleFireWaveFlag = 1;
         vel.vy = -vel.vy;
         pos.vx += vel.vx >> 2;
@@ -2027,9 +2025,6 @@ void ParticleFireWaveDeath(void) {
         EGSDisplaySetFlashTime(100);
     }
 }
-#else
-INCLUDE_ASM("asm/main/nonmatchings/particle", ParticleFireWaveDeath);
-#endif
 
 ParticleGroup *ParticleHitWall(s32 arg0, VECTOR *pos, VECTOR *normal, s32 color) {
     VECTOR n;
@@ -3157,13 +3152,13 @@ void ParticleUpdateExplosion(ParticleGroup *g) {
             p->pos.vx = (spread & rand()) - (offset = range >> 8) + g->x;
             p->pos.vz = (spread & rand()) - offset + g->z;
             if (g->flags & 0x2000) {
-                cam.vx = (*mCameraFrame)->matrix.t[0];
-                cam.vy = (*mCameraFrame)->matrix.t[1];
-                cam.vz = (*mCameraFrame)->matrix.t[2];
+                cam.vx = mCameraDisplay->frame->matrix.t[0];
+                cam.vy = mCameraDisplay->frame->matrix.t[1];
+                cam.vz = mCameraDisplay->frame->matrix.t[2];
                 cam.vy = -cam.vy;
-                dir.vx = (*mCameraFrame)->matrix.m[0][2];
-                dir.vy = (*mCameraFrame)->matrix.m[1][2];
-                dir.vz = (*mCameraFrame)->matrix.m[2][2];
+                dir.vx = mCameraDisplay->frame->matrix.m[0][2];
+                dir.vy = mCameraDisplay->frame->matrix.m[1][2];
+                dir.vz = mCameraDisplay->frame->matrix.m[2][2];
                 dir.vy = -dir.vy;
                 p->pos.vx = cam.vx + (dir.vx >> 4);
                 p->pos.vz = cam.vz + (dir.vz >> 4);
@@ -3525,13 +3520,13 @@ void ParticleDisplayRain(ParticleGroup *g) {
     player.vz = gobj->anim->data.frames[13]->matrix.t[2];
     top = player.vy = -player.vy;
     floor = ParticleFindFloor(mDefaultFloorY);
-    cam.vx = (*mCameraFrame)->matrix.t[0];
-    cam.vy = (*mCameraFrame)->matrix.t[1];
-    cam.vz = (*mCameraFrame)->matrix.t[2];
+    cam.vx = mCameraDisplay->frame->matrix.t[0];
+    cam.vy = mCameraDisplay->frame->matrix.t[1];
+    cam.vz = mCameraDisplay->frame->matrix.t[2];
     cam.vy = -cam.vy;
-    dir.vx = (*mCameraFrame)->matrix.m[0][2];
-    dir.vy = (*mCameraFrame)->matrix.m[1][2];
-    dir.vz = (*mCameraFrame)->matrix.m[2][2];
+    dir.vx = mCameraDisplay->frame->matrix.m[0][2];
+    dir.vy = mCameraDisplay->frame->matrix.m[1][2];
+    dir.vz = mCameraDisplay->frame->matrix.m[2][2];
     dir.vy = -dir.vy;
     cam.vx += dir.vx >> 3;
     cam.vz += dir.vz >> 3;
@@ -3672,13 +3667,13 @@ void ParticleUpdateSnow(ParticleGroup *g) {
     if (mDefaultFloorY >= 0) {
         floor = levelFloorY[gSysInfo.level][0];
     }
-    center.vx = (*mCameraFrame)->matrix.t[0];
-    center.vy = (*mCameraFrame)->matrix.t[1];
-    center.vz = (*mCameraFrame)->matrix.t[2];
+    center.vx = mCameraDisplay->frame->matrix.t[0];
+    center.vy = mCameraDisplay->frame->matrix.t[1];
+    center.vz = mCameraDisplay->frame->matrix.t[2];
     center.vy = -center.vy;
-    dir.vx = (*mCameraFrame)->matrix.m[0][2];
-    dir.vy = (*mCameraFrame)->matrix.m[1][2];
-    dir.vz = (*mCameraFrame)->matrix.m[2][2];
+    dir.vx = mCameraDisplay->frame->matrix.m[0][2];
+    dir.vy = mCameraDisplay->frame->matrix.m[1][2];
+    dir.vz = mCameraDisplay->frame->matrix.m[2][2];
     dir.vy = -dir.vy;
     center.vx += (dir.vx >> 2) - (dir.vx >> 4);
     center.vz += (dir.vz >> 2) - (dir.vz >> 4);
@@ -4395,8 +4390,8 @@ void ParticleUpdate(void) {
         } else {
             camera = gCamera;
         }
-        CameraGetDisplay(camera, (void **)&mCameraFrame);
-        EGSDisplaySetupTransformWorldToScreen(mCameraFrame);
+        CameraGetDisplay(camera, &mCameraDisplay);
+        EGSDisplaySetupTransformWorldToScreen(mCameraDisplay);
         for (i = 0; groupUpdateList[i] != 0xFF;) {
             index = groupUpdateList[i];
             g = &group[index];
