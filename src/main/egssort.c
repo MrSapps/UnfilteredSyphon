@@ -108,7 +108,9 @@ void EGSDisplaySubdividePolys(s32 sortBuffer) {
  * lights loop: cse keeps it as the copy's canonical reg, global gives it $s0).
  * Left: the original schedules gabeSector's `lui $s0,2`/and early and loads frame->t[0]
  * once for both the 0x1F8003FC store and pos.vx; sched1 here boosts the single-set
- * gabeSector `and` to just before the call. A temp for t[0] gets one load but 0x7a8 size. */
+ * gabeSector `and` to just before the call. A temp for t[0] gets one load but 0x7a8 size
+ * (pos.vx's store floats above the 0x1F8003FC store, so the pos.vy loads fill the nops);
+ * making the temp twice-set with an empty asm does not change that. */
 void SortEMDs(EGSCamera *camera, EGSListNode *node, s32 sortBuffer) {
     EGSSectorModel *lit[20];
     VECTOR pos;
