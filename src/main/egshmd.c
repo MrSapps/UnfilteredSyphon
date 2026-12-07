@@ -303,7 +303,6 @@ extern VECTOR gPCGouraudLight;
 
 #define SORT_MAX 6
 
-#ifdef NON_MATCHING
 /* A light colour component capped at 0xFFF */
 static inline s32 ColorLimit(s32 c)
 {
@@ -312,16 +311,14 @@ static inline s32 ColorLimit(s32 c)
 
 /* Sorts a camera's HMD models: picks the up to SORT_MAX nearest on screen (Gabe first), sets
  * their fog/infrared/sniffer lighting and sorts them into the OT.
- * Not matching yet (7 differing words, size/frame/allocation all match; the INCLUDE_ASM below
- * is the build source). Both leftovers are scheduler tie-breaks:
- * - prologue: the original's sched2 puts the gHMDDLA store and `li 4096` after the s5/s7 reloads
- *   and `sra`; here sched1 places the store before the fogFar insns, so the reloads stay below it
- *   (moving the statement anywhere in the setup changes nothing).
- * - image: the original has `addiu v1,v0,1` before `move a0,v0`. sched1 gives a birthing insn
- *   (single-set dest) max priority; the add qualifies, the copy into n does not since n is
- *   reused for the bias. A single-set n would rank the copy up, but then cse drops the copy
- *   (n is not canonical: its last use is inside the cse path) and the load goes straight to a0.
- * Shape facts that are matched: s32 sortBuffer (sw/lw), the fog start through i, ?: depth store,
+ * Scheduling notes (traced with tools/nm/schedtrace.py and csetrace.py):
+ * - `sh` gets the shift count before the fogFar statement: the shift then has a lower LUID
+ *   than `li 4096`, which (sched2, both priority 1, loads blocked by the stores) puts `li 4096`
+ *   and the gHMDDLA store after `sra` and the s5/s7 reloads.
+ * - imageIndex is set once (sched1 birthing boost, so the copy ranks with `addiu v1,v0,1` and
+ *   goes after it); its dead `= 0` initialiser makes it appear before the cse path that holds
+ *   the copy, so make_regs_eqv makes it the canonical register and the copy survives.
+ * Other shape facts: s32 sortBuffer (sw/lw), the fog start through i, ?: depth store,
  * `off = i * 4` copy (two identical givs, so loop.c reduces it), ColorLimit clamps, the fog
  * division order (fog, level, r, g, b), (s16) arms on the non-fog clamps (keeps the COND). */
 void SortHMDs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer)
@@ -358,6 +355,8 @@ void SortHMDs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer)
     s32 level;
     s32 d;
     s32 n;
+    s32 sh;
+    s32 imageIndex = 0;
 
     i = gTerrainFog & 0xFFFF;
     fogNear = i;
@@ -367,7 +366,8 @@ void SortHMDs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer)
     savedPacket = NULL;
     infrared = 0;
     sniffer = 0;
-    fogFar = fogNear + ((0x1000 - fogNear) >> (gTerrainFog >> 16));
+    sh = gTerrainFog >> 16;
+    fogFar = fogNear + ((0x1000 - fogNear) >> sh);
     fogRange = fogFar - fogNear;
     fogOn = gFogFlag;
     image = NULL;
@@ -389,11 +389,11 @@ void SortHMDs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer)
         InitImages();
     }
     if (camera->flags & 0x10) {
-        n = gImagePtr++;
+        imageIndex = gImagePtr++;
         if (gImagePtr == EGS_IMAGE_MAX) {
             gImagePtr = 0;
         }
-        image = &gImages[n];
+        image = &gImages[imageIndex];
         image->levels = 0;
     }
 
@@ -591,9 +591,6 @@ void SortHMDs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer)
         }
     }
 }
-#else
-INCLUDE_ASM("asm/main/nonmatchings/egshmd", SortHMDs);
-#endif
 
 void EGSDisplayRegisterInfraredModel(void *model)
 {
