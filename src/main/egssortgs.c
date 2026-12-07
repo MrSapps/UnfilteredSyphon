@@ -360,8 +360,7 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
             b = lev;
             if (sum >= 31 && sumB < sum) {
                 R = MAX(MIN(sum, 0xFF), lev >> 6) << 4;
-                b = 0;
-                g = 0;
+                b = g = 0;
             } else {
                 g = R = b;
             }
