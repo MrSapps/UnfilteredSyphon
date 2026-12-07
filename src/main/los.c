@@ -39,7 +39,9 @@ extern u16 gGabeSector;
  * twice (&from, later &ctx for SCRATCH_CALL1) whose first range's uses were folded away. The empty asm
  * uses raise its refs so global-alloc ranks it above req (s0 vs s1); setting it before the `from` movstr
  * keeps cse from turning it into a copy of the movstr address pseudo (combine can't merge across the call).
- * cam.vx in a1 is pinned with a register local. */
+ * cam.vx in a1 is pinned with a register local. Both kept: without the uses the dead set and the HALF
+ * branch layout go away; without the pin local-alloc gives the 2-insn cam.vx temp $2 (the frame pointer
+ * dies at its load), and cam is never read, so no plain-C use can lengthen it. */
 u8 _LOSPoint2Point(LOSRequest *req) {
     VECTOR from;
     VECTOR delta;
