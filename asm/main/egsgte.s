@@ -6,8 +6,6 @@
 
 .section .text, "ax"
 
-/* Handwritten function */
-
 glabel EGSDisplayRunAnimatedLights
     /* B1DE0 800C15E0 94FFBD27 */  addiu      $sp, $sp, -0x6C
     /* B1DE4 800C15E4 1800B1AF */  sw         $s1, 0x18($sp)
@@ -29,12 +27,12 @@ glabel EGSDisplayRunAnimatedLights
     /* B1E20 800C1620 00000A95 */   lhu       $t2, 0x0($t0)
     /* B1E24 800C1624 00000000 */  nop
     /* B1E28 800C1628 FFFF0134 */  ori        $at, $zero, 0xFFFF
-    /* B1E2C 800C162C 22584101 */  sub        $t3, $t2, $at /* handwritten instruction */
+    /* B1E2C 800C162C 22584101 */  sub        $t3, $t2, $at
     /* B1E30 800C1630 88006011 */  beqz       $t3, .L800C1854
     /* B1E34 800C1634 04000825 */   addiu     $t0, $t0, 0x4
     /* B1E38 800C1638 00804B31 */  andi       $t3, $t2, 0x8000
     /* B1E3C 800C163C F7FF6011 */  beqz       $t3, .L800C161C
-    /* B1E40 800C1640 FFFF1823 */   addi      $t8, $t8, -0x1 /* handwritten instruction */
+    /* B1E40 800C1640 FFFF1823 */   addi      $t8, $t8, -0x1
     /* B1E44 800C1644 8000898C */  lw         $t1, 0x80($a0)
     /* B1E48 800C1648 FEFF1195 */  lhu        $s1, -0x2($t0)
     /* B1E4C 800C164C 00000000 */  nop
@@ -51,7 +49,7 @@ glabel EGSDisplayRunAnimatedLights
     /* B1E74 800C1674 00000000 */  nop
     /* B1E78 800C1678 FDFF4B15 */  bne        $t2, $t3, .L800C1670
     /* B1E7C 800C167C 04002925 */   addiu     $t1, $t1, 0x4
-    /* B1E80 800C1680 FCFF2921 */  addi       $t1, $t1, -0x4 /* handwritten instruction */
+    /* B1E80 800C1680 FCFF2921 */  addi       $t1, $t1, -0x4
     /* B1E84 800C1684 080029AE */  sw         $t1, 0x8($s1)
   .L800C1688:
     /* B1E88 800C1688 0C002F8E */  lw         $t7, 0xC($s1)
@@ -66,7 +64,7 @@ glabel EGSDisplayRunAnimatedLights
     /* B1EA8 800C16A8 32004005 */  bltz       $t2, .L800C1774
     /* B1EAC 800C16AC 026E0A00 */   srl       $t5, $t2, 24
     /* B1EB0 800C16B0 C0680D00 */  sll        $t5, $t5, 3
-    /* B1EB4 800C16B4 2068B201 */  add        $t5, $t5, $s2 /* handwritten instruction */
+    /* B1EB4 800C16B4 2068B201 */  add        $t5, $t5, $s2
     /* B1EB8 800C16B8 0600AE95 */  lhu        $t6, 0x6($t5)
     /* B1EBC 800C16BC 005A0A00 */  sll        $t3, $t2, 8
     /* B1EC0 800C16C0 035E0B00 */  sra        $t3, $t3, 24
@@ -75,9 +73,9 @@ glabel EGSDisplayRunAnimatedLights
     /* B1ECC 800C16CC 0300E005 */  bltz       $t7, .L800C16DC
     /* B1ED0 800C16D0 00000000 */   nop
     /* B1ED4 800C16D4 B8050308 */  j          .L800C16E0
-    /* B1ED8 800C16D8 20586C01 */   add       $t3, $t3, $t4 /* handwritten instruction */
+    /* B1ED8 800C16D8 20586C01 */   add       $t3, $t3, $t4
   .L800C16DC:
-    /* B1EDC 800C16DC 22588B01 */  sub        $t3, $t4, $t3 /* handwritten instruction */
+    /* B1EDC 800C16DC 22588B01 */  sub        $t3, $t4, $t3
   .L800C16E0:
     /* B1EE0 800C16E0 00017931 */  andi       $t9, $t3, 0x100
     /* B1EE4 800C16E4 4B002017 */  bnez       $t9, .L800C1814
@@ -90,12 +88,12 @@ glabel EGSDisplayRunAnimatedLights
     /* B1F00 800C1700 0300E005 */  bltz       $t7, .L800C1710
     /* B1F04 800C1704 00000000 */   nop
     /* B1F08 800C1708 C5050308 */  j          .L800C1714
-    /* B1F0C 800C170C 20586C01 */   add       $t3, $t3, $t4 /* handwritten instruction */
+    /* B1F0C 800C170C 20586C01 */   add       $t3, $t3, $t4
   .L800C1710:
-    /* B1F10 800C1710 22588B01 */  sub        $t3, $t4, $t3 /* handwritten instruction */
+    /* B1F10 800C1710 22588B01 */  sub        $t3, $t4, $t3
   .L800C1714:
     /* B1F14 800C1714 00017931 */  andi       $t9, $t3, 0x100
-    /* B1F18 800C1718 20A8AB02 */  add        $s5, $s5, $t3 /* handwritten instruction */
+    /* B1F18 800C1718 20A8AB02 */  add        $s5, $s5, $t3
     /* B1F1C 800C171C 3D002017 */  bnez       $t9, .L800C1814
     /* B1F20 800C1720 00000000 */   nop
     /* B1F24 800C1724 C2080B00 */  srl        $at, $t3, 3
@@ -108,9 +106,9 @@ glabel EGSDisplayRunAnimatedLights
     /* B1F40 800C1740 0300E005 */  bltz       $t7, .L800C1750
     /* B1F44 800C1744 00000000 */   nop
     /* B1F48 800C1748 D5050308 */  j          .L800C1754
-    /* B1F4C 800C174C 20586C01 */   add       $t3, $t3, $t4 /* handwritten instruction */
+    /* B1F4C 800C174C 20586C01 */   add       $t3, $t3, $t4
   .L800C1750:
-    /* B1F50 800C1750 22588B01 */  sub        $t3, $t4, $t3 /* handwritten instruction */
+    /* B1F50 800C1750 22588B01 */  sub        $t3, $t4, $t3
   .L800C1754:
     /* B1F54 800C1754 00017931 */  andi       $t9, $t3, 0x100
     /* B1F58 800C1758 2E002017 */  bnez       $t9, .L800C1814
@@ -128,12 +126,12 @@ glabel EGSDisplayRunAnimatedLights
     /* B1F84 800C1784 00084B31 */   andi      $t3, $t2, 0x800
     /* B1F88 800C1788 04002C8E */  lw         $t4, 0x4($s1)
     /* B1F8C 800C178C 08006011 */  beqz       $t3, .L800C17B0
-    /* B1F90 800C1790 FFFF8C21 */   addi      $t4, $t4, -0x1 /* handwritten instruction */
+    /* B1F90 800C1790 FFFF8C21 */   addi      $t4, $t4, -0x1
     /* B1F94 800C1794 0C002F8E */  lw         $t7, 0xC($s1)
     /* B1F98 800C1798 00000000 */  nop
     /* B1F9C 800C179C 0400E005 */  bltz       $t7, .L800C17B0
     /* B1FA0 800C17A0 00000000 */   nop
-    /* B1FA4 800C17A4 22780F00 */  neg        $t7, $t7 /* handwritten instruction */
+    /* B1FA4 800C17A4 22780F00 */  neg        $t7, $t7
     /* B1FA8 800C17A8 0C002FAE */  sw         $t7, 0xC($s1)
     /* B1FAC 800C17AC 01008C25 */  addiu      $t4, $t4, 0x1
   .L800C17B0:
@@ -143,7 +141,7 @@ glabel EGSDisplayRunAnimatedLights
     /* B1FBC 800C17BC 00000000 */   nop
     /* B1FC0 800C17C0 10008011 */  beqz       $t4, .L800C1804
     /* B1FC4 800C17C4 00000000 */   nop
-    /* B1FC8 800C17C8 FCFF2921 */  addi       $t1, $t1, -0x4 /* handwritten instruction */
+    /* B1FC8 800C17C8 FCFF2921 */  addi       $t1, $t1, -0x4
     /* B1FCC 800C17CC 00C08C35 */  ori        $t4, $t4, 0xC000
   .L800C17D0:
     /* B1FD0 800C17D0 00FF0A3C */  lui        $t2, (0xFF000000 >> 16)
@@ -154,10 +152,10 @@ glabel EGSDisplayRunAnimatedLights
     /* B1FE0 800C17E0 00002A8D */  lw         $t2, 0x0($t1)
     /* B1FE4 800C17E4 00000000 */  nop
     /* B1FE8 800C17E8 24504B01 */  and        $t2, $t2, $t3
-    /* B1FEC 800C17EC 22504C01 */  sub        $t2, $t2, $t4 /* handwritten instruction */
+    /* B1FEC 800C17EC 22504C01 */  sub        $t2, $t2, $t4
     /* B1FF0 800C17F0 FBFF4015 */  bnez       $t2, .L800C17E0
-    /* B1FF4 800C17F4 FCFF2921 */   addi      $t1, $t1, -0x4 /* handwritten instruction */
-    /* B1FF8 800C17F8 04002921 */  addi       $t1, $t1, 0x4 /* handwritten instruction */
+    /* B1FF4 800C17F4 FCFF2921 */   addi      $t1, $t1, -0x4
+    /* B1FF8 800C17F8 04002921 */  addi       $t1, $t1, 0x4
   .L800C17FC:
     /* B1FFC 800C17FC 87050308 */  j          .L800C161C
     /* B2000 800C1800 080029AE */   sw        $t1, 0x8($s1)
@@ -165,7 +163,7 @@ glabel EGSDisplayRunAnimatedLights
     /* B2004 800C1804 01C00C34 */  ori        $t4, $zero, 0xC001
     /* B2008 800C1808 0C002CAE */  sw         $t4, 0xC($s1)
     /* B200C 800C180C F4050308 */  j          .L800C17D0
-    /* B2010 800C1810 FCFF2921 */   addi      $t1, $t1, -0x4 /* handwritten instruction */
+    /* B2010 800C1810 FCFF2921 */   addi      $t1, $t1, -0x4
   .L800C1814:
     /* B2014 800C1814 A8050308 */  j          .L800C16A0
     /* B2018 800C1818 04002925 */   addiu     $t1, $t1, 0x4
@@ -173,16 +171,16 @@ glabel EGSDisplayRunAnimatedLights
     /* B201C 800C181C 0D200000 */  break      0, 128
   .L800C1820:
     /* B2020 800C1820 FF004B31 */  andi       $t3, $t2, 0xFF
-    /* B2024 800C1824 01FF6C21 */  addi       $t4, $t3, -0xFF /* handwritten instruction */
+    /* B2024 800C1824 01FF6C21 */  addi       $t4, $t3, -0xFF
     /* B2028 800C1828 7CFF8011 */  beqz       $t4, .L800C161C
     /* B202C 800C182C 80580B00 */   sll       $t3, $t3, 2
     /* B2030 800C1830 04008C24 */  addiu      $t4, $a0, 0x4
-    /* B2034 800C1834 20608B01 */  add        $t4, $t4, $t3 /* handwritten instruction */
+    /* B2034 800C1834 20608B01 */  add        $t4, $t4, $t3
     /* B2038 800C1838 00008C8D */  lw         $t4, 0x0($t4)
     /* B203C 800C183C 00000000 */  nop
     /* B2040 800C1840 2400928D */  lw         $s2, 0x24($t4)
     /* B2044 800C1844 00000000 */  nop
-    /* B2048 800C1848 20904C02 */  add        $s2, $s2, $t4 /* handwritten instruction */
+    /* B2048 800C1848 20904C02 */  add        $s2, $s2, $t4
     /* B204C 800C184C A8050308 */  j          .L800C16A0
     /* B2050 800C1850 04002925 */   addiu     $t1, $t1, 0x4
   .L800C1854:
@@ -200,8 +198,6 @@ glabel EGSDisplayRunAnimatedLights
     /* B2080 800C1880 0800E003 */  jr         $ra
     /* B2084 800C1884 00000000 */   nop
 endlabel EGSDisplayRunAnimatedLights
-
-/* Handwritten function */
 
 glabel EGSDisplayKillAnimatedLight
     /* B2088 800C1888 94FFBD27 */  addiu      $sp, $sp, -0x6C
@@ -224,18 +220,18 @@ glabel EGSDisplayKillAnimatedLight
     /* B20C8 800C18C8 00000A95 */   lhu       $t2, 0x0($t0)
     /* B20CC 800C18CC 00000000 */  nop
     /* B20D0 800C18D0 FFFF0134 */  ori        $at, $zero, 0xFFFF
-    /* B20D4 800C18D4 22584101 */  sub        $t3, $t2, $at /* handwritten instruction */
+    /* B20D4 800C18D4 22584101 */  sub        $t3, $t2, $at
     /* B20D8 800C18D8 8D006011 */  beqz       $t3, .L800C1B10
     /* B20DC 800C18DC 04000825 */   addiu     $t0, $t0, 0x4
     /* B20E0 800C18E0 FF0F4B31 */  andi       $t3, $t2, 0xFFF
     /* B20E4 800C18E4 03006511 */  beq        $t3, $a1, .L800C18F4
     /* B20E8 800C18E8 00000000 */   nop
     /* B20EC 800C18EC 31060308 */  j          .L800C18C4
-    /* B20F0 800C18F0 FFFF1823 */   addi      $t8, $t8, -0x1 /* handwritten instruction */
+    /* B20F0 800C18F0 FFFF1823 */   addi      $t8, $t8, -0x1
   .L800C18F4:
     /* B20F4 800C18F4 00804B31 */  andi       $t3, $t2, 0x8000
     /* B20F8 800C18F8 F2FF6011 */  beqz       $t3, .L800C18C4
-    /* B20FC 800C18FC FFFF1823 */   addi      $t8, $t8, -0x1 /* handwritten instruction */
+    /* B20FC 800C18FC FFFF1823 */   addi      $t8, $t8, -0x1
     /* B2100 800C1900 FFFF0934 */  ori        $t1, $zero, 0xFFFF
     /* B2104 800C1904 FCFF09A5 */  sh         $t1, -0x4($t0)
   .L800C1908:
@@ -255,7 +251,7 @@ glabel EGSDisplayKillAnimatedLight
     /* B2138 800C1938 00000000 */  nop
     /* B213C 800C193C FDFF4B15 */  bne        $t2, $t3, .L800C1934
     /* B2140 800C1940 04002925 */   addiu     $t1, $t1, 0x4
-    /* B2144 800C1944 FCFF2921 */  addi       $t1, $t1, -0x4 /* handwritten instruction */
+    /* B2144 800C1944 FCFF2921 */  addi       $t1, $t1, -0x4
     /* B2148 800C1948 080029AE */  sw         $t1, 0x8($s1)
   .L800C194C:
     /* B214C 800C194C 0C002F8E */  lw         $t7, 0xC($s1)
@@ -270,7 +266,7 @@ glabel EGSDisplayKillAnimatedLight
     /* B216C 800C196C 32004005 */  bltz       $t2, .L800C1A38
     /* B2170 800C1970 026E0A00 */   srl       $t5, $t2, 24
     /* B2174 800C1974 C0680D00 */  sll        $t5, $t5, 3
-    /* B2178 800C1978 2068B201 */  add        $t5, $t5, $s2 /* handwritten instruction */
+    /* B2178 800C1978 2068B201 */  add        $t5, $t5, $s2
     /* B217C 800C197C 0600AE95 */  lhu        $t6, 0x6($t5)
     /* B2180 800C1980 005A0A00 */  sll        $t3, $t2, 8
     /* B2184 800C1984 035E0B00 */  sra        $t3, $t3, 24
@@ -279,9 +275,9 @@ glabel EGSDisplayKillAnimatedLight
     /* B2190 800C1990 0300E005 */  bltz       $t7, .L800C19A0
     /* B2194 800C1994 00000000 */   nop
     /* B2198 800C1998 69060308 */  j          .L800C19A4
-    /* B219C 800C199C 20586C01 */   add       $t3, $t3, $t4 /* handwritten instruction */
+    /* B219C 800C199C 20586C01 */   add       $t3, $t3, $t4
   .L800C19A0:
-    /* B21A0 800C19A0 22588B01 */  sub        $t3, $t4, $t3 /* handwritten instruction */
+    /* B21A0 800C19A0 22588B01 */  sub        $t3, $t4, $t3
   .L800C19A4:
     /* B21A4 800C19A4 00017931 */  andi       $t9, $t3, 0x100
     /* B21A8 800C19A8 49002017 */  bnez       $t9, .L800C1AD0
@@ -294,12 +290,12 @@ glabel EGSDisplayKillAnimatedLight
     /* B21C4 800C19C4 0300E005 */  bltz       $t7, .L800C19D4
     /* B21C8 800C19C8 00000000 */   nop
     /* B21CC 800C19CC 76060308 */  j          .L800C19D8
-    /* B21D0 800C19D0 20586C01 */   add       $t3, $t3, $t4 /* handwritten instruction */
+    /* B21D0 800C19D0 20586C01 */   add       $t3, $t3, $t4
   .L800C19D4:
-    /* B21D4 800C19D4 22588B01 */  sub        $t3, $t4, $t3 /* handwritten instruction */
+    /* B21D4 800C19D4 22588B01 */  sub        $t3, $t4, $t3
   .L800C19D8:
     /* B21D8 800C19D8 00017931 */  andi       $t9, $t3, 0x100
-    /* B21DC 800C19DC 20A8AB02 */  add        $s5, $s5, $t3 /* handwritten instruction */
+    /* B21DC 800C19DC 20A8AB02 */  add        $s5, $s5, $t3
     /* B21E0 800C19E0 3B002017 */  bnez       $t9, .L800C1AD0
     /* B21E4 800C19E4 00000000 */   nop
     /* B21E8 800C19E8 C2080B00 */  srl        $at, $t3, 3
@@ -312,9 +308,9 @@ glabel EGSDisplayKillAnimatedLight
     /* B2204 800C1A04 0300E005 */  bltz       $t7, .L800C1A14
     /* B2208 800C1A08 00000000 */   nop
     /* B220C 800C1A0C 86060308 */  j          .L800C1A18
-    /* B2210 800C1A10 20586C01 */   add       $t3, $t3, $t4 /* handwritten instruction */
+    /* B2210 800C1A10 20586C01 */   add       $t3, $t3, $t4
   .L800C1A14:
-    /* B2214 800C1A14 22588B01 */  sub        $t3, $t4, $t3 /* handwritten instruction */
+    /* B2214 800C1A14 22588B01 */  sub        $t3, $t4, $t3
   .L800C1A18:
     /* B2218 800C1A18 00017931 */  andi       $t9, $t3, 0x100
     /* B221C 800C1A1C 2C002017 */  bnez       $t9, .L800C1AD0
@@ -332,12 +328,12 @@ glabel EGSDisplayKillAnimatedLight
     /* B2248 800C1A48 00084B31 */   andi      $t3, $t2, 0x800
     /* B224C 800C1A4C 04002C8E */  lw         $t4, 0x4($s1)
     /* B2250 800C1A50 08006011 */  beqz       $t3, .L800C1A74
-    /* B2254 800C1A54 FFFF8C21 */   addi      $t4, $t4, -0x1 /* handwritten instruction */
+    /* B2254 800C1A54 FFFF8C21 */   addi      $t4, $t4, -0x1
     /* B2258 800C1A58 0C002F8E */  lw         $t7, 0xC($s1)
     /* B225C 800C1A5C 00000000 */  nop
     /* B2260 800C1A60 0400E005 */  bltz       $t7, .L800C1A74
     /* B2264 800C1A64 00000000 */   nop
-    /* B2268 800C1A68 22780F00 */  neg        $t7, $t7 /* handwritten instruction */
+    /* B2268 800C1A68 22780F00 */  neg        $t7, $t7
     /* B226C 800C1A6C 0C002FAE */  sw         $t7, 0xC($s1)
     /* B2270 800C1A70 01008C25 */  addiu      $t4, $t4, 0x1
   .L800C1A74:
@@ -347,7 +343,7 @@ glabel EGSDisplayKillAnimatedLight
     /* B2280 800C1A80 00000000 */   nop
     /* B2284 800C1A84 10008005 */  bltz       $t4, .L800C1AC8
     /* B2288 800C1A88 00000000 */   nop
-    /* B228C 800C1A8C FCFF2921 */  addi       $t1, $t1, -0x4 /* handwritten instruction */
+    /* B228C 800C1A8C FCFF2921 */  addi       $t1, $t1, -0x4
     /* B2290 800C1A90 00C08C35 */  ori        $t4, $t4, 0xC000
     /* B2294 800C1A94 00FF0A3C */  lui        $t2, (0xFF000000 >> 16)
     /* B2298 800C1A98 25608A01 */  or         $t4, $t4, $t2
@@ -357,10 +353,10 @@ glabel EGSDisplayKillAnimatedLight
     /* B22A4 800C1AA4 00002A8D */  lw         $t2, 0x0($t1)
     /* B22A8 800C1AA8 00000000 */  nop
     /* B22AC 800C1AAC 24504B01 */  and        $t2, $t2, $t3
-    /* B22B0 800C1AB0 22504C01 */  sub        $t2, $t2, $t4 /* handwritten instruction */
+    /* B22B0 800C1AB0 22504C01 */  sub        $t2, $t2, $t4
     /* B22B4 800C1AB4 FBFF4015 */  bnez       $t2, .L800C1AA4
-    /* B22B8 800C1AB8 FCFF2921 */   addi      $t1, $t1, -0x4 /* handwritten instruction */
-    /* B22BC 800C1ABC 04002921 */  addi       $t1, $t1, 0x4 /* handwritten instruction */
+    /* B22B8 800C1AB8 FCFF2921 */   addi      $t1, $t1, -0x4
+    /* B22BC 800C1ABC 04002921 */  addi       $t1, $t1, 0x4
   .L800C1AC0:
     /* B22C0 800C1AC0 42060308 */  j          .L800C1908
     /* B22C4 800C1AC4 080029AE */   sw        $t1, 0x8($s1)
@@ -374,16 +370,16 @@ glabel EGSDisplayKillAnimatedLight
     /* B22D8 800C1AD8 0D200000 */  break      0, 128
   .L800C1ADC:
     /* B22DC 800C1ADC FF004B31 */  andi       $t3, $t2, 0xFF
-    /* B22E0 800C1AE0 01FF6C21 */  addi       $t4, $t3, -0xFF /* handwritten instruction */
+    /* B22E0 800C1AE0 01FF6C21 */  addi       $t4, $t3, -0xFF
     /* B22E4 800C1AE4 77FF8011 */  beqz       $t4, .L800C18C4
     /* B22E8 800C1AE8 80580B00 */   sll       $t3, $t3, 2
     /* B22EC 800C1AEC 04008C24 */  addiu      $t4, $a0, 0x4
-    /* B22F0 800C1AF0 20608B01 */  add        $t4, $t4, $t3 /* handwritten instruction */
+    /* B22F0 800C1AF0 20608B01 */  add        $t4, $t4, $t3
     /* B22F4 800C1AF4 00008C8D */  lw         $t4, 0x0($t4)
     /* B22F8 800C1AF8 00000000 */  nop
     /* B22FC 800C1AFC 2400928D */  lw         $s2, 0x24($t4)
     /* B2300 800C1B00 00000000 */  nop
-    /* B2304 800C1B04 20904C02 */  add        $s2, $s2, $t4 /* handwritten instruction */
+    /* B2304 800C1B04 20904C02 */  add        $s2, $s2, $t4
     /* B2308 800C1B08 59060308 */  j          .L800C1964
     /* B230C 800C1B0C 04002925 */   addiu     $t1, $t1, 0x4
   .L800C1B10:
@@ -402,7 +398,6 @@ glabel EGSDisplayKillAnimatedLight
     /* B2340 800C1B40 00000000 */   nop
 endlabel EGSDisplayKillAnimatedLight
 
-
 glabel EGSDisplayGetSectorLightArray
     /* B2344 800C1B44 FFFF0824 */  addiu      $t0, $zero, -0x1
     /* B2348 800C1B48 05000411 */  beq        $t0, $a0, .L800C1B60
@@ -418,8 +413,6 @@ glabel EGSDisplayGetSectorLightArray
     /* B2368 800C1B68 0800E003 */  jr         $ra
     /* B236C 800C1B6C 21100001 */   addu      $v0, $t0, $zero
 endlabel EGSDisplayGetSectorLightArray
-
-/* Handwritten function */
 
 glabel EGSDisplaySectorLight
     /* B2370 800C1B70 94FFBD27 */  addiu      $sp, $sp, -0x6C
@@ -449,15 +442,15 @@ glabel EGSDisplaySectorLight
     /* B23CC 800C1BCC 00000000 */   nop
     /* B23D0 800C1BD0 00002B85 */  lh         $t3, 0x0($t1)
     /* B23D4 800C1BD4 00000000 */  nop
-    /* B23D8 800C1BD8 22586501 */  sub        $t3, $t3, $a1 /* handwritten instruction */
+    /* B23D8 800C1BD8 22586501 */  sub        $t3, $t3, $a1
     /* B23DC 800C1BDC 03006011 */  beqz       $t3, .L800C1BEC
     /* B23E0 800C1BE0 04002925 */   addiu     $t1, $t1, 0x4
     /* B23E4 800C1BE4 F2060308 */  j          .L800C1BC8
-    /* B23E8 800C1BE8 FFFF4A21 */   addi      $t2, $t2, -0x1 /* handwritten instruction */
+    /* B23E8 800C1BE8 FFFF4A21 */   addi      $t2, $t2, -0x1
   .L800C1BEC:
     /* B23EC 800C1BEC FEFF2995 */  lhu        $t1, -0x2($t1)
     /* B23F0 800C1BF0 00000000 */  nop
-    /* B23F4 800C1BF4 2048E900 */  add        $t1, $a3, $t1 /* handwritten instruction */
+    /* B23F4 800C1BF4 2048E900 */  add        $t1, $a3, $t1
   .L800C1BF8:
     /* B23F8 800C1BF8 00002A8D */  lw         $t2, 0x0($t1)
     /* B23FC 800C1BFC 00000000 */  nop
@@ -465,7 +458,7 @@ glabel EGSDisplaySectorLight
     /* B2404 800C1C04 00000000 */   nop
     /* B2408 800C1C08 026E0A00 */  srl        $t5, $t2, 24
     /* B240C 800C1C0C C0680D00 */  sll        $t5, $t5, 3
-    /* B2410 800C1C10 2068B201 */  add        $t5, $t5, $s2 /* handwritten instruction */
+    /* B2410 800C1C10 2068B201 */  add        $t5, $t5, $s2
     /* B2414 800C1C14 0600AE95 */  lhu        $t6, 0x6($t5)
     /* B2418 800C1C18 24504F01 */  and        $t2, $t2, $t7
     /* B241C 800C1C1C C2F10E00 */  srl        $fp, $t6, 7
@@ -474,7 +467,7 @@ glabel EGSDisplaySectorLight
     /* B2428 800C1C28 FF00F732 */  andi       $s7, $s7, 0xFF
     /* B242C 800C1C2C 2100C010 */  beqz       $a2, .L800C1CB4
     /* B2430 800C1C30 00000000 */   nop
-    /* B2434 800C1C34 20F0D703 */  add        $fp, $fp, $s7 /* handwritten instruction */
+    /* B2434 800C1C34 20F0D703 */  add        $fp, $fp, $s7
     /* B2438 800C1C38 0001C12B */  slti       $at, $fp, 0x100
     /* B243C 800C1C3C 02002014 */  bnez       $at, .L800C1C48
     /* B2440 800C1C40 00000000 */   nop
@@ -486,7 +479,7 @@ glabel EGSDisplaySectorLight
     /* B2454 800C1C54 F800DE33 */  andi       $fp, $fp, 0xF8
     /* B2458 800C1C58 02BA0A00 */  srl        $s7, $t2, 8
     /* B245C 800C1C5C FF00F732 */  andi       $s7, $s7, 0xFF
-    /* B2460 800C1C60 20F0D703 */  add        $fp, $fp, $s7 /* handwritten instruction */
+    /* B2460 800C1C60 20F0D703 */  add        $fp, $fp, $s7
     /* B2464 800C1C64 0001C12B */  slti       $at, $fp, 0x100
     /* B2468 800C1C68 02002014 */  bnez       $at, .L800C1C74
     /* B246C 800C1C6C 00000000 */   nop
@@ -498,7 +491,7 @@ glabel EGSDisplaySectorLight
     /* B2480 800C1C80 C0F00E00 */  sll        $fp, $t6, 3
     /* B2484 800C1C84 F800DE33 */  andi       $fp, $fp, 0xF8
     /* B2488 800C1C88 FF005731 */  andi       $s7, $t2, 0xFF
-    /* B248C 800C1C8C 20F0D703 */  add        $fp, $fp, $s7 /* handwritten instruction */
+    /* B248C 800C1C8C 20F0D703 */  add        $fp, $fp, $s7
     /* B2490 800C1C90 0001C12B */  slti       $at, $fp, 0x100
     /* B2494 800C1C94 02002014 */  bnez       $at, .L800C1CA0
     /* B2498 800C1C98 00000000 */   nop
@@ -510,7 +503,7 @@ glabel EGSDisplaySectorLight
     /* B24AC 800C1CAC FE060308 */  j          .L800C1BF8
     /* B24B0 800C1CB0 04002925 */   addiu     $t1, $t1, 0x4
   .L800C1CB4:
-    /* B24B4 800C1CB4 22F0D703 */  sub        $fp, $fp, $s7 /* handwritten instruction */
+    /* B24B4 800C1CB4 22F0D703 */  sub        $fp, $fp, $s7
     /* B24B8 800C1CB8 0200C107 */  bgez       $fp, .L800C1CC4
     /* B24BC 800C1CBC 00000000 */   nop
     /* B24C0 800C1CC0 21F00000 */  addu       $fp, $zero, $zero
@@ -521,7 +514,7 @@ glabel EGSDisplaySectorLight
     /* B24D0 800C1CD0 F800DE33 */  andi       $fp, $fp, 0xF8
     /* B24D4 800C1CD4 02BA0A00 */  srl        $s7, $t2, 8
     /* B24D8 800C1CD8 FF00F732 */  andi       $s7, $s7, 0xFF
-    /* B24DC 800C1CDC 22F0D703 */  sub        $fp, $fp, $s7 /* handwritten instruction */
+    /* B24DC 800C1CDC 22F0D703 */  sub        $fp, $fp, $s7
     /* B24E0 800C1CE0 0200C107 */  bgez       $fp, .L800C1CEC
     /* B24E4 800C1CE4 00000000 */   nop
     /* B24E8 800C1CE8 21F00000 */  addu       $fp, $zero, $zero
@@ -532,7 +525,7 @@ glabel EGSDisplaySectorLight
     /* B24F8 800C1CF8 C0F00E00 */  sll        $fp, $t6, 3
     /* B24FC 800C1CFC F800DE33 */  andi       $fp, $fp, 0xF8
     /* B2500 800C1D00 FF005731 */  andi       $s7, $t2, 0xFF
-    /* B2504 800C1D04 22F0D703 */  sub        $fp, $fp, $s7 /* handwritten instruction */
+    /* B2504 800C1D04 22F0D703 */  sub        $fp, $fp, $s7
     /* B2508 800C1D08 0200C107 */  bgez       $fp, .L800C1D14
     /* B250C 800C1D0C 00000000 */   nop
     /* B2510 800C1D10 21F00000 */  addu       $fp, $zero, $zero
@@ -541,16 +534,16 @@ glabel EGSDisplaySectorLight
     /* B2518 800C1D18 00000000 */   nop
   .L800C1D1C:
     /* B251C 800C1D1C FF004B31 */  andi       $t3, $t2, 0xFF
-    /* B2520 800C1D20 01FF7821 */  addi       $t8, $t3, -0xFF /* handwritten instruction */
+    /* B2520 800C1D20 01FF7821 */  addi       $t8, $t3, -0xFF
     /* B2524 800C1D24 0D000013 */  beqz       $t8, .L800C1D5C
     /* B2528 800C1D28 80580B00 */   sll       $t3, $t3, 2
     /* B252C 800C1D2C 04008C24 */  addiu      $t4, $a0, 0x4
-    /* B2530 800C1D30 20608B01 */  add        $t4, $t4, $t3 /* handwritten instruction */
+    /* B2530 800C1D30 20608B01 */  add        $t4, $t4, $t3
     /* B2534 800C1D34 00008C8D */  lw         $t4, 0x0($t4)
     /* B2538 800C1D38 00000000 */  nop
     /* B253C 800C1D3C 2400928D */  lw         $s2, 0x24($t4)
     /* B2540 800C1D40 00000000 */  nop
-    /* B2544 800C1D44 20904C02 */  add        $s2, $s2, $t4 /* handwritten instruction */
+    /* B2544 800C1D44 20904C02 */  add        $s2, $s2, $t4
     /* B2548 800C1D48 FE060308 */  j          .L800C1BF8
     /* B254C 800C1D4C 04002925 */   addiu     $t1, $t1, 0x4
   .L800C1D50:
@@ -575,8 +568,6 @@ glabel EGSDisplaySectorLight
     /* B2590 800C1D90 00000000 */   nop
 endlabel EGSDisplaySectorLight
 
-/* Handwritten function */
-
 glabel EGSMath_VectorSubtract
     /* B2594 800C1D94 0000888C */  lw         $t0, 0x0($a0)
     /* B2598 800C1D98 0000A98C */  lw         $t1, 0x0($a1)
@@ -584,16 +575,15 @@ glabel EGSMath_VectorSubtract
     /* B25A0 800C1DA0 0400AB8C */  lw         $t3, 0x4($a1)
     /* B25A4 800C1DA4 08008C8C */  lw         $t4, 0x8($a0)
     /* B25A8 800C1DA8 0800AD8C */  lw         $t5, 0x8($a1)
-    /* B25AC 800C1DAC 22700901 */  sub        $t6, $t0, $t1 /* handwritten instruction */
+    /* B25AC 800C1DAC 22700901 */  sub        $t6, $t0, $t1
     /* B25B0 800C1DB0 0000CEAC */  sw         $t6, 0x0($a2)
-    /* B25B4 800C1DB4 22704B01 */  sub        $t6, $t2, $t3 /* handwritten instruction */
+    /* B25B4 800C1DB4 22704B01 */  sub        $t6, $t2, $t3
     /* B25B8 800C1DB8 0400CEAC */  sw         $t6, 0x4($a2)
-    /* B25BC 800C1DBC 22708D01 */  sub        $t6, $t4, $t5 /* handwritten instruction */
+    /* B25BC 800C1DBC 22708D01 */  sub        $t6, $t4, $t5
     /* B25C0 800C1DC0 0800CEAC */  sw         $t6, 0x8($a2)
     /* B25C4 800C1DC4 0800E003 */  jr         $ra
     /* B25C8 800C1DC8 21100000 */   addu      $v0, $zero, $zero
 endlabel EGSMath_VectorSubtract
-
 
 glabel EGSMath_VectorAdd
     /* B25CC 800C1DCC 0000888C */  lw         $t0, 0x0($a0)
@@ -615,8 +605,6 @@ glabel EGSMath_VectorAdd
     /* B260C 800C1E0C 21100000 */   addu      $v0, $zero, $zero
 endlabel EGSMath_VectorAdd
 
-/* Handwritten function */
-
 glabel EGSMathFIXMul
     /* B2610 800C1E10 18008500 */  mult       $a0, $a1
     /* B2614 800C1E14 10400000 */  mfhi       $t0
@@ -636,10 +624,8 @@ glabel EGSMathFIXMul
     /* B2644 800C1E44 024B0900 */  srl        $t1, $t1, 12
     /* B2648 800C1E48 21100901 */  addu       $v0, $t0, $t1
     /* B264C 800C1E4C 0800E003 */  jr         $ra
-    /* B2650 800C1E50 22100200 */   neg       $v0, $v0 /* handwritten instruction */
+    /* B2650 800C1E50 22100200 */   neg       $v0, $v0
 endlabel EGSMathFIXMul
-
-/* Handwritten function */
 
 glabel EGSMathFIXDiv
     /* B2654 800C1E54 0500A014 */  bnez       $a1, .L800C1E6C
@@ -651,11 +637,11 @@ glabel EGSMathFIXDiv
   .L800C1E6C:
     /* B266C 800C1E6C 02008104 */  bgez       $a0, .L800C1E78
     /* B2670 800C1E70 00000000 */   nop
-    /* B2674 800C1E74 22200400 */  neg        $a0, $a0 /* handwritten instruction */
+    /* B2674 800C1E74 22200400 */  neg        $a0, $a0
   .L800C1E78:
     /* B2678 800C1E78 0200A104 */  bgez       $a1, .L800C1E84
     /* B267C 800C1E7C 004B0400 */   sll       $t1, $a0, 12
-    /* B2680 800C1E80 22280500 */  neg        $a1, $a1 /* handwritten instruction */
+    /* B2680 800C1E80 22280500 */  neg        $a1, $a1
   .L800C1E84:
     /* B2684 800C1E84 1B002501 */  divu       $zero, $t1, $a1
     /* B2688 800C1E88 0200A014 */  bnez       $a1, .L800C1E94
@@ -682,14 +668,14 @@ glabel EGSMathFIXDiv
   .L800C1ED4:
     /* B26D4 800C1ED4 02000105 */  bgez       $t0, .L800C1EE0
     /* B26D8 800C1ED8 00000000 */   nop
-    /* B26DC 800C1EDC 22100200 */  neg        $v0, $v0 /* handwritten instruction */
+    /* B26DC 800C1EDC 22100200 */  neg        $v0, $v0
   .L800C1EE0:
     /* B26E0 800C1EE0 0800E003 */  jr         $ra
     /* B26E4 800C1EE4 00000000 */   nop
 endlabel EGSMathFIXDiv
 
-
-glabel func_800C1EE8
+/* EGSMiscWordCopy(dst, src, nwords): plain word copy loop, returns 0 (unreferenced). */
+glabel EGSMiscWordCopy
     /* B26E8 800C1EE8 80480600 */  sll        $t1, $a2, 2
     /* B26EC 800C1EEC 21402501 */  addu       $t0, $t1, $a1
   .L800C1EF0:
@@ -700,12 +686,10 @@ glabel func_800C1EE8
     /* B2700 800C1F00 04008424 */   addiu     $a0, $a0, 0x4
     /* B2704 800C1F04 0800E003 */  jr         $ra
     /* B2708 800C1F08 21100000 */   addu      $v0, $zero, $zero
-endlabel func_800C1EE8
-
-/* Handwritten function */
+endlabel EGSMiscWordCopy
 
 glabel EGSMiscMemcpy
-    /* B270C 800C1F0C FCFFC620 */  addi       $a2, $a2, -0x4 /* handwritten instruction */
+    /* B270C 800C1F0C FCFFC620 */  addi       $a2, $a2, -0x4
     /* B2710 800C1F10 0E00C004 */  bltz       $a2, .L800C1F4C
     /* B2714 800C1F14 00000000 */   nop
     /* B2718 800C1F18 0000A98C */  lw         $t1, 0x0($a1)
@@ -722,39 +706,37 @@ glabel EGSMiscMemcpy
     /* B2744 800C1F44 0800E003 */  jr         $ra
     /* B2748 800C1F48 21100000 */   addu      $v0, $zero, $zero
   .L800C1F4C:
-    /* B274C 800C1F4C 0400C620 */  addi       $a2, $a2, 0x4 /* handwritten instruction */
+    /* B274C 800C1F4C 0400C620 */  addi       $a2, $a2, 0x4
   .L800C1F50:
     /* B2750 800C1F50 0000A98C */  lw         $t1, 0x0($a1)
     /* B2754 800C1F54 0400A524 */  addiu      $a1, $a1, 0x4
     /* B2758 800C1F58 000089AC */  sw         $t1, 0x0($a0)
-    /* B275C 800C1F5C FFFFC620 */  addi       $a2, $a2, -0x1 /* handwritten instruction */
+    /* B275C 800C1F5C FFFFC620 */  addi       $a2, $a2, -0x1
     /* B2760 800C1F60 FBFFC014 */  bnez       $a2, .L800C1F50
     /* B2764 800C1F64 04008424 */   addiu     $a0, $a0, 0x4
     /* B2768 800C1F68 0800E003 */  jr         $ra
     /* B276C 800C1F6C 21100000 */   addu      $v0, $zero, $zero
 endlabel EGSMiscMemcpy
 
-/* Handwritten function */
-
 glabel EGSDisplayTransformWorldToScreen
     /* B2770 800C1F70 0400868C */  lw         $a2, 0x4($a0)
     /* B2774 800C1F74 0000878C */  lw         $a3, 0x0($a0)
-    /* B2778 800C1F78 22300600 */  neg        $a2, $a2 /* handwritten instruction */
+    /* B2778 800C1F78 22300600 */  neg        $a2, $a2
     /* B277C 800C1F7C 00340600 */  sll        $a2, $a2, 16
     /* B2780 800C1F80 FFFFE730 */  andi       $a3, $a3, 0xFFFF
     /* B2784 800C1F84 2538E600 */  or         $a3, $a3, $a2
-    /* B2788 800C1F88 00008748 */  mtc2       $a3, $0 /* handwritten instruction */
+    /* B2788 800C1F88 00008748 */  mtc2       $a3, $0
     /* B278C 800C1F8C 080081C8 */  lwc2       $1, 0x8($a0)
     /* B2790 800C1F90 00000000 */  nop
     /* B2794 800C1F94 00000000 */  nop
     /* B2798 800C1F98 0100184A */  rtps
     /* B279C 800C1F9C 00000000 */  nop
-    /* B27A0 800C1FA0 00700748 */  mfc2       $a3, $14 /* handwritten instruction */
-    /* B27A4 800C1FA4 00980648 */  mfc2       $a2, $19 /* handwritten instruction */
+    /* B27A0 800C1FA0 00700748 */  mfc2       $a3, $14
+    /* B27A4 800C1FA4 00980648 */  mfc2       $a2, $19
     /* B27A8 800C1FA8 00000000 */  nop
     /* B27AC 800C1FAC 0800A6AC */  sw         $a2, 0x8($a1)
     /* B27B0 800C1FB0 03340700 */  sra        $a2, $a3, 16
-    /* B27B4 800C1FB4 22300600 */  neg        $a2, $a2 /* handwritten instruction */
+    /* B27B4 800C1FB4 22300600 */  neg        $a2, $a2
     /* B27B8 800C1FB8 0400A6AC */  sw         $a2, 0x4($a1)
     /* B27BC 800C1FBC 003C0700 */  sll        $a3, $a3, 16
     /* B27C0 800C1FC0 033C0700 */  sra        $a3, $a3, 16
@@ -762,27 +744,23 @@ glabel EGSDisplayTransformWorldToScreen
     /* B27C8 800C1FC8 0000A7AC */   sw        $a3, 0x0($a1)
 endlabel EGSDisplayTransformWorldToScreen
 
-/* Handwritten function */
-
 glabel EGSFastCalculateZ
     /* B27CC 800C1FCC 2140A000 */  addu       $t0, $a1, $zero
-    /* B27D0 800C1FD0 22400800 */  neg        $t0, $t0 /* handwritten instruction */
+    /* B27D0 800C1FD0 22400800 */  neg        $t0, $t0
     /* B27D4 800C1FD4 00440800 */  sll        $t0, $t0, 16
     /* B27D8 800C1FD8 FFFF8430 */  andi       $a0, $a0, 0xFFFF
     /* B27DC 800C1FDC 25400401 */  or         $t0, $t0, $a0
-    /* B27E0 800C1FE0 00008848 */  mtc2       $t0, $0 /* handwritten instruction */
-    /* B27E4 800C1FE4 00088648 */  mtc2       $a2, $1 /* handwritten instruction */
+    /* B27E0 800C1FE0 00008848 */  mtc2       $t0, $0
+    /* B27E4 800C1FE4 00088648 */  mtc2       $a2, $1
     /* B27E8 800C1FE8 00000000 */  nop
     /* B27EC 800C1FEC 00000000 */  nop
     /* B27F0 800C1FF0 0100184A */  rtps
     /* B27F4 800C1FF4 00000000 */  nop
-    /* B27F8 800C1FF8 00980848 */  mfc2       $t0, $19 /* handwritten instruction */
+    /* B27F8 800C1FF8 00980848 */  mfc2       $t0, $19
     /* B27FC 800C1FFC 00000000 */  nop
     /* B2800 800C2000 0800E003 */  jr         $ra
     /* B2804 800C2004 21100001 */   addu      $v0, $t0, $zero
 endlabel EGSFastCalculateZ
-
-/* Handwritten function */
 
 glabel EGSDisplaySetupGTE
     /* B2808 800C2008 DCFFBD27 */  addiu      $sp, $sp, -0x24
@@ -802,19 +780,19 @@ glabel EGSDisplaySetupGTE
     /* B2840 800C2040 0800CA8F */  lw         $t2, 0x8($fp)
     /* B2844 800C2044 0C00CB8F */  lw         $t3, 0xC($fp)
     /* B2848 800C2048 1000CC8F */  lw         $t4, 0x10($fp)
-    /* B284C 800C204C 0000C848 */  ctc2       $t0, $0 /* handwritten instruction */
-    /* B2850 800C2050 0008C948 */  ctc2       $t1, $1 /* handwritten instruction */
-    /* B2854 800C2054 0010CA48 */  ctc2       $t2, $2 /* handwritten instruction */
-    /* B2858 800C2058 0018CB48 */  ctc2       $t3, $3 /* handwritten instruction */
-    /* B285C 800C205C 0020CC48 */  ctc2       $t4, $4 /* handwritten instruction */
+    /* B284C 800C204C 0000C848 */  ctc2       $t0, $0
+    /* B2850 800C2050 0008C948 */  ctc2       $t1, $1
+    /* B2854 800C2054 0010CA48 */  ctc2       $t2, $2
+    /* B2858 800C2058 0018CB48 */  ctc2       $t3, $3
+    /* B285C 800C205C 0020CC48 */  ctc2       $t4, $4
     /* B2860 800C2060 00008894 */  lhu        $t0, 0x0($a0)
     /* B2864 800C2064 0400898C */  lw         $t1, 0x4($a0)
     /* B2868 800C2068 0C008A8C */  lw         $t2, 0xC($a0)
     /* B286C 800C206C FFFF183C */  lui        $t8, (0xFFFF0000 >> 16)
     /* B2870 800C2070 24483801 */  and        $t1, $t1, $t8
     /* B2874 800C2074 25400901 */  or         $t0, $t0, $t1
-    /* B2878 800C2078 00008848 */  mtc2       $t0, $0 /* handwritten instruction */
-    /* B287C 800C207C 00088A48 */  mtc2       $t2, $1 /* handwritten instruction */
+    /* B2878 800C2078 00008848 */  mtc2       $t0, $0
+    /* B287C 800C207C 00088A48 */  mtc2       $t2, $1
     /* B2880 800C2080 00000000 */  nop
     /* B2884 800C2084 00000000 */  nop
     /* B2888 800C2088 1260484A */  mvmva      1, 0, 0, 3, 0
@@ -823,11 +801,11 @@ glabel EGSDisplaySetupGTE
     /* B2894 800C2094 0E008A84 */  lh         $t2, 0xE($a0)
     /* B2898 800C2098 004C0900 */  sll        $t1, $t1, 16
     /* B289C 800C209C 25400901 */  or         $t0, $t0, $t1
-    /* B28A0 800C20A0 00480B48 */  mfc2       $t3, $9 /* handwritten instruction */
-    /* B28A4 800C20A4 00500C48 */  mfc2       $t4, $10 /* handwritten instruction */
-    /* B28A8 800C20A8 00580D48 */  mfc2       $t5, $11 /* handwritten instruction */
-    /* B28AC 800C20AC 00008848 */  mtc2       $t0, $0 /* handwritten instruction */
-    /* B28B0 800C20B0 00088A48 */  mtc2       $t2, $1 /* handwritten instruction */
+    /* B28A0 800C20A0 00480B48 */  mfc2       $t3, $9
+    /* B28A4 800C20A4 00500C48 */  mfc2       $t4, $10
+    /* B28A8 800C20A8 00580D48 */  mfc2       $t5, $11
+    /* B28AC 800C20AC 00008848 */  mtc2       $t0, $0
+    /* B28B0 800C20B0 00088A48 */  mtc2       $t2, $1
     /* B28B4 800C20B4 00000000 */  nop
     /* B28B8 800C20B8 00000000 */  nop
     /* B28BC 800C20BC 1260484A */  mvmva      1, 0, 0, 3, 0
@@ -836,11 +814,11 @@ glabel EGSDisplaySetupGTE
     /* B28C8 800C20C8 10008A8C */  lw         $t2, 0x10($a0)
     /* B28CC 800C20CC 24483801 */  and        $t1, $t1, $t8
     /* B28D0 800C20D0 25400901 */  or         $t0, $t0, $t1
-    /* B28D4 800C20D4 00480E48 */  mfc2       $t6, $9 /* handwritten instruction */
-    /* B28D8 800C20D8 00500F48 */  mfc2       $t7, $10 /* handwritten instruction */
-    /* B28DC 800C20DC 00581848 */  mfc2       $t8, $11 /* handwritten instruction */
-    /* B28E0 800C20E0 00008848 */  mtc2       $t0, $0 /* handwritten instruction */
-    /* B28E4 800C20E4 00088A48 */  mtc2       $t2, $1 /* handwritten instruction */
+    /* B28D4 800C20D4 00480E48 */  mfc2       $t6, $9
+    /* B28D8 800C20D8 00500F48 */  mfc2       $t7, $10
+    /* B28DC 800C20DC 00581848 */  mfc2       $t8, $11
+    /* B28E0 800C20E0 00008848 */  mtc2       $t0, $0
+    /* B28E4 800C20E4 00088A48 */  mtc2       $t2, $1
     /* B28E8 800C20E8 00000000 */  nop
     /* B28EC 800C20EC 00000000 */  nop
     /* B28F0 800C20F0 1260484A */  mvmva      1, 0, 0, 3, 0
@@ -850,20 +828,20 @@ glabel EGSDisplaySetupGTE
     /* B2900 800C2100 FFFFAD31 */  andi       $t5, $t5, 0xFFFF
     /* B2904 800C2104 00C41800 */  sll        $t8, $t8, 16
     /* B2908 800C2108 2598B801 */  or         $s3, $t5, $t8
-    /* B290C 800C210C 00480848 */  mfc2       $t0, $9 /* handwritten instruction */
-    /* B2910 800C2110 00500948 */  mfc2       $t1, $10 /* handwritten instruction */
+    /* B290C 800C210C 00480848 */  mfc2       $t0, $9
+    /* B2910 800C2110 00500948 */  mfc2       $t1, $10
     /* B2914 800C2114 FFFF0831 */  andi       $t0, $t0, 0xFFFF
     /* B2918 800C2118 00640C00 */  sll        $t4, $t4, 16
     /* B291C 800C211C 25880C01 */  or         $s1, $t0, $t4
     /* B2920 800C2120 FFFFEF31 */  andi       $t7, $t7, 0xFFFF
     /* B2924 800C2124 004C0900 */  sll        $t1, $t1, 16
     /* B2928 800C2128 25902F01 */  or         $s2, $t1, $t7
-    /* B292C 800C212C 00581448 */  mfc2       $s4, $11 /* handwritten instruction */
-    /* B2930 800C2130 0040D048 */  ctc2       $s0, $8 /* handwritten instruction */
-    /* B2934 800C2134 0048D148 */  ctc2       $s1, $9 /* handwritten instruction */
-    /* B2938 800C2138 0050D248 */  ctc2       $s2, $10 /* handwritten instruction */
-    /* B293C 800C213C 0058D348 */  ctc2       $s3, $11 /* handwritten instruction */
-    /* B2940 800C2140 0060D448 */  ctc2       $s4, $12 /* handwritten instruction */
+    /* B292C 800C212C 00581448 */  mfc2       $s4, $11
+    /* B2930 800C2130 0040D048 */  ctc2       $s0, $8
+    /* B2934 800C2134 0048D148 */  ctc2       $s1, $9
+    /* B2938 800C2138 0050D248 */  ctc2       $s2, $10
+    /* B293C 800C213C 0058D348 */  ctc2       $s3, $11
+    /* B2940 800C2140 0060D448 */  ctc2       $s4, $12
     /* B2944 800C2144 13801E3C */  lui        $fp, %hi(GsWSMATRIX)
     /* B2948 800C2148 D812DE27 */  addiu      $fp, $fp, %lo(GsWSMATRIX)
     /* B294C 800C214C 0000C88F */  lw         $t0, 0x0($fp)
@@ -871,28 +849,28 @@ glabel EGSDisplaySetupGTE
     /* B2954 800C2154 0800CA8F */  lw         $t2, 0x8($fp)
     /* B2958 800C2158 0C00CB8F */  lw         $t3, 0xC($fp)
     /* B295C 800C215C 1000CC8F */  lw         $t4, 0x10($fp)
-    /* B2960 800C2160 0000C848 */  ctc2       $t0, $0 /* handwritten instruction */
-    /* B2964 800C2164 0008C948 */  ctc2       $t1, $1 /* handwritten instruction */
-    /* B2968 800C2168 0010CA48 */  ctc2       $t2, $2 /* handwritten instruction */
-    /* B296C 800C216C 0018CB48 */  ctc2       $t3, $3 /* handwritten instruction */
-    /* B2970 800C2170 0020CC48 */  ctc2       $t4, $4 /* handwritten instruction */
+    /* B2960 800C2160 0000C848 */  ctc2       $t0, $0
+    /* B2964 800C2164 0008C948 */  ctc2       $t1, $1
+    /* B2968 800C2168 0010CA48 */  ctc2       $t2, $2
+    /* B296C 800C216C 0018CB48 */  ctc2       $t3, $3
+    /* B2970 800C2170 0020CC48 */  ctc2       $t4, $4
     /* B2974 800C2174 140089C8 */  lwc2       $9, 0x14($a0)
     /* B2978 800C2178 18008AC8 */  lwc2       $10, 0x18($a0)
     /* B297C 800C217C 1C008BC8 */  lwc2       $11, 0x1C($a0)
     /* B2980 800C2180 00000000 */  nop
     /* B2984 800C2184 00000000 */  nop
     /* B2988 800C2188 12E0494A */  mvmva      1, 0, 3, 3, 0
-    /* B298C 800C218C 00C81548 */  mfc2       $s5, $25 /* handwritten instruction */
-    /* B2990 800C2190 00D01648 */  mfc2       $s6, $26 /* handwritten instruction */
-    /* B2994 800C2194 00D81748 */  mfc2       $s7, $27 /* handwritten instruction */
+    /* B298C 800C218C 00C81548 */  mfc2       $s5, $25
+    /* B2990 800C2190 00D01648 */  mfc2       $s6, $26
+    /* B2994 800C2194 00D81748 */  mfc2       $s7, $27
     /* B2998 800C2198 00008894 */  lhu        $t0, 0x0($a0)
     /* B299C 800C219C 0400898C */  lw         $t1, 0x4($a0)
     /* B29A0 800C21A0 0C008A8C */  lw         $t2, 0xC($a0)
     /* B29A4 800C21A4 FFFF183C */  lui        $t8, (0xFFFF0000 >> 16)
     /* B29A8 800C21A8 24483801 */  and        $t1, $t1, $t8
     /* B29AC 800C21AC 25400901 */  or         $t0, $t0, $t1
-    /* B29B0 800C21B0 00008848 */  mtc2       $t0, $0 /* handwritten instruction */
-    /* B29B4 800C21B4 00088A48 */  mtc2       $t2, $1 /* handwritten instruction */
+    /* B29B0 800C21B0 00008848 */  mtc2       $t0, $0
+    /* B29B4 800C21B4 00088A48 */  mtc2       $t2, $1
     /* B29B8 800C21B8 00000000 */  nop
     /* B29BC 800C21BC 00000000 */  nop
     /* B29C0 800C21C0 1260484A */  mvmva      1, 0, 0, 3, 0
@@ -901,11 +879,11 @@ glabel EGSDisplaySetupGTE
     /* B29CC 800C21CC 0E008A84 */  lh         $t2, 0xE($a0)
     /* B29D0 800C21D0 004C0900 */  sll        $t1, $t1, 16
     /* B29D4 800C21D4 25400901 */  or         $t0, $t0, $t1
-    /* B29D8 800C21D8 00480B48 */  mfc2       $t3, $9 /* handwritten instruction */
-    /* B29DC 800C21DC 00500C48 */  mfc2       $t4, $10 /* handwritten instruction */
-    /* B29E0 800C21E0 00580D48 */  mfc2       $t5, $11 /* handwritten instruction */
-    /* B29E4 800C21E4 00008848 */  mtc2       $t0, $0 /* handwritten instruction */
-    /* B29E8 800C21E8 00088A48 */  mtc2       $t2, $1 /* handwritten instruction */
+    /* B29D8 800C21D8 00480B48 */  mfc2       $t3, $9
+    /* B29DC 800C21DC 00500C48 */  mfc2       $t4, $10
+    /* B29E0 800C21E0 00580D48 */  mfc2       $t5, $11
+    /* B29E4 800C21E4 00008848 */  mtc2       $t0, $0
+    /* B29E8 800C21E8 00088A48 */  mtc2       $t2, $1
     /* B29EC 800C21EC 00000000 */  nop
     /* B29F0 800C21F0 00000000 */  nop
     /* B29F4 800C21F4 1260484A */  mvmva      1, 0, 0, 3, 0
@@ -914,11 +892,11 @@ glabel EGSDisplaySetupGTE
     /* B2A00 800C2200 10008A8C */  lw         $t2, 0x10($a0)
     /* B2A04 800C2204 24483801 */  and        $t1, $t1, $t8
     /* B2A08 800C2208 25400901 */  or         $t0, $t0, $t1
-    /* B2A0C 800C220C 00480E48 */  mfc2       $t6, $9 /* handwritten instruction */
-    /* B2A10 800C2210 00500F48 */  mfc2       $t7, $10 /* handwritten instruction */
-    /* B2A14 800C2214 00581848 */  mfc2       $t8, $11 /* handwritten instruction */
-    /* B2A18 800C2218 00008848 */  mtc2       $t0, $0 /* handwritten instruction */
-    /* B2A1C 800C221C 00088A48 */  mtc2       $t2, $1 /* handwritten instruction */
+    /* B2A0C 800C220C 00480E48 */  mfc2       $t6, $9
+    /* B2A10 800C2210 00500F48 */  mfc2       $t7, $10
+    /* B2A14 800C2214 00581848 */  mfc2       $t8, $11
+    /* B2A18 800C2218 00008848 */  mtc2       $t0, $0
+    /* B2A1C 800C221C 00088A48 */  mtc2       $t2, $1
     /* B2A20 800C2220 00000000 */  nop
     /* B2A24 800C2224 00000000 */  nop
     /* B2A28 800C2228 1260484A */  mvmva      1, 0, 0, 3, 0
@@ -928,29 +906,29 @@ glabel EGSDisplaySetupGTE
     /* B2A38 800C2238 FFFFAD31 */  andi       $t5, $t5, 0xFFFF
     /* B2A3C 800C223C 00C41800 */  sll        $t8, $t8, 16
     /* B2A40 800C2240 2598B801 */  or         $s3, $t5, $t8
-    /* B2A44 800C2244 00480848 */  mfc2       $t0, $9 /* handwritten instruction */
-    /* B2A48 800C2248 00500948 */  mfc2       $t1, $10 /* handwritten instruction */
+    /* B2A44 800C2244 00480848 */  mfc2       $t0, $9
+    /* B2A48 800C2248 00500948 */  mfc2       $t1, $10
     /* B2A4C 800C224C FFFF0831 */  andi       $t0, $t0, 0xFFFF
     /* B2A50 800C2250 00640C00 */  sll        $t4, $t4, 16
     /* B2A54 800C2254 25880C01 */  or         $s1, $t0, $t4
     /* B2A58 800C2258 FFFFEF31 */  andi       $t7, $t7, 0xFFFF
     /* B2A5C 800C225C 004C0900 */  sll        $t1, $t1, 16
     /* B2A60 800C2260 25902F01 */  or         $s2, $t1, $t7
-    /* B2A64 800C2264 00581448 */  mfc2       $s4, $11 /* handwritten instruction */
+    /* B2A64 800C2264 00581448 */  mfc2       $s4, $11
     /* B2A68 800C2268 1400C88F */  lw         $t0, 0x14($fp)
     /* B2A6C 800C226C 1800C98F */  lw         $t1, 0x18($fp)
     /* B2A70 800C2270 1C00CA8F */  lw         $t2, 0x1C($fp)
-    /* B2A74 800C2274 20A8A802 */  add        $s5, $s5, $t0 /* handwritten instruction */
-    /* B2A78 800C2278 20B0C902 */  add        $s6, $s6, $t1 /* handwritten instruction */
-    /* B2A7C 800C227C 20B8EA02 */  add        $s7, $s7, $t2 /* handwritten instruction */
-    /* B2A80 800C2280 0000D048 */  ctc2       $s0, $0 /* handwritten instruction */
-    /* B2A84 800C2284 0008D148 */  ctc2       $s1, $1 /* handwritten instruction */
-    /* B2A88 800C2288 0010D248 */  ctc2       $s2, $2 /* handwritten instruction */
-    /* B2A8C 800C228C 0018D348 */  ctc2       $s3, $3 /* handwritten instruction */
-    /* B2A90 800C2290 0020D448 */  ctc2       $s4, $4 /* handwritten instruction */
-    /* B2A94 800C2294 0028D548 */  ctc2       $s5, $5 /* handwritten instruction */
-    /* B2A98 800C2298 0030D648 */  ctc2       $s6, $6 /* handwritten instruction */
-    /* B2A9C 800C229C 0038D748 */  ctc2       $s7, $7 /* handwritten instruction */
+    /* B2A74 800C2274 20A8A802 */  add        $s5, $s5, $t0
+    /* B2A78 800C2278 20B0C902 */  add        $s6, $s6, $t1
+    /* B2A7C 800C227C 20B8EA02 */  add        $s7, $s7, $t2
+    /* B2A80 800C2280 0000D048 */  ctc2       $s0, $0
+    /* B2A84 800C2284 0008D148 */  ctc2       $s1, $1
+    /* B2A88 800C2288 0010D248 */  ctc2       $s2, $2
+    /* B2A8C 800C228C 0018D348 */  ctc2       $s3, $3
+    /* B2A90 800C2290 0020D448 */  ctc2       $s4, $4
+    /* B2A94 800C2294 0028D548 */  ctc2       $s5, $5
+    /* B2A98 800C2298 0030D648 */  ctc2       $s6, $6
+    /* B2A9C 800C229C 0038D748 */  ctc2       $s7, $7
     /* B2AA0 800C22A0 2000BE8F */  lw         $fp, 0x20($sp)
     /* B2AA4 800C22A4 1C00B78F */  lw         $s7, 0x1C($sp)
     /* B2AA8 800C22A8 1800B68F */  lw         $s6, 0x18($sp)
@@ -965,84 +943,82 @@ glabel EGSDisplaySetupGTE
     /* B2ACC 800C22CC 00000000 */   nop
 endlabel EGSDisplaySetupGTE
 
-/* Handwritten function */
-
 glabel GTEMath_VectorNormal
     /* B2AD0 800C22D0 0000888C */  lw         $t0, 0x0($a0)
     /* B2AD4 800C22D4 0400898C */  lw         $t1, 0x4($a0)
     /* B2AD8 800C22D8 08008A8C */  lw         $t2, 0x8($a0)
     /* B2ADC 800C22DC 02000105 */  bgez       $t0, .L800C22E8
     /* B2AE0 800C22E0 21580001 */   addu      $t3, $t0, $zero
-    /* B2AE4 800C22E4 22580800 */  neg        $t3, $t0 /* handwritten instruction */
+    /* B2AE4 800C22E4 22580800 */  neg        $t3, $t0
   .L800C22E8:
     /* B2AE8 800C22E8 02002105 */  bgez       $t1, .L800C22F4
     /* B2AEC 800C22EC 21602001 */   addu      $t4, $t1, $zero
-    /* B2AF0 800C22F0 22600900 */  neg        $t4, $t1 /* handwritten instruction */
+    /* B2AF0 800C22F0 22600900 */  neg        $t4, $t1
   .L800C22F4:
     /* B2AF4 800C22F4 02004105 */  bgez       $t2, .L800C2300
     /* B2AF8 800C22F8 21684001 */   addu      $t5, $t2, $zero
-    /* B2AFC 800C22FC 22680A00 */  neg        $t5, $t2 /* handwritten instruction */
+    /* B2AFC 800C22FC 22680A00 */  neg        $t5, $t2
   .L800C2300:
     /* B2B00 800C2300 25586C01 */  or         $t3, $t3, $t4
     /* B2B04 800C2304 25586D01 */  or         $t3, $t3, $t5
-    /* B2B08 800C2308 00F08B48 */  mtc2       $t3, $30 /* handwritten instruction */
+    /* B2B08 800C2308 00F08B48 */  mtc2       $t3, $30
     /* B2B0C 800C230C 00000000 */  nop
     /* B2B10 800C2310 00000000 */  nop
-    /* B2B14 800C2314 00F80B48 */  mfc2       $t3, $31 /* handwritten instruction */
+    /* B2B14 800C2314 00F80B48 */  mfc2       $t3, $31
     /* B2B18 800C2318 12000C24 */  addiu      $t4, $zero, 0x12
-    /* B2B1C 800C231C 22608B01 */  sub        $t4, $t4, $t3 /* handwritten instruction */
+    /* B2B1C 800C231C 22608B01 */  sub        $t4, $t4, $t3
     /* B2B20 800C2320 04008019 */  blez       $t4, .L800C2334
     /* B2B24 800C2324 00000000 */   nop
     /* B2B28 800C2328 07408801 */  srav       $t0, $t0, $t4
     /* B2B2C 800C232C 07488901 */  srav       $t1, $t1, $t4
     /* B2B30 800C2330 07508A01 */  srav       $t2, $t2, $t4
   .L800C2334:
-    /* B2B34 800C2334 00488848 */  mtc2       $t0, $9 /* handwritten instruction */
-    /* B2B38 800C2338 00508948 */  mtc2       $t1, $10 /* handwritten instruction */
-    /* B2B3C 800C233C 00588A48 */  mtc2       $t2, $11 /* handwritten instruction */
+    /* B2B34 800C2334 00488848 */  mtc2       $t0, $9
+    /* B2B38 800C2338 00508948 */  mtc2       $t1, $10
+    /* B2B3C 800C233C 00588A48 */  mtc2       $t2, $11
     /* B2B40 800C2340 00000000 */  nop
     /* B2B44 800C2344 00000000 */  nop
     /* B2B48 800C2348 2804A04A */  sqr        0
-    /* B2B4C 800C234C 00C80B48 */  mfc2       $t3, $25 /* handwritten instruction */
-    /* B2B50 800C2350 00D00C48 */  mfc2       $t4, $26 /* handwritten instruction */
-    /* B2B54 800C2354 00D80D48 */  mfc2       $t5, $27 /* handwritten instruction */
-    /* B2B58 800C2358 20586C01 */  add        $t3, $t3, $t4 /* handwritten instruction */
-    /* B2B5C 800C235C 20106D01 */  add        $v0, $t3, $t5 /* handwritten instruction */
-    /* B2B60 800C2360 00F08248 */  mtc2       $v0, $30 /* handwritten instruction */
+    /* B2B4C 800C234C 00C80B48 */  mfc2       $t3, $25
+    /* B2B50 800C2350 00D00C48 */  mfc2       $t4, $26
+    /* B2B54 800C2354 00D80D48 */  mfc2       $t5, $27
+    /* B2B58 800C2358 20586C01 */  add        $t3, $t3, $t4
+    /* B2B5C 800C235C 20106D01 */  add        $v0, $t3, $t5
+    /* B2B60 800C2360 00F08248 */  mtc2       $v0, $30
     /* B2B64 800C2364 00000000 */  nop
     /* B2B68 800C2368 00000000 */  nop
-    /* B2B6C 800C236C 00F80348 */  mfc2       $v1, $31 /* handwritten instruction */
+    /* B2B6C 800C236C 00F80348 */  mfc2       $v1, $31
     /* B2B70 800C2370 FEFF0124 */  addiu      $at, $zero, -0x2
     /* B2B74 800C2374 24186100 */  and        $v1, $v1, $at
     /* B2B78 800C2378 1F000E24 */  addiu      $t6, $zero, 0x1F
-    /* B2B7C 800C237C 2270C301 */  sub        $t6, $t6, $v1 /* handwritten instruction */
+    /* B2B7C 800C237C 2270C301 */  sub        $t6, $t6, $v1
     /* B2B80 800C2380 43700E00 */  sra        $t6, $t6, 1
-    /* B2B84 800C2384 E8FF6B20 */  addi       $t3, $v1, -0x18 /* handwritten instruction */
+    /* B2B84 800C2384 E8FF6B20 */  addi       $t3, $v1, -0x18
     /* B2B88 800C2388 03006005 */  bltz       $t3, .L800C2398
     /* B2B8C 800C238C 00000000 */   nop
     /* B2B90 800C2390 E9080308 */  j          .L800C23A4
     /* B2B94 800C2394 04606201 */   sllv      $t4, $v0, $t3
   .L800C2398:
     /* B2B98 800C2398 18000B24 */  addiu      $t3, $zero, 0x18
-    /* B2B9C 800C239C 22586301 */  sub        $t3, $t3, $v1 /* handwritten instruction */
+    /* B2B9C 800C239C 22586301 */  sub        $t3, $t3, $v1
     /* B2BA0 800C23A0 07606201 */  srav       $t4, $v0, $t3
   .L800C23A4:
-    /* B2BA4 800C23A4 C0FF8C21 */  addi       $t4, $t4, -0x40 /* handwritten instruction */
+    /* B2BA4 800C23A4 C0FF8C21 */  addi       $t4, $t4, -0x40
     /* B2BA8 800C23A8 40600C00 */  sll        $t4, $t4, 1
     /* B2BAC 800C23AC 1180013C */  lui        $at, %hi(SQRT + 0x1A4)
     /* B2BB0 800C23B0 21082C00 */  addu       $at, $at, $t4
     /* B2BB4 800C23B4 F4982D84 */  lh         $t5, %lo(SQRT + 0x1A4)($at)
     /* B2BB8 800C23B8 00000000 */  nop
-    /* B2BBC 800C23BC 00408D48 */  mtc2       $t5, $8 /* handwritten instruction */
-    /* B2BC0 800C23C0 00488848 */  mtc2       $t0, $9 /* handwritten instruction */
-    /* B2BC4 800C23C4 00508948 */  mtc2       $t1, $10 /* handwritten instruction */
-    /* B2BC8 800C23C8 00588A48 */  mtc2       $t2, $11 /* handwritten instruction */
+    /* B2BBC 800C23BC 00408D48 */  mtc2       $t5, $8
+    /* B2BC0 800C23C0 00488848 */  mtc2       $t0, $9
+    /* B2BC4 800C23C4 00508948 */  mtc2       $t1, $10
+    /* B2BC8 800C23C8 00588A48 */  mtc2       $t2, $11
     /* B2BCC 800C23CC 00000000 */  nop
     /* B2BD0 800C23D0 00000000 */  nop
     /* B2BD4 800C23D4 3D00904B */  gpf        0
-    /* B2BD8 800C23D8 00C80848 */  mfc2       $t0, $25 /* handwritten instruction */
-    /* B2BDC 800C23DC 00D00948 */  mfc2       $t1, $26 /* handwritten instruction */
-    /* B2BE0 800C23E0 00D80A48 */  mfc2       $t2, $27 /* handwritten instruction */
+    /* B2BD8 800C23D8 00C80848 */  mfc2       $t0, $25
+    /* B2BDC 800C23DC 00D00948 */  mfc2       $t1, $26
+    /* B2BE0 800C23E0 00D80A48 */  mfc2       $t2, $27
     /* B2BE4 800C23E4 0740C801 */  srav       $t0, $t0, $t6
     /* B2BE8 800C23E8 0748C901 */  srav       $t1, $t1, $t6
     /* B2BEC 800C23EC 0750CA01 */  srav       $t2, $t2, $t6
@@ -1051,8 +1027,6 @@ glabel GTEMath_VectorNormal
     /* B2BF8 800C23F8 0800E003 */  jr         $ra
     /* B2BFC 800C23FC 0800AAAC */   sw        $t2, 0x8($a1)
 endlabel GTEMath_VectorNormal
-
-/* Handwritten function */
 
 glabel EGSCompMatrixLV
     /* B2C00 800C2400 0000888C */  lw         $t0, 0x0($a0)
@@ -1072,19 +1046,19 @@ glabel EGSCompMatrixLV
     /* B2C38 800C2438 24586D01 */  and        $t3, $t3, $t5
     /* B2C3C 800C243C 80600C00 */  sll        $t4, $t4, 2
     /* B2C40 800C2440 24608D01 */  and        $t4, $t4, $t5
-    /* B2C44 800C2444 0000C848 */  ctc2       $t0, $0 /* handwritten instruction */
-    /* B2C48 800C2448 0008C948 */  ctc2       $t1, $1 /* handwritten instruction */
-    /* B2C4C 800C244C 0010CA48 */  ctc2       $t2, $2 /* handwritten instruction */
-    /* B2C50 800C2450 0018CB48 */  ctc2       $t3, $3 /* handwritten instruction */
-    /* B2C54 800C2454 0020CC48 */  ctc2       $t4, $4 /* handwritten instruction */
+    /* B2C44 800C2444 0000C848 */  ctc2       $t0, $0
+    /* B2C48 800C2448 0008C948 */  ctc2       $t1, $1
+    /* B2C4C 800C244C 0010CA48 */  ctc2       $t2, $2
+    /* B2C50 800C2450 0018CB48 */  ctc2       $t3, $3
+    /* B2C54 800C2454 0020CC48 */  ctc2       $t4, $4
     /* B2C58 800C2458 0000A894 */  lhu        $t0, 0x0($a1)
     /* B2C5C 800C245C 0400A98C */  lw         $t1, 0x4($a1)
     /* B2C60 800C2460 0C00AA8C */  lw         $t2, 0xC($a1)
     /* B2C64 800C2464 FFFF013C */  lui        $at, (0xFFFF0000 >> 16)
     /* B2C68 800C2468 24482101 */  and        $t1, $t1, $at
     /* B2C6C 800C246C 25400901 */  or         $t0, $t0, $t1
-    /* B2C70 800C2470 00008848 */  mtc2       $t0, $0 /* handwritten instruction */
-    /* B2C74 800C2474 00088A48 */  mtc2       $t2, $1 /* handwritten instruction */
+    /* B2C70 800C2470 00008848 */  mtc2       $t0, $0
+    /* B2C74 800C2474 00088A48 */  mtc2       $t2, $1
     /* B2C78 800C2478 00000000 */  nop
     /* B2C7C 800C247C 00000000 */  nop
     /* B2C80 800C2480 1260484A */  mvmva      1, 0, 0, 3, 0
@@ -1093,11 +1067,11 @@ glabel EGSCompMatrixLV
     /* B2C8C 800C248C 0E00AA84 */  lh         $t2, 0xE($a1)
     /* B2C90 800C2490 004C0900 */  sll        $t1, $t1, 16
     /* B2C94 800C2494 25400901 */  or         $t0, $t0, $t1
-    /* B2C98 800C2498 00480B48 */  mfc2       $t3, $9 /* handwritten instruction */
-    /* B2C9C 800C249C 00500C48 */  mfc2       $t4, $10 /* handwritten instruction */
-    /* B2CA0 800C24A0 00580D48 */  mfc2       $t5, $11 /* handwritten instruction */
-    /* B2CA4 800C24A4 00008848 */  mtc2       $t0, $0 /* handwritten instruction */
-    /* B2CA8 800C24A8 00088A48 */  mtc2       $t2, $1 /* handwritten instruction */
+    /* B2C98 800C2498 00480B48 */  mfc2       $t3, $9
+    /* B2C9C 800C249C 00500C48 */  mfc2       $t4, $10
+    /* B2CA0 800C24A0 00580D48 */  mfc2       $t5, $11
+    /* B2CA4 800C24A4 00008848 */  mtc2       $t0, $0
+    /* B2CA8 800C24A8 00088A48 */  mtc2       $t2, $1
     /* B2CAC 800C24AC 00000000 */  nop
     /* B2CB0 800C24B0 00000000 */  nop
     /* B2CB4 800C24B4 1260484A */  mvmva      1, 0, 0, 3, 0
@@ -1107,11 +1081,11 @@ glabel EGSCompMatrixLV
     /* B2CC4 800C24C4 FFFF013C */  lui        $at, (0xFFFF0000 >> 16)
     /* B2CC8 800C24C8 24482101 */  and        $t1, $t1, $at
     /* B2CCC 800C24CC 25400901 */  or         $t0, $t0, $t1
-    /* B2CD0 800C24D0 00480E48 */  mfc2       $t6, $9 /* handwritten instruction */
-    /* B2CD4 800C24D4 00500F48 */  mfc2       $t7, $10 /* handwritten instruction */
-    /* B2CD8 800C24D8 00581848 */  mfc2       $t8, $11 /* handwritten instruction */
-    /* B2CDC 800C24DC 00008848 */  mtc2       $t0, $0 /* handwritten instruction */
-    /* B2CE0 800C24E0 00088A48 */  mtc2       $t2, $1 /* handwritten instruction */
+    /* B2CD0 800C24D0 00480E48 */  mfc2       $t6, $9
+    /* B2CD4 800C24D4 00500F48 */  mfc2       $t7, $10
+    /* B2CD8 800C24D8 00581848 */  mfc2       $t8, $11
+    /* B2CDC 800C24DC 00008848 */  mtc2       $t0, $0
+    /* B2CE0 800C24E0 00088A48 */  mtc2       $t2, $1
     /* B2CE4 800C24E4 00000000 */  nop
     /* B2CE8 800C24E8 00000000 */  nop
     /* B2CEC 800C24EC 1260484A */  mvmva      1, 0, 0, 3, 0
@@ -1130,9 +1104,9 @@ glabel EGSCompMatrixLV
     /* B2D20 800C2520 24C01903 */  and        $t8, $t8, $t9
     /* B2D24 800C2524 25C00D03 */  or         $t8, $t8, $t5
     /* B2D28 800C2528 0C00D8AC */  sw         $t8, 0xC($a2)
-    /* B2D2C 800C252C 00480848 */  mfc2       $t0, $9 /* handwritten instruction */
-    /* B2D30 800C2530 00500948 */  mfc2       $t1, $10 /* handwritten instruction */
-    /* B2D34 800C2534 00581948 */  mfc2       $t9, $11 /* handwritten instruction */
+    /* B2D2C 800C252C 00480848 */  mfc2       $t0, $9
+    /* B2D30 800C2530 00500948 */  mfc2       $t1, $10
+    /* B2D34 800C2534 00581948 */  mfc2       $t9, $11
     /* B2D38 800C2538 00000000 */  nop
     /* B2D3C 800C253C 83C81900 */  sra        $t9, $t9, 2
     /* B2D40 800C2540 1000D9AC */  sw         $t9, 0x10($a2)
@@ -1190,18 +1164,18 @@ glabel EGSCompMatrixLV
     /* B2DFC 800C25FC C36B0A00 */  sra        $t5, $t2, 15
     /* B2E00 800C2600 FF7F4A31 */  andi       $t2, $t2, 0x7FFF
   .L800C2604:
-    /* B2E04 800C2604 00488B48 */  mtc2       $t3, $9 /* handwritten instruction */
-    /* B2E08 800C2608 00508C48 */  mtc2       $t4, $10 /* handwritten instruction */
-    /* B2E0C 800C260C 00588D48 */  mtc2       $t5, $11 /* handwritten instruction */
+    /* B2E04 800C2604 00488B48 */  mtc2       $t3, $9
+    /* B2E08 800C2608 00508C48 */  mtc2       $t4, $10
+    /* B2E0C 800C260C 00588D48 */  mtc2       $t5, $11
     /* B2E10 800C2610 00000000 */  nop
     /* B2E14 800C2614 00000000 */  nop
     /* B2E18 800C2618 12E0414A */  mvmva      0, 0, 3, 3, 0
-    /* B2E1C 800C261C 00C80B48 */  mfc2       $t3, $25 /* handwritten instruction */
-    /* B2E20 800C2620 00D00C48 */  mfc2       $t4, $26 /* handwritten instruction */
-    /* B2E24 800C2624 00D80D48 */  mfc2       $t5, $27 /* handwritten instruction */
-    /* B2E28 800C2628 00488848 */  mtc2       $t0, $9 /* handwritten instruction */
-    /* B2E2C 800C262C 00508948 */  mtc2       $t1, $10 /* handwritten instruction */
-    /* B2E30 800C2630 00588A48 */  mtc2       $t2, $11 /* handwritten instruction */
+    /* B2E1C 800C261C 00C80B48 */  mfc2       $t3, $25
+    /* B2E20 800C2620 00D00C48 */  mfc2       $t4, $26
+    /* B2E24 800C2624 00D80D48 */  mfc2       $t5, $27
+    /* B2E28 800C2628 00488848 */  mtc2       $t0, $9
+    /* B2E2C 800C262C 00508948 */  mtc2       $t1, $10
+    /* B2E30 800C2630 00588A48 */  mtc2       $t2, $11
     /* B2E34 800C2634 00000000 */  nop
     /* B2E38 800C2638 00000000 */  nop
     /* B2E3C 800C263C 12E0494A */  mvmva      1, 0, 3, 3, 0
@@ -1232,9 +1206,9 @@ glabel EGSCompMatrixLV
   .L800C2690:
     /* B2E90 800C2690 C0680D00 */  sll        $t5, $t5, 3
   .L800C2694:
-    /* B2E94 800C2694 00C80848 */  mfc2       $t0, $25 /* handwritten instruction */
-    /* B2E98 800C2698 00D00948 */  mfc2       $t1, $26 /* handwritten instruction */
-    /* B2E9C 800C269C 00D80A48 */  mfc2       $t2, $27 /* handwritten instruction */
+    /* B2E94 800C2694 00C80848 */  mfc2       $t0, $25
+    /* B2E98 800C2698 00D00948 */  mfc2       $t1, $26
+    /* B2E9C 800C269C 00D80A48 */  mfc2       $t2, $27
     /* B2EA0 800C26A0 21400B01 */  addu       $t0, $t0, $t3
     /* B2EA4 800C26A4 21482C01 */  addu       $t1, $t1, $t4
     /* B2EA8 800C26A8 21504D01 */  addu       $t2, $t2, $t5
@@ -1256,10 +1230,8 @@ glabel EGSCompMatrixLV
     /* B2EE8 800C26E8 1C00CAAC */   sw        $t2, 0x1C($a2)
 endlabel EGSCompMatrixLV
 
-/* Handwritten function */
-
 glabel EGSFrameUpdateHierarchyDown
-    /* B2EEC 800C26EC D4FFBD23 */  addi       $sp, $sp, -0x2C /* handwritten instruction */
+    /* B2EEC 800C26EC D4FFBD23 */  addi       $sp, $sp, -0x2C
     /* B2EF0 800C26F0 0400B0AF */  sw         $s0, 0x4($sp)
     /* B2EF4 800C26F4 0800B1AF */  sw         $s1, 0x8($sp)
     /* B2EF8 800C26F8 0C00B2AF */  sw         $s2, 0xC($sp)
@@ -1348,16 +1320,14 @@ glabel EGSFrameUpdateHierarchyDown
     /* B3028 800C2828 0800B18F */  lw         $s1, 0x8($sp)
     /* B302C 800C282C 0400B08F */  lw         $s0, 0x4($sp)
     /* B3030 800C2830 0800E003 */  jr         $ra
-    /* B3034 800C2834 2C00BD23 */   addi      $sp, $sp, 0x2C /* handwritten instruction */
+    /* B3034 800C2834 2C00BD23 */   addi      $sp, $sp, 0x2C
   .L800C2838:
     /* B3038 800C2838 020A0308 */  j          .L800C2808
     /* B303C 800C283C 2B000224 */   addiu     $v0, $zero, 0x2B
 endlabel EGSFrameUpdateHierarchyDown
 
-/* Handwritten function */
-
 glabel EGSFrameUpdateHierarchy
-    /* B3040 800C2840 E4FFBD23 */  addi       $sp, $sp, -0x1C /* handwritten instruction */
+    /* B3040 800C2840 E4FFBD23 */  addi       $sp, $sp, -0x1C
     /* B3044 800C2844 1800BFAF */  sw         $ra, 0x18($sp)
     /* B3048 800C2848 12008010 */  beqz       $a0, .L800C2894
     /* B304C 800C284C 21408000 */   addu      $t0, $a0, $zero
@@ -1380,7 +1350,7 @@ glabel EGSFrameUpdateHierarchy
     /* B3084 800C2884 1800BF8F */  lw         $ra, 0x18($sp)
     /* B3088 800C2888 00000000 */  nop
     /* B308C 800C288C 0800E003 */  jr         $ra
-    /* B3090 800C2890 1C00BD23 */   addi      $sp, $sp, 0x1C /* handwritten instruction */
+    /* B3090 800C2890 1C00BD23 */   addi      $sp, $sp, 0x1C
   .L800C2894:
     /* B3094 800C2894 210A0308 */  j          .L800C2884
     /* B3098 800C2898 21100000 */   addu      $v0, $zero, $zero

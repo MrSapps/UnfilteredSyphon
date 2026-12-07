@@ -2,7 +2,6 @@
 .if INC_PART == 1
 .endif
 .if INC_PART == 2
-/* Handwritten function */
 nonmatching SortHMDs, 0xDA0
 
 glabel SortHMDs
@@ -397,9 +396,9 @@ glabel SortHMDs
     /* BB050 800CA850 21B80000 */   addu      $s7, $zero, $zero
     /* BB054 800CA854 B80B1324 */  addiu      $s3, $zero, 0xBB8
     /* BB058 800CA858 21A80000 */  addu       $s5, $zero, $zero
-    /* BB05C 800CA85C 0068D748 */  ctc2       $s7, $13 /* handwritten instruction */
-    /* BB060 800CA860 0070D348 */  ctc2       $s3, $14 /* handwritten instruction */
-    /* BB064 800CA864 0078D548 */  ctc2       $s5, $15 /* handwritten instruction */
+    /* BB05C 800CA85C 0068D748 */  ctc2       $s7, $13
+    /* BB060 800CA860 0070D348 */  ctc2       $s3, $14
+    /* BB064 800CA864 0078D548 */  ctc2       $s5, $15
     /* BB068 800CA868 CF2A0308 */  j          .L800CAB3C
     /* BB06C 800CA86C 21200000 */   addu      $a0, $zero, $zero
   .L800CA870:
@@ -534,9 +533,9 @@ glabel SortHMDs
     /* BB248 800CAA48 0D000600 */  break      6
   .L800CAA4C:
     /* BB24C 800CAA4C 12100000 */  mflo       $v0
-    /* BB250 800CAA50 0068C748 */  ctc2       $a3, $13 /* handwritten instruction */
-    /* BB254 800CAA54 0070C648 */  ctc2       $a2, $14 /* handwritten instruction */
-    /* BB258 800CAA58 0078C248 */  ctc2       $v0, $15 /* handwritten instruction */
+    /* BB250 800CAA50 0068C748 */  ctc2       $a3, $13
+    /* BB254 800CAA54 0070C648 */  ctc2       $a2, $14
+    /* BB258 800CAA58 0078C248 */  ctc2       $v0, $15
     /* BB25C 800CAA5C CF2A0308 */  j          .L800CAB3C
     /* BB260 800CAA60 21200000 */   addu      $a0, $zero, $zero
   .L800CAA64:
@@ -590,15 +589,15 @@ glabel SortHMDs
   .L800CAB14:
     /* BB314 800CAB14 21404000 */  addu       $t0, $v0, $zero
   .L800CAB18:
-    /* BB318 800CAB18 0068C748 */  ctc2       $a3, $13 /* handwritten instruction */
-    /* BB31C 800CAB1C 0070C648 */  ctc2       $a2, $14 /* handwritten instruction */
-    /* BB320 800CAB20 0078C848 */  ctc2       $t0, $15 /* handwritten instruction */
+    /* BB318 800CAB18 0068C748 */  ctc2       $a3, $13
+    /* BB31C 800CAB1C 0070C648 */  ctc2       $a2, $14
+    /* BB320 800CAB20 0078C848 */  ctc2       $t0, $15
     /* BB324 800CAB24 CF2A0308 */  j          .L800CAB3C
     /* BB328 800CAB28 21200000 */   addu      $a0, $zero, $zero
   .L800CAB2C:
-    /* BB32C 800CAB2C 0068C748 */  ctc2       $a3, $13 /* handwritten instruction */
-    /* BB330 800CAB30 0070C648 */  ctc2       $a2, $14 /* handwritten instruction */
-    /* BB334 800CAB34 0078C848 */  ctc2       $t0, $15 /* handwritten instruction */
+    /* BB32C 800CAB2C 0068C748 */  ctc2       $a3, $13
+    /* BB330 800CAB30 0070C648 */  ctc2       $a2, $14
+    /* BB334 800CAB34 0078C848 */  ctc2       $t0, $15
     /* BB338 800CAB38 21200000 */  addu       $a0, $zero, $zero
   .L800CAB3C:
     /* BB33C 800CAB3C 21280000 */  addu       $a1, $zero, $zero
@@ -732,9 +731,9 @@ glabel SortHMDs
     /* BB518 800CAD18 21B80000 */   addu      $s7, $zero, $zero
     /* BB51C 800CAD1C 21980000 */  addu       $s3, $zero, $zero
     /* BB520 800CAD20 000C1524 */  addiu      $s5, $zero, 0xC00
-    /* BB524 800CAD24 0068D748 */  ctc2       $s7, $13 /* handwritten instruction */
-    /* BB528 800CAD28 0070D348 */  ctc2       $s3, $14 /* handwritten instruction */
-    /* BB52C 800CAD2C 0078D548 */  ctc2       $s5, $15 /* handwritten instruction */
+    /* BB524 800CAD24 0068D748 */  ctc2       $s7, $13
+    /* BB528 800CAD28 0070D348 */  ctc2       $s3, $14
+    /* BB52C 800CAD2C 0078D548 */  ctc2       $s5, $15
     /* BB530 800CAD30 1000053C */  lui        $a1, (0x100000 >> 16)
     /* BB534 800CAD34 B000B78F */  lw         $s7, 0xB0($sp)
     /* BB538 800CAD38 D000A48F */  lw         $a0, 0xD0($sp)

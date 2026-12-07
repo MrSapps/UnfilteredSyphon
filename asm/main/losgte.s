@@ -11,8 +11,6 @@ dlabel gLOSFace
     .word 0x00000000
 enddlabel gLOSFace
 
-/* Handwritten function */
-
 glabel LOSTestAnimFaceTriangle
     /* 6729C 80076A9C E4FFBD27 */  addiu      $sp, $sp, -0x1C
     /* 672A0 80076AA0 1800BFAF */  sw         $ra, 0x18($sp)
@@ -21,23 +19,23 @@ glabel LOSTestAnimFaceTriangle
     /* 672AC 80076AAC 00000000 */  nop
     /* 672B0 80076AB0 0800001D */  bgtz       $t0, .L80076AD4
     /* 672B4 80076AB4 00000000 */   nop
-    /* 672B8 80076AB8 00600248 */  mfc2       $v0, $12 /* handwritten instruction */
-    /* 672BC 80076ABC 00700848 */  mfc2       $t0, $14 /* handwritten instruction */
-    /* 672C0 80076AC0 00708248 */  mtc2       $v0, $14 /* handwritten instruction */
-    /* 672C4 80076AC4 00608848 */  mtc2       $t0, $12 /* handwritten instruction */
+    /* 672B8 80076AB8 00600248 */  mfc2       $v0, $12
+    /* 672BC 80076ABC 00700848 */  mfc2       $t0, $14
+    /* 672C0 80076AC0 00708248 */  mtc2       $v0, $14
+    /* 672C4 80076AC4 00608848 */  mtc2       $t0, $12
     /* 672C8 80076AC8 21402002 */  addu       $t0, $s1, $zero
     /* 672CC 80076ACC 21886002 */  addu       $s1, $s3, $zero
     /* 672D0 80076AD0 21980001 */  addu       $s3, $t0, $zero
   .L80076AD4:
     /* 672D4 80076AD4 0600404B */  nclip
     /* 672D8 80076AD8 21100000 */  addu       $v0, $zero, $zero
-    /* 672DC 80076ADC 00C00848 */  mfc2       $t0, $24 /* handwritten instruction */
+    /* 672DC 80076ADC 00C00848 */  mfc2       $t0, $24
     /* 672E0 80076AE0 00000000 */  nop
     /* 672E4 80076AE4 48000019 */  blez       $t0, .L80076C08
     /* 672E8 80076AE8 00000000 */   nop
-    /* 672EC 80076AEC 00600848 */  mfc2       $t0, $12 /* handwritten instruction */
-    /* 672F0 80076AF0 00680948 */  mfc2       $t1, $13 /* handwritten instruction */
-    /* 672F4 80076AF4 00700A48 */  mfc2       $t2, $14 /* handwritten instruction */
+    /* 672EC 80076AEC 00600848 */  mfc2       $t0, $12
+    /* 672F0 80076AF0 00680948 */  mfc2       $t1, $13
+    /* 672F4 80076AF4 00700A48 */  mfc2       $t2, $14
     /* 672F8 80076AF8 26580901 */  xor        $t3, $t0, $t1
     /* 672FC 80076AFC 03006005 */  bltz       $t3, .L80076B0C
     /* 67300 80076B00 26580A01 */   xor       $t3, $t0, $t2
@@ -54,19 +52,19 @@ glabel LOSTestAnimFaceTriangle
     /* 67328 80076B28 00000000 */   nop
   .L80076B2C:
     /* 6732C 80076B2C C0881100 */  sll        $s1, $s1, 3
-    /* 67330 80076B30 20883402 */  add        $s1, $s1, $s4 /* handwritten instruction */
+    /* 67330 80076B30 20883402 */  add        $s1, $s1, $s4
     /* 67334 80076B34 04002F8E */  lw         $t7, 0x4($s1)
     /* 67338 80076B38 0800388E */  lw         $t8, 0x8($s1)
     /* 6733C 80076B3C 30000FAE */  sw         $t7, 0x30($s0)
     /* 67340 80076B40 340018AE */  sw         $t8, 0x34($s0)
     /* 67344 80076B44 C0901200 */  sll        $s2, $s2, 3
-    /* 67348 80076B48 20905402 */  add        $s2, $s2, $s4 /* handwritten instruction */
+    /* 67348 80076B48 20905402 */  add        $s2, $s2, $s4
     /* 6734C 80076B4C 04004F8E */  lw         $t7, 0x4($s2)
     /* 67350 80076B50 0800588E */  lw         $t8, 0x8($s2)
     /* 67354 80076B54 38000FAE */  sw         $t7, 0x38($s0)
     /* 67358 80076B58 3C0018AE */  sw         $t8, 0x3C($s0)
     /* 6735C 80076B5C C0981300 */  sll        $s3, $s3, 3
-    /* 67360 80076B60 20987402 */  add        $s3, $s3, $s4 /* handwritten instruction */
+    /* 67360 80076B60 20987402 */  add        $s3, $s3, $s4
     /* 67364 80076B64 04006F8E */  lw         $t7, 0x4($s3)
     /* 67368 80076B68 0800788E */  lw         $t8, 0x8($s3)
     /* 6736C 80076B6C 40000FAE */  sw         $t7, 0x40($s0)
@@ -124,8 +122,6 @@ dlabel gTestRay
     .word 0x00000000
 enddlabel gTestRay
 
-/* Handwritten function */
-
 glabel LOSRotBoxV
     /* 6741C 80076C1C B8FFBD27 */  addiu      $sp, $sp, -0x48
     /* 67420 80076C20 1800B1AF */  sw         $s1, 0x18($sp)
@@ -154,11 +150,11 @@ glabel LOSRotBoxV
     /* 6747C 80076C7C 00000000 */  nop
     /* 67480 80076C80 00000000 */  nop
     /* 67484 80076C84 3000284A */  rtpt
-    /* 67488 80076C88 00880E48 */  mfc2       $t6, $17 /* handwritten instruction */
+    /* 67488 80076C88 00880E48 */  mfc2       $t6, $17
     /* 6748C 80076C8C 0000ACEA */  swc2       $12, 0x0($s5)
-    /* 67490 80076C90 00900F48 */  mfc2       $t7, $18 /* handwritten instruction */
+    /* 67490 80076C90 00900F48 */  mfc2       $t7, $18
     /* 67494 80076C94 0800ADEA */  swc2       $13, 0x8($s5)
-    /* 67498 80076C98 00981848 */  mfc2       $t8, $19 /* handwritten instruction */
+    /* 67498 80076C98 00981848 */  mfc2       $t8, $19
     /* 6749C 80076C9C 1000AEEA */  swc2       $14, 0x10($s5)
     /* 674A0 80076CA0 0600A004 */  bltz       $a1, .L80076CBC
     /* 674A4 80076CA4 02009994 */   lhu       $t9, 0x2($a0)
@@ -179,21 +175,21 @@ glabel LOSRotBoxV
     /* 674DC 80076CDC 3000284A */  rtpt
     /* 674E0 80076CE0 0200C011 */  beqz       $t6, .L80076CEC
     /* 674E4 80076CE4 0400AEAE */   sw        $t6, 0x4($s5)
-    /* 674E8 80076CE8 01005222 */  addi       $s2, $s2, 0x1 /* handwritten instruction */
+    /* 674E8 80076CE8 01005222 */  addi       $s2, $s2, 0x1
   .L80076CEC:
     /* 674EC 80076CEC 0200E011 */  beqz       $t7, .L80076CF8
     /* 674F0 80076CF0 0C00AFAE */   sw        $t7, 0xC($s5)
-    /* 674F4 80076CF4 01005222 */  addi       $s2, $s2, 0x1 /* handwritten instruction */
+    /* 674F4 80076CF4 01005222 */  addi       $s2, $s2, 0x1
   .L80076CF8:
     /* 674F8 80076CF8 02000013 */  beqz       $t8, .L80076D04
     /* 674FC 80076CFC 1400B8AE */   sw        $t8, 0x14($s5)
-    /* 67500 80076D00 01005222 */  addi       $s2, $s2, 0x1 /* handwritten instruction */
+    /* 67500 80076D00 01005222 */  addi       $s2, $s2, 0x1
   .L80076D04:
-    /* 67504 80076D04 00880E48 */  mfc2       $t6, $17 /* handwritten instruction */
+    /* 67504 80076D04 00880E48 */  mfc2       $t6, $17
     /* 67508 80076D08 1800ACEA */  swc2       $12, 0x18($s5)
-    /* 6750C 80076D0C 00900F48 */  mfc2       $t7, $18 /* handwritten instruction */
+    /* 6750C 80076D0C 00900F48 */  mfc2       $t7, $18
     /* 67510 80076D10 2000ADEA */  swc2       $13, 0x20($s5)
-    /* 67514 80076D14 00981848 */  mfc2       $t8, $19 /* handwritten instruction */
+    /* 67514 80076D14 00981848 */  mfc2       $t8, $19
     /* 67518 80076D18 2800AEEA */  swc2       $14, 0x28($s5)
     /* 6751C 80076D1C 340080C8 */  lwc2       $0, 0x34($a0)
     /* 67520 80076D20 380081C8 */  lwc2       $1, 0x38($a0)
@@ -204,29 +200,29 @@ glabel LOSRotBoxV
     /* 67534 80076D34 3000284A */  rtpt
     /* 67538 80076D38 0200C011 */  beqz       $t6, .L80076D44
     /* 6753C 80076D3C 1C00AEAE */   sw        $t6, 0x1C($s5)
-    /* 67540 80076D40 01005222 */  addi       $s2, $s2, 0x1 /* handwritten instruction */
+    /* 67540 80076D40 01005222 */  addi       $s2, $s2, 0x1
   .L80076D44:
     /* 67544 80076D44 0200E011 */  beqz       $t7, .L80076D50
     /* 67548 80076D48 2400AFAE */   sw        $t7, 0x24($s5)
-    /* 6754C 80076D4C 01005222 */  addi       $s2, $s2, 0x1 /* handwritten instruction */
+    /* 6754C 80076D4C 01005222 */  addi       $s2, $s2, 0x1
   .L80076D50:
     /* 67550 80076D50 02000013 */  beqz       $t8, .L80076D5C
     /* 67554 80076D54 2C00B8AE */   sw        $t8, 0x2C($s5)
-    /* 67558 80076D58 01005222 */  addi       $s2, $s2, 0x1 /* handwritten instruction */
+    /* 67558 80076D58 01005222 */  addi       $s2, $s2, 0x1
   .L80076D5C:
     /* 6755C 80076D5C 62004012 */  beqz       $s2, .L80076EE8
     /* 67560 80076D60 00000000 */   nop
-    /* 67564 80076D64 00880E48 */  mfc2       $t6, $17 /* handwritten instruction */
+    /* 67564 80076D64 00880E48 */  mfc2       $t6, $17
     /* 67568 80076D68 3000ACEA */  swc2       $12, 0x30($s5)
-    /* 6756C 80076D6C 00900F48 */  mfc2       $t7, $18 /* handwritten instruction */
+    /* 6756C 80076D6C 00900F48 */  mfc2       $t7, $18
     /* 67570 80076D70 3800ADEA */  swc2       $13, 0x38($s5)
     /* 67574 80076D74 0200C011 */  beqz       $t6, .L80076D80
     /* 67578 80076D78 3400AEAE */   sw        $t6, 0x34($s5)
-    /* 6757C 80076D7C 01005222 */  addi       $s2, $s2, 0x1 /* handwritten instruction */
+    /* 6757C 80076D7C 01005222 */  addi       $s2, $s2, 0x1
   .L80076D80:
     /* 67580 80076D80 0200E011 */  beqz       $t7, .L80076D8C
     /* 67584 80076D84 3C00AFAE */   sw        $t7, 0x3C($s5)
-    /* 67588 80076D88 01005222 */  addi       $s2, $s2, 0x1 /* handwritten instruction */
+    /* 67588 80076D88 01005222 */  addi       $s2, $s2, 0x1
   .L80076D8C:
     /* 6758C 80076D8C 0400A004 */  bltz       $a1, .L80076DA0
     /* 67590 80076D90 00000000 */   nop
@@ -237,75 +233,75 @@ glabel LOSRotBoxV
     /* 675A0 80076DA0 08000124 */  addiu      $at, $zero, 0x8
     /* 675A4 80076DA4 44004112 */  beq        $s2, $at, .L80076EB8
     /* 675A8 80076DA8 00000000 */   nop
-    /* 675AC 80076DAC 00284848 */  cfc2       $t0, $5 /* handwritten instruction */
-    /* 675B0 80076DB0 00304948 */  cfc2       $t1, $6 /* handwritten instruction */
-    /* 675B4 80076DB4 00384A48 */  cfc2       $t2, $7 /* handwritten instruction */
+    /* 675AC 80076DAC 00284848 */  cfc2       $t0, $5
+    /* 675B0 80076DB0 00304948 */  cfc2       $t1, $6
+    /* 675B4 80076DB4 00384A48 */  cfc2       $t2, $7
     /* 675B8 80076DB8 3000A8AF */  sw         $t0, 0x30($sp)
     /* 675BC 80076DBC 3400A9AF */  sw         $t1, 0x34($sp)
     /* 675C0 80076DC0 3800AAAF */  sw         $t2, 0x38($sp)
-    /* 675C4 80076DC4 00004848 */  cfc2       $t0, $0 /* handwritten instruction */
-    /* 675C8 80076DC8 00084948 */  cfc2       $t1, $1 /* handwritten instruction */
-    /* 675CC 80076DCC 00104A48 */  cfc2       $t2, $2 /* handwritten instruction */
-    /* 675D0 80076DD0 00184B48 */  cfc2       $t3, $3 /* handwritten instruction */
-    /* 675D4 80076DD4 00204C48 */  cfc2       $t4, $4 /* handwritten instruction */
+    /* 675C4 80076DC4 00004848 */  cfc2       $t0, $0
+    /* 675C8 80076DC8 00084948 */  cfc2       $t1, $1
+    /* 675CC 80076DCC 00104A48 */  cfc2       $t2, $2
+    /* 675D0 80076DD0 00184B48 */  cfc2       $t3, $3
+    /* 675D4 80076DD4 00204C48 */  cfc2       $t4, $4
     /* 675D8 80076DD8 11800D3C */  lui        $t5, %hi(losInvMatrix)
     /* 675DC 80076DDC 6003AD8D */  lw         $t5, %lo(losInvMatrix)($t5)
     /* 675E0 80076DE0 00000000 */  nop
     /* 675E4 80076DE4 0000AE8D */  lw         $t6, 0x0($t5)
     /* 675E8 80076DE8 0400AF8D */  lw         $t7, 0x4($t5)
     /* 675EC 80076DEC 0800B88D */  lw         $t8, 0x8($t5)
-    /* 675F0 80076DF0 0000CE48 */  ctc2       $t6, $0 /* handwritten instruction */
-    /* 675F4 80076DF4 0008CF48 */  ctc2       $t7, $1 /* handwritten instruction */
-    /* 675F8 80076DF8 0010D848 */  ctc2       $t8, $2 /* handwritten instruction */
+    /* 675F0 80076DF0 0000CE48 */  ctc2       $t6, $0
+    /* 675F4 80076DF4 0008CF48 */  ctc2       $t7, $1
+    /* 675F8 80076DF8 0010D848 */  ctc2       $t8, $2
     /* 675FC 80076DFC 0C00AE8D */  lw         $t6, 0xC($t5)
     /* 67600 80076E00 1000AF8D */  lw         $t7, 0x10($t5)
-    /* 67604 80076E04 0018CE48 */  ctc2       $t6, $3 /* handwritten instruction */
-    /* 67608 80076E08 0020CF48 */  ctc2       $t7, $4 /* handwritten instruction */
+    /* 67604 80076E04 0018CE48 */  ctc2       $t6, $3
+    /* 67608 80076E08 0020CF48 */  ctc2       $t7, $4
     /* 6760C 80076E0C 1400AE8D */  lw         $t6, 0x14($t5)
     /* 67610 80076E10 1800AF8D */  lw         $t7, 0x18($t5)
     /* 67614 80076E14 1C00B88D */  lw         $t8, 0x1C($t5)
-    /* 67618 80076E18 0028CE48 */  ctc2       $t6, $5 /* handwritten instruction */
-    /* 6761C 80076E1C 0030CF48 */  ctc2       $t7, $6 /* handwritten instruction */
-    /* 67620 80076E20 0038D848 */  ctc2       $t8, $7 /* handwritten instruction */
+    /* 67618 80076E18 0028CE48 */  ctc2       $t6, $5
+    /* 6761C 80076E1C 0030CF48 */  ctc2       $t7, $6
+    /* 67620 80076E20 0038D848 */  ctc2       $t8, $7
     /* 67624 80076E24 801F153C */  lui        $s5, (0x1F800010 >> 16)
     /* 67628 80076E28 1000B536 */  ori        $s5, $s5, (0x1F800010 & 0xFFFF)
     /* 6762C 80076E2C 21C8A002 */  addu       $t9, $s5, $zero
     /* 67630 80076E30 08000E24 */  addiu      $t6, $zero, 0x8
   .L80076E34:
     /* 67634 80076E34 0400AD8E */  lw         $t5, 0x4($s5)
-    /* 67638 80076E38 FFFFCE21 */  addi       $t6, $t6, -0x1 /* handwritten instruction */
+    /* 67638 80076E38 FFFFCE21 */  addi       $t6, $t6, -0x1
     /* 6763C 80076E3C 1000A015 */  bnez       $t5, .L80076E80
-    /* 67640 80076E40 2278B902 */   sub       $t7, $s5, $t9 /* handwritten instruction */
-    /* 67644 80076E44 2078E401 */  add        $t7, $t7, $a0 /* handwritten instruction */
+    /* 67640 80076E40 2278B902 */   sub       $t7, $s5, $t9
+    /* 67644 80076E44 2078E401 */  add        $t7, $t7, $a0
     /* 67648 80076E48 0400E0C9 */  lwc2       $0, 0x4($t7)
     /* 6764C 80076E4C 0800E1C9 */  lwc2       $1, 0x8($t7)
     /* 67650 80076E50 00000000 */  nop
     /* 67654 80076E54 00000000 */  nop
     /* 67658 80076E58 0100184A */  rtps
     /* 6765C 80076E5C 00000000 */  nop
-    /* 67660 80076E60 00980F48 */  mfc2       $t7, $19 /* handwritten instruction */
+    /* 67660 80076E60 00980F48 */  mfc2       $t7, $19
     /* 67664 80076E64 00000000 */  nop
     /* 67668 80076E68 0500E011 */  beqz       $t7, .L80076E80
     /* 6766C 80076E6C 00000000 */   nop
-    /* 67670 80076E70 00700F48 */  mfc2       $t7, $14 /* handwritten instruction */
+    /* 67670 80076E70 00700F48 */  mfc2       $t7, $14
     /* 67674 80076E74 00000000 */  nop
     /* 67678 80076E78 FFFFEF39 */  xori       $t7, $t7, 0xFFFF
     /* 6767C 80076E7C 0000AFAE */  sw         $t7, 0x0($s5)
   .L80076E80:
-    /* 67680 80076E80 0800B522 */  addi       $s5, $s5, 0x8 /* handwritten instruction */
+    /* 67680 80076E80 0800B522 */  addi       $s5, $s5, 0x8
     /* 67684 80076E84 EBFFC015 */  bnez       $t6, .L80076E34
     /* 67688 80076E88 00000000 */   nop
-    /* 6768C 80076E8C 0000C848 */  ctc2       $t0, $0 /* handwritten instruction */
-    /* 67690 80076E90 0008C948 */  ctc2       $t1, $1 /* handwritten instruction */
-    /* 67694 80076E94 0010CA48 */  ctc2       $t2, $2 /* handwritten instruction */
-    /* 67698 80076E98 0018CB48 */  ctc2       $t3, $3 /* handwritten instruction */
-    /* 6769C 80076E9C 0020CC48 */  ctc2       $t4, $4 /* handwritten instruction */
+    /* 6768C 80076E8C 0000C848 */  ctc2       $t0, $0
+    /* 67690 80076E90 0008C948 */  ctc2       $t1, $1
+    /* 67694 80076E94 0010CA48 */  ctc2       $t2, $2
+    /* 67698 80076E98 0018CB48 */  ctc2       $t3, $3
+    /* 6769C 80076E9C 0020CC48 */  ctc2       $t4, $4
     /* 676A0 80076EA0 3000A88F */  lw         $t0, 0x30($sp)
     /* 676A4 80076EA4 3400A98F */  lw         $t1, 0x34($sp)
     /* 676A8 80076EA8 3800AA8F */  lw         $t2, 0x38($sp)
-    /* 676AC 80076EAC 0028C848 */  ctc2       $t0, $5 /* handwritten instruction */
-    /* 676B0 80076EB0 0030C948 */  ctc2       $t1, $6 /* handwritten instruction */
-    /* 676B4 80076EB4 0038CA48 */  ctc2       $t2, $7 /* handwritten instruction */
+    /* 676AC 80076EAC 0028C848 */  ctc2       $t0, $5
+    /* 676B0 80076EB0 0030C948 */  ctc2       $t1, $6
+    /* 676B4 80076EB4 0038CA48 */  ctc2       $t2, $7
   .L80076EB8:
     /* 676B8 80076EB8 801F153C */  lui        $s5, (0x1F800010 >> 16)
     /* 676BC 80076EBC 1000B536 */  ori        $s5, $s5, (0x1F800010 & 0xFFFF)
@@ -347,10 +343,10 @@ glabel LOSRotBoxV
   .L80076F38:
     /* 67738 80076F38 0400B98E */  lw         $t9, 0x4($s5)
     /* 6773C 80076F3C 0800B526 */  addiu      $s5, $s5, 0x8
-    /* 67740 80076F40 22C82503 */  sub        $t9, $t9, $a1 /* handwritten instruction */
+    /* 67740 80076F40 22C82503 */  sub        $t9, $t9, $a1
     /* 67744 80076F44 0300201F */  bgtz       $t9, .L80076F54
     /* 67748 80076F48 00000000 */   nop
-    /* 6774C 80076F4C 20C02503 */  add        $t8, $t9, $a1 /* handwritten instruction */
+    /* 6774C 80076F4C 20C02503 */  add        $t8, $t9, $a1
     /* 67750 80076F50 01009426 */  addiu      $s4, $s4, 0x1
   .L80076F54:
     /* 67754 80076F54 FFFF7326 */  addiu      $s3, $s3, -0x1
@@ -529,7 +525,6 @@ glabel LOSRotBoxV
     /* 679FC 800771FC 00000000 */   nop
 endlabel LOSRotBoxV
 
-
 glabel LOSMathFIX_VectorDotProduct
     /* 67A00 80077200 21500000 */  addu       $t2, $zero, $zero
     /* 67A04 80077204 0000888C */  lw         $t0, 0x0($a0)
@@ -566,7 +561,6 @@ glabel LOSMathFIX_VectorDotProduct
     /* 67A80 80077280 0800E003 */  jr         $ra
     /* 67A84 80077284 21100000 */   addu      $v0, $zero, $zero
 endlabel LOSMathFIX_VectorDotProduct
-
 
 glabel LOSMathFIX_VectorCrossProduct
     /* 67A88 80077288 0400888C */  lw         $t0, 0x4($a0)
@@ -633,7 +627,6 @@ glabel LOSMathFIX_VectorCrossProduct
     /* 67B7C 8007737C 21100000 */   addu      $v0, $zero, $zero
 endlabel LOSMathFIX_VectorCrossProduct
 
-
 glabel LOSMathFIX_ValueMultiply
     /* 67B80 80077380 18008500 */  mult       $a0, $a1
     /* 67B84 80077384 10200000 */  mfhi       $a0
@@ -646,84 +639,82 @@ glabel LOSMathFIX_ValueMultiply
     /* 67BA0 800773A0 21100000 */   addu      $v0, $zero, $zero
 endlabel LOSMathFIX_ValueMultiply
 
-/* Handwritten function */
-
 glabel LOSVectorNormal
     /* 67BA4 800773A4 0000888C */  lw         $t0, 0x0($a0)
     /* 67BA8 800773A8 0400898C */  lw         $t1, 0x4($a0)
     /* 67BAC 800773AC 08008A8C */  lw         $t2, 0x8($a0)
     /* 67BB0 800773B0 02000105 */  bgez       $t0, .L800773BC
     /* 67BB4 800773B4 21580001 */   addu      $t3, $t0, $zero
-    /* 67BB8 800773B8 22580800 */  neg        $t3, $t0 /* handwritten instruction */
+    /* 67BB8 800773B8 22580800 */  neg        $t3, $t0
   .L800773BC:
     /* 67BBC 800773BC 02002105 */  bgez       $t1, .L800773C8
     /* 67BC0 800773C0 21602001 */   addu      $t4, $t1, $zero
-    /* 67BC4 800773C4 22600900 */  neg        $t4, $t1 /* handwritten instruction */
+    /* 67BC4 800773C4 22600900 */  neg        $t4, $t1
   .L800773C8:
     /* 67BC8 800773C8 02004105 */  bgez       $t2, .L800773D4
     /* 67BCC 800773CC 21684001 */   addu      $t5, $t2, $zero
-    /* 67BD0 800773D0 22680A00 */  neg        $t5, $t2 /* handwritten instruction */
+    /* 67BD0 800773D0 22680A00 */  neg        $t5, $t2
   .L800773D4:
     /* 67BD4 800773D4 25586C01 */  or         $t3, $t3, $t4
     /* 67BD8 800773D8 25586D01 */  or         $t3, $t3, $t5
-    /* 67BDC 800773DC 00F08B48 */  mtc2       $t3, $30 /* handwritten instruction */
+    /* 67BDC 800773DC 00F08B48 */  mtc2       $t3, $30
     /* 67BE0 800773E0 00000000 */  nop
     /* 67BE4 800773E4 00000000 */  nop
-    /* 67BE8 800773E8 00F80B48 */  mfc2       $t3, $31 /* handwritten instruction */
+    /* 67BE8 800773E8 00F80B48 */  mfc2       $t3, $31
     /* 67BEC 800773EC 12000C24 */  addiu      $t4, $zero, 0x12
-    /* 67BF0 800773F0 22608B01 */  sub        $t4, $t4, $t3 /* handwritten instruction */
+    /* 67BF0 800773F0 22608B01 */  sub        $t4, $t4, $t3
     /* 67BF4 800773F4 04008019 */  blez       $t4, .L80077408
     /* 67BF8 800773F8 00000000 */   nop
     /* 67BFC 800773FC 07408801 */  srav       $t0, $t0, $t4
     /* 67C00 80077400 07488901 */  srav       $t1, $t1, $t4
     /* 67C04 80077404 07508A01 */  srav       $t2, $t2, $t4
   .L80077408:
-    /* 67C08 80077408 00488848 */  mtc2       $t0, $9 /* handwritten instruction */
-    /* 67C0C 8007740C 00508948 */  mtc2       $t1, $10 /* handwritten instruction */
-    /* 67C10 80077410 00588A48 */  mtc2       $t2, $11 /* handwritten instruction */
+    /* 67C08 80077408 00488848 */  mtc2       $t0, $9
+    /* 67C0C 8007740C 00508948 */  mtc2       $t1, $10
+    /* 67C10 80077410 00588A48 */  mtc2       $t2, $11
     /* 67C14 80077414 00000000 */  nop
     /* 67C18 80077418 00000000 */  nop
     /* 67C1C 8007741C 2804A04A */  sqr        0
-    /* 67C20 80077420 00C80B48 */  mfc2       $t3, $25 /* handwritten instruction */
-    /* 67C24 80077424 00D00C48 */  mfc2       $t4, $26 /* handwritten instruction */
-    /* 67C28 80077428 00D80D48 */  mfc2       $t5, $27 /* handwritten instruction */
-    /* 67C2C 8007742C 20586C01 */  add        $t3, $t3, $t4 /* handwritten instruction */
-    /* 67C30 80077430 20106D01 */  add        $v0, $t3, $t5 /* handwritten instruction */
-    /* 67C34 80077434 00F08248 */  mtc2       $v0, $30 /* handwritten instruction */
+    /* 67C20 80077420 00C80B48 */  mfc2       $t3, $25
+    /* 67C24 80077424 00D00C48 */  mfc2       $t4, $26
+    /* 67C28 80077428 00D80D48 */  mfc2       $t5, $27
+    /* 67C2C 8007742C 20586C01 */  add        $t3, $t3, $t4
+    /* 67C30 80077430 20106D01 */  add        $v0, $t3, $t5
+    /* 67C34 80077434 00F08248 */  mtc2       $v0, $30
     /* 67C38 80077438 00000000 */  nop
     /* 67C3C 8007743C 00000000 */  nop
-    /* 67C40 80077440 00F80348 */  mfc2       $v1, $31 /* handwritten instruction */
+    /* 67C40 80077440 00F80348 */  mfc2       $v1, $31
     /* 67C44 80077444 FEFF0124 */  addiu      $at, $zero, -0x2
     /* 67C48 80077448 24186100 */  and        $v1, $v1, $at
     /* 67C4C 8007744C 1F000E24 */  addiu      $t6, $zero, 0x1F
-    /* 67C50 80077450 2270C301 */  sub        $t6, $t6, $v1 /* handwritten instruction */
+    /* 67C50 80077450 2270C301 */  sub        $t6, $t6, $v1
     /* 67C54 80077454 43700E00 */  sra        $t6, $t6, 1
-    /* 67C58 80077458 E8FF6B20 */  addi       $t3, $v1, -0x18 /* handwritten instruction */
+    /* 67C58 80077458 E8FF6B20 */  addi       $t3, $v1, -0x18
     /* 67C5C 8007745C 03006005 */  bltz       $t3, .L8007746C
     /* 67C60 80077460 00000000 */   nop
     /* 67C64 80077464 1EDD0108 */  j          .L80077478
     /* 67C68 80077468 04606201 */   sllv      $t4, $v0, $t3
   .L8007746C:
     /* 67C6C 8007746C 18000B24 */  addiu      $t3, $zero, 0x18
-    /* 67C70 80077470 22586301 */  sub        $t3, $t3, $v1 /* handwritten instruction */
+    /* 67C70 80077470 22586301 */  sub        $t3, $t3, $v1
     /* 67C74 80077474 07606201 */  srav       $t4, $v0, $t3
   .L80077478:
-    /* 67C78 80077478 C0FF8C21 */  addi       $t4, $t4, -0x40 /* handwritten instruction */
+    /* 67C78 80077478 C0FF8C21 */  addi       $t4, $t4, -0x40
     /* 67C7C 8007747C 40600C00 */  sll        $t4, $t4, 1
     /* 67C80 80077480 1180013C */  lui        $at, %hi(SQRT + 0x1A4)
     /* 67C84 80077484 21082C00 */  addu       $at, $at, $t4
     /* 67C88 80077488 F4982D84 */  lh         $t5, %lo(SQRT + 0x1A4)($at)
     /* 67C8C 8007748C 00000000 */  nop
-    /* 67C90 80077490 00408D48 */  mtc2       $t5, $8 /* handwritten instruction */
-    /* 67C94 80077494 00488848 */  mtc2       $t0, $9 /* handwritten instruction */
-    /* 67C98 80077498 00508948 */  mtc2       $t1, $10 /* handwritten instruction */
-    /* 67C9C 8007749C 00588A48 */  mtc2       $t2, $11 /* handwritten instruction */
+    /* 67C90 80077490 00408D48 */  mtc2       $t5, $8
+    /* 67C94 80077494 00488848 */  mtc2       $t0, $9
+    /* 67C98 80077498 00508948 */  mtc2       $t1, $10
+    /* 67C9C 8007749C 00588A48 */  mtc2       $t2, $11
     /* 67CA0 800774A0 00000000 */  nop
     /* 67CA4 800774A4 00000000 */  nop
     /* 67CA8 800774A8 3D00904B */  gpf        0
-    /* 67CAC 800774AC 00C80848 */  mfc2       $t0, $25 /* handwritten instruction */
-    /* 67CB0 800774B0 00D00948 */  mfc2       $t1, $26 /* handwritten instruction */
-    /* 67CB4 800774B4 00D80A48 */  mfc2       $t2, $27 /* handwritten instruction */
+    /* 67CAC 800774AC 00C80848 */  mfc2       $t0, $25
+    /* 67CB0 800774B0 00D00948 */  mfc2       $t1, $26
+    /* 67CB4 800774B4 00D80A48 */  mfc2       $t2, $27
     /* 67CB8 800774B8 0740C801 */  srav       $t0, $t0, $t6
     /* 67CBC 800774BC 0748C901 */  srav       $t1, $t1, $t6
     /* 67CC0 800774C0 0750CA01 */  srav       $t2, $t2, $t6
@@ -733,64 +724,58 @@ glabel LOSVectorNormal
     /* 67CD0 800774D0 0800AAAC */   sw        $t2, 0x8($a1)
 endlabel LOSVectorNormal
 
-/* Handwritten function */
-
 glabel LOSCalculateZ
     /* 67CD4 800774D4 2140A000 */  addu       $t0, $a1, $zero
-    /* 67CD8 800774D8 22400800 */  neg        $t0, $t0 /* handwritten instruction */
+    /* 67CD8 800774D8 22400800 */  neg        $t0, $t0
     /* 67CDC 800774DC 00440800 */  sll        $t0, $t0, 16
     /* 67CE0 800774E0 FFFF8430 */  andi       $a0, $a0, 0xFFFF
     /* 67CE4 800774E4 25400401 */  or         $t0, $t0, $a0
-    /* 67CE8 800774E8 00008848 */  mtc2       $t0, $0 /* handwritten instruction */
-    /* 67CEC 800774EC 00088648 */  mtc2       $a2, $1 /* handwritten instruction */
+    /* 67CE8 800774E8 00008848 */  mtc2       $t0, $0
+    /* 67CEC 800774EC 00088648 */  mtc2       $a2, $1
     /* 67CF0 800774F0 00000000 */  nop
     /* 67CF4 800774F4 00000000 */  nop
     /* 67CF8 800774F8 0100184A */  rtps
     /* 67CFC 800774FC 00000000 */  nop
-    /* 67D00 80077500 00980848 */  mfc2       $t0, $19 /* handwritten instruction */
+    /* 67D00 80077500 00980848 */  mfc2       $t0, $19
     /* 67D04 80077504 00000000 */  nop
     /* 67D08 80077508 0800E003 */  jr         $ra
     /* 67D0C 8007750C 21100001 */   addu      $v0, $t0, $zero
 endlabel LOSCalculateZ
 
-/* Handwritten function */
-
 glabel LOSOnScreen
-    /* 67D10 80077510 00008048 */  mtc2       $zero, $0 /* handwritten instruction */
-    /* 67D14 80077514 00088048 */  mtc2       $zero, $1 /* handwritten instruction */
+    /* 67D10 80077510 00008048 */  mtc2       $zero, $0
+    /* 67D14 80077514 00088048 */  mtc2       $zero, $1
     /* 67D18 80077518 00000000 */  nop
     /* 67D1C 8007751C 00000000 */  nop
     /* 67D20 80077520 0100184A */  rtps
     /* 67D24 80077524 00000000 */  nop
-    /* 67D28 80077528 00980948 */  mfc2       $t1, $19 /* handwritten instruction */
+    /* 67D28 80077528 00980948 */  mfc2       $t1, $19
     /* 67D2C 8007752C 00000000 */  nop
     /* 67D30 80077530 21582001 */  addu       $t3, $t1, $zero
     /* 67D34 80077534 12002019 */  blez       $t1, .L80077580
     /* 67D38 80077538 21100000 */   addu      $v0, $zero, $zero
-    /* 67D3C 8007753C 22482401 */  sub        $t1, $t1, $a0 /* handwritten instruction */
+    /* 67D3C 8007753C 22482401 */  sub        $t1, $t1, $a0
     /* 67D40 80077540 0F00201D */  bgtz       $t1, .L80077580
     /* 67D44 80077544 21100000 */   addu      $v0, $zero, $zero
-    /* 67D48 80077548 00700948 */  mfc2       $t1, $14 /* handwritten instruction */
+    /* 67D48 80077548 00700948 */  mfc2       $t1, $14
     /* 67D4C 8007754C 00000000 */  nop
     /* 67D50 80077550 FFFF2A31 */  andi       $t2, $t1, 0xFFFF
     /* 67D54 80077554 00540A00 */  sll        $t2, $t2, 16
     /* 67D58 80077558 03540A00 */  sra        $t2, $t2, 16
     /* 67D5C 8007755C 02004105 */  bgez       $t2, .L80077568
     /* 67D60 80077560 00000000 */   nop
-    /* 67D64 80077564 22500A00 */  neg        $t2, $t2 /* handwritten instruction */
+    /* 67D64 80077564 22500A00 */  neg        $t2, $t2
   .L80077568:
-    /* 67D68 80077568 22504501 */  sub        $t2, $t2, $a1 /* handwritten instruction */
+    /* 67D68 80077568 22504501 */  sub        $t2, $t2, $a1
     /* 67D6C 8007756C 04004105 */  bgez       $t2, .L80077580
     /* 67D70 80077570 21100000 */   addu      $v0, $zero, $zero
-    /* 67D74 80077574 20106B01 */  add        $v0, $t3, $t3 /* handwritten instruction */
-    /* 67D78 80077578 20104B00 */  add        $v0, $v0, $t3 /* handwritten instruction */
+    /* 67D74 80077574 20106B01 */  add        $v0, $t3, $t3
+    /* 67D78 80077578 20104B00 */  add        $v0, $v0, $t3
     /* 67D7C 8007757C 82100200 */  srl        $v0, $v0, 2
   .L80077580:
     /* 67D80 80077580 0800E003 */  jr         $ra
     /* 67D84 80077584 00000000 */   nop
 endlabel LOSOnScreen
-
-/* Handwritten function */
 
 glabel LOSSetupGTE
     /* 67D88 80077588 DCFFBD27 */  addiu      $sp, $sp, -0x24
@@ -810,28 +795,28 @@ glabel LOSSetupGTE
     /* 67DC0 800775C0 0800CA8F */  lw         $t2, 0x8($fp)
     /* 67DC4 800775C4 0C00CB8F */  lw         $t3, 0xC($fp)
     /* 67DC8 800775C8 1000CC8F */  lw         $t4, 0x10($fp)
-    /* 67DCC 800775CC 0000C848 */  ctc2       $t0, $0 /* handwritten instruction */
-    /* 67DD0 800775D0 0008C948 */  ctc2       $t1, $1 /* handwritten instruction */
-    /* 67DD4 800775D4 0010CA48 */  ctc2       $t2, $2 /* handwritten instruction */
-    /* 67DD8 800775D8 0018CB48 */  ctc2       $t3, $3 /* handwritten instruction */
-    /* 67DDC 800775DC 0020CC48 */  ctc2       $t4, $4 /* handwritten instruction */
+    /* 67DCC 800775CC 0000C848 */  ctc2       $t0, $0
+    /* 67DD0 800775D0 0008C948 */  ctc2       $t1, $1
+    /* 67DD4 800775D4 0010CA48 */  ctc2       $t2, $2
+    /* 67DD8 800775D8 0018CB48 */  ctc2       $t3, $3
+    /* 67DDC 800775DC 0020CC48 */  ctc2       $t4, $4
     /* 67DE0 800775E0 140089C8 */  lwc2       $9, 0x14($a0)
     /* 67DE4 800775E4 18008AC8 */  lwc2       $10, 0x18($a0)
     /* 67DE8 800775E8 1C008BC8 */  lwc2       $11, 0x1C($a0)
     /* 67DEC 800775EC 00000000 */  nop
     /* 67DF0 800775F0 00000000 */  nop
     /* 67DF4 800775F4 12E0494A */  mvmva      1, 0, 3, 3, 0
-    /* 67DF8 800775F8 00C81548 */  mfc2       $s5, $25 /* handwritten instruction */
-    /* 67DFC 800775FC 00D01648 */  mfc2       $s6, $26 /* handwritten instruction */
-    /* 67E00 80077600 00D81748 */  mfc2       $s7, $27 /* handwritten instruction */
+    /* 67DF8 800775F8 00C81548 */  mfc2       $s5, $25
+    /* 67DFC 800775FC 00D01648 */  mfc2       $s6, $26
+    /* 67E00 80077600 00D81748 */  mfc2       $s7, $27
     /* 67E04 80077604 00008894 */  lhu        $t0, 0x0($a0)
     /* 67E08 80077608 0400898C */  lw         $t1, 0x4($a0)
     /* 67E0C 8007760C 0C008A8C */  lw         $t2, 0xC($a0)
     /* 67E10 80077610 FFFF183C */  lui        $t8, (0xFFFF0000 >> 16)
     /* 67E14 80077614 24483801 */  and        $t1, $t1, $t8
     /* 67E18 80077618 25400901 */  or         $t0, $t0, $t1
-    /* 67E1C 8007761C 00008848 */  mtc2       $t0, $0 /* handwritten instruction */
-    /* 67E20 80077620 00088A48 */  mtc2       $t2, $1 /* handwritten instruction */
+    /* 67E1C 8007761C 00008848 */  mtc2       $t0, $0
+    /* 67E20 80077620 00088A48 */  mtc2       $t2, $1
     /* 67E24 80077624 00000000 */  nop
     /* 67E28 80077628 00000000 */  nop
     /* 67E2C 8007762C 1260484A */  mvmva      1, 0, 0, 3, 0
@@ -840,11 +825,11 @@ glabel LOSSetupGTE
     /* 67E38 80077638 0E008A84 */  lh         $t2, 0xE($a0)
     /* 67E3C 8007763C 004C0900 */  sll        $t1, $t1, 16
     /* 67E40 80077640 25400901 */  or         $t0, $t0, $t1
-    /* 67E44 80077644 00480B48 */  mfc2       $t3, $9 /* handwritten instruction */
-    /* 67E48 80077648 00500C48 */  mfc2       $t4, $10 /* handwritten instruction */
-    /* 67E4C 8007764C 00580D48 */  mfc2       $t5, $11 /* handwritten instruction */
-    /* 67E50 80077650 00008848 */  mtc2       $t0, $0 /* handwritten instruction */
-    /* 67E54 80077654 00088A48 */  mtc2       $t2, $1 /* handwritten instruction */
+    /* 67E44 80077644 00480B48 */  mfc2       $t3, $9
+    /* 67E48 80077648 00500C48 */  mfc2       $t4, $10
+    /* 67E4C 8007764C 00580D48 */  mfc2       $t5, $11
+    /* 67E50 80077650 00008848 */  mtc2       $t0, $0
+    /* 67E54 80077654 00088A48 */  mtc2       $t2, $1
     /* 67E58 80077658 00000000 */  nop
     /* 67E5C 8007765C 00000000 */  nop
     /* 67E60 80077660 1260484A */  mvmva      1, 0, 0, 3, 0
@@ -853,11 +838,11 @@ glabel LOSSetupGTE
     /* 67E6C 8007766C 10008A8C */  lw         $t2, 0x10($a0)
     /* 67E70 80077670 24483801 */  and        $t1, $t1, $t8
     /* 67E74 80077674 25400901 */  or         $t0, $t0, $t1
-    /* 67E78 80077678 00480E48 */  mfc2       $t6, $9 /* handwritten instruction */
-    /* 67E7C 8007767C 00500F48 */  mfc2       $t7, $10 /* handwritten instruction */
-    /* 67E80 80077680 00581848 */  mfc2       $t8, $11 /* handwritten instruction */
-    /* 67E84 80077684 00008848 */  mtc2       $t0, $0 /* handwritten instruction */
-    /* 67E88 80077688 00088A48 */  mtc2       $t2, $1 /* handwritten instruction */
+    /* 67E78 80077678 00480E48 */  mfc2       $t6, $9
+    /* 67E7C 8007767C 00500F48 */  mfc2       $t7, $10
+    /* 67E80 80077680 00581848 */  mfc2       $t8, $11
+    /* 67E84 80077684 00008848 */  mtc2       $t0, $0
+    /* 67E88 80077688 00088A48 */  mtc2       $t2, $1
     /* 67E8C 8007768C 00000000 */  nop
     /* 67E90 80077690 00000000 */  nop
     /* 67E94 80077694 1260484A */  mvmva      1, 0, 0, 3, 0
@@ -867,29 +852,29 @@ glabel LOSSetupGTE
     /* 67EA4 800776A4 FFFFAD31 */  andi       $t5, $t5, 0xFFFF
     /* 67EA8 800776A8 00C41800 */  sll        $t8, $t8, 16
     /* 67EAC 800776AC 2598B801 */  or         $s3, $t5, $t8
-    /* 67EB0 800776B0 00480848 */  mfc2       $t0, $9 /* handwritten instruction */
-    /* 67EB4 800776B4 00500948 */  mfc2       $t1, $10 /* handwritten instruction */
+    /* 67EB0 800776B0 00480848 */  mfc2       $t0, $9
+    /* 67EB4 800776B4 00500948 */  mfc2       $t1, $10
     /* 67EB8 800776B8 FFFF0831 */  andi       $t0, $t0, 0xFFFF
     /* 67EBC 800776BC 00640C00 */  sll        $t4, $t4, 16
     /* 67EC0 800776C0 25880C01 */  or         $s1, $t0, $t4
     /* 67EC4 800776C4 FFFFEF31 */  andi       $t7, $t7, 0xFFFF
     /* 67EC8 800776C8 004C0900 */  sll        $t1, $t1, 16
     /* 67ECC 800776CC 25902F01 */  or         $s2, $t1, $t7
-    /* 67ED0 800776D0 00581448 */  mfc2       $s4, $11 /* handwritten instruction */
+    /* 67ED0 800776D0 00581448 */  mfc2       $s4, $11
     /* 67ED4 800776D4 1400C88F */  lw         $t0, 0x14($fp)
     /* 67ED8 800776D8 1800C98F */  lw         $t1, 0x18($fp)
     /* 67EDC 800776DC 1C00CA8F */  lw         $t2, 0x1C($fp)
-    /* 67EE0 800776E0 20A8A802 */  add        $s5, $s5, $t0 /* handwritten instruction */
-    /* 67EE4 800776E4 20B0C902 */  add        $s6, $s6, $t1 /* handwritten instruction */
-    /* 67EE8 800776E8 20B8EA02 */  add        $s7, $s7, $t2 /* handwritten instruction */
-    /* 67EEC 800776EC 0000D048 */  ctc2       $s0, $0 /* handwritten instruction */
-    /* 67EF0 800776F0 0008D148 */  ctc2       $s1, $1 /* handwritten instruction */
-    /* 67EF4 800776F4 0010D248 */  ctc2       $s2, $2 /* handwritten instruction */
-    /* 67EF8 800776F8 0018D348 */  ctc2       $s3, $3 /* handwritten instruction */
-    /* 67EFC 800776FC 0020D448 */  ctc2       $s4, $4 /* handwritten instruction */
-    /* 67F00 80077700 0028D548 */  ctc2       $s5, $5 /* handwritten instruction */
-    /* 67F04 80077704 0030D648 */  ctc2       $s6, $6 /* handwritten instruction */
-    /* 67F08 80077708 0038D748 */  ctc2       $s7, $7 /* handwritten instruction */
+    /* 67EE0 800776E0 20A8A802 */  add        $s5, $s5, $t0
+    /* 67EE4 800776E4 20B0C902 */  add        $s6, $s6, $t1
+    /* 67EE8 800776E8 20B8EA02 */  add        $s7, $s7, $t2
+    /* 67EEC 800776EC 0000D048 */  ctc2       $s0, $0
+    /* 67EF0 800776F0 0008D148 */  ctc2       $s1, $1
+    /* 67EF4 800776F4 0010D248 */  ctc2       $s2, $2
+    /* 67EF8 800776F8 0018D348 */  ctc2       $s3, $3
+    /* 67EFC 800776FC 0020D448 */  ctc2       $s4, $4
+    /* 67F00 80077700 0028D548 */  ctc2       $s5, $5
+    /* 67F04 80077704 0030D648 */  ctc2       $s6, $6
+    /* 67F08 80077708 0038D748 */  ctc2       $s7, $7
     /* 67F0C 8007770C 2000BE8F */  lw         $fp, 0x20($sp)
     /* 67F10 80077710 1C00B78F */  lw         $s7, 0x1C($sp)
     /* 67F14 80077714 1800B68F */  lw         $s6, 0x18($sp)
@@ -903,8 +888,6 @@ glabel LOSSetupGTE
     /* 67F34 80077734 0800E003 */  jr         $ra
     /* 67F38 80077738 00000000 */   nop
 endlabel LOSSetupGTE
-
-/* Handwritten function */
 
 glabel LOSSetupGTEBoth
     /* 67F3C 8007773C DCFFBD27 */  addiu      $sp, $sp, -0x24
@@ -926,28 +909,28 @@ glabel LOSSetupGTEBoth
     /* 67F78 80077778 0800CA8F */  lw         $t2, 0x8($fp)
     /* 67F7C 8007777C 0C00CB8F */  lw         $t3, 0xC($fp)
     /* 67F80 80077780 1000CC8F */  lw         $t4, 0x10($fp)
-    /* 67F84 80077784 0000C848 */  ctc2       $t0, $0 /* handwritten instruction */
-    /* 67F88 80077788 0008C948 */  ctc2       $t1, $1 /* handwritten instruction */
-    /* 67F8C 8007778C 0010CA48 */  ctc2       $t2, $2 /* handwritten instruction */
-    /* 67F90 80077790 0018CB48 */  ctc2       $t3, $3 /* handwritten instruction */
-    /* 67F94 80077794 0020CC48 */  ctc2       $t4, $4 /* handwritten instruction */
+    /* 67F84 80077784 0000C848 */  ctc2       $t0, $0
+    /* 67F88 80077788 0008C948 */  ctc2       $t1, $1
+    /* 67F8C 8007778C 0010CA48 */  ctc2       $t2, $2
+    /* 67F90 80077790 0018CB48 */  ctc2       $t3, $3
+    /* 67F94 80077794 0020CC48 */  ctc2       $t4, $4
     /* 67F98 80077798 140089C8 */  lwc2       $9, 0x14($a0)
     /* 67F9C 8007779C 18008AC8 */  lwc2       $10, 0x18($a0)
     /* 67FA0 800777A0 1C008BC8 */  lwc2       $11, 0x1C($a0)
     /* 67FA4 800777A4 00000000 */  nop
     /* 67FA8 800777A8 00000000 */  nop
     /* 67FAC 800777AC 12E0494A */  mvmva      1, 0, 3, 3, 0
-    /* 67FB0 800777B0 00C81548 */  mfc2       $s5, $25 /* handwritten instruction */
-    /* 67FB4 800777B4 00D01648 */  mfc2       $s6, $26 /* handwritten instruction */
-    /* 67FB8 800777B8 00D81748 */  mfc2       $s7, $27 /* handwritten instruction */
+    /* 67FB0 800777B0 00C81548 */  mfc2       $s5, $25
+    /* 67FB4 800777B4 00D01648 */  mfc2       $s6, $26
+    /* 67FB8 800777B8 00D81748 */  mfc2       $s7, $27
     /* 67FBC 800777BC 00008894 */  lhu        $t0, 0x0($a0)
     /* 67FC0 800777C0 0400898C */  lw         $t1, 0x4($a0)
     /* 67FC4 800777C4 0C008A8C */  lw         $t2, 0xC($a0)
     /* 67FC8 800777C8 FFFF183C */  lui        $t8, (0xFFFF0000 >> 16)
     /* 67FCC 800777CC 24483801 */  and        $t1, $t1, $t8
     /* 67FD0 800777D0 25400901 */  or         $t0, $t0, $t1
-    /* 67FD4 800777D4 00008848 */  mtc2       $t0, $0 /* handwritten instruction */
-    /* 67FD8 800777D8 00088A48 */  mtc2       $t2, $1 /* handwritten instruction */
+    /* 67FD4 800777D4 00008848 */  mtc2       $t0, $0
+    /* 67FD8 800777D8 00088A48 */  mtc2       $t2, $1
     /* 67FDC 800777DC 00000000 */  nop
     /* 67FE0 800777E0 00000000 */  nop
     /* 67FE4 800777E4 1260484A */  mvmva      1, 0, 0, 3, 0
@@ -956,11 +939,11 @@ glabel LOSSetupGTEBoth
     /* 67FF0 800777F0 0E008A84 */  lh         $t2, 0xE($a0)
     /* 67FF4 800777F4 004C0900 */  sll        $t1, $t1, 16
     /* 67FF8 800777F8 25400901 */  or         $t0, $t0, $t1
-    /* 67FFC 800777FC 00480B48 */  mfc2       $t3, $9 /* handwritten instruction */
-    /* 68000 80077800 00500C48 */  mfc2       $t4, $10 /* handwritten instruction */
-    /* 68004 80077804 00580D48 */  mfc2       $t5, $11 /* handwritten instruction */
-    /* 68008 80077808 00008848 */  mtc2       $t0, $0 /* handwritten instruction */
-    /* 6800C 8007780C 00088A48 */  mtc2       $t2, $1 /* handwritten instruction */
+    /* 67FFC 800777FC 00480B48 */  mfc2       $t3, $9
+    /* 68000 80077800 00500C48 */  mfc2       $t4, $10
+    /* 68004 80077804 00580D48 */  mfc2       $t5, $11
+    /* 68008 80077808 00008848 */  mtc2       $t0, $0
+    /* 6800C 8007780C 00088A48 */  mtc2       $t2, $1
     /* 68010 80077810 00000000 */  nop
     /* 68014 80077814 00000000 */  nop
     /* 68018 80077818 1260484A */  mvmva      1, 0, 0, 3, 0
@@ -969,11 +952,11 @@ glabel LOSSetupGTEBoth
     /* 68024 80077824 10008A8C */  lw         $t2, 0x10($a0)
     /* 68028 80077828 24483801 */  and        $t1, $t1, $t8
     /* 6802C 8007782C 25400901 */  or         $t0, $t0, $t1
-    /* 68030 80077830 00480E48 */  mfc2       $t6, $9 /* handwritten instruction */
-    /* 68034 80077834 00500F48 */  mfc2       $t7, $10 /* handwritten instruction */
-    /* 68038 80077838 00581848 */  mfc2       $t8, $11 /* handwritten instruction */
-    /* 6803C 8007783C 00008848 */  mtc2       $t0, $0 /* handwritten instruction */
-    /* 68040 80077840 00088A48 */  mtc2       $t2, $1 /* handwritten instruction */
+    /* 68030 80077830 00480E48 */  mfc2       $t6, $9
+    /* 68034 80077834 00500F48 */  mfc2       $t7, $10
+    /* 68038 80077838 00581848 */  mfc2       $t8, $11
+    /* 6803C 8007783C 00008848 */  mtc2       $t0, $0
+    /* 68040 80077840 00088A48 */  mtc2       $t2, $1
     /* 68044 80077844 00000000 */  nop
     /* 68048 80077848 00000000 */  nop
     /* 6804C 8007784C 1260484A */  mvmva      1, 0, 0, 3, 0
@@ -983,21 +966,21 @@ glabel LOSSetupGTEBoth
     /* 6805C 8007785C FFFFAD31 */  andi       $t5, $t5, 0xFFFF
     /* 68060 80077860 00C41800 */  sll        $t8, $t8, 16
     /* 68064 80077864 2598B801 */  or         $s3, $t5, $t8
-    /* 68068 80077868 00480848 */  mfc2       $t0, $9 /* handwritten instruction */
-    /* 6806C 8007786C 00500948 */  mfc2       $t1, $10 /* handwritten instruction */
+    /* 68068 80077868 00480848 */  mfc2       $t0, $9
+    /* 6806C 8007786C 00500948 */  mfc2       $t1, $10
     /* 68070 80077870 FFFF0831 */  andi       $t0, $t0, 0xFFFF
     /* 68074 80077874 00640C00 */  sll        $t4, $t4, 16
     /* 68078 80077878 25880C01 */  or         $s1, $t0, $t4
     /* 6807C 8007787C FFFFEF31 */  andi       $t7, $t7, 0xFFFF
     /* 68080 80077880 004C0900 */  sll        $t1, $t1, 16
     /* 68084 80077884 25902F01 */  or         $s2, $t1, $t7
-    /* 68088 80077888 00581448 */  mfc2       $s4, $11 /* handwritten instruction */
+    /* 68088 80077888 00581448 */  mfc2       $s4, $11
     /* 6808C 8007788C 1400C88F */  lw         $t0, 0x14($fp)
     /* 68090 80077890 1800C98F */  lw         $t1, 0x18($fp)
     /* 68094 80077894 1C00CA8F */  lw         $t2, 0x1C($fp)
-    /* 68098 80077898 20A8A802 */  add        $s5, $s5, $t0 /* handwritten instruction */
-    /* 6809C 8007789C 20B0C902 */  add        $s6, $s6, $t1 /* handwritten instruction */
-    /* 680A0 800778A0 20B8EA02 */  add        $s7, $s7, $t2 /* handwritten instruction */
+    /* 68098 80077898 20A8A802 */  add        $s5, $s5, $t0
+    /* 6809C 8007789C 20B0C902 */  add        $s6, $s6, $t1
+    /* 680A0 800778A0 20B8EA02 */  add        $s7, $s7, $t2
     /* 680A4 800778A4 0D002017 */  bnez       $t9, .L800778DC
     /* 680A8 800778A8 00000000 */   nop
     /* 680AC 800778AC 0000B0AC */  sw         $s0, 0x0($a1)
@@ -1013,14 +996,14 @@ glabel LOSSetupGTEBoth
     /* 680D4 800778D4 DCDD0108 */  j          .L80077770
     /* 680D8 800778D8 01001924 */   addiu     $t9, $zero, 0x1
   .L800778DC:
-    /* 680DC 800778DC 0000D048 */  ctc2       $s0, $0 /* handwritten instruction */
-    /* 680E0 800778E0 0008D148 */  ctc2       $s1, $1 /* handwritten instruction */
-    /* 680E4 800778E4 0010D248 */  ctc2       $s2, $2 /* handwritten instruction */
-    /* 680E8 800778E8 0018D348 */  ctc2       $s3, $3 /* handwritten instruction */
-    /* 680EC 800778EC 0020D448 */  ctc2       $s4, $4 /* handwritten instruction */
-    /* 680F0 800778F0 0028D548 */  ctc2       $s5, $5 /* handwritten instruction */
-    /* 680F4 800778F4 0030D648 */  ctc2       $s6, $6 /* handwritten instruction */
-    /* 680F8 800778F8 0038D748 */  ctc2       $s7, $7 /* handwritten instruction */
+    /* 680DC 800778DC 0000D048 */  ctc2       $s0, $0
+    /* 680E0 800778E0 0008D148 */  ctc2       $s1, $1
+    /* 680E4 800778E4 0010D248 */  ctc2       $s2, $2
+    /* 680E8 800778E8 0018D348 */  ctc2       $s3, $3
+    /* 680EC 800778EC 0020D448 */  ctc2       $s4, $4
+    /* 680F0 800778F0 0028D548 */  ctc2       $s5, $5
+    /* 680F4 800778F4 0030D648 */  ctc2       $s6, $6
+    /* 680F8 800778F8 0038D748 */  ctc2       $s7, $7
     /* 680FC 800778FC 2000BE8F */  lw         $fp, 0x20($sp)
     /* 68100 80077900 1C00B78F */  lw         $s7, 0x1C($sp)
     /* 68104 80077904 1800B68F */  lw         $s6, 0x18($sp)
