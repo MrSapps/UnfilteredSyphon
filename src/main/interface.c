@@ -562,7 +562,11 @@ static inline s32 iBlendColor(IfaceColor *a, IfaceColor *b, s32 k) {
     u8 mix[4];
     s32 i;
     s32 ik = 0x100 - k;
+    u8 *p;
 
+    /* the asm use of a copy of mix makes cse2 give the loop pointer its own copy (`move v1,v0`) */
+    p = mix;
+    __asm__("" : : "r"(p));
     mix[3] = 0;
     for (i = 0; i < 3; i++) {
         mix[i] = (k * a->c[i] + ik * b->c[i]) >> 8;
@@ -1239,14 +1243,10 @@ static inline void iMeterEdge(DVECTOR *xy, s16 top, s16 bottom) {
     n = MAX(want, (cur) - 5);     \
     n = MIN(n, (cur) + 5)
 
-
-#ifdef NON_MATCHING
-
-/* Not matching yet (3 diff lines; the INCLUDE_ASM below is the build source): in the target
- * block the original loads xy[0] (lh) in the lbu delay slot, ours hoists it above the sw; no
- * statement order tried reproduces it. The empty asm on the edge base pointers (so cse never
- * sees them as constants) and the register pins reproduce the original's addressing and
- * allocation elsewhere. */
+/* The empty asm on the edge base pointers (so cse never sees them as constants) and the
+ * register pins reproduce the original's addressing and allocation. targetShown is its own
+ * variable (set once, unlike shown): sched1 then gives its subtraction the birthing boost and
+ * keeps it below setSemiTrans, so sched2 puts the xy[0] lh in the lbu delay slot. */
 /* Status meters: armor/health, target health and danger, each with its caption. The bars
  * move at most 5 pixels a frame toward their value; an empty armor bar or a full danger
  * bar pulses. */
@@ -1260,6 +1260,7 @@ void InterfaceMetersUpdate(void) {
     s32 healthShown;
     s32 k;
     s32 level;
+    s32 targetShown;
     s32 shown;
     u16 str;
 
@@ -1368,7 +1369,7 @@ void InterfaceMetersUpdate(void) {
     mMeters[2].color = mMeterColors[2] | 0x28000000;
     setSemiTrans(&mMeters[2].tag, 1);
     str = mTargetString;
-    shown = METER_XY(2)[1].vx - METER_XY(2)[0].vx;
+    targetShown = METER_XY(2)[1].vx - METER_XY(2)[0].vx;
     if (str == 0xFFFF) {
         if (level >= 0) {
             mTargetString = TextAddPersistentString(gTargetMsg, &mMeterTextSprites[6], -0xAC, -0x48);
@@ -1384,10 +1385,10 @@ void InterfaceMetersUpdate(void) {
     if (level < 0) {
         level = 0;
     }
-    if (level != shown) {
+    if (level != targetShown) {
         register s32 hi __asm__("$4");
-        level = MAX(level, shown - 5);
-        hi = shown + 5;
+        level = MAX(level, targetShown - 5);
+        hi = targetShown + 5;
         level = MIN(level, hi);
         {
             register DVECTOR *P __asm__("$5") = METER_XY(2);
@@ -1458,9 +1459,6 @@ void InterfaceMetersUpdate(void) {
     }
     mDanger = 0x1000;
 }
-#else
-INCLUDE_ASM("asm/main/nonmatchings/interface", InterfaceMetersUpdate);
-#endif
 
 /* Radar: the player's arrow (rotated into view space by m) and the compass letters. */
 void InterfaceRadarUpdatePlayerArrow(MATRIX *m) {
@@ -2450,15 +2448,12 @@ u8 InterfaceModeNormalAnimate(u8 active) {
 
 /* Sniper view frame: POLY_F4s (mScopePolys) and POLY_F3s (mScopeArrows). */
 #define XY32(x, y) (((x) & 0xFFFF) | ((y) << 16))
-#define XYB(x, y) (((y) << 16) | ((x) & 0xFFFF))
 
-#ifdef NON_MATCHING
-/* Not matching yet (34 instructions differ; the INCLUDE_ASM below is the build source). What
- * still differs: register allocation of the corner-bracket loop's final stores (the original
- * masks x2 into a fresh $v0), the preheader order of the first rangefinder loop, a $v0/$v1 swap
- * in the second one, and the load/mult schedule of the arrow block. The asm-pinned registers
- * and empty asm uses in this body reproduce the rest of the original's allocation. */
-/* Sniper view (mode 2): one zoom step of the scope frame, rangefinder and sprites. */
+/* Sniper view (mode 2): one zoom step of the scope frame, rangefinder and sprites.
+ * Shape notes (each is what the original's code needs): p = mScopePolys; p += i * 2 sets p twice,
+ * so cse2 cannot reuse the base after the loop; the first rangefinder loop leaves (i - 4) to a
+ * loop.c giv; d in the second is assigned inside the xy0 store so x is masked before its branch;
+ * the arrow temps u/t are set once each (sched birthing boost) and keep top - (q - 15) unfolded. */
 u8 InterfaceModeScopeAnimate(u8 active) {
     s32 *level;
     s32 lvl;
@@ -2549,7 +2544,7 @@ u8 InterfaceModeScopeAnimate(u8 active) {
     for (i = 0; i < 4; i++) {
         register s32 x __asm__("$5");
         register s32 y __asm__("$6");
-        register s32 x2 __asm__("$9");
+        s32 x2;
         s32 y2;
         register s32 x3 __asm__("$4");
         register s32 y3 __asm__("$7");
@@ -2597,13 +2592,14 @@ u8 InterfaceModeScopeAnimate(u8 active) {
                 y3 = 0;
             }
         }
-        p = &mScopePolys[i * 2];
+        p = mScopePolys;
+        p += i * 2;
         p[0].xy[0].packed = p[1].xy[0].packed = XY32(x, y);
         p[0].xy[1].packed = p[1].xy[2].packed = XY32(x3, y3);
-        p[1].xy[3].packed = XYB(x2, y3);
         p[0].xy[2].packed = XY32(x, y2);
         p[0].xy[3].packed = XY32(x3, y2);
-        p[1].xy[1].packed = XYB(x2, y);
+        p[1].xy[1].packed = XY32(x2, y);
+        p[1].xy[3].packed = XY32(x2, y3);
     }
 
     {
@@ -2669,24 +2665,20 @@ u8 InterfaceModeScopeAnimate(u8 active) {
     }
 
     /* rangefinder ticks */
-    {
-        register s32 j __asm__("$6");
+    for (i = 0; i < 9; i++) {
         s32 d;
 
-        for (i = 0, j = -4; i < 9; i++, j++) {
-            line = &mCursorLines[4 + i];
-            line->xy0.packed = XY32(mSniperViewMax - 18 + lvl * ((i & 1) ? 5 : 7) / 12, j * h / 10);
-            d = lvl / 3 + 18;
-            line->xy1.packed = XY32(mSniperViewMax - d, j * h / 10);
-        }
+        line = &mCursorLines[4 + i];
+        line->xy0.packed = XY32(mSniperViewMax - 18 + lvl * ((i & 1) ? 5 : 7) / 12, (i - 4) * h / 10);
+        d = lvl / 3 + 18;
+        line->xy1.packed = XY32(mSniperViewMax - d, (i - 4) * h / 10);
     }
     for (i = 0, line = &mCursorLines[13]; i < 9; i++, line++) {
         s32 top = mSniperViewTop + mSniperViewHeight;
         s32 x = (i - 4) * w / 10;
 
-        d = lvl / 4 + 15;
+        line->xy0.packed = XY32(x, top + (d = lvl / 4 + 15));
         __asm__ volatile("" : "=r"(line) : "0"(line));
-        line->xy0.packed = XY32(x, top + d);
         line->xy1.packed = XY32(x, top + 15 - ((i & 1) ? lvl / 3 : lvl / 2));
     }
 
@@ -2694,14 +2686,17 @@ u8 InterfaceModeScopeAnimate(u8 active) {
         s32 top = mSniperViewTop + mSniperViewHeight;
         s32 ax;
         s32 ay;
+        s32 u;
+        s32 t;
 
         mScopeArrows[0].xy0 = XY32(mSniperViewMax - 17, 0);
         mScopeArrows[1].xy0 = (top + 15) << 16;
-        ax = lvl * 9 / 12 - 17;
-        ax += mSniperViewMax;
+        u = lvl * 9 / 12 - 17;
+        ax = mSniperViewMax + u;
         mScopeArrows[0].xy1 = XY32(ax, 3);
         mScopeArrows[0].xy2 = XY32(ax, -3);
-        ay = top - (lvl * 7 / 12 - 15);
+        t = lvl * 7 / 12 - 15;
+        ay = top - t;
         mScopeArrows[1].xy1 = XY32(4, ay);
         mScopeArrows[1].xy2 = XY32(-4, ay);
     }
@@ -2748,9 +2743,6 @@ u8 InterfaceModeScopeAnimate(u8 active) {
     mCursorLines[22].xy0.packed = XY32(0, cy - 1);
     return 1;
 }
-#else
-INCLUDE_ASM("asm/main/nonmatchings/interface", InterfaceModeScopeAnimate);
-#endif
 
 #ifdef NON_MATCHING
 /* Not matching yet (about 126 diff lines; the INCLUDE_ASM below is the build source): the eight
