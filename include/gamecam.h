@@ -96,7 +96,7 @@ void GameCameraShakeModifyMagnitude(GameCamShake *shake, VECTOR *axis);
 void GameCameraShakeStart(GameCamShake *shake, s32 magnitude, s32 rate, VECTOR *axis, EGSFrame *frame, VECTOR *pos);
 void GameCameraShakeStop(GameCamShake *shake);
 
-s32 GameCameraApplyMode(s32 mode, u8 on, s32 cut);
+s32 GameCameraApplyMode(s32 mode, u8 on, u8 cut);
 u8 GameCameraUpdateModeMask(s32 mode, u8 on, u8 *cut, s32 *top);
 s32 GameCameraUpdateJoystickMode(s32 mode, u8 on);
 u8 GameCameraSlotUpdate(u8 *on, s32 mode, VECTOR *pos, GameCamSlot *slot);

@@ -403,19 +403,6 @@ static inline void iVecSet(VECTOR *out, s32 x, s32 y, s32 z) {
 
 /* Switches the camera to a mode: its view (offsets, distance, fov, angle limits and
  * springs), lead/watch frames and, for scripted modes, the script placement. */
-#ifdef NON_MATCHING
-/* NON_MATCHING (0x12d8 vs 0x12f4 bytes). With applyG/applyM (QI pseudos set before the gain
- * and maxAccel ifs: orig li s2,1 / li s0,1) the spring tail's registers match. Left:
- * (1) mOneVector address: cse2 follows the skippable if-bodies (cse.c AROUND path) and shares
- *     it across the three watch copies (one s-reg); orig rebuilds lui/addiu a1 each time, so
- *     its cse paths break between watch sections. `if (p) {..; watch} else {watch}` (cross-jump
- *     merges the tails after reload) gives the right size, but the extra RTL lengthens view's
- *     live range so info outranks view in global.c (s1/s2 swap). Untested: a reassigned user
- *     pointer `p = &view->spring.X; if (p)` / `p = &mOneVector; ones = *p;` (no build was
- *     possible: the build lock was held by another agent's deadlocked check).
- * (2) first block sched1: `li a1,1` (SET op) floats to the top (no deps, lowest LUID), so the
- *     zero copies use a2; orig has it by the call and its copies use a1. Declaring cut as u8
- *     (callers pass u8) moves the cut copy to the orig position (birthing boost) but not a1. */
 static const VECTOR mGameCamMaskY = { 0, 1, 0, 0 };
 /* the eye springs at 3/4 the gain across (x/z) outside the look/aim/sniper views */
 static const VECTOR mGameCamGainScale = { 0xC00, 0x1000, 0xC00, 0 };
@@ -440,7 +427,7 @@ static inline void iLeadFacing(GameCamModeInfo *info, VECTOR *out) {
         (g) = FIX12((g) * (s)); \
     }
 
-s32 GameCameraApplyMode(s32 mode, u8 on, s32 cut) {
+s32 GameCameraApplyMode(s32 mode, u8 on, u8 cut) {
     s32 oldMode = mGameCam.mode;
     GameCamModeInfo *info = &mGameCam.modes[mode];
     GameCamView *view = &mGameCam.views[info->view];
@@ -458,10 +445,10 @@ s32 GameCameraApplyMode(s32 mode, u8 on, s32 cut) {
     u8 applyM;
     VECTOR watch; /* the watch point's gain, max acceleration and max velocity: the x values */
 
+    mGameCam.scriptType = GAMECAM_SCRIPT_NONE;
     mask.vx = 1;
     mask.vy = 1;
     mask.vz = 1;
-    mGameCam.scriptType = GAMECAM_SCRIPT_NONE;
 
     /* the view's yaw/pitch range */
     gCamera->access.vec = view->angleMax;
@@ -728,8 +715,12 @@ s32 GameCameraApplyMode(s32 mode, u8 on, s32 cut) {
         gCamera->access.mask = mask;
         gCamera->access.apply = applyG;
         CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_EYE, CAMERA_MOVE_FIELD_GAIN);
+        /* the mask copy in both arms (cross-jumped into one) keeps cse from sharing the
+         * &mOneVector register across the watch sections */
+        ones = mOneVector;
+    } else {
+        ones = mOneVector;
     }
-    ones = mOneVector;
     vec.vx = watch.vx;
     vec.vy = watch.vx;
     vec.vz = watch.vx;
@@ -748,8 +739,10 @@ s32 GameCameraApplyMode(s32 mode, u8 on, s32 cut) {
         gCamera->access.mask = mask;
         gCamera->access.apply = applyM;
         CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_EYE, CAMERA_MOVE_FIELD_MAX_ACCEL);
+        ones = mOneVector;
+    } else {
+        ones = mOneVector;
     }
-    ones = mOneVector;
     vec.vx = watch.vy;
     vec.vy = watch.vy;
     vec.vz = watch.vy;
@@ -777,15 +770,12 @@ s32 GameCameraApplyMode(s32 mode, u8 on, s32 cut) {
     gCamera->access.apply = applyM;
     CameraAccessMoveInfo(gCamera, CAMERA_ACCESS_SET, CAMERA_MOVE_WATCH, CAMERA_MOVE_FIELD_MAX_VEL);
 
-    if ((u8)cut == 1) {
+    if (cut == 1) {
         GameCameraRequestCut();
     }
     view->distance = distance;
     return 1;
 }
-#else
-INCLUDE_ASM("asm/main/nonmatchings/gamecam", GameCameraApplyMode);
-#endif
 
 /* Turns a mode on or off; returns 1 with the highest active mode's slot in *top when
  * mode is (or was) the one that counts. */
@@ -3385,5 +3375,3 @@ void GameCameraScrimUpdate(void) {
         }
     }
 }
-
-INCLUDE_RODATA("asm/main/nonmatchings/gamecam", jtbl_GameCameraApplyMode);
