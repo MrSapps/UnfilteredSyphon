@@ -59,7 +59,7 @@ section by user.
   non-zero offset is reached absolutely (`lui`/`lw sym+off`), while offset 0 goes through
   `$gp` (egsdisp.c's `gOutPacket[1]`, `gGabeCache.entries`).
 * So a function that reaches a TU's small data with `lui`/`lw` was not in that TU:
-  BillboardAnimate..SortGs (egssortgs.c) sit between egsdisp.c and egshmd.c.
+  BillboardAnimate..SortGs (egssortgs.c) follow egsdisp.c, then egstmdgte.c and egshmd.c.
 
 ## psylink
 
