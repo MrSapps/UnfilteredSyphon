@@ -22,6 +22,11 @@
 #include "sound.h"
 #include "path.h"
 
+/* GTE leading-zero count: LZCS = in, then out = LZCR. The game's macro lists out as an
+ * input operand, so gcc never learns it is written: out keeps whatever value it had for
+ * the code after it (ParticleRangeMask's shift folds to 0; the original's bug). */
+#define gte_lzc(in, out) __asm__ volatile("mtc2 %1, $30\n\tnop\n\tnop\n\tmfc2 %0, $31" : : "r"(out), "r"(in))
+
 /* One particle of the pool (0x68 bytes, PARTICLE_MAX of them). */
 typedef struct Particle {
     /* 0x00 */ VECTOR pos; /* << 12 */
@@ -452,8 +457,7 @@ void ParticleInitLifeColorFade(s32 life, s32 color) {
         color = ((s32)((((u32)color >> 16) & 0xFF) + ((color & 0xFF00) >> 8) + (color & 0xFF)) >> 2) << 8;
     }
     mStartColor = color;
-    __asm__ volatile("mtc2 %0, $30" : : "r"(life));
-    __asm__ volatile("nop\n\tnop\n\tmfc2 %0, $31" : : "r"(shift));
+    gte_lzc(life, shift);
     shift = 31 - shift;
     mStartColorFade = ((((color & 0xFF0000) - ((color & 0xFF0000) >> 2)) >> shift) & 0xFF0000) |
                  ((((color & 0xFF00) - ((color & 0xFF00) >> 2)) >> shift) & 0xFF00) |
@@ -554,8 +558,11 @@ void ParticleStart(ParticleGroup *g, s32 count) {
             goto next;
         } else if (g->drawType == 2) {
             s32 c = mStartColor;
-            /* FAKE: an empty asm that "stores" display keeps combine from merging the color
-             * load into `lw a1` (mem_last_set), so sched1 births it after a2 as in the original. */
+            /* FAKE (kept): an empty asm that "stores" display makes combine's can_combine_p
+             * refuse to merge the color load into `$5 = c` (mem_last_set crosses it), so c
+             * stays a once-set pseudo and sched1 births it after `li a2` as in the original.
+             * No plain C found: the block has no real store, call or second use of c, which
+             * are the only other things that stop that combine. */
             __asm__("" : "=m"(display));
             prim = p->prim;
             EGSDisplayBuildLineF(prim, c, 0x190, 0x190);
@@ -824,7 +831,7 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
     s32 amp;
     s32 a;
     s32 c;
-    s32 e;
+    s32 tmp;
     s32 c2;
     s32 c3;
     s32 u;
@@ -859,7 +866,12 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
         angle = 0x200;
         c = mWireSag;
         t2 = c * 2;
-        __asm__("" : "=r"(t2) : "0"(t2)); /* FAKE: opaque copy, sag is not folded into c * 2 (6 words differ without) */
+        /* FAKE (kept): opaque copy. The original computes c * 2 into its own pseudo ($2) and
+         * stores that to sag's spill slot; without it combine folds t2 into `sag = c << 1`
+         * and reload's output reload uses $11. cse makes sag (longer lived) canonical, so a
+         * second use of t2 does not keep it, and c stays live, so nothing in plain C stops
+         * that combine (no store/call/volatile insn or set of c between). */
+        __asm__("" : "=r"(t2) : "0"(t2));
         sag = t2;
         mWireSwingAmplitude = 0;
         mWireSwingPhase = 0;
@@ -898,7 +910,11 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
         swing = (mWireSwingAmplitude * rsin(mWireSwingPhase)) >> 12;
         mWireSwingPhase += ((mWireSag >> 1) << 12) / 360;
     }
-    phase2 = (gSystemTick & 0x7F) * (0x80 - mWireSag / 2);
+    /* tmp is a scratch reused below for the sway; being set more than once keeps sched1
+     * from birthing `tmp = a + c3` to the end of its block (it stays right after cur.vy). */
+    tmp = gSystemTick;
+    tmp &= 0x7F;
+    phase2 = tmp * (0x80 - mWireSag / 2);
     phaseStep = ((mWireSag >> 2) << 12) / 360;
     phase = phase2;
     step.vx = (pos.vx - mWireStart.vx) / 32;
@@ -936,8 +952,7 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
             a = (sag * (rsin(angle) - rsin(0x200))) >> 12;
             c3 = (amp * rsin(phase2)) >> 12;
             cur.vy = by + (a + c3 / 16);
-            e = a + c3;
-            __asm__("" : "=r"(e) : "0"(e)); /* FAKE: opaque copy, e is not re-derived from a + c3 (6 words differ without) */
+            tmp = a + c3;
             phase += phaseStep * 2;
             phase2 += phaseStep;
             c2 = (bright << 16) + (bright << 8) + bright;
@@ -946,10 +961,10 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
             } else {
                 line->c0 = c2 | 0x50000000;
             }
-            if (e <= 0) {
-                bright = (e >> 1) + 100;
+            if (tmp <= 0) {
+                bright = (tmp >> 1) + 100;
             } else {
-                bright = e + 100;
+                bright = tmp + 100;
                 if (bright > 200) {
                     bright = 255;
                 }
@@ -1047,7 +1062,11 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
  * twice (clamp, then light9 >> 8 before the third rand); steps stays a pseudo and four empty asm uses
  * at the end lift its priority above light9 (steps s5, light9 s6); the sum / rate temps are split.
  * `pa = p->prim` in $4 pins the a0 arg move: sched1 boosts a single-set birthing insn (the prim
- * addiu) to max priority, which put it after `sra c`; the original has addiu, move a0, sra. */
+ * addiu) to max priority, which put it after `sra c`; the original has addiu, move a0, sra.
+ * Kept after tracing: `light` reusing `id` (both $20, never live together) gives the right frame and
+ * almost all registers, but a pseudo that already crosses calls may be moved across them by sched1,
+ * so `light = light9 >> 8` floats above the rand() calls; a hard-reg set always depends on the last
+ * call (sched_analyze_1 checks call_used_regs[i] with i = 0), which keeps it after the second rand. */
 /* A tracer line from gobj's gun to target (every few NPC shots), and an ejected shell for the player. */
 void ParticleTracer(GameObjectRuntime *gobj, VECTOR *target, s32 unused) {
     void *display;
@@ -2527,11 +2546,10 @@ void ParticleBuildGlass(GlassShard *shard, VECTOR *a, VECTOR *b, VECTOR *c, s32 
     shard->spin = 0;
 }
 
-/* Bit-length mask of |x| via the GTE leading-zero counter (the mfc2 result is an input
- * operand, as in ParticleInitLifeColorFade, so the shift folds to 0).
- * shift = 0 at function scope: the pseudo spans blocks, gets no hard reg and is reloaded
- * from its REG_EQUIV constant (into v1) right before the one asm that uses it, so mtc2 and
- * mfc2 must be one asm statement for the `li v1,0` to land before the mtc2. */
+/* Bit-length mask of |x| via the GTE leading-zero counter (gte_lzc's result is an input
+ * operand, so the shift folds to 0). shift = 0 at function scope: the pseudo spans blocks,
+ * gets no hard reg and is reloaded from its REG_EQUIV constant (into v1) right before the
+ * asm, which is why the `li v1,0` lands before the mtc2. */
 s32 ParticleRangeMask(s32 x) {
     s32 shift = 0;
     s32 ret = 0;
@@ -2540,7 +2558,7 @@ s32 ParticleRangeMask(s32 x) {
         x = -x;
     }
     if (x > 0) {
-        __asm__ volatile("mtc2 %1, $30\n\tnop\n\tnop\n\tmfc2 %0, $31" : : "r"(shift), "r"(x));
+        gte_lzc(x, shift);
         ret = 0x7FFFFFFF >> shift;
     }
     return ret;
