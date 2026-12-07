@@ -97,11 +97,26 @@ void EGSDisplaySubdividePolys(s32 sortBuffer) {
 #define FOG_END(start, shift) ((start) + ((0x1000 - (start)) >> (shift)))
 
 /* Sorts the camera's terrain sector models (one EMD per sector) into the OT, then the
- * damage decals and the polygons queued for subdivision, then runs the animated lights.
- * The camera x/z for the hand-written EMD code (egsemda.s reads it back from 0x1F8003FC) is
- * stored with an asm statement, not a C store: cse keeps frame->t[0] in its register across it
- * (pos.vx reuses the load) and sched1 treats the volatile asm as a barrier, so the pos loads stay
- * below it. */
+ * damage decals and the polygons queued for subdivision, then runs the animated lights. */
+#ifdef NON_MATCHING
+/* Not matching yet (29 differing lines, all in the straight-line block between the fog setup
+ * and the EGSDisplayGetPointSector call; the INCLUDE_ASM below is the build source).
+ * What the original shows there: frame->t[0] and t[2] come from one camera->frame load, the
+ * camera x/z store to 0x1F8003FC (read back by egsemda.s) comes before the pos.vx store, pos.vx
+ * reuses the t[0] register, and the pos.vy/pos.vz loads sit unscheduled below the store (nops).
+ * - A plain C store to the fixed address makes cse drop every varying-address memory entry
+ *   (cse.c invalidate_memory: writes->var), so pos.vx = frame->t[0] after it reloads; t[0] has
+ *   to be in a temp (`x`) or the pos.vx assignment has to come first.
+ * - Without a sched barrier, sched1 floats the pos.vx store and the pos loads above the scratch
+ *   store and boosts the once-set gabeSector `and` down to the call (birthing insns). The only
+ *   plain-C barrier sched.c knows besides calls and volatile asm is a loop note
+ *   (NOTE_INSN_LOOP_BEG/END: reg_pending_sets_all + flush_pending_lists), which the
+ *   do { } while (0) gives: everything after the store then matches.
+ * - Left: before the store the original has the camera->frame load and the gOtbl[sortBuffer]
+ *   address arithmetic above the gabeSector chain and the ot load below the t[] loads, which
+ *   needs the barrier between the frame load and the t[] loads; no statement order tried
+ *   (gabeSector / ot / x permutations, the frame in a variable) puts it there.
+ * An asm store (`sw %0, 0x1F8003FC`) matches exactly, but codegen asm is not allowed. */
 void SortEMDs(EGSCamera *camera, EGSListNode *node, s32 sortBuffer) {
     EGSSectorModel *lit[20];
     VECTOR pos;
@@ -121,6 +136,7 @@ void SortEMDs(EGSCamera *camera, EGSListNode *node, s32 sortBuffer) {
     u8 first;
     u8 onScreen;
     s32 visible;
+    s32 x;
 
     first = 1;
     i = gTerrainFog & 0xFFFF;
@@ -133,8 +149,11 @@ void SortEMDs(EGSCamera *camera, EGSListNode *node, s32 sortBuffer) {
     nLit = 0;
     ot = (u32 *)gOtbl[sortBuffer].org;
     gabeSector = gGabeSectorAnim->master->flags & EGS_MASTER_SECTOR_O;
-    SCRATCH_SW(0x1F8003FC, camera->frame->matrix.t[0] + (camera->frame->matrix.t[2] << 16));
-    pos.vx = camera->frame->matrix.t[0];
+    do {
+        x = camera->frame->matrix.t[0];
+        *(s32 *)0x1F8003FC = x + (camera->frame->matrix.t[2] << 16);
+    } while (0);
+    pos.vx = x;
     pos.vy = camera->frame->matrix.t[1];
     pos.vz = camera->frame->matrix.t[2];
     pos.vy = -pos.vy;
@@ -244,3 +263,6 @@ void SortEMDs(EGSCamera *camera, EGSListNode *node, s32 sortBuffer) {
         }
     }
 }
+#else
+INCLUDE_ASM("asm/main/nonmatchings/egssort", SortEMDs);
+#endif
