@@ -109,7 +109,16 @@ Every game data section is C. What is not:
 
 * the hand-written assembly, committed under `asm/main/`: the GTE/sort routines
   (`losgte.s`, `egsgte.s`, `egstmdgte.s`, `egshmdgte.s`, `egsemda.s`) with the words they keep in
-  `.text` (gLOSFace, gSortInfo, lowColor, gAmbientLight, ...);
+  `.text` (gLOSFace, gSortInfo, lowColor, gAmbientLight, ...). Every function in them
+  was checked for cc1 shape (spimdisasm's "handwritten" marks every COP2 op, so they say
+  nothing) and none is: trapping `add`/`addi`/`sub`/`neg`, `$at` as a temp (`slt $at`,
+  `beq r, -1`), prologues that save from `0($sp)` upwards, odd frame sizes or `$ra`
+  mid-frame, `$t0`.. temps in leaves where cc1 takes `$v0`/`$v1` (EGSMath_VectorAdd,
+  EGSMiscWordCopy, LOSMathFIX_*), unfilled delay slots, register-convention helpers
+  (`$t5` inputs, `bal`), libgte clones (EGSRotMatYXZ, EGSCompMatrixLV, GTEMath_VectorNormal).
+  LOSMathFIX_ValueMultiply and EGSDisplaySetGTEAmbient could be cc1 + inline asm, but no
+  variant tried reproduces ValueMultiply's registers, and both sit inside asm objects
+  with no data of their own;
 * the `INCLUDE_ASM` functions that have no matching C yet, committed under
   `asm/main/nonmatchings/<tu>/` (most have a `NON_MATCHING` C version next to them);
 * bytes copied out of `orig/` at build time (`config/blobs.txt`, `tools/extract.py`):
