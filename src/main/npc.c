@@ -3835,7 +3835,7 @@ static inline s32 LOSHitGobjId(LOSHit *hit) {
     if (hit == NULL) {
         return -1;
     }
-    if (hit->type == 1) {
+    if (hit->type == LOS_HIT_GOBJ) {
         return hit->owner->owner & EGS_ANIM_OWNER_INDEX;
     }
     return -1;
@@ -4178,7 +4178,7 @@ void NPCLosCheck(void) {
                             hit = 0;
                             break;
                         }
-                    } else if (h->type != 2) {
+                    } else if (h->type != LOS_HIT_WINDOW) {
                         hit = 0;
                         break;
                     }
@@ -4187,7 +4187,7 @@ void NPCLosCheck(void) {
                     target->losPos = last->point;
                     target->losNormal = last->normal;
                     target->dmgFX = last->u.face->hdr.flags >> 16 & 0x3F;
-                    if (last->type == 1) {
+                    if (last->type == LOS_HIT_GOBJ) {
                         target->losVictim = last->owner->owner & EGS_ANIM_OWNER_INDEX;
                     } else {
                         target->losVictim = -1;

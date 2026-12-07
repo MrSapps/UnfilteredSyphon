@@ -1387,7 +1387,7 @@ void iWeaponGrenadeCB(Gobj *grenade) {
     } else if (!noHit) {
         los = losHitsSorted[0];
         hit = NULL;
-        id = los != NULL && los->type == 1 ? los->owner->owner & EGS_ANIM_OWNER_INDEX : -1;
+        id = los != NULL && los->type == LOS_HIT_GOBJ ? los->owner->owner & EGS_ANIM_OWNER_INDEX : -1;
         if (id >= 0) {
             hit = gameObjectsInfo[id].runtime;
         }

@@ -66,6 +66,7 @@ typedef struct GameObjectRuntime {
 } GameObjectRuntime;
 
 /* GameObjectRuntime.flags0 */
+#define GOBJ_FLAG0_OPEN 0x01   /* doors: open */
 #define GOBJ_FLAG0_ON 0x02     /* switched on (lights, sensors) */
 #define GOBJ_FLAG0_MOVING 0x08 /* running/moving (trains, missiles, falling objects); lit (sensor lights) */
 #define GOBJ_FLAG0_LOCKED 0x10 /* can't be used yet */
@@ -75,6 +76,7 @@ typedef struct GameObjectRuntime {
 
 /* GameObjectRuntime.flags1 */
 #define GOBJ_FLAG1_DEFUSED 0x80 /* park bombs: disarmed by the CBDC */
+#define GOBJ_FLAG1_DOOR_NO_HOLES 0x80 /* doors: take no bullet holes (barriers, fences, gates, grates) */
 
 /* GameObjectRuntime.flags20 */
 #define GOBJ_FLAG20_NOTIFY_ACTIVATE 0x02   /* MSG_ACTIVATE to the object when it gets displayed */

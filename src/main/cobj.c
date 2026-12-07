@@ -1010,11 +1010,11 @@ s32 LOSGetCameraBlocker(VECTOR *point, VECTOR *normal) {
         if (hit->z >= losEndPointZ) {
             break;
         }
-        if (hit->type == 0) {
+        if (hit->type == LOS_HIT_TERRAIN) {
             blocker = hit;
             break;
         }
-        if (hit->type == 1 && (id = hit->owner->owner) != 0 &&
+        if (hit->type == LOS_HIT_GOBJ && (id = hit->owner->owner) != 0 &&
             LOSIsCameraBlocker(GOBJ_TYPE(gameObjectsInfo[id & EGS_ANIM_OWNER_INDEX].runtime->id),
                                gameObjectsInfo[hit->owner->owner & EGS_ANIM_OWNER_INDEX].runtime->kind)) {
             blocker = hit;
@@ -1049,7 +1049,7 @@ s32 LOSGetSortOrder(void) {
             }
         } else if ((s32)hit->z < endZ) {
             blocks = 1;
-            if (hit->type == 1) {
+            if (hit->type == LOS_HIT_GOBJ) {
                 gobj = gameObjectsInfo[hit->owner->owner & EGS_ANIM_OWNER_INDEX].runtime;
                 blocks = LOSIsCameraBlocker(GOBJ_TYPE(gobj->id), gobj->kind);
             }

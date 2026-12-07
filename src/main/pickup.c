@@ -778,7 +778,7 @@ void iDoorPlayOpenSound(Gobj *obj) {
     pos.vz = obj->anim->frame->matrix.t[2];
     pos.vy = -pos.vy;
     if (type != GOBJ_TYPE_GATE_07 && type != GOBJ_TYPE_GATE) {
-        if (!(obj->flags1 & 0x80)) {
+        if (!(obj->flags1 & GOBJ_FLAG1_DOOR_NO_HOLES)) {
             SysPlaySong(0, 0x1E, 0, (s32)&pos);
             if (obj->flags0 & GOBJ_FLAG0_ACTIVE) {
                 SysPlaySong(0, 0x15, (s32)obj, 0);
@@ -795,7 +795,9 @@ void iDoorPlayOpenSound(Gobj *obj) {
 void iDoorStopMoveSound(Gobj *obj) {
     s32 type = GOBJ_TYPE(obj->id);
 
-    if (type == GOBJ_TYPE_GATE_07 || type == GOBJ_TYPE_GATE || (*(u32 *)obj & 0x8040) == 0x40) {
+    /* the word test reads flags0 and flags1 together: active and taking bullet holes */
+    if (type == GOBJ_TYPE_GATE_07 || type == GOBJ_TYPE_GATE ||
+        (*(u32 *)obj & (GOBJ_FLAG0_ACTIVE | GOBJ_FLAG1_DOOR_NO_HOLES << 8)) == GOBJ_FLAG0_ACTIVE) {
         SysStopSong(0, 0x15);
     }
 }
@@ -1013,19 +1015,19 @@ void BOMBObjDispatch(SysMsg *msg) {
     case MSG_ACTIVATE:
         CobjAddBulletCollisionBoxGobj(bomb, 1, 0, 0);
         CobjAddCollisionBoxGobj(bomb, 1, 0, 1, 0);
-        if (!(bomb->flags1 & 0x80) && bomb->healthInfo->health > 0) {
+        if (!(bomb->flags1 & GOBJ_FLAG1_DEFUSED) && bomb->healthInfo->health > 0) {
             InterfaceAddBomb(bomb->id);
         }
         break;
     case MSG_DEACTIVATE:
         CobjRemoveBulletCollisionBoxGobj(bomb);
         CobjRemoveCollisionBoxGobj(bomb);
-        if (!(bomb->flags1 & 0x80) && bomb->healthInfo->health > 0) {
+        if (!(bomb->flags1 & GOBJ_FLAG1_DEFUSED) && bomb->healthInfo->health > 0) {
             InterfaceDeleteBomb();
         }
         break;
     case MSG_DAMAGED:
-        if (!(bomb->flags1 & 0x80) && bomb->healthInfo->health <= 0) {
+        if (!(bomb->flags1 & GOBJ_FLAG1_DEFUSED) && bomb->healthInfo->health <= 0) {
             ObjectDetonateBomb(bomb);
         }
         break;
@@ -1042,7 +1044,7 @@ void BOMBObjDispatch(SysMsg *msg) {
         }
         break;
     case MSG_TOGGLE:
-        if (!(bomb->flags1 & 0x80)) {
+        if (!(bomb->flags1 & GOBJ_FLAG1_DEFUSED)) {
             s16 ref = gameObjectsInfo[bomb->id].refId;
 
             if (ref != -1) {
@@ -1057,7 +1059,7 @@ void BOMBObjDispatch(SysMsg *msg) {
         if (byPlayer) {
             usable = !(bomb->flags0 & GOBJ_FLAG0_USED);
         } else {
-            usable = !(bomb->flags1 & 0x80);
+            usable = !(bomb->flags1 & GOBJ_FLAG1_DEFUSED);
         }
         if (usable) {
             if (byPlayer) {
@@ -1065,7 +1067,7 @@ void BOMBObjDispatch(SysMsg *msg) {
                 UseBeaconUpdate(bomb);
                 UseObject(bomb->id);
             } else {
-                bomb->flags1 |= 0x80;
+                bomb->flags1 |= GOBJ_FLAG1_DEFUSED;
                 bomb->flags23 |= GOBJ_FLAG23_DISABLE_OFFSCREEN;
                 UseBeaconUpdate(bomb);
                 NPCHazmatStop(msg->from);
@@ -1091,9 +1093,9 @@ void BOMBObjDispatch(SysMsg *msg) {
     case MSG_RESTORE_STATE:
         bomb->flags0 = ((u8 *)msg->data[1])[0];
         bomb->flags1 = ((u8 *)msg->data[1])[1];
-        if (bomb->flags1 & 0x80) {
+        if (bomb->flags1 & GOBJ_FLAG1_DEFUSED) {
             bomb->flags23 |= GOBJ_FLAG23_DISABLED;
-            if ((bomb->flags1 & 0x80) && (bomb->anim->flags2 & EGS_ANIM2_HAS_DETAIL)) {
+            if ((bomb->flags1 & GOBJ_FLAG1_DEFUSED) && (bomb->anim->flags2 & EGS_ANIM2_HAS_DETAIL)) {
                 EGSAnimShowDetailDef(bomb->anim);
             }
         }
@@ -1217,8 +1219,8 @@ void iDoorUpdate(Gobj *door, s32 type) {
             if (!done) {
                 break;
             }
-            door->flags0 = (door->flags0 ^ 1) & ~8;
-            if (!(door->flags1 & 0x80)) {
+            door->flags0 = (door->flags0 ^ GOBJ_FLAG0_OPEN) & ~GOBJ_FLAG0_MOVING;
+            if (!(door->flags1 & GOBJ_FLAG1_DOOR_NO_HOLES)) {
                 door->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
             }
             iDoorStopMoveSound(door);
@@ -1241,18 +1243,18 @@ void iDoorUpdate(Gobj *door, s32 type) {
             if (GOBJ_TIMER(door)) {
                 break;
             }
-            door->flags0 = (door->flags0 ^ 3) & ~8;
+            door->flags0 = (door->flags0 ^ (GOBJ_FLAG0_OPEN | GOBJ_FLAG0_ON)) & ~GOBJ_FLAG0_MOVING;
             GOBJ_SET_TIMER(door, 0);
             door->flags1 |= !wide ? 6 : 0xF;
         }
-        if (!(door->flags1 & 0x80)) {
+        if (!(door->flags1 & GOBJ_FLAG1_DOOR_NO_HOLES)) {
             door->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         }
         iDoorStopMoveSound(door);
         iElevatorCheckLevelExit(door);
         return;
-    case 0x7:
-    case 0x3B:
+    case GOBJ_TYPE_GATE_07:
+    case GOBJ_TYPE_GATE:
         if (door->move != NULL) {
             u8 done;
 
@@ -1262,12 +1264,12 @@ void iDoorUpdate(Gobj *door, s32 type) {
                     break;
                 }
                 door->flags0 ^= 5;
-                if (door->flags0 & 1) {
+                if (door->flags0 & GOBJ_FLAG0_OPEN) {
                     done = 0;
                     GOBJ_SET_TIMER(door, 0x48);
                 } else {
                     door->flags0 &= ~GOBJ_FLAG0_MOVING;
-                    if (!(door->flags1 & 0x80)) {
+                    if (!(door->flags1 & GOBJ_FLAG1_DOOR_NO_HOLES)) {
                         door->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
                     }
                     iElevatorCheckLevelExit(door);
@@ -1290,7 +1292,7 @@ void iDoorUpdate(Gobj *door, s32 type) {
             break;
         }
         return;
-    case 0x3E: {
+    case GOBJ_TYPE_GRATE: {
         VECTOR rot = door->move->rotation.cur.pos;
         VECTOR vel;
         u8 done = 0;
@@ -1360,13 +1362,13 @@ void DOORObjDispatch(SysMsg *msg) {
         }
         break;
     case MSG_ACTIVATE:
-        if (!(door->flags1 & 0x80)) {
+        if (!(door->flags1 & GOBJ_FLAG1_DOOR_NO_HOLES)) {
             CobjAddBulletCollisionBoxGobj(door, 1, 0, (door->flags20 >> 4) & 1);
         }
         CobjAddCollisionBoxGobj(door, 1, 0, 1, 1);
         break;
     case MSG_DEACTIVATE:
-        if (!(door->flags1 & 0x80)) {
+        if (!(door->flags1 & GOBJ_FLAG1_DOOR_NO_HOLES)) {
             CobjRemoveBulletCollisionBoxGobj(door);
         }
         CobjRemoveCollisionBoxGobj(door);
@@ -1420,7 +1422,7 @@ void DOORObjDispatch(SysMsg *msg) {
         }
     case MSG_USE_COMPUTER:
         door->flags0 |= GOBJ_FLAG0_MOVING;
-        if (!(door->flags1 & 0x80)) {
+        if (!(door->flags1 & GOBJ_FLAG1_DOOR_NO_HOLES)) {
             ObjectRemoveAndIgnoreBulletHoles(door);
         }
         if (type != GOBJ_TYPE_GRATE) {
@@ -1445,9 +1447,9 @@ void DOORObjDispatch(SysMsg *msg) {
             while ((ref = gameObjectsInfo[ref].refId) != -1) {
                 linked = gameObjectsInfo[ref].runtime;
                 if (linked != NULL && linked->kind == GOBJ_KIND_DOOR) {
-                    linked->flags0 |= 0x28;
+                    linked->flags0 |= GOBJ_FLAG0_USED | GOBJ_FLAG0_MOVING;
                     iDoorUpdateOpenerSide(linked, msg->from);
-                    if (!(linked->flags1 & 0x80)) {
+                    if (!(linked->flags1 & GOBJ_FLAG1_DOOR_NO_HOLES)) {
                         ObjectRemoveAndIgnoreBulletHoles(linked);
                     }
                     SysPostMessage(MSG_UPDATE, 5, door->id, linked->id, 0, 0, 0, 0);
@@ -1472,8 +1474,8 @@ void DOORObjDispatch(SysMsg *msg) {
         case GOBJ_TYPE_DOOR_SWITCHED:
             break;
         }
-        door->flags0 |= 0x28;
-        if (!(door->flags1 & 0x80)) {
+        door->flags0 |= GOBJ_FLAG0_USED | GOBJ_FLAG0_MOVING;
+        if (!(door->flags1 & GOBJ_FLAG1_DOOR_NO_HOLES)) {
             ObjectRemoveAndIgnoreBulletHoles(door);
         }
         if (msg->id == MSG_OPEN) {
@@ -1493,11 +1495,11 @@ void DOORObjDispatch(SysMsg *msg) {
             state |= door->move->pathPoint << 16;
         }
         *dst = state;
-        if ((door->flags0 & 1) && type != GOBJ_TYPE_GRATE) {
+        if ((door->flags0 & GOBJ_FLAG0_OPEN) && type != GOBJ_TYPE_GRATE) {
             door->flags0 ^= 2;
         }
         *(s16 *)msg->data[1] = door->flags0 | (door->flags1 << 8);
-        if ((door->flags0 & 1) && type != GOBJ_TYPE_GRATE) {
+        if ((door->flags0 & GOBJ_FLAG0_OPEN) && type != GOBJ_TYPE_GRATE) {
             door->flags0 ^= 2;
         }
         break;
@@ -1517,10 +1519,11 @@ void DOORObjDispatch(SysMsg *msg) {
                 door->flags0 &= ~GOBJ_FLAG0_MOVING;
             }
             if ((door->flags0 & GOBJ_FLAG0_MOVING) ||
-                ((door->flags0 & 1) && (door->move == NULL || type == GOBJ_TYPE_GATE_07 || type == GOBJ_TYPE_GATE))) {
+                ((door->flags0 & GOBJ_FLAG0_OPEN) &&
+                 (door->move == NULL || type == GOBJ_TYPE_GATE_07 || type == GOBJ_TYPE_GATE))) {
                 SysPostMessage(MSG_UPDATE, 4, door->id, door->id, 0, 0, 0, 0);
             }
-        } else if (door->flags0 & 1) {
+        } else if (door->flags0 & GOBJ_FLAG0_OPEN) {
             door->flags1 = (door->flags1 & ~7) | 4;
             rot = door->move->rotation.cur.pos;
             rot.vx += 0x3F4;

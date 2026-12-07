@@ -1018,7 +1018,7 @@ void DOORObjInit(Gobj *rt, s32 type) {
         rt->flags20 |= GOBJ_FLAG20_BULLET_HOLES;
         rt->flags1 &= 0x7F;
     } else {
-        rt->flags1 |= 0x80;
+        rt->flags1 |= GOBJ_FLAG1_DOOR_NO_HOLES;
         if (type == GOBJ_TYPE_GRATE) {
             u8 f = rt->flags1;
             f &= 0xF8;
