@@ -56,11 +56,4 @@
     __asm__ volatile(".set noat\n\tlui $1, 0x1F80\n\tsw $29, 0($1)\n\t.set at\n\tlui $29, 0x1F80\n\tori $29, $29, 0x3E0")
 #define SPAD_LEAVE() __asm__ volatile("lui $29, 0x1F80\n\tlw $29, 0($29)")
 
-/*
- * Store a word to a fixed scratchpad address with an asm statement (aspsx expands it to
- * lui $at / sw). Unlike a C store it does not invalidate cse's memory equivalences, and the
- * volatile asm keeps the memory accesses around it in order (sched.c flushes its lists).
- */
-#define SCRATCH_SW(addr, v) __asm__ volatile("sw %0, " #addr : : "r"(v))
-
 #endif /* SCRATCH_H */
