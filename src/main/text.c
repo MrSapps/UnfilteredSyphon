@@ -1351,11 +1351,13 @@ u8 b;
     }
 }
 
-/* The original stores s->serial between the (u8)sum << 8 and the id & 0xFF with id's reload
- * (lhu 0x10(sp)) ahead of the sb; sched2 cannot produce that order (its QImode sb carries an anti
- * dependence on the insn holding the spilled id's death note). Two empty volatile asms
- * pin it instead: the first takes id (forcing the reload there, which `id & 0xFF` then inherits)
- * and the (u8)sum temp, the second is the sb. */
+/* FAKE (kept): the original stores s->serial between the (u8)sum << 8 and the id & 0xFF with
+ * id's reload (lhu 0x10(sp)) ahead of the sb. In plain C sched1 births the once-set `id & 0xFF`
+ * temp to the end of the block, after the store, so reload puts the lhu after the sb, and sched2
+ * cannot hoist it (true_dependence: a QImode store may alias the stack slot). Reusing a multi-set
+ * local for the temps changes global allocation or turns the reload into lbu. Two empty volatile
+ * asms pin it instead: the first takes id (forcing the reload there, which `id & 0xFF` then
+ * inherits) and the (u8)sum temp, the second is the sb. */
 /* Swap in new text for a live string, keeping its position; returns the new id. */
 u16 TextReplaceString(u16 id, char *str) {
     TextString *s;
