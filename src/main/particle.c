@@ -1061,8 +1061,15 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
 /* FAKE register steering (global.c priorities + sched.c): `light` is pinned to $20 (id's reg) and is set
  * twice (clamp, then light9 >> 8 before the third rand); steps stays a pseudo and four empty asm uses
  * at the end lift its priority above light9 (steps s5, light9 s6); the sum / rate temps are split.
- * `pa = p->prim` in $4 pins the a0 arg move: sched1 boosts a single-set birthing insn (the prim
- * addiu) to max priority, which put it after `sra c`; the original has addiu, move a0, sra.
+ * The shell colour's `c = light9 >> 10` is c's only set: sched1's birthing boost then places it
+ * after the a0 = p->prim arg move (addiu, move a0, sra like the original); the r+g+b sum that used
+ * to share c goes through `shots` (set twice, so global-alloc gives it $3 instead of local-alloc
+ * tying it to light's $20).
+ * Kept after tracing (steps uses): without them global-alloc gives steps $16 (it no longer
+ * conflicts with prim), light9 $21 and fd $22, and s7 goes unused (frame 0x78). The original's s5
+ * pseudo has every reference inside the tracer block, light9/fd every reference in the shell block
+ * and there is no backward branch, so in flow's liveness (which global_conflicts reads) steps must
+ * reach the shell block through a later use that is gone by final; no plain C found for that.
  * Kept after tracing: `light` reusing `id` (both $20, never live together) gives the right frame and
  * almost all registers, but a pseudo that already crosses calls may be moved across them by sched1,
  * so `light = light9 >> 8` floats above the rand() calls; a hard-reg set always depends on the last
@@ -1163,8 +1170,8 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR *target, s32 unused) {
     }
     if (id == gPlayerOffset && mParticlesInUse + 24 < 0x78 && !(gSniperMode && gCurrentWeapon == WEAPON_NIGHTVISION_RIFLE)) {
         anim = gobj->anim;
-        c = anim->light->r + anim->light->g + anim->light->b;
-        light = c >> 1;
+        shots = anim->light->r + anim->light->g + anim->light->b;
+        light = shots >> 1;
         if (light > 0x1000) {
             light = 0x1000;
         }
@@ -1201,7 +1208,6 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR *target, s32 unused) {
         g = ParticlePoolAllocate(1, mLastShellGroup);
         if (g != NULL) {
             VECTOR hand;
-            register void *pa __asm__("$4");
 
             p = &mParticles[g->head];
             hand.vx = gobj->anim->data.frames[7]->matrix.t[0];
@@ -1225,9 +1231,8 @@ void ParticleTracer(GameObjectRuntime *gobj, VECTOR *target, s32 unused) {
             p->angle = rand() & 0x7FF;
             p->spin = 0x100;
             p->life = 7;
-            pa = p->prim;
             c = light9 >> 10;
-            EGSDisplayBuildLineF(pa, (c << 16) + ((light - c) << 8) + light, 0x190, 0x190);
+            EGSDisplayBuildLineF(p->prim, (c << 16) + ((light - c) << 8) + light, 0x190, 0x190);
             EGSDisplayAddPoly(display, p->prim);
         }
     }

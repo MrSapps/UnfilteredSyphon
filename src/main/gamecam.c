@@ -1726,6 +1726,35 @@ s32 GameCameraModePreUpdate(Camera *cam) {
     return 1;
 }
 
+/* Orders a pair so that *hi >= *lo. */
+static inline void iSortPair(s32 *hi, s32 *lo) {
+    s32 t;
+
+    if (*hi < *lo) {
+        t = *hi;
+        *hi = *lo;
+        *lo = t;
+    }
+}
+
+/* Cheap |p - q|: the largest axis distance plus a quarter of the other two. */
+static inline s32 iFuzzyDistance(VECTOR *p, VECTOR *q) {
+    VECTOR d;
+    s32 ax;
+    s32 ay;
+    s32 az;
+
+    d.vx = p->vx - q->vx;
+    d.vy = p->vy - q->vy;
+    d.vz = p->vz - q->vz;
+    ax = abs(d.vx);
+    ay = abs(d.vy);
+    az = abs(d.vz);
+    iSortPair(&ax, &ay);
+    iSortPair(&ax, &az);
+    return ax + ((ay + az) >> 2);
+}
+
 /* Shake strength left at a distance from its source (none past 0xF00). */
 #define SHAKE_FADE(dist) ((dist) + 0x100 <= 0x1000 ? 0xF00 - (dist) : 0)
 /* Halves toward zero. */
@@ -1743,10 +1772,11 @@ s32 GameCameraModePreUpdate(Camera *cam) {
         out = r_;           \
     }
 
-/* The distance block (|camera - shake source| per axis) is hand-written asm: the original
- * hoists the frame->pos.vz reloads above the abs(d.vy) branch and loads pos.vz at the block
- * top, neither of which cc1 2.7.2's sched1/sched2 produce from any C ordering. Outputs:
- * a.vx (t0), a.vy (a3), a.vz; the first swap and the rest stay C. */
+/* The source distance goes through iFuzzyDistance: ax/ay/az have their address taken by
+ * iSortPair, so they live in the inline's frame and their stores are plain (not in-struct)
+ * MEMs at fixed frame addresses. sched.c's true/anti_dependence never order such a store
+ * against an in-struct load at a varying address (shake->frame, frame->matrix.t), which lets
+ * sched1 put the |d.vx| store above the frame reload for src.vz like the original. */
 /* Applies the active camera shakes to the display frame: each shake jitters along the
  * camera's right and side axes, fading with distance from its source frame, and the
  * total drives the pad's rumble. */
@@ -1810,68 +1840,13 @@ void GameCameraApplyShakes(void) {
             base = amp;
             if (shake->frame != NULL) {
                 VECTOR src;
-                VECTOR unused;
-                VECTOR d;
-                VECTOR a;
-                s32 t;
                 s32 dist;
 
-                register EGSFrame *fv __asm__("$2");
-                register s32 ax __asm__("$8");
-                register s32 ay __asm__("$7");
-                s32 az;
-
-                fv = shake->frame;
-                __asm__ volatile(
-                    ".set	noreorder\n\t"
-                    "lw $5,0x14($2)\n\t"
-                    "lw $2,0x10($29)\n\t"
-                    "lw $6,0x18($29)\n\t"
-                    "sw $5,0xA0($29)\n\t"
-                    "lw $3,0x1C(%5)\n\t"
-                    "subu $5,$5,$2\n\t"
-                    "lw $4,0x18($3)\n\t"
-                    "lw $3,0x14($29)\n\t"
-                    "bgez $5,1f\n\t"
-                    "addu $8,$5,$0\n\t"
-                    "negu $8,$8\n"
-                    "1:\n\t"
-                    "sw $8,0xD0($29)\n\t"
-                    "sw $4,0xA4($29)\n\t"
-                    "negu $4,$4\n\t"
-                    "lw $2,0x1C(%5)\n\t"
-                    "subu $3,$4,$3\n\t"
-                    "lw $2,0x1C($2)\n\t"
-                    "bgez $3,2f\n\t"
-                    "addu $7,$3,$0\n\t"
-                    "negu $7,$7\n"
-                    "2:\n\t"
-                    "sw $7,0xD4($29)\n\t"
-                    "sw $4,0xA4($29)\n\t"
-                    "sw $5,0xC0($29)\n\t"
-                    "sw $3,0xC4($29)\n\t"
-                    "sw $2,0xA8($29)\n\t"
-                    "subu $2,$2,$6\n\t"
-                    "bgez $2,3f\n\t"
-                    "addu %2,$2,$0\n\t"
-                    "negu %2,%2\n"
-                    "3:\n\t"
-                    "sw $2,0xC8($29)\n\t"
-                    ".set	reorder"
-                    : "=&r"(ax), "=&r"(ay), "=&r"(az), "=r"(fv)
-                    : "3"(fv), "r"(shake)
-                    : "memory", "$4", "$5", "$6");
-                a.vz = az;
-                if (ax < ay) {
-                    a.vx = ay;
-                    a.vy = ax;
-                }
-                if (a.vx < a.vz) {
-                    t = a.vx;
-                    a.vx = a.vz;
-                    a.vz = t;
-                }
-                dist = a.vx + ((a.vy + a.vz) >> 2);
+                src.vx = shake->frame->matrix.t[0];
+                src.vy = shake->frame->matrix.t[1];
+                src.vz = shake->frame->matrix.t[2];
+                src.vy = -src.vy;
+                dist = iFuzzyDistance(&src, &pos);
                 amp.vx = EGSMathFIXMul(amp.vx, SHAKE_FADE(dist));
                 amp.vy = EGSMathFIXMul(amp.vy, SHAKE_FADE(dist));
                 amp.vz = EGSMathFIXMul(amp.vz, SHAKE_FADE(dist));
