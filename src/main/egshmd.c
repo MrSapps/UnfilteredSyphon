@@ -61,27 +61,27 @@ static const char mEGSHMDSourceFile[] = "s/egshmd.c";
 /* commons */
 s32 gInfraredColor;
 
-/* The original keeps a dead ret=0 in s2 but returns a literal 0 on both paths: s2 needs a use that survives
- * flow/global-alloc but emits no code. Tried without success: REG_EQUIV single-set ret, dead counters, in-loop
- * `ret = ret`, ret placed after the loop's first branch (not hoisted -> real addu), combine-folded uses
- * (`ret & count`, `ret != 0`: ret is set twice so combine's nonzero_bits is unknown). */
+/* ret is a u8 flag that is never set after its initialiser (the code that set it is gone): ret stays in s2
+ * with its dead `move s2,0`, but combine knows the single-set ret is 0, folds the `ret == 0` loop test and the
+ * u8->s32 return conversions to constants, and leaves (use ret) insns at the block heads, so both paths
+ * return a literal 0. The loop test's refs (loop depth 2) put ret above the hoisted flag constant in
+ * global-alloc (s2 vs s3). */
 s32 EGSDisplayCalculateHMDTerrainLighting(EGSListNode *node, EGSAnim *anim, SVECTOR *out) {
     EGSPointSource acc;
     VECTOR p;
     EGSMasterAnim *model;
     EGSFrame *frame;
     s32 count;
-    s32 ret;
+    u8 ret;
 
+    ret = 0;
     frame = anim->frame;
     acc.pos[0] = frame->matrix.t[0];
     acc.pos[1] = frame->matrix.t[1];
     acc.pos[2] = frame->matrix.t[2];
     acc.count = acc.sum[0] = acc.sum[1] = acc.sum[2] = 0;
     EGSFrameGetPosition(anim->frame, NULL, &p);
-    ret = 0;
-    for (; node != NULL; node = node->next) {
-        ret = 0;
+    for (; node != NULL && ret == 0; node = node->next) {
         model = ((EGSAnim *)node->data)->master;
         if ((model->flags & EGS_MASTER_NO_BOX) && p.vx > model->box.min.vx && p.vx < model->box.max.vx && p.vz > model->box.min.vz &&
             p.vz < model->box.max.vz) {
@@ -93,13 +93,10 @@ s32 EGSDisplayCalculateHMDTerrainLighting(EGSListNode *node, EGSAnim *anim, SVEC
         out->vx = acc.sum[0] / count * 16;
         out->vy = acc.sum[1] / count * 16;
         out->vz = acc.sum[2] / count * 16;
-        /* FAKE: an empty asm use of ret stands in for whatever kept ret (s2) live in the original;
-         * the in-loop `ret = 0` is hoisted and turned into a no-op `s2 = s2` deleted in final. */
-        __asm__("" : : "r"(ret));
-        return 0;
+        return ret;
     }
     out->vx = out->vy = out->vz = 450;
-    return 0;
+    return ret;
 }
 
 EGSAnim *EGSDisplayGetHMDSector(EGSAnim *anim) {
