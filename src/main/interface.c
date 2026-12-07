@@ -2744,12 +2744,10 @@ u8 InterfaceModeScopeAnimate(u8 active) {
     return 1;
 }
 
-#ifdef NON_MATCHING
-/* Not matching yet (about 126 diff lines; the INCLUDE_ASM below is the build source): the eight
- * hoisted lvl*50 / lvl*31 quotient halves before the goggle-frame loop are allocated in a
- * different order (the original keeps the sign of lvl*31 in $fp and spills the sign of -(lvl*31)
- * to 0x20; ours spills the first and never uses $fp), and the rangefinder/zoom-bar code after it
- * differs as a result. */
+/* Matching notes: the XY macro (one more insn than XY32) and the in-loop step / l temps size
+ * the rangefinder loops so loop.c keeps la mCursorLines and the -48 quotient in the loop; the
+ * zoom-bar h is set twice so it is not a giv; the frame stores go in polygon order with
+ * p[2].xy[2] last but one, which gives the original register allocation. */
 /* Infrared view (mode 3): one zoom step of the goggle frame, rangefinder and sprites. */
 u8 InterfaceModeNightvisionAnimate(u8 active) {
     EGSSprite *spr = SpriteGet(0x2E); /* goggle frame, 5 sprites */
@@ -2869,7 +2867,7 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
         }
     }
 
-    spr[1].scalex = spr[0].scalex = spr[4].scaley = spr[3].scaley = spr[2].scaley = (lvl << 12) / 12;
+    spr[2].scaley = spr[3].scaley = spr[4].scaley = spr[0].scalex = spr[1].scalex = (lvl << 12) / 12;
 
     /* goggle frame: four quads per side */
     for (i = 0; i < 2; i++) {
@@ -2884,11 +2882,11 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
 
         y = i ? lvl * 50 / 12 : -(lvl * 50) / 12;
         y2 = i ? y + 2 : y - 2;
+        x0 = i ? 140 : -140;
         x1 = i ? 137 : -137;
         x2 = i ? 155 : -155;
-        x0 = i ? 140 : -140;
-        tx = i ? 2 : -2;
         dx = i ? -1 : 1;
+        tx = i ? 2 : -2;
         ty = i ? lvl * 31 / 12 : -(lvl * 31) / 12;
         ty2 = i ? lvl * 50 / 12 : -(lvl * 50) / 12;
         p = &mScopePolys[i * 4];
@@ -2896,54 +2894,48 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
         p[0].xy[1].packed = p[1].xy[3].packed = XY32(x0, y);
         p[0].xy[2].packed = XY32(i ? -1 : 1, y2);
         p[0].xy[3].packed = XY32(x0, y2);
-        p[2].xy[3].packed = XY32(x2, -y);
+        p[1].xy[0].packed = XY32(x1, -y);
+        p[1].xy[1].packed = XY32(x0, -y);
         p[1].xy[2].packed = XY32(x1, y);
-        p[1].xy[0].packed = p[2].xy[2].packed = XY32(x1, -y);
         p[2].xy[0].packed = XY32(x1, -y2);
         p[2].xy[1].packed = XY32(x2, -y2);
-        p[3].xy[1].packed = XY32(dx, ty);
-        p[1].xy[1].packed = XY32(x0, -y);
+        p[2].xy[2].packed = XY32(x1, -y);
+        p[2].xy[3].packed = XY32(x2, -y);
         p[3].xy[0].packed = XY32(tx, ty);
-        p[3].xy[3].packed = XY32(dx, ty2);
+        p[3].xy[1].packed = XY32(dx, ty);
         p[3].xy[2].packed = XY32(tx, ty2);
+        p[3].xy[3].packed = XY32(dx, ty2);
     }
 
     /* rangefinder ticks */
-    {
-    register s32 j __asm__("$6");
-    s32 l10 = lvl * 10;
-    for (j = -4, i = 0; i < 9; i++, j++) {
-        EGSLineF *b = mCursorLines;
-        EGSLineF *line;
+    for (i = 0; i < 9; i++) {
+        s32 step = lvl * 10;
 
-        __asm__ volatile("" : "=r"(b) : "0"(b));
-        line = &b[i];
-        __asm__ volatile("" : "=r"(line) : "0"(line));
-        line->xy0.packed = XY32(139 - lvl * ((i & 1) ? 5 : 8) / 12, j * l10 / 12);
-        line->xy1.packed = XY32(lvl / 3 + 139, j * l10 / 12);
-    }
+        line = &mCursorLines[i];
+        line->xy0.packed = XY(139 - lvl * ((i & 1) ? 5 : 8) / 12, (i - 4) * step / 12);
+        line->xy1.packed = XY(lvl / 3 + 139, (i - 4) * step / 12);
     }
     for (i = 0; i < 9; i++) {
-        line = &mCursorLines[9 + i];
-        line->xy0.packed = XY32((i + 1) * -140 / 10, lvl * -55 / 12);
-        line->xy1.packed = XY32((i + 1) * -140 / 10, (i & 1) ? -(lvl * 48) / 12 : -(lvl * 46) / 12);
+        EGSLineF *l = &mCursorLines[9 + i];
+
+        l->xy0.packed = XY((i + 1) * -140 / 10, lvl * -55 / 12);
+        l->xy1.packed = XY((i + 1) * -140 / 10, (i & 1) ? -(lvl * 48) / 12 : -(lvl * 46) / 12);
     }
 
     /* zoom bars */
     {
-    EGSPolyF4 *p;
-    register s32 zy __asm__("$6");
+        s32 zy = 52;
 
-    zy = 52;
-    for (i = 0, p = &mScopePolys[8]; i < 8; i++, p++) {
-        __asm__("" : "=r"(i) : "0"(i));
-        h = i * 2 + 4;
-        zy -= h + 2;
-        p->xy[0].packed = XY32(-149, zy);
-        p->xy[1].packed = XY32(-144, zy);
-        p->xy[2].packed = XY32(-149, zy + h * lvl / 12);
-        p->xy[3].packed = XY32(-144, zy + h * lvl / 12);
-    }
+        for (i = 0; i < 8; i++) {
+            p = &mScopePolys[8 + i];
+            h = i * 2 + 4;
+            zy -= h + 2;
+            p->xy[0].packed = XY32(-149, zy);
+            p->xy[1].packed = XY32(-144, zy);
+            h = h * lvl / 12;
+            p->xy[2].packed = XY32(-149, zy + h);
+            p->xy[3].packed = XY32(-144, zy + h);
+        }
     }
 
     mScopeArrows[0].xy0 = XY32(140 - lvl / 4, 0);
@@ -2955,11 +2947,7 @@ u8 InterfaceModeNightvisionAnimate(u8 active) {
 
     iAnimateDirectionSprites(lvl);
     return 1;
-
 }
-#else
-INCLUDE_ASM("asm/main/nonmatchings/interface", InterfaceModeNightvisionAnimate);
-#endif
 
 /* Delete a line from the display if it is linked. Inlined, its parameter copy keeps cse2
  * from folding line+0x18/line+0x30 into absolute addresses. */
