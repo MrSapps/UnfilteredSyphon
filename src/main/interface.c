@@ -1247,11 +1247,13 @@ static inline void iMeterEdge(DVECTOR *xy, s16 top, s16 bottom) {
 /* One pointer P serves every meter's edge array and, through a cast, the player's target. It
  * is a single pseudo, so global-alloc's conflicts across all those uses put it in $5 (e in $6),
  * which is where the original has them.
- * Kept lever (no plain C found yet): the "=r"/"0" asm on P, e and a hides P's la from cse2.
- * Without it, find_best_addr/fold_rtx turns (plus P k) into an absolute address (lui $at per
- * store), but the original stores relative to P and keeps e = P + k in its own reg. P being set
- * in several places does not stop this, because cse records each set's constant. Setting P
- * before IFACE_STEP does not either: cse2 skip_blocks follows through the MIN join. */
+ * The original stores relative to P and keeps e = P + k in its own reg, so cse must not know
+ * P's la. The health, target and danger steps set P and e in both arms of the clamp: the join
+ * label starts a new cse block, so neither is known there, and post-reload cross-jumping
+ * merges the two identical tails into the one la after the join.
+ * Kept lever in the armor step: the "=r"/"0" asm on P, e and a. Set in the arms, a becomes a
+ * global pseudo allocated after P, so P takes $4 (the original has a, block-local, in $4 and
+ * P in $5). Set in the join, cse (or combine, if P is invalidated) folds a[2] into P + 44. */
 /* targetShown is its own
  * variable (set once, unlike shown): sched1 then gives its subtraction the birthing boost and
  * keeps it below setSemiTrans, so sched2 puts the xy[0] lh in the lbu delay slot. */
@@ -1346,14 +1348,18 @@ void InterfaceMetersUpdate(void) {
         health = MAX(health, armor);
     }
     if (health != healthShown) {
-        IFACE_STEP(health, health, healthShown);
+        health = MAX(health, healthShown - 5);
+        if (healthShown + 5 < health) {
+            health = healthShown + 5;
+            P = METER_XY(0);
+            e = &P[10];
+        } else {
+            P = METER_XY(0);
+            e = &P[10];
+        }
         {
             s16 top;
             s16 bottom;
-            P = METER_XY(0);
-            __asm__("" : "=r"(P) : "0"(P));
-            e = &P[10];
-            __asm__("" : "=r"(e) : "0"(e));
             top = P[0].vx + health;
             bottom = P[2].vx + health;
             P[10].vx = top;
@@ -1393,14 +1399,18 @@ void InterfaceMetersUpdate(void) {
         level = 0;
     }
     if (level != targetShown) {
-        IFACE_STEP(level, level, targetShown);
+        level = MAX(level, targetShown - 5);
+        if (targetShown + 5 < level) {
+            level = targetShown + 5;
+            P = METER_XY(2);
+            e = &P[1];
+        } else {
+            P = METER_XY(2);
+            e = &P[1];
+        }
         {
             s16 top;
             s16 bottom;
-            P = METER_XY(2);
-            __asm__("" : "=r"(P) : "0"(P));
-            e = &P[1];
-            __asm__("" : "=r"(e) : "0"(e));
             top = P[0].vx + level;
             bottom = P[2].vx + level;
             P[1].vx = top;
@@ -1442,14 +1452,18 @@ void InterfaceMetersUpdate(void) {
     }
     InterfaceMeterBracketResize(2, level);
     if (level != shown) {
-        IFACE_STEP(level, level, shown);
+        level = MAX(level, shown - 5);
+        if (shown + 5 < level) {
+            level = shown + 5;
+            P = METER_XY(3);
+            e = &P[1];
+        } else {
+            P = METER_XY(3);
+            e = &P[1];
+        }
         {
             s16 top;
             s16 bottom;
-            P = METER_XY(3);
-            __asm__("" : "=r"(P) : "0"(P));
-            e = &P[1];
-            __asm__("" : "=r"(e) : "0"(e));
             top = P[0].vx + level;
             bottom = P[2].vx + level;
             P[1].vx = top;
