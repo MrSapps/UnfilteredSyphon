@@ -627,7 +627,7 @@ Start with a read-only viewer that mounts a level directory, decodes WLDEMD sect
 - Subsector bytes 0x00-0x03, 0x14-0x23, 0x28-0x2B (no C struct yet); the 2-bit edge-flag values; sector-name prefix `'8'`.
 - Animated sector-light script op-codes beyond the on/off delta words.
 - Whether unpacked GMD vertices occur.
-- Hand-written GTE assembly: `EGSDisplaySortSector`, `EGSDisplaySectorOnScreen`, `EGSDisplayLOSSectorPolys` (`egsemda.s`), `EGSDisplaySortHMD`, `EGSDisplaySortSmallHMD`, `EGSDisplayGetSectorBox`, `EGSDisplayPointColor` (`egshmdgte.s`), `EGSDisplaySortGMD` (`egstmdgte.s`), the light-array routines (`egsgte.s`); `INCLUDE_ASM` with a `NON_MATCHING` C version: `SortHMDs`, `SortGs`.
+- Hand-written GTE assembly: `EGSDisplaySortSector`, `EGSDisplaySectorOnScreen`, `EGSDisplayLOSSectorPolys` (`egsemda.s`), `EGSDisplaySortHMD`, `EGSDisplaySortSmallHMD`, `EGSDisplayGetSectorBox`, `EGSDisplayPointColor` (`egshmdgte.s`), `EGSDisplaySortGMD` (`egstmdgte.s`), the light-array routines (`egsgte.s`); `INCLUDE_ASM` with a `NON_MATCHING` C version: `SortGs` (`SortEMDs` and `SortHMDs` are C).
 
 ### Sources
 
