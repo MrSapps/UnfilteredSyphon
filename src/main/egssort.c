@@ -116,7 +116,14 @@ void EGSDisplaySubdividePolys(s32 sortBuffer) {
  *   address arithmetic above the gabeSector chain and the ot load below the t[] loads, which
  *   needs the barrier between the frame load and the t[] loads; no statement order tried
  *   (gabeSector / ot / x permutations, the frame in a variable) puts it there.
- * An asm store (`sw %0, 0x1F8003FC`) matches exactly, but codegen asm is not allowed. */
+ * An asm store (`sw %0, 0x1F8003FC`) matches exactly, but codegen asm is not allowed.
+ * Round 3 (2026-12-07): a struct-typed scratch store (`((T *)0x1F8003FC)->xz = ...`, so
+ * MEM_IN_STRUCT) does tie the later frame/t[] loads to the store (true dependence) and the earlier
+ * loads to it (anti), but without a loop note sched1 then sinks the fog chain (no consumer in the
+ * block, priority 1, it fills the load stalls of the pos chain) and the once-set gabeSector `and`
+ * (birthing boost) down to the call. With a do {} while (0) at each point between the fog statements
+ * and the store, with the struct or the plain store, and every order of nLit/ot/gabeSector/x (86
+ * shapes), nothing beats the shape below. */
 void SortEMDs(EGSCamera *camera, EGSListNode *node, s32 sortBuffer) {
     EGSSectorModel *lit[20];
     VECTOR pos;
