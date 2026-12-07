@@ -1386,10 +1386,7 @@ void InterfaceMetersUpdate(void) {
         level = 0;
     }
     if (level != targetShown) {
-        s32 hi;
-        level = MAX(level, targetShown - 5);
-        hi = targetShown + 5;
-        level = MIN(level, hi);
+        IFACE_STEP(level, level, targetShown);
         {
             register DVECTOR *P __asm__("$5") = METER_XY(2);
             register DVECTOR *e __asm__("$6");
@@ -1439,10 +1436,7 @@ void InterfaceMetersUpdate(void) {
     }
     InterfaceMeterBracketResize(2, level);
     if (level != shown) {
-        s32 hi;
-        level = MAX(level, shown - 5);
-        hi = shown + 5;
-        level = MIN(level, hi);
+        IFACE_STEP(level, level, shown);
         {
             register DVECTOR *P __asm__("$5") = METER_XY(3);
             register DVECTOR *e __asm__("$6");
