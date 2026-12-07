@@ -99,11 +99,17 @@ void EGSDisplaySubdividePolys(s32 sortBuffer) {
 /* Sorts the camera's terrain sector models (one EMD per sector) into the OT, then the
  * damage decals and the polygons queued for subdivision, then runs the animated lights. */
 #ifdef NON_MATCHING
-/* Not matching yet (about 250 diff lines; the INCLUDE_ASM below is the build source): same
- * code and length, but global-alloc spills `node` and keeps isIdentity in $s4, where the
- * original keeps node in $s5 and isIdentity at 0xA8($sp); the start-of-function fog
- * values also share one register here (the original copies fogStart into $s1). */
-void SortEMDs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
+/* Not matching yet (39 differing words, all in the straight-line block between the fog
+ * setup and the EGSDisplayGetPointSector call; the INCLUDE_ASM below is the build source).
+ * Shape facts that are matched: `node` is the param itself, one skip duplicates
+ * `node = node->next` (14 refs: node outranks nLit, s5 outweighs s4, so reload spills
+ * s4/s7 and isIdentity lands at 0xA8), `visible` if/else, block-local `offset` (loop.c
+ * hoists the 18, reload rematerializes it), `i` reused for the fog start (lives to the
+ * lights loop: cse keeps it as the copy's canonical reg, global gives it $s0).
+ * Left: the original schedules gabeSector's `lui $s0,2`/and early and loads frame->t[0]
+ * once for both the 0x1F8003FC store and pos.vx; sched1 here boosts the single-set
+ * gabeSector `and` to just before the call. A temp for t[0] gets one load but 0x7a8 size. */
+void SortEMDs(EGSCamera *camera, EGSListNode *node, s32 sortBuffer) {
     EGSSectorModel *lit[20];
     VECTOR pos;
     s32 farEnd;
@@ -111,22 +117,24 @@ void SortEMDs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
     s32 gabeSector;
     s32 camSector;
     u8 isIdentity;
-    EGSListNode *node;
     EGSAnim *anim;
     EGSMasterAnim *master;
     EGSAnim *sector;
     u32 flags;
-    s32 fogStart;
     s32 start;
     s32 shift;
     s32 nLit;
     s32 i;
     u8 first;
     u8 onScreen;
+    s32 visible;
 
     first = 1;
-    fogStart = gTerrainFog & 0xFFFF;
-    start = camera->index ? fogStart + (fogStart >> 3) : fogStart;
+    i = gTerrainFog & 0xFFFF;
+    start = i;
+    if (camera->index) {
+        start = i + (i >> 3);
+    }
     shift = gTerrainFog >> 16;
     farEnd = FOG_END(start, shift);
     nLit = 0;
@@ -150,11 +158,7 @@ void SortEMDs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
     } else {
         gGabeInCamera = 1;
     }
-    if (gFogFlag != 0) {
-        gFogEnd = FOG_END(start, shift);
-    } else {
-        gFogEnd = 0x1000;
-    }
+    gFogEnd = gFogFlag != 0 ? FOG_END(start, shift) : 0x1000;
     farEnd += farEnd >> 1;
     if (camera->index == 0) {
         gTerrainPolys = 0;
@@ -164,11 +168,11 @@ void SortEMDs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
             gFlashEffect--;
         }
     }
-    for (node = anims; node != NULL; node = node->next) {
+    while (node != NULL) {
         anim = node->data;
         master = anim->master;
         if (!(master->flags & EGS_MASTER_NO_BOX) || (anim->flags & EGS_ANIM_HIDDEN)) {
-            continue;
+            goto next;
         }
         isIdentity = anim->frame == (EGSFrame *)&gEGSIdentityMatrix;
         camera->sectorsSorted++;
@@ -196,19 +200,27 @@ void SortEMDs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
             gFogEnd = 0x2000;
         }
         if (camera->index == 0 && (gCameraArray[3].flags & EGS_CAMERA_DISPLAYED)) {
-            flags |= 0x10000000;
             gFogFlag = 0x20100;
             gFogEnd = 900;
+            flags |= 0x10000000;
         }
         EGSDisplaySetupGTENoLight(anim->frame);
         if (!isIdentity) {
-            if (!(anim->flags2 & EGS_ANIM2_FAR_VISIBLE) && !EGSDisplayOnScreen(8000, 200)) {
+            if (!(anim->flags2 & EGS_ANIM2_FAR_VISIBLE)) {
+                visible = EGSDisplayOnScreen(8000, 200);
+            } else {
+                visible = 1;
+            }
+            if (!visible) {
+                node = node->next;
                 continue;
             }
         } else if (camSector == gabeSector && camSector != SORT_NO_SECTOR &&
                    camSector != (master->flags & EGS_MASTER_SECTOR_O)) {
-            gOtbl[sortBuffer].org = (ot + 18);
-            gSectorOffset = 18;
+            s32 offset = 18;
+
+            gOtbl[sortBuffer].org = ot + offset;
+            gSectorOffset = offset;
         }
         if (nLit < SORT_MAX_LIT) {
             lit[nLit++] = master->model.sector;
@@ -227,6 +239,8 @@ void SortEMDs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
         if (!isIdentity) {
             EGSDisplaySetupGTENoLight(&gEGSIdentityMatrix);
         }
+    next:
+        node = node->next;
     }
     if (!first) {
         SCRATCH_CALL1(EGSDisplaySubdividePolys, sortBuffer);
