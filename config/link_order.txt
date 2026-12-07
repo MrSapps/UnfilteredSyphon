@@ -47,7 +47,7 @@ src/main/snddrv.c
 asm/main/egsgte.s
 src/main/egsdisp.c
 src/main/egssortgs.c
-src/main/egstmdgte.c
+asm/main/egstmdgte.s
 src/main/egshmd.c
 asm/main/egshmdgte.s
 src/main/egssort.c

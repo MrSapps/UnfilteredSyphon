@@ -14,7 +14,7 @@
 
 /*
  * Billboard animation and the per-camera sort of the anim list (SortGs), between egsdisp.c
- * and the hand-written TMD/GMD routines (egstmdgte.c). A TU of its own: its only data is
+ * and the hand-written TMD/GMD routines (egstmdgte.s). A TU of its own: its only data is
  * gOTStart, which SortGs reaches through $gp, while egsdisp.c's small data (dTicks,
  * gGameTick, gTerrainFog, gFogFlag, ...) and the commons are reached with lui/lw.
  */

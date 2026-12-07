@@ -108,7 +108,7 @@ section by user.
 Every game data section is C. What is not:
 
 * the hand-written assembly, committed under `asm/main/`: the GTE/sort routines
-  (`losgte.s`, `egsgte.s`, `egshmdgte.s`, `egsemda.s`) with the words they keep in
+  (`losgte.s`, `egsgte.s`, `egstmdgte.s`, `egshmdgte.s`, `egsemda.s`) with the words they keep in
   `.text` (gLOSFace, gSortInfo, lowColor, gAmbientLight, ...);
 * the `INCLUDE_ASM` functions that have no matching C yet, committed under
   `asm/main/nonmatchings/<tu>/` (most have a `NON_MATCHING` C version next to them);

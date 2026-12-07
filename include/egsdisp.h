@@ -368,7 +368,7 @@ void BillboardAnimate(EGSAnim *anim);
 s32 FuzzyXZDistancePoint2Point(VECTOR *a, VECTOR *b);
 void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer);
 
-/* Defined in egstmdgte.c (hand-written asm) */
+/* Defined in egstmdgte.s */
 void EGSDisplayTMDSetupGTE(EGSFrame *frame);
 s32 EGSDisplayTMDOnScreen(s32 maxDepth, s32 halfWidth);
 void EGSDisplaySortGMD(void *tmd, u8 flags, u32 *ot, s8 attr);
