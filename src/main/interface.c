@@ -564,7 +564,9 @@ static inline s32 iBlendColor(IfaceColor *a, IfaceColor *b, s32 k) {
     s32 ik = 0x100 - k;
     u8 *p;
 
-    /* the asm use of a copy of mix makes cse2 give the loop pointer its own copy (`move v1,v0`) */
+    /* Kept lever: the asm gives p (= sp+0x20) a second use. cse2 then rewrites the loop giv's
+     * init as `giv = p` (`move v1,v0`). With one use, combine folds p's addiu into that copy.
+     * Tried without success: p[i], p[3] = 0 (cse1 folds it to sp+0x23), *p++, returning *(s32 *)p. */
     p = mix;
     __asm__("" : : "r"(p));
     mix[3] = 0;
@@ -1243,8 +1245,15 @@ static inline void iMeterEdge(DVECTOR *xy, s16 top, s16 bottom) {
     n = MAX(want, (cur) - 5);     \
     n = MIN(n, (cur) + 5)
 
-/* The empty asm on the edge base pointers (so cse never sees them as constants) and the
- * register pins reproduce the original's addressing and allocation. targetShown is its own
+/* Kept levers (no plain C found yet):
+ * - edge blocks: the "=r"/"0" asm on P/xy and e/a/b hides P's la from cse2. Otherwise fold_rtx in
+ *   find_best_addr folds (plus P k) to an absolute address (per-store lui $at), whereas the
+ *   original keeps P-relative stores and e = P + k in its own reg. Setting P before IFACE_STEP
+ *   does not help: cse2 skip_blocks follows the MIN join, so P is still known there.
+ * - register pins: without them local-alloc gives P $4 and global-alloc gives target $3 (target
+ *   conflicts only with level and $2). The original has $5 for both, so something we haven't
+ *   reproduced blocks $3/$4.
+ * targetShown is its own
  * variable (set once, unlike shown): sched1 then gives its subtraction the birthing boost and
  * keeps it below setSemiTrans, so sched2 puts the xy[0] lh in the lbu delay slot. */
 /* Status meters: armor/health, target health and danger, each with its caption. The bars
@@ -2446,7 +2455,9 @@ u8 InterfaceModeNormalAnimate(u8 active) {
 /* Sniper view (mode 2): one zoom step of the scope frame, rangefinder and sprites.
  * Shape notes (each is what the original's code needs): p = mScopePolys; p += i * 2 sets p twice,
  * so cse2 cannot reuse the base after the loop; the first rangefinder loop leaves (i - 4) to a
- * loop.c giv; d in the second is assigned inside the xy0 store so x is masked before its branch;
+ * loop.c giv; the second takes a block-local l = &mCursorLines[13 + i] (a `line++` biv is
+ * eliminated by loop.c in favour of a line+20 giv, giving -4/0 offsets), and d in it is assigned
+ * inside the xy0 store so x is masked before its branch;
  * the arrow temps u/t are set once each (sched birthing boost) and keep top - (q - 15) unfolded. */
 u8 InterfaceModeScopeAnimate(u8 active) {
     s32 *level;
