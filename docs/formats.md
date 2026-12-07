@@ -117,7 +117,7 @@ A level is a set of **sectors**; block *i* of `WLDEMD.HOG` is sector *i* and hol
 
 - Name is `SECTOR.ext`; the extension is cut at '.' in memory. The first character is a flag: `'O'` = big/outdoor sector (`EGS_MASTER_SECTOR_O` 0x20000, changes the camera's sector offset), `'8'` = `EGS_MASTER_SECTOR_8` 0x100000 (meaning unknown), `'9'` = `EGS_MASTER_SECTOR_9` 0x200000 **fog off** for that sector.
 - `TerrainReplaceSector(s, TerrainGetOriginalId(s) + 1)` (called from object.c) swaps a sector for the **next block in the HOG**, so a destroyed/alternate variant must be stored immediately after its original.
-- Sector id `0xF0` in the header is a backdrop/sky sector: excluded from point-in-sector tests (`EGSDisplayGetPointSector`, egsdisp.c) and pushed to the far end of the ordering table (asm `SortEMDs`).
+- Sector id `0xF0` in the header is a backdrop/sky sector: excluded from point-in-sector tests (`EGSDisplayGetPointSector`, egsdisp.c) and pushed to the far end of the ordering table (`SortEMDs`).
 
 ### EMD header, 0xA0 bytes (`EMDHeader` in `include/terrain.h`; `EGSSectorModel` in `include/egsdisp.h`)
 
@@ -627,7 +627,7 @@ Start with a read-only viewer that mounts a level directory, decodes WLDEMD sect
 - Subsector bytes 0x00-0x03, 0x14-0x23, 0x28-0x2B (no C struct yet); the 2-bit edge-flag values; sector-name prefix `'8'`.
 - Animated sector-light script op-codes beyond the on/off delta words.
 - Whether unpacked GMD vertices occur.
-- Hand-written GTE assembly: `EGSDisplaySortSector`, `EGSDisplaySectorOnScreen`, `EGSDisplayLOSSectorPolys` (`egsemda.s`), `EGSDisplaySortHMD`, `EGSDisplaySortSmallHMD`, `EGSDisplayGetSectorBox`, `EGSDisplayPointColor` (`egshmdgte.s`), `EGSDisplaySortGMD` (`egstmdgte.s`), the light-array routines (`egsgte.s`); `INCLUDE_ASM` with a `NON_MATCHING` C version: `SortEMDs`, `SortHMDs`, `SortGs`.
+- Hand-written GTE assembly: `EGSDisplaySortSector`, `EGSDisplaySectorOnScreen`, `EGSDisplayLOSSectorPolys` (`egsemda.s`), `EGSDisplaySortHMD`, `EGSDisplaySortSmallHMD`, `EGSDisplayGetSectorBox`, `EGSDisplayPointColor` (`egshmdgte.s`), `EGSDisplaySortGMD` (`egstmdgte.s`), the light-array routines (`egsgte.s`); `INCLUDE_ASM` with a `NON_MATCHING` C version: `SortHMDs`, `SortGs`.
 
 ### Sources
 
