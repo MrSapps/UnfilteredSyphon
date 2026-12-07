@@ -304,14 +304,27 @@ extern VECTOR gPCGouraudLight;
 #define SORT_MAX 6
 
 #ifdef NON_MATCHING
+/* A light colour component capped at 0xFFF */
+static inline s32 ColorLimit(s32 c)
+{
+    return c < 0x1000 ? c : 0xFFF;
+}
+
 /* Sorts a camera's HMD models: picks the up to SORT_MAX nearest on screen (Gabe first), sets
  * their fog/infrared/sniffer lighting and sorts them into the OT.
- * Not matching yet (about 274 diff lines; the INCLUDE_ASM below is the build source): register
- * allocation. The original keeps fogRange in $fp and image in s6 (ours spills fogRange, frame 0x120
- * vs 0x118) and its reload registers are s3/s5/s7 (ours s0/s5/s7); the spill slot order (camera,
- * sortBuffer, gabe, count, index, fogNear, fogFar, fogOn, savedPacket, infrared, sniffer,
- * snifferModel = declaration order) already matches. */
-void SortHMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer)
+ * Not matching yet (7 differing words, size/frame/allocation all match; the INCLUDE_ASM below
+ * is the build source). Both leftovers are scheduler tie-breaks:
+ * - prologue: the original's sched2 puts the gHMDDLA store and `li 4096` after the s5/s7 reloads
+ *   and `sra`; here sched1 places the store before the fogFar insns, so the reloads stay below it
+ *   (moving the statement anywhere in the setup changes nothing).
+ * - image: the original has `addiu v1,v0,1` before `move a0,v0`. sched1 gives a birthing insn
+ *   (single-set dest) max priority; the add qualifies, the copy into n does not since n is
+ *   reused for the bias. A single-set n would rank the copy up, but then cse drops the copy
+ *   (n is not canonical: its last use is inside the cse path) and the load goes straight to a0.
+ * Shape facts that are matched: s32 sortBuffer (sw/lw), the fog start through i, ?: depth store,
+ * `off = i * 4` copy (two identical givs, so loop.c reduces it), ColorLimit clamps, the fog
+ * division order (fog, level, r, g, b), (s16) arms on the non-fog clamps (keeps the COND). */
+void SortHMDs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer)
 {
     EGSAnim *sorted[SORT_MAX];
     s16 depths[SORT_MAX];
@@ -319,7 +332,7 @@ void SortHMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer)
     EGSAnim *gabe = gPointSourceArray[0].anim;
     s32 count = 0;
     s32 index = camera->index;
-    s32 fogNear = gTerrainFog & 0xFFFF;
+    s32 fogNear;
     s32 fogFar;
     s32 fogRange;
     s32 fogOn;
@@ -332,23 +345,25 @@ void SortHMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer)
     EGSMasterAnim *model;
     EGSAnimLight *light;
     EGSHMDModel *hmd;
+    s16 bias;
     u8 isSniffer;
     u8 isGabe;
-    s16 bias;
     s16 z;
     s16 r, g, b;
     s32 dist;
-    s32 flags;
+    u16 flags;
     s32 ot;
     s32 i;
     s32 t;
     s32 level;
     s32 d;
+    s32 n;
 
+    i = gTerrainFog & 0xFFFF;
+    fogNear = i;
     if (index) {
-        fogNear += fogNear >> 3;
+        fogNear = i + (i >> 3);
     }
-    gHMDDLA = gDLA_none;
     savedPacket = NULL;
     infrared = 0;
     sniffer = 0;
@@ -358,11 +373,12 @@ void SortHMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer)
     image = NULL;
     gHMDSortCount = 0;
     snifferModel = gSnifferAnim->master;
+    gHMDDLA = gDLA_none;
     if (camera->flags & 0x10) {
-        if (gInfraredColor == gInfraredColorSniffer) {
-            sniffer = 1;
-        } else {
+        if (gInfraredColor != gInfraredColorSniffer) {
             infrared = 1;
+        } else {
+            sniffer = 1;
         }
     }
     if (anims != NULL && camera->index) {
@@ -373,16 +389,18 @@ void SortHMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer)
         InitImages();
     }
     if (camera->flags & 0x10) {
-        i = gImagePtr++;
+        n = gImagePtr++;
         if (gImagePtr == EGS_IMAGE_MAX) {
             gImagePtr = 0;
         }
-        image = &gImages[i];
+        image = &gImages[n];
         image->levels = 0;
     }
 
     for (; anims != NULL; anims = anims->next) {
         EGSAnim *a;
+        u8 isSniffer;
+        s16 z;
 
         a = anims->data;
         isSniffer = 0;
@@ -415,11 +433,7 @@ void SortHMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer)
                     count = SORT_MAX - 1;
                 }
                 sorted[count++] = a;
-                if (!isSniffer) {
-                    depths[slot++] = z;
-                } else {
-                    depths[slot++] = 200;
-                }
+                depths[slot++] = !isSniffer ? z : 200;
             } else {
                 a->light->fog = 100;
             }
@@ -430,13 +444,18 @@ void SortHMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer)
     }
 
     for (i = 0; i < count; i++) {
+        s32 buf;
+        s32 off;
+
         anim = sorted[i];
         model = anim->master;
         light = anim->light;
+        buf = gCurrentDrawBuffer;
+        off = i * 4;
         if (index) {
-            ot = i * 4 + gCurrentDrawBuffer + 2;
+            ot = off + 2 + buf;
         } else {
-            ot = i * 4 + gCurrentDrawBuffer;
+            ot = off + buf;
         }
         bias = 0;
         isSniffer = 0;
@@ -447,33 +466,24 @@ void SortHMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer)
         }
         isGabe = anim == gabe;
         flags = camera->flags;
-        r = light->r;
-        if (r >= 0x1000) {
-            r = 0xFFF;
-        }
-        g = light->g;
-        if (g >= 0x1000) {
-            g = 0xFFF;
-        }
-        b = light->b;
-        if (b >= 0x1000) {
-            b = 0xFFF;
-        }
+        r = ColorLimit(light->r);
+        g = ColorLimit(light->g);
+        b = ColorLimit(light->b);
         if (anim->flags3 & EGS_ANIM3_BEHIND_NEAR) {
             bias = -24;
         } else {
-            d = 24;
+            n = 24;
             if (isGabe && !(anim->flags3 & 1)) {
                 if (gabe->flags3 & EGS_ANIM3_ON_TRIANGLE) {
-                    d = 18;
+                    n = 18;
                 } else {
-                    d = 12;
+                    n = 12;
                 }
             }
             if (anim->side == 1) {
-                bias = d;
+                bias = n;
             } else if (anim->side == -1) {
-                bias = -d;
+                bias = -n;
             }
         }
         light->fog = 0;
@@ -487,12 +497,10 @@ void SortHMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer)
             }
             if (fogOn && fogNear < z) {
                 t = fogFar - z;
-                d = t * 100 / fogRange;
-                level = t * 1536 / fogRange;
+                light->fog = 100 - t * 100 / fogRange;
+                gGouraudLightLevel = t * 1536 / fogRange;
                 r = r * t / fogRange;
                 g = g * t / fogRange;
-                light->fog = 100 - d;
-                gGouraudLightLevel = level;
                 gte_SetBackColor(r, g, b * t / fogRange);
             } else if (z >= 0x200 && model->detail.hmd != NULL) {
                 level = 0x400 - z;
@@ -502,9 +510,9 @@ void SortHMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer)
                 gGouraudLightLevel = level * 3;
                 d = 0x600 - level * 3;
                 if (d > 0) {
-                    r = r + d < 0x1000 ? r + d : 0xFFF;
-                    g = g + d < 0x1000 ? g + d : 0xFFF;
-                    b = b + d < 0x1000 ? b + d : 0xFFF;
+                    r = r + d < 0x1000 ? (s16)(r + d) : 0xFFF;
+                    g = g + d < 0x1000 ? (s16)(g + d) : 0xFFF;
+                    b = b + d < 0x1000 ? (s16)(b + d) : 0xFFF;
                 }
                 gte_SetBackColor(r, g, b);
             } else {
@@ -545,7 +553,7 @@ void SortHMDs(EGSCamera *camera, EGSListNode *anims, s16 sortBuffer)
         if (isSniffer) {
             gte_SetBackColor(0, 0, 0xC00);
             DoSortHMD(hmd, 0x100000, (s32)gOtbl[sortBuffer].org, anim);
-        } else if (index || !(gCameraArray[3].flags & 1)) {
+        } else if (camera->index || !(gCameraArray[3].flags & 1)) {
             if (hmd->flags & 1) {
                 DoSortHMD(hmd, (flags << 16) + z, (s32)hmdOtbl[ot].org + 0x200, anim);
             } else {
