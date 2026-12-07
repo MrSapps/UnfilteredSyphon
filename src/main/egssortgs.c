@@ -87,7 +87,7 @@ s32 FuzzyXZDistancePoint2Point(VECTOR *a, VECTOR *b) {
 /* Sorts a camera's models into its OT: for each shown model, the GTE back colour comes from the
  * flashlights in range (gFLArray), the terrain fog and the infrared/sniffer view, then the model is
  * animated and sorted (HMDs through DoSortHMD).
- * Not matching yet (the INCLUDE_ASM below is the build source): 0xd68 bytes against 0xd7c, 63
+ * Not matching yet (the INCLUDE_ASM below is the build source): 0xd68 bytes against 0xd7c, 75
  * differing lines once the t1/t2/t3 reload-register names and frame offsets are ignored (reload
  * hands t1..t3 out in rotation, so every earlier extra or missing reload renames all later ones).
  * Matching now: the prologue (separate fogShift), the initialiser stores (attr before att), the
@@ -116,7 +116,10 @@ s32 FuzzyXZDistancePoint2Point(VECTOR *a, VECTOR *b) {
  *   the wide test (reorg then fills the delay slots differently);
  * - because of the reload rotation, cross-jumping merges the continue's anims->next with the one
  *   at `next`, which the original keeps apart.
- * The empty asm uses of sumG/sumB reproduce the original's register priorities (angle in $fp). */
+ * - without codegen asm, sumG/sumB rank below angle in global-alloc (sumG 3103, sumB 3278,
+ *   angle 3243), so angle gets $23 and sumG $fp where the original has sumB $22, sumG $23,
+ *   angle $fp: sumG/sumB need a couple more references after the flashlight loop than this C
+ *   has (moving the sum inits into the loop or an s16 angle is worse). */
 
 /* GTE far (back) colour: RBK, GBK, BBK */
 #define gte_SetBackColor(r, g, b) \
@@ -311,7 +314,6 @@ void SortGs(EGSCamera *camera, EGSListNode *anims, s32 sortBuffer) {
                 }
             }
         }
-        __asm__("" : : "r"(sumG), "r"(sumB)); /* raise sumG/sumB alloc priority above angle (fp) */
         if (anim->lightAttr & EGS_ANIM_LIGHT_FAR_FOG) {
             far += far >> 1;
             range = far - fogNear;
