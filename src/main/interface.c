@@ -1117,7 +1117,8 @@ void InterfaceRadarUpdate(void) {
         }
         obj = gameObjectsInfo[id].runtime;
         type = GOBJ_TYPE(id);
-        if ((type == 0x35 && !copKilledByPCFlag) || type == 0x4C || type == 0x5C || type == 0x65) {
+        if ((type == GOBJ_TYPE_COP && !copKilledByPCFlag) || type == GOBJ_TYPE_PHAGAN || type == GOBJ_TYPE_SUBJECT ||
+            type == GOBJ_TYPE_SCIENTIST) {
             level = -1;
         } else {
             level = obj->target->threat;
@@ -1133,7 +1134,7 @@ void InterfaceRadarUpdate(void) {
         pos.vz = obj->move->translation.cur.pos.vz - gObjPlayer->move->translation.cur.pos.vz;
         ApplyMatrixLV(&m, &pos, &pos);
         InterfaceRadarPlaceNPC(i, &pos);
-        if (type == 0x35) {
+        if (type == GOBJ_TYPE_COP) {
             InterfaceRadarSetNPCThreat(i, -1);
             mRadarNPCThreat[i] = level;
         } else {

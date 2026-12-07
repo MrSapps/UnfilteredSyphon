@@ -114,14 +114,14 @@ void LevelGetModel(s32 name, void **out) {
 
 u8 LevelGameObjectIsInvisibleClass(s16 id) {
     switch (GOBJ_TYPE(id)) {
-    case 0x0E:
-    case 0x18:
-    case 0x22:
-    case 0x5D:
-    case 0x5F:
-    case 0x73:
-    case 0x74:
-    case 0x77:
+    case GOBJ_TYPE_LEVEL_EXIT:
+    case GOBJ_TYPE_POINTER:
+    case GOBJ_TYPE_MARKER:
+    case GOBJ_TYPE_SCRIPT_XA:
+    case GOBJ_TYPE_TRIGGER:
+    case GOBJ_TYPE_AMBIENT:
+    case GOBJ_TYPE_SCRIM:
+    case GOBJ_TYPE_USE_CAMERA:
         return 1;
     }
     return 0;

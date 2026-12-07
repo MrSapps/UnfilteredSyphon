@@ -23,12 +23,12 @@ static const char mEmptyString[] = "";
  */
 
 /* Object types specific to this level */
-#define SUBWAY2_TYPE_GAS_VALVE 0x24    /* gas mains valve switch */
-#define SUBWAY2_TYPE_GAS_VALVE2 0x7B   /* gas mains valve switch, second model */
-#define SUBWAY2_TYPE_C4_CACHE 0x57     /* explosives cache: gives the C4 */
-#define SUBWAY2_TYPE_PASSAGE 0x58      /* blocked passage: plant the C4 here */
-#define SUBWAY2_TYPE_QUIP_TRIGGER 0x5D /* invisible trigger that plays an XA line once */
-#define SUBWAY2_TYPE_RUBBLE 0x76       /* rubble the C4 blast destroys */
+#define SUBWAY2_TYPE_GAS_VALVE GOBJ_TYPE_SWITCH_PROTECTED    /* gas mains valve switch */
+#define SUBWAY2_TYPE_GAS_VALVE2 GOBJ_TYPE_SWITCH_PROTECTED_DARK   /* gas mains valve switch, second model */
+#define SUBWAY2_TYPE_C4_CACHE GOBJ_TYPE_C4_CACHE     /* explosives cache: gives the C4 */
+#define SUBWAY2_TYPE_PASSAGE GOBJ_TYPE_C4_SPOT      /* blocked passage: plant the C4 here */
+#define SUBWAY2_TYPE_QUIP_TRIGGER GOBJ_TYPE_SCRIPT_XA /* invisible trigger that plays an XA line once */
+#define SUBWAY2_TYPE_RUBBLE GOBJ_TYPE_RUBBLE       /* rubble the C4 blast destroys */
 
 #define USE_MSG_C4 26 /* gUseMsgs[]: "C4 Explosives" */
 

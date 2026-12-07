@@ -59,7 +59,7 @@ section by user.
   non-zero offset is reached absolutely (`lui`/`lw sym+off`), while offset 0 goes through
   `$gp` (egsdisp.c's `gOutPacket[1]`, `gGabeCache.entries`).
 * So a function that reaches a TU's small data with `lui`/`lw` was not in that TU:
-  BillboardAnimate..SortGs (egssortgs.c) sit between egsdisp.c and egshmd.c.
+  BillboardAnimate..SortGs (egssortgs.c) follow egsdisp.c, then egstmdgte.s and egshmd.c.
 * The same rule finds C inside the hand-written asm: SortDamage..SortEMDs (egssort.c,
   cc1 prologues and temps) reach gSectorOffset, mSortOddFrame and the commons
   gSubdivideCount/gGabeInCamera through `$gp`, so the 8 bytes of `.sdata` after egshmd.c
@@ -85,23 +85,23 @@ section by user.
 
 ## Per-TU conventions
 
-* Game TUs (not the egs* engine files, nor main/path/sprite/los/collision/gtegeo/text/
-  friendly/snddrv) start their `.rdata` with `{1, 1, 1, 0}`. That is
+* Game TUs (not the egs* engine files, nor main/physics/path/sprite/los/collision/gtegeo/
+  text/friendly/snddrv) start their `.rdata` with `{1, 1, 1, 0}`. That is
   `include/onevector.h`'s `static const VECTOR mOneVector`, which cc1 emits in every TU
   that includes it. Include it right after `common.h` in exactly those TUs.
 * Overlays start `.rdata` with `""`. They define `static const char mEmptyString[] = "";`
-  before including `onevector.h`. movie and menu start with `"bin/<ovl>.c"` instead
-  (the overlay sources lived in `bin/`).
+  before including `onevector.h`. movie starts with `"bin/movie.c"` instead and does not
+  include `onevector.h`; menu's asserts also use `"bin/menu.c"` (the overlay sources
+  lived in `bin/`). tcache.ovl has no `.rdata` of its own beyond a padding word.
 * `-G0` overlays have no small data. Initialised variables go to `.data` (`const` to
   `.rdata`), every literal goes to `.rdata`, and uninitialised statics go to `.bss`.
 * A struct base used in a loop can be hoisted into a register by loop.c. A user
   variable set under a condition is not (movement.c reads gravity through
   `VECTOR *g = &gPhysicsGravityAcceleration;` inside its `if`).
-
-* Each overlay starts with its id word in a section psylink names `$<ovl>`:
-  `static const s32 mOverlayId __attribute__((section("$<ovl>")))` at the end of the
-  overlay's C file (tcache.ovl has only that, a padding word and its bss: tcache.c).
-  egsdisp.c's `gEmergencyRA` is a word in `.text` the same way.
+* Each overlay but init.ovl starts with its id word in a section psylink names
+  `$<ovl>`: `static const s32 mOverlayId __attribute__((section("$<ovl>")))` at the
+  end of the overlay's C file (tcache.ovl has only that, a padding word and its bss:
+  `src/tcache/tcache.c`). egsdisp.c's `gEmergencyRA` is a word in `.text` the same way.
 
 ## What is still not from C
 

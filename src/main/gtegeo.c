@@ -93,7 +93,8 @@ void GobjLOSLoop(CobjQuery *query, s32 type, u8 forcedOnly) {
         objType = GOBJ_TYPE(gobj->id);
         state = gobj->kind;
         f = 0;
-        if (objType == 0x2C || objType == 0x62 || objType == 0x38 || objType == 0x1E || state == 9) {
+        if (objType == GOBJ_TYPE_CAR || objType == GOBJ_TYPE_TARGET_62 || objType == GOBJ_TYPE_CAR_TOP ||
+            objType == GOBJ_TYPE_TRAIN || state == GOBJ_KIND_DOOR) {
             f = 1;
         }
         forced = f;
@@ -356,7 +357,7 @@ void LOSSortHits(void) {
     LOSSetupGTE(&gEGSIdentityMatrix);
     for (i = 0; i < losHitCount; i++) {
         hit = &losHitArray[i];
-        isGobj = hit->type == 1;
+        isGobj = hit->type == LOS_HIT_GOBJ;
         hit->z = LOSCalculateZ(hit->point.vx, hit->point.vy, hit->point.vz);
         if (isGobj) {
             runtime = gameObjectsInfo[hit->owner->owner & EGS_ANIM_OWNER_INDEX].runtime;
@@ -407,7 +408,7 @@ void LOSVerifyHits(CobjQuery *query) {
     }
     for (i = 0; i < losSortedCount; i++) {
         hit = losHitsSorted[i];
-        if (hit->z > losEndPointZ || hit->type != 2) {
+        if (hit->z > losEndPointZ || hit->type != LOS_HIT_WINDOW) {
             losBlocker = hit;
             return;
         }
@@ -678,7 +679,7 @@ void GobjCollideLoop(GameObjectRuntime *gobj) {
                 if (flags & EGS_ANIM3_BULLETS) {
                     LOSSetupGTEBoth(&anim->frame->matrix, &losRevMatrix);
                     hitp->owner = anim;
-                    if (GOBJ_TYPE(anim->owner & EGS_ANIM_OWNER_INDEX) == 0x20) {
+                    if (GOBJ_TYPE(anim->owner & EGS_ANIM_OWNER_INDEX) == GOBJ_TYPE_GLASS) {
                         InitBxv2(&box, &model->box, -0x29A);
                     } else {
                         InitBxv2(&box, &model->box, -0x32);

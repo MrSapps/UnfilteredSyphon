@@ -66,6 +66,7 @@ typedef struct GameObjectRuntime {
 } GameObjectRuntime;
 
 /* GameObjectRuntime.flags0 */
+#define GOBJ_FLAG0_OPEN 0x01   /* doors: open */
 #define GOBJ_FLAG0_ON 0x02     /* switched on (lights, sensors) */
 #define GOBJ_FLAG0_MOVING 0x08 /* running/moving (trains, missiles, falling objects); lit (sensor lights) */
 #define GOBJ_FLAG0_LOCKED 0x10 /* can't be used yet */
@@ -75,6 +76,7 @@ typedef struct GameObjectRuntime {
 
 /* GameObjectRuntime.flags1 */
 #define GOBJ_FLAG1_DEFUSED 0x80 /* park bombs: disarmed by the CBDC */
+#define GOBJ_FLAG1_DOOR_NO_HOLES 0x80 /* doors: take no bullet holes (barriers, fences, gates, grates) */
 
 /* GameObjectRuntime.flags20 */
 #define GOBJ_FLAG20_NOTIFY_ACTIVATE 0x02   /* MSG_ACTIVATE to the object when it gets displayed */
@@ -173,32 +175,143 @@ typedef struct TargetInfo {
 
 /*
  * GameObjectModelInfo.type: index into gDispatchFunctions (system.c), the same in every
- * level. Listed are the ones the main executable tests (the dispatcher in brackets);
- * overlays name their level-specific ones (*_TYPE_*).
+ * level and overlay. Each entry: [dispatcher] the level models of that type (from the
+ * levels' .BIN model tables; "-" = no model, invisible) and what the code does with it.
+ * "Dark" objects are unlit: their use message only shows with the flashlight on.
+ * 0x26, 0x2B and 0x32 have no dispatcher.
  */
 enum GobjType {
-    GOBJ_TYPE_PLAYER = 0x00,     /* [PLAYER] */
-    GOBJ_TYPE_NPC = 0x01,        /* [NPC] */
-    GOBJ_TYPE_NPC_BOSS = 0x02,   /* [NPC] level boss: no taser, spared by blast damage */
-    GOBJ_TYPE_CHOPPER = 0x03,    /* [CHOPPER] */
-    GOBJ_TYPE_CAMERA = 0x08,     /* [CAMERA] script camera: the eye moves along its path */
-    GOBJ_TYPE_CAMERA_TARGET = 0x09, /* [CAMERA] what a script camera watches (its refId) */
-    GOBJ_TYPE_CAR = 0x2C,        /* [TGT] */
-    GOBJ_TYPE_BOMB = 0x2E,       /* [BOMB] */
-    GOBJ_TYPE_LAMP_GLASS = 0x31, /* [LIGHT] glass pane that is not pushed out along its normal */
-    GOBJ_TYPE_LAMP = 0x34,       /* [LIGHT] glass sparks when shot */
-    GOBJ_TYPE_COP = 0x35,        /* [NPC] */
-    GOBJ_TYPE_GLASS_37 = 0x37,   /* [GLASS] also hit by the shots of the NPC guarding it */
-    GOBJ_TYPE_BOSS = 0x3C,       /* [BOSS] */
-    GOBJ_TYPE_AGENT = 0x4C,      /* [NPC] friendly like the cops: no "cop damaged" penalty either way */
-    GOBJ_TYPE_GLASS_SHATTER = 0x4D, /* [GLASS] subway: shatters its neighbours */
-    GOBJ_TYPE_GLASS_FALLING = 0x55, /* [GLASS] breaks into shards that fall to the floor */
-    GOBJ_TYPE_GLASS_CEILING = 0x56, /* [GLASS] textured ceiling pane */
-    GOBJ_TYPE_SUBJECT = 0x5C,    /* [NPC] test subject (church), not a target */
-    GOBJ_TYPE_SCRIPT_XA = 0x5D,  /* [SPECIAL] pathStart holds the XA track to play */
-    GOBJ_TYPE_SCIENTIST = 0x65,  /* [NPC] */
-    GOBJ_TYPE_MISSILE = 0x6C,    /* [INTERACT] cave: the R-9 missile */
-    GOBJ_TYPE_WINDOW = 0x6D      /* [LIGHT] window shots go through */
+    GOBJ_TYPE_PLAYER = 0x00,          /* [PLAYER] - */
+    GOBJ_TYPE_NPC = 0x01,             /* [NPC] SNOWY, SOSO, TERRO, ROBO, MIB, ... (+ level characters) */
+    GOBJ_TYPE_NPC_BOSS = 0x02,        /* [NPC] MARA (SUBWAY3): no taser, spared by blast damage */
+    GOBJ_TYPE_CHOPPER = 0x03,         /* [CHOPPER] CHOPPER */
+    GOBJ_TYPE_COMPUTER = 0x04,        /* [COMPUTER] COMDISH, UPLINK, KOMPUTR, SATSWCH, SWITCHC */
+    GOBJ_TYPE_COMPUTER_LOCKED = 0x05, /* [COMPUTER] RADIO, SWITCHA: starts locked */
+    GOBJ_TYPE_DOOR = 0x06,            /* [DOOR] SDLFT, ELEVDR, HATCHA, WOODOORL, ...: path or swinging door */
+    GOBJ_TYPE_GATE_07 = 0x07,         /* [DOOR] -: like GOBJ_TYPE_GATE but takes bullet holes; unused */
+    GOBJ_TYPE_CAMERA = 0x08,          /* [CAMERA] -: script camera, the eye moves along its path */
+    GOBJ_TYPE_CAMERA_TARGET = 0x09,   /* [CAMERA] -: what a script camera watches (its refId) */
+    GOBJ_TYPE_DOOR_LOCKED = 0x0A,     /* [DOOR] RDOR (church): starts locked ("electronically locked") */
+    GOBJ_TYPE_ELEVATOR = 0x0B,        /* [ELEVATOR] ELEV, ELEVB, XELEV */
+    GOBJ_TYPE_ELEVATOR_LOCKED = 0x0C, /* [ELEVATOR] ELEVA, ELEVATOR: starts locked */
+    GOBJ_TYPE_ELEVATOR_EXIT = 0x0D,   /* [ELEVATOR] ELEVTR (inwhouse): waits, then ends the level */
+    GOBJ_TYPE_LEVEL_EXIT = 0x0E,      /* [SPECIAL] -: triggered: end of level */
+    GOBJ_TYPE_FALLING_ROCK = 0x0F,    /* [FALLING] ROCKM, ROCKS (cave) */
+    GOBJ_TYPE_FIRE_10 = 0x10,         /* [FIRE] -: no fire of its own; unused */
+    GOBJ_TYPE_SCENERY = 0x11,         /* [GEN] CRYPTA, GASPIPE, MGATEL, NODE, ...: terrain-lit, bullet holes */
+    GOBJ_TYPE_LASER = 0x12,           /* [LASER] LASA..LASD, ZLSRON: laser beam / motion sensor */
+    GOBJ_TYPE_LIGHT = 0x13,           /* [LIGHT] ARMYLT, BARLITE, LABLT, FLATLT, ...: shootable lamp */
+    GOBJ_TYPE_LIGHT_ANIMATED = 0x14,  /* [LIGHT] HOTELGL, YLT (subway): animated sector light, not switched */
+    GOBJ_TYPE_LIGHT_GLOW = 0x15,      /* [LIGHT] GLOWLT, PLIT, RGLOW, YGLOW, ...: glow on a wall/floor */
+    GOBJ_TYPE_SPOTLIGHT = 0x16,       /* [SPOTLIGHT] SPOTLT (baseext): searchlight */
+    GOBJ_TYPE_PLATFORM = 0x17,        /* [PLATFORM] CATWLK (inwhouse) */
+    GOBJ_TYPE_POINTER = 0x18,         /* [SPECIAL] -: triggered: direction pointer target (LevelSetPointer) */
+    GOBJ_TYPE_SCENERY_UNLIT = 0x19,   /* [GEN] -: fixed light, bullet holes; unused */
+    GOBJ_TYPE_INTERACT_1A = 0x1A,     /* [INTERACT] -: plain invulnerable use object; unused */
+    GOBJ_TYPE_SWITCH = 0x1B,          /* [SWITCH] EDOWN, SWITCH: reusable, shooting it presses it */
+    GOBJ_TYPE_KEYPAD = 0x1C,          /* [SWITCH] ACTIV, SSWTCH, SWITCHB: starts locked, can't be shot */
+    GOBJ_TYPE_POWER_SWITCH = 0x1D,    /* [SWITCH] LSWTCH, MISACT, PSWON, SWITCHA: one-shot,
+                                       * shooting it presses it */
+    GOBJ_TYPE_TRAIN = 0x1E,           /* [TRAIN] TRAIN, TRNLIT (subway) */
+    GOBJ_TYPE_TRAIN_2 = 0x1F,         /* [TRAIN] TRAIN, TRNLIT (subway3) */
+    GOBJ_TYPE_GLASS = 0x20,           /* [GLASS] BWIN, GLASS, DGLAS, OBCASE, SWIN, ...: window; touching it hurts */
+    GOBJ_TYPE_EXPLODING_BARREL = 0x21, /* [TGT] OILBRL (baseext): blows up in place */
+    GOBJ_TYPE_MARKER = 0x22,          /* [SPECIAL] -: invisible point: the view/teleport spot of a use
+                                       * object or door; triggered: level callback (movie/meeting trigger) */
+    GOBJ_TYPE_LIGHT_SPOT = 0x23,      /* [LIGHT] TSPOT (park): glow */
+    GOBJ_TYPE_SWITCH_PROTECTED = 0x24, /* [SWITCH] COMGSW, GENSWCH, PSTUFF, SWITCH, VSWTCH: reusable,
+                                        * can't be shot (valves, fence power) */
+    GOBJ_TYPE_FIRE_MEDIUM = 0x25,     /* [FIRE] CFIREB */
+    GOBJ_TYPE_FIRE_SMALL = 0x27,      /* [FIRE] CFIREC */
+    GOBJ_TYPE_LIGHT_GINGER = 0x28,    /* [LIGHT] GINGER (chopper): glow, animated light */
+    GOBJ_TYPE_ANIMATED = 0x29,        /* [ANIMATED] -: no behaviour; unused */
+    GOBJ_TYPE_NPC_GENERATOR = 0x2A,   /* [NPCGen] - */
+    GOBJ_TYPE_CAR = 0x2C,             /* [TGT] CP (subway): police car, burns and falls; its top is GOBJ_TYPE_CAR_TOP */
+    GOBJ_TYPE_GLASS_SKYLIGHT = 0x2D,  /* [GLASS] SKY, LONGLT: breaks when touched at any height */
+    GOBJ_TYPE_BOMB = 0x2E,            /* [BOMB] BOMB (park, subway) */
+    GOBJ_TYPE_SPARKS = 0x2F,          /* [EFFECTS2] PIPE (subway): spark shower */
+    GOBJ_TYPE_FIRE_LARGE = 0x30,      /* [FIRE] CFIREA */
+    GOBJ_TYPE_LAMP_GLASS = 0x31,      /* [LIGHT] CGLAS (subway): glass pane that is not pushed out along its normal */
+    GOBJ_TYPE_LAMP_33 = 0x33,         /* [LIGHT] BARLIT, GLMP, LAMPY, TNLITE, HALO, ... */
+    GOBJ_TYPE_LAMP = 0x34,            /* [LIGHT] LIGHT (subway): bullet box, glass sparks when shot */
+    GOBJ_TYPE_COP = 0x35,             /* [NPC] CHEMO (CBDC agent), MEI: friendly */
+    GOBJ_TYPE_SMOKE = 0x36,           /* [EFFECTS] SMOKE */
+    GOBJ_TYPE_GLASS_PANE = 0x37,      /* [GLASS] ALABW/BLABW/CLABW (lab windows), GL*, MGLAS, BDOOR, ODOOR:
+                                       * also hit by the shots of the NPC guarding it */
+    GOBJ_TYPE_CAR_TOP = 0x38,         /* [TGT] CPTOP (subway): police car top, shares the car's health */
+    GOBJ_TYPE_SPARKS_39 = 0x39,       /* [EFFECTS2] -: unused */
+    GOBJ_TYPE_LOCK = 0x3A,            /* [SWITCH] LOCK, MASTA: shoot it to toggle what it is linked to */
+    GOBJ_TYPE_GATE = 0x3B,            /* [DOOR] GATE (museum): no bullet holes, opens with its own sound */
+    GOBJ_TYPE_BOSS = 0x3C,            /* [BOSS] HANS (park2) */
+    GOBJ_TYPE_FLYING_BARREL = 0x3D,   /* [TGT] BARR, BARRA, BARREL, OILBRL: blows up and is thrown up */
+    GOBJ_TYPE_GRATE = 0x3E,           /* [DOOR] DGRID, VGRID (museum): vent grate, swings open */
+    GOBJ_TYPE_FAN = 0x3F,             /* [ROTATING] FANTRN (museum) */
+    GOBJ_TYPE_ELEVATOR_CALLED = 0x40, /* [ELEVATOR] VADER (museum): starts at its top, called by
+                                       * GOBJ_TYPE_ELEVATOR_SWITCH */
+    GOBJ_TYPE_ELEVATOR_SWITCH = 0x41, /* [SWITCH] EUP (museum) */
+    GOBJ_TYPE_BOSS_PACK = 0x42,       /* [TGT] HANPAK (park2): destroying it sets its ref's health to 1 */
+    GOBJ_TYPE_LIFTER = 0x43,          /* [TGTMUSEUM] LIFTER (museum) */
+    GOBJ_TYPE_CABLE = 0x44,           /* [TGT] CABLKA, CABLKB, CABMW (museum): plane cables, releases its ref */
+    GOBJ_TYPE_ELECTRONIC = 0x45,      /* [TGT] TVA..TVF, TRMNL (museum2): shorts out when destroyed */
+    GOBJ_TYPE_LIGHT_SUBLIT = 0x46,    /* [LIGHT] SUBLIT (subway) */
+    GOBJ_TYPE_LIGHT_MET = 0x47,       /* [LIGHT] MET, RNLT (subway) */
+    GOBJ_TYPE_LIGHT_SIGN = 0x48,      /* [LIGHT] SIGN (subway) */
+    GOBJ_TYPE_BARRIER = 0x49,         /* [DOOR] BARRIER, BUNGL, COMGATE, GATE, MCAGE, SKATE, ...: path door,
+                                       * no bullet holes */
+    GOBJ_TYPE_TARGET_4A = 0x4A,       /* [TGT] -: unused */
+    GOBJ_TYPE_TARGET_4B = 0x4B,       /* [TGT] -: unused */
+    GOBJ_TYPE_PHAGAN = 0x4C,          /* [NPC] PHAGEN, PHAGENSM: Phagan, not a target, no "cop damaged" penalty */
+    GOBJ_TYPE_GLASS_SHATTER = 0x4D,   /* [GLASS] BEAKA..C, BEERA..G: bottles, shatter their neighbours */
+    GOBJ_TYPE_SCENERY_UPRIGHT = 0x4E, /* [GEN] -: terrain-lit, kept upright; unused */
+    GOBJ_TYPE_CRATE_DARK = 0x4F,      /* [PICKUP] WEPCRATE, WEPCRABE (subway): dark weapon crate */
+    GOBJ_TYPE_CRATE = 0x50,           /* [PICKUP] WEPCRATE, GLCKRA, LCKRA, LCKRC: weapon crate/locker */
+    GOBJ_TYPE_GLASS_NO_COLLISION = 0x51, /* [GLASS] CBGLAS, DRGLAS, MIRROR, OWIN, PLACE, ...: no collision box */
+    GOBJ_TYPE_GLASS_NO_COLLISION_52 = 0x52, /* [GLASS] -: same; unused */
+    GOBJ_TYPE_VAPOR = 0x53,           /* [EFFECTS] VAPOR */
+    GOBJ_TYPE_GATE_SWITCHED = 0x54,   /* [DOOR] GATEM (subway): locked, no bullet holes; its switch removes it */
+    GOBJ_TYPE_GLASS_FALLING = 0x55,   /* [GLASS] MPOTA, OBURN, OBJAR, ... (museum exhibits): shards fall */
+    GOBJ_TYPE_GLASS_CEILING = 0x56,   /* [GLASS] DOME (museum2): textured ceiling pane, invulnerable */
+    GOBJ_TYPE_C4_CACHE = 0x57,        /* [INTERACT] TNTCRATE (subway2): dark explosives cache */
+    GOBJ_TYPE_C4_SPOT = 0x58,         /* [INTERACT] DEVICE, BOMBSUB: hidden, use WEAPON_C4 on it */
+    GOBJ_TYPE_VIRUS_CACHE = 0x59,     /* [INTERACT] BOMB (whouse): hidden crate of viral carriers to tag */
+    GOBJ_TYPE_FIRE_TINY = 0x5A,       /* [FIRE] FIRE (museum, whouse) */
+    GOBJ_TYPE_SPARKS_5B = 0x5B,       /* [EFFECTS2] -: unused */
+    GOBJ_TYPE_SUBJECT = 0x5C,         /* [NPC] VIRO (church), RICHARD (whouse): test subject, not a target;
+                                       * use WEAPON_SYRINGE on it */
+    GOBJ_TYPE_SCRIPT_XA = 0x5D,       /* [SPECIAL] -: triggered: plays the XA track in pathStart (quip) */
+    GOBJ_TYPE_LIGHT_FRAGILE = 0x5E,   /* [LIGHT] GLASRN (church2): solid, breaks when touched */
+    GOBJ_TYPE_TRIGGER = 0x5F,         /* [SPECIAL] -: triggered: level callback (movie, objective,
+                                       * launch, ambient zone); also a spotlight target (chopper) */
+    GOBJ_TYPE_FENCE = 0x60,           /* [DOOR] GATEA..GATEZ (whouse): electric fence, locked */
+    GOBJ_TYPE_DOOR_SWITCHED = 0x61,   /* [DOOR] TBAYDR (baseext): locked; its switch removes it */
+    GOBJ_TYPE_TARGET_62 = 0x62,       /* [TGT] -: blocks the camera like the car; unused */
+    GOBJ_TYPE_KEYCARD = 0x63,         /* [AUTOPICKUP] KEYCARD */
+    GOBJ_TYPE_MISSILE_TO_SCAN = 0x64, /* [INTERACT] MSHELL, SRM, WESSL (bunker): missile to catalog */
+    GOBJ_TYPE_SCIENTIST = 0x65,       /* [NPC] SCIFO */
+    GOBJ_TYPE_FLYING_BARREL_66 = 0x66, /* [TGT] -: like GOBJ_TYPE_FLYING_BARREL; unused */
+    GOBJ_TYPE_EXPLOSIVE_TANK = 0x67,  /* [TGT] DABOMB, GHOST: hidden, blows up (fuel tank) */
+    GOBJ_TYPE_AMBIENT_SND_ON = 0x68,  /* [SPECIAL] -: triggered: starts its ambient sound (pairs with 0x69) */
+    GOBJ_TYPE_AMBIENT_SND_OFF = 0x69, /* [SPECIAL] -: triggered: stops it */
+    GOBJ_TYPE_ACTIVATOR = 0x6A,       /* [SWITCH] ACTIV (catacomb): one-shot, only NPCs can use it */
+    GOBJ_TYPE_LIGHT_BLINKING = 0x6B,  /* [LIGHT] RGLO, RTGLO: blinking glow (motion sensor lamp) */
+    GOBJ_TYPE_MISSILE = 0x6C,         /* [INTERACT] ROCKET (silo): the R-9 missile */
+    GOBJ_TYPE_LAMP_FALLING = 0x6D,    /* [LIGHT] CAN (church): hanging lamp, falls along its path when
+                                       * shot and explodes on landing */
+    GOBJ_TYPE_ALERT_LIGHT = 0x6E,     /* [ALERTLIGHT] ALERT */
+    GOBJ_TYPE_BEACON = 0x6F,          /* [LIGHT] GLYTE, GRGL, PLITE, RGLO: blinking glow, invulnerable */
+    GOBJ_TYPE_GLASS_GAS = 0x70,       /* [GLASS] BEAKB, BEAKD (church): beaker, gas cloud when broken */
+    GOBJ_TYPE_DOOR_BREAKABLE = 0x71,  /* [DOOR] DOORL, DOORR, HATCH (whouse): destroyed by damage */
+    GOBJ_TYPE_BALLOON = 0x72,         /* [TGTMUSEUM2] BLOONB..BLOONY (museum2) */
+    GOBJ_TYPE_AMBIENT = 0x73,         /* [SPECIAL] -: triggered: ambient setting (subway fog) */
+    GOBJ_TYPE_SCRIM = 0x74,           /* [SPECIAL] -: triggered: scrim on/off (church) */
+    GOBJ_TYPE_SCRIM_SCROLL = 0x75,    /* [EFFECTS] -: scrim scroll rate in pathStart while shown; unused */
+    GOBJ_TYPE_RUBBLE = 0x76,          /* [DOOR] GATEM (subway2): destroyed by damage, no bullet holes */
+    GOBJ_TYPE_USE_CAMERA = 0x77,      /* [CAMERA] -: fixed camera for using its linked object */
+    GOBJ_TYPE_ELEVATOR_DARK = 0x78,   /* [ELEVATOR] -: dark; unused */
+    GOBJ_TYPE_SWITCH_DARK = 0x79,     /* [SWITCH] -: dark GOBJ_TYPE_SWITCH, can't be shot; unused */
+    GOBJ_TYPE_KEYPAD_DARK = 0x7A,     /* [SWITCH] -: dark GOBJ_TYPE_KEYPAD; unused */
+    GOBJ_TYPE_SWITCH_PROTECTED_DARK = 0x7B, /* [SWITCH] GASPIPE, SWITCHB (subway): dark GOBJ_TYPE_SWITCH_PROTECTED */
+    GOBJ_TYPE_POWER_SWITCH_DARK = 0x7C /* [SWITCH] SWITCHG (subway): dark power switch, but reusable and can't be shot */
 };
 
 extern GameObjectModelInfo *gameObjectsModelInfo;

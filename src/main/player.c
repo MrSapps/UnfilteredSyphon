@@ -343,7 +343,7 @@ void PLAYERObjDispatch(SysMsg *msg) {
         }
         break;
     case MSG_TOUCH:
-        if (GOBJ_TYPE(msg->from) == 0x20 || gameObjectsInfo[msg->from].runtime->kind == GOBJ_KIND_DOOR) {
+        if (GOBJ_TYPE(msg->from) == GOBJ_TYPE_GLASS || gameObjectsInfo[msg->from].runtime->kind == GOBJ_KIND_DOOR) {
             mInHazard = 1;
             gobj->move->edgeFlags |= 0x40000;
         }
@@ -833,7 +833,7 @@ static inline u8 PlayerObjectIsInactive(s16 id) {
 void PlayerUseStart(Gobj *gobj, Gobj *used, GameCamSlot *slot, s32 camera) {
     VECTOR pos;
 
-    if (camera != -1 && GOBJ_TYPE(camera) == 0x77) {
+    if (camera != -1 && GOBJ_TYPE(camera) == GOBJ_TYPE_USE_CAMERA) {
         PlayerCameraFixOn(camera, slot, &pos);
     }
     if (PlayerObjectIsInactive(mUseInfo.objId)) {
@@ -969,15 +969,15 @@ void PlayerUseCAS(s16 id, s32 action) {
             used = gameObjectsInfo[mUseInfo.objId].runtime;
             camera = used->typeData;
             if (camera != -1) {
-                if (GOBJ_TYPE(camera) == 0x22) {
+                if (GOBJ_TYPE(camera) == GOBJ_TYPE_MARKER) {
                     ObjectTeleportPlayer(camera, used->kind != GOBJ_KIND_DOOR ? -2 : -1);
                     camera = gameObjectsInfo[camera].refId;
                 }
-                if (GOBJ_TYPE(camera) == 0x77) {
+                if (GOBJ_TYPE(camera) == GOBJ_TYPE_USE_CAMERA) {
                     PlayerUseStart(gobj, used, &mUseCameraSlot, camera);
                 }
             } else if (used->kind == GOBJ_KIND_NPC) {
-                PlayerUseStart(gobj, used, &mUseCameraSlot, ObjectInvisibleMatchToRefID(used->id, 0x77));
+                PlayerUseStart(gobj, used, &mUseCameraSlot, ObjectInvisibleMatchToRefID(used->id, GOBJ_TYPE_USE_CAMERA));
             }
             JoystickDirInputDeactivate(-1, 0);
         } else {
@@ -1387,7 +1387,7 @@ void iWeaponGrenadeCB(Gobj *grenade) {
     } else if (!noHit) {
         los = losHitsSorted[0];
         hit = NULL;
-        id = los != NULL && los->type == 1 ? los->owner->owner & EGS_ANIM_OWNER_INDEX : -1;
+        id = los != NULL && los->type == LOS_HIT_GOBJ ? los->owner->owner & EGS_ANIM_OWNER_INDEX : -1;
         if (id >= 0) {
             hit = gameObjectsInfo[id].runtime;
         }

@@ -19,7 +19,7 @@ Everything the build reads is committed, except the original files in `orig/`:
 | input | what it is |
 |---|---|
 | `src/`, `include/` | the C TUs and headers |
-| `asm/` | the hand-written game asm (`asm/main/losgte.s`, `egsgte.s`, `egstmdgte.s`, `egshmdgte.s`, `egsemda.s`, with the words they keep in `.text`), the 10 INCLUDE_ASM'd functions (`asm/main/nonmatchings/<tu>/`), and the `.s` files that `.incbin` the extracted bytes (`pchan_hog.s`, `hogs.s`, `asm/movie/psyq_libs.s`) |
+| `asm/` | the hand-written game asm (`asm/main/losgte.s`, `egsgte.s`, `egstmdgte.s`, `egshmdgte.s`, `egsemda.s`, with the words they keep in `.text`), the 10 INCLUDE_ASM'd functions and one INCLUDE_RODATA jump table (`asm/main/nonmatchings/<tu>/`), and the `.s` files that `.incbin` the extracted bytes (`pchan_hog.s`, `hogs.s`, `asm/movie/psyq_libs.s`) |
 | `include/macro.inc`, `labels.inc`, `gte_macros.inc` | the asm macros (`glabel`, `dlabel`, GTE ops) |
 | `config/link_order.txt` | each module's objects in psylink include order |
 | `config/blobs.txt` | the bytes `tools/extract.py` copies out of `orig/` into `build/assets/` |
@@ -38,7 +38,7 @@ What `build.ninja` does:
 
 | step | rule | output |
 |---|---|---|
-| every C TU (51 main, 14 overlays): `tools/psyq_cc.py -O2 -G8` (main) / `-G0` (overlays) `--aspsx 2.56`, compiled as `s/<tu>.c` | `psyqcc` | `build/psyq/cc/<tu>.obj` |
+| every C TU (53 main, 15 overlays): `tools/psyq_cc.py -O2 -G8` (main) / `-G0` (overlays) `--aspsx 2.56`, compiled as `s/<tu>.c` | `psyqcc` | `build/psyq/cc/<tu>.obj` |
 | every `.s` in `config/link_order.txt`: GNU as | `as` | `build/psyq/gnu/<path>.o` |
 | `tools/gen_psylink.py --gnu-dir build/psyq/gnu --obj <tu>=build/psyq/cc/<tu>.obj ...`: converts the GNU-as objects with `elf2psyq.py`, extracts the library modules, writes the command file | `psylnk` | `build/psyq/siphon.lnk`, `build/psyq/obj/`, `build/psyq/lib/` |
 | `tools/psyq_link.sh --no-compare`: psylink + `cpe2exe -CJ` | `psylink` | `build/psyq/scus_942.40`, `build/psyq/bin/*.ovl`, `siphon.map/.cpe/.sym` |
@@ -60,7 +60,8 @@ data that way: it is egssortgs.c).
 **What it still depends on.**
 
 * `orig/`: `scus_942.40` and `bin/movie.ovl` for the extracted bytes, `siphon.map` for
-  the names and sizes of the commons (`commons.obj`, see below).
+  the names, sizes and order of the commons (`commons.obj` and the overlay commons
+  objects, see below).
 * GNU binutils (`tools/bin/mipsel-linux-gnu-as`) for the `.s` files.
 * The SDK at `/home/snake/dev/psyq_sdk` (`psyq_4.3` bin/lib, `psyq_4.4/lib/patches/libcd.lib`;
   `PSYQ_SDK` overrides the 4.3 dir for the tools) and `wine`.
@@ -150,16 +151,21 @@ How it works:
   INC_PART block, rewritten for aspsx. It removes the dummy function: its `.globl`, the
   `.ent`/`.frame`/`.end` lines, and cc1's `j $31`. After a part-1 block, it restores the
   section cc1 was in.
-* **aspsx syntax** (worked out by experiment with aspsx 2.77):
+* **aspsx syntax.** These were first worked out by experiment with aspsx 2.77 (4.3's
+  assembler); the build uses 2.56 (`--aspsx 2.56`, every game TU). Both versions:
   * Input must have CRLF line endings, and aspsx needs absolute paths under wine.
   * Only numeric registers are accepted (`$v0` is rejected).
-  * `%hi(sym+off)` and `%lo(sym+off)` work (relocations 0x52/0x54).
-  * There is no `%gp_rel`. Instead, `lw $2, sym` is gp-relative (0x64) when `sym` is
-    `.sdata`/`.sbss`/`.comm`/`.lcomm` *in this file*. For an `.extern`, it expands to
-    `lui`+`lw` through `$at`, which fails under `.set noat`. So a gp-relative access to
-    data the TU does not define cannot assemble. The TU's small data must be migrated
-    first.
+  * There is no `%gp_rel`. Instead, `lw $2, sym` is gp-relative (0x64) when aspsx
+    knows `sym` is small data (2.77: `.sdata`/`.sbss`/`.comm`/`.lcomm` *in this file*;
+    2.56: also a symbol `.extern`'d, see **aspsx 2.56** above). Otherwise it expands
+    to `lui`+`lw` through `$at`, which fails under `.set noat`, so a wrong guess
+    cannot slip through.
   * Inside `.set noreorder`, aspsx assembles raw instructions as written.
+
+  Only 2.77 has `%hi(sym+off)` and `%lo(sym+off)` (relocations 0x52/0x54). For 2.56,
+  `psyq_cc.py --aspsx 2.56` folds `lui`/`%lo` pairs back into macro instructions
+  (`lw r, sym`, `la r, sym`) and writes any other `%hi`/`%lo` as an expression
+  (`((sym+0x8000)>>16)`, which psylink evaluates).
   * Sections are `.rdata`, `.text`, `.data` and `.sdata`. `.L` labels stay local.
     `.word label` in `.rdata` (jump tables) gets section-relative relocations.
 * **What the filter emits.**
@@ -215,22 +221,31 @@ How it works:
     check catch it.
   * Some commons can fall after `__sbss_orgend`, as in the original.
 
-  In the original, every common (game and library alike) sits after all `.sbss`/`.bss` in
-  one run. To reproduce this, `gen_psylink.py` turns every common declaration into a plain XREF
-  and declares all commons in one generated object (`obj/commons.obj`) that is
-  included last:
+  In the original main exe, every common (game and library alike) sits after all
+  `.sbss`/`.bss` in one run. To reproduce this, `gen_psylink.py` turns every common
+  declaration into a plain XREF and declares all main commons in one generated object
+  (`obj/commons.obj`) that is included after the library modules:
   * Sizes come from the library or from the gap in siphon.map (`common_size`).
-  * The table order is set by an object included first that only references the names,
-    in reverse address order (`--commons-order rev`).
+  * The table order is set by an object included first (`obj/commons_refs.obj`) that
+    only references the names, in reverse address order (`--commons-order rev`).
+
+  In an overlay, the commons sit at the end of the overlay's own `.bss`, so they are
+  part of the `.ovl` file. `gen_psylink.py` writes one object per overlay
+  (`obj/commons/<ovl>.obj`), included right after that overlay's last object, that
+  defines them in `<ovl>.bss` in siphon.map order, each aligned by its size.
 
   The result matches the original exactly. How the original build got this layout is
   still unknown.
 * **Map symbols.** psylink defines `_<sec>_org/_size/...` for every section. In
   siphon.map, the `_size` values are the pre-padding sums. They give a TU-independent
   check of each section's raw size.
+* **Overlay id sections.** Each overlay but init.ovl starts with its id word in a
+  section `$<ovl>`, declared first in the overlay's group. The C file defines it with
+  `__attribute__((section("$<ovl>")))`.
 * The 4 bytes at tcache.ovl+4 (`efefefe4`) are uninitialised padding that psylink wrote in
-  1998. They are supplied as data in `tcache.rdata`, and `tcache.bss` is given as a
-  0x97F8-byte bss.
+  1998. `src/tcache/tcache.c` supplies them as a `const` word (`mLinkGarbage`, in
+  `tcache.rdata`) after the id word, and the texture cache area as a 0x97F8-byte static
+  (`tcache.bss`).
 
 ## Libraries
 
@@ -254,8 +269,11 @@ How it works:
 
 ## Remaining work
 
-* The ranges of the commons are hard-coded in `gen_psylink.py` (`COMMONS`), and the
-  common names and sizes are read from `orig/siphon.map`.
+* The ranges of the main commons are hard-coded in `gen_psylink.py` (`COMMONS`), and
+  the common names, sizes and order are read from `orig/siphon.map`.
+* The 12 INCLUDE_ASM'd functions in `asm/main/nonmatchings/` have no matching C yet
+  (most have a `NON_MATCHING` C version next to the INCLUDE_ASM), and the GTE/sort
+  routines are hand-written asm (`asm/main/*gte.s`, `egsemda.s`).
 * movie.ovl's libpress/libmcrd/libcard code and data are extracted bytes. They are 4.3
   library modules except DecDCTvlcSize2/DecDCTvlc2 (0x390 bytes at 0x801392F0, which
   match no SDK module); linking the real modules into the overlay would make all but

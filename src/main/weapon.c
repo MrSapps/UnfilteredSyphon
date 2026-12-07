@@ -782,7 +782,7 @@ void WeaponTaser(Gobj *gobj, u8 fire) {
                 if (sWindowCount != 0) {
                     for (i = 0; i < sWindowCount; i++) {
                         id = sWindowArray[i]->id;
-                        if (GOBJ_TYPE(id) != GOBJ_TYPE_WINDOW) {
+                        if (GOBJ_TYPE(id) != GOBJ_TYPE_LAMP_FALLING) {
                             DamageGOBJ(gPlayerOffset, gPlayerOffset, id, gWeaponInfo[0xD].damageNear, 0xF);
                         }
                     }
@@ -813,7 +813,7 @@ void WeaponTaser(Gobj *gobj, u8 fire) {
                     ParticleTaser(&gobj->target->losPos);
                 }
                 id = gobj->target->shotGobj;
-                if (id >= 0 && GOBJ_TYPE(id) != GOBJ_TYPE_WINDOW) {
+                if (id >= 0 && GOBJ_TYPE(id) != GOBJ_TYPE_LAMP_FALLING) {
                     DamageGOBJ(gPlayerOffset, gPlayerOffset, id, gWeaponInfo[0xD].damageNear, 0xF);
                 }
             }
