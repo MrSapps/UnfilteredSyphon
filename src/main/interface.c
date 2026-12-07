@@ -562,7 +562,11 @@ static inline s32 iBlendColor(IfaceColor *a, IfaceColor *b, s32 k) {
     u8 mix[4];
     s32 i;
     s32 ik = 0x100 - k;
+    u8 *p;
 
+    /* the asm use of a copy of mix makes cse2 give the loop pointer its own copy (`move v1,v0`) */
+    p = mix;
+    __asm__("" : : "r"(p));
     mix[3] = 0;
     for (i = 0; i < 3; i++) {
         mix[i] = (k * a->c[i] + ik * b->c[i]) >> 8;
@@ -1239,14 +1243,10 @@ static inline void iMeterEdge(DVECTOR *xy, s16 top, s16 bottom) {
     n = MAX(want, (cur) - 5);     \
     n = MIN(n, (cur) + 5)
 
-
-#ifdef NON_MATCHING
-
-/* Not matching yet (3 diff lines; the INCLUDE_ASM below is the build source): in the target
- * block the original loads xy[0] (lh) in the lbu delay slot, ours hoists it above the sw; no
- * statement order tried reproduces it. The empty asm on the edge base pointers (so cse never
- * sees them as constants) and the register pins reproduce the original's addressing and
- * allocation elsewhere. */
+/* The empty asm on the edge base pointers (so cse never sees them as constants) and the
+ * register pins reproduce the original's addressing and allocation. targetShown is its own
+ * variable (set once, unlike shown): sched1 then gives its subtraction the birthing boost and
+ * keeps it below setSemiTrans, so sched2 puts the xy[0] lh in the lbu delay slot. */
 /* Status meters: armor/health, target health and danger, each with its caption. The bars
  * move at most 5 pixels a frame toward their value; an empty armor bar or a full danger
  * bar pulses. */
@@ -1260,6 +1260,7 @@ void InterfaceMetersUpdate(void) {
     s32 healthShown;
     s32 k;
     s32 level;
+    s32 targetShown;
     s32 shown;
     u16 str;
 
@@ -1368,7 +1369,7 @@ void InterfaceMetersUpdate(void) {
     mMeters[2].color = mMeterColors[2] | 0x28000000;
     setSemiTrans(&mMeters[2].tag, 1);
     str = mTargetString;
-    shown = METER_XY(2)[1].vx - METER_XY(2)[0].vx;
+    targetShown = METER_XY(2)[1].vx - METER_XY(2)[0].vx;
     if (str == 0xFFFF) {
         if (level >= 0) {
             mTargetString = TextAddPersistentString(gTargetMsg, &mMeterTextSprites[6], -0xAC, -0x48);
@@ -1384,10 +1385,10 @@ void InterfaceMetersUpdate(void) {
     if (level < 0) {
         level = 0;
     }
-    if (level != shown) {
+    if (level != targetShown) {
         register s32 hi __asm__("$4");
-        level = MAX(level, shown - 5);
-        hi = shown + 5;
+        level = MAX(level, targetShown - 5);
+        hi = targetShown + 5;
         level = MIN(level, hi);
         {
             register DVECTOR *P __asm__("$5") = METER_XY(2);
@@ -1458,9 +1459,6 @@ void InterfaceMetersUpdate(void) {
     }
     mDanger = 0x1000;
 }
-#else
-INCLUDE_ASM("asm/main/nonmatchings/interface", InterfaceMetersUpdate);
-#endif
 
 /* Radar: the player's arrow (rotated into view space by m) and the compass letters. */
 void InterfaceRadarUpdatePlayerArrow(MATRIX *m) {
