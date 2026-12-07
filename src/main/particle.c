@@ -562,7 +562,7 @@ void ParticleStart(ParticleGroup *g, s32 count) {
              * refuse to merge the color load into `$5 = c` (mem_last_set crosses it), so c
              * stays a once-set pseudo and sched1 births it after `li a2` as in the original.
              * No plain C found: the block has no real store, call or second use of c, which
-             * are the only other things that stop that combine. */
+             * are the only other things that stop that combine (a do/while barrier does not). */
             __asm__("" : "=m"(display));
             prim = p->prim;
             EGSDisplayBuildLineF(prim, c, 0x190, 0x190);
@@ -870,7 +870,8 @@ void ParticleUpdateTaser(ParticleGroup *unused) {
          * stores that to sag's spill slot; without it combine folds t2 into `sag = c << 1`
          * and reload's output reload uses $11. cse makes sag (longer lived) canonical, so a
          * second use of t2 does not keep it, and c stays live, so nothing in plain C stops
-         * that combine (no store/call/volatile insn or set of c between). */
+         * that combine (no store/call/volatile insn or set of c between; flow links only the
+         * first use, but any earlier use of t2 would show in the code). */
         __asm__("" : "=r"(t2) : "0"(t2));
         sag = t2;
         mWireSwingAmplitude = 0;

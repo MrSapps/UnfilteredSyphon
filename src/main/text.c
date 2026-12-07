@@ -1357,7 +1357,9 @@ u8 b;
  * cannot hoist it (true_dependence: a QImode store may alias the stack slot). Reusing a multi-set
  * local for the temps changes global allocation or turns the reload into lbu. Two empty volatile
  * asms pin it instead: the first takes id (forcing the reload there, which `id & 0xFF` then
- * inherits) and the (u8)sum temp, the second is the sb. */
+ * inherits) and the (u8)sum temp, the second is the sb. Also tried: an s32 two-set temp for
+ * id & 0xFF (no birth, but combine makes it zero_extendqisi2, an lbu); a do/while barrier before
+ * the store (the loop notes also bind sched2, which must sink the sb below the shift). */
 /* Swap in new text for a live string, keeping its position; returns the new id. */
 u16 TextReplaceString(u16 id, char *str) {
     TextString *s;
