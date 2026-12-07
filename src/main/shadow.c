@@ -12,6 +12,7 @@
 #include "movement.h"
 #include "egsgeom.h"
 #include "egsmath.h"
+#include "minmax.h"
 
 /* This TU's data is defined in C (docs/data_layout.md): .rdata mOneVector and
  * sShadowUpVector; mShadowRequestList (.sbss) and the pools (.bss) are commons. */
@@ -27,8 +28,6 @@ EGSListNode *mShadowRequestList; /* common */
 extern Shadow mShadowPool[SHADOW_POOL_SIZE];
 extern u16 mShadowTexture[32][16]; /* 16x32 15-bit shadow blob, built by ShadowInit */
 
-#define SHADOW_MAX(a, b) ((a) > (b) ? (a) : (b))
-#define SHADOW_MIN(a, b) ((a) > (b) ? (b) : (a))
 #define SHADOW_MAX3(a, b, c) ((a) < SHADOW_MAX2(b, c) ? (s16)SHADOW_MAX2(b, c) : (a))
 #define SHADOW_MAX2(a, b) ((a) < (b) ? (b) : (a))
 #define SHADOW_ABS(x) ((x) < 0 ? -(x) : (x))
@@ -54,7 +53,7 @@ static const VECTOR sShadowUpVector; /* {0, 0x1000, 0}: up, shared with ShadowGe
 #define SHADOW_MIRROR(dst, src) ((dst)->vx = -(src)->vx, (dst)->vy = (src)->vy, (dst)->vz = -(src)->vz)
 
 /* The MAX of the two abs values must stay a COND_EXPR (fold then distributes the multiply and the
- * FIX test into both arms, and v is reloaded per copy); SHADOW_MIN(SHADOW_MAX(a, 0), 31) keeps
+ * FIX test into both arms, and v is reloaded per copy); MIN(MAX(a, 0), 31) keeps
  * the clamp as a MAX_EXPR inside an unfolded COND_EXPR. */
 void ShadowInit(void) {
     VECTOR v;
@@ -78,7 +77,7 @@ void ShadowInit(void) {
             a = SHADOW_FIX((0x1000 - len) * 155 / 4);
             a = SHADOW_FIX(a * (0x1000 - (__builtin_abs(v.vx) < __builtin_abs(v.vy) ? (s32)__builtin_abs(v.vy)
                                                                                      : (s32)__builtin_abs(v.vx)) / 4));
-            a = SHADOW_MIN(SHADOW_MAX(a, 0), 31);
+            a = MIN(MAX(a, 0), 31);
             mShadowTexture[i][j] = 0x8000 | a << 10 | a << 5 | a;
         }
     }
@@ -93,7 +92,7 @@ u8 ShadowGetColor(Gobj *obj, u8 *rgb) {
         light = obj->anim->light;
         level = SHADOW_MAX3(light->r, light->g, light->b);
         level /= 16;
-        c = SHADOW_MAX(SHADOW_MIN(level, 255), 0);
+        c = MAX(MIN(level, 255), 0);
         rgb[2] = c;
         rgb[1] = c;
         rgb[0] = c;
