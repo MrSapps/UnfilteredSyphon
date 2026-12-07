@@ -1245,15 +1245,15 @@ static inline void iMeterEdge(DVECTOR *xy, s16 top, s16 bottom) {
     n = MAX(want, (cur) - 5);     \
     n = MIN(n, (cur) + 5)
 
-/* Kept levers (no plain C found yet):
- * - edge blocks: the "=r"/"0" asm on P/xy and e/a/b hides P's la from cse2. Otherwise fold_rtx in
- *   find_best_addr folds (plus P k) to an absolute address (per-store lui $at), whereas the
- *   original keeps P-relative stores and e = P + k in its own reg. Setting P before IFACE_STEP
- *   does not help: cse2 skip_blocks follows the MIN join, so P is still known there.
- * - register pins: without them local-alloc gives P $4 and global-alloc gives target $3 (target
- *   conflicts only with level and $2). The original has $5 for both, so something we haven't
- *   reproduced blocks $3/$4.
- * targetShown is its own
+/* One pointer P serves every meter's edge array and, through a cast, the player's target. It
+ * is a single pseudo, so global-alloc's conflicts across all those uses put it in $5 (e in $6),
+ * which is where the original has them.
+ * Kept lever (no plain C found yet): the "=r"/"0" asm on P, e and a hides P's la from cse2.
+ * Without it, find_best_addr/fold_rtx turns (plus P k) into an absolute address (lui $at per
+ * store), but the original stores relative to P and keeps e = P + k in its own reg. P being set
+ * in several places does not stop this, because cse records each set's constant. Setting P
+ * before IFACE_STEP does not either: cse2 skip_blocks follows through the MIN join. */
+/* targetShown is its own
  * variable (set once, unlike shown): sched1 then gives its subtraction the birthing boost and
  * keeps it below setSemiTrans, so sched2 puts the xy[0] lh in the lbu delay slot. */
 /* Status meters: armor/health, target health and danger, each with its caption. The bars
@@ -1272,6 +1272,8 @@ void InterfaceMetersUpdate(void) {
     s32 targetShown;
     s32 shown;
     u16 str;
+    DVECTOR *P; /* meter edge base, also the player's target */
+    DVECTOR *e;
 
     msg = NULL;
     if (mModeKeepsCursor[mRequestedMode] == 0) {
@@ -1325,23 +1327,21 @@ void InterfaceMetersUpdate(void) {
         s32 n;
         s16 top;
         s16 bottom;
-        register DVECTOR *xy __asm__("$5");
-        register DVECTOR *a __asm__("$4");
-        register DVECTOR *b __asm__("$6");
+        DVECTOR *a;
 
         IFACE_STEP(n, armor, armorShown);
-        xy = METER_XY(0);
-        __asm__("" : "=r"(xy) : "0"(xy));
-        b = &xy[1];
-        a = &xy[9];
+        P = METER_XY(0);
+        __asm__("" : "=r"(P) : "0"(P));
+        e = &P[1];
+        a = &P[9];
         __asm__("" : "=r"(a) : "0"(a));
-        __asm__("" : "=r"(b) : "0"(b));
-        top = xy[0].vx + n;
-        bottom = xy[2].vx + n;
-        xy[9].vx = top;
-        xy[1].vx = top;
+        __asm__("" : "=r"(e) : "0"(e));
+        top = P[0].vx + n;
+        bottom = P[2].vx + n;
+        P[9].vx = top;
+        P[1].vx = top;
         a[2].vx = bottom;
-        b[2].vx = bottom;
+        e[2].vx = bottom;
         health = MAX(health, n);
     } else {
         health = MAX(health, armor);
@@ -1349,10 +1349,9 @@ void InterfaceMetersUpdate(void) {
     if (health != healthShown) {
         IFACE_STEP(health, health, healthShown);
         {
-            register DVECTOR *P __asm__("$5") = METER_XY(0);
-            register DVECTOR *e __asm__("$6");
             s16 top;
             s16 bottom;
+            P = METER_XY(0);
             __asm__("" : "=r"(P) : "0"(P));
             e = &P[10];
             __asm__("" : "=r"(e) : "0"(e));
@@ -1365,10 +1364,10 @@ void InterfaceMetersUpdate(void) {
 
     level = -1;
     if (mModeKeepsCursor[mRequestedMode] == 0) {
-        register TargetInfo *target __asm__("$5") = gObjPlayer->target;
+        P = (DVECTOR *)gObjPlayer->target;
 
-        if (target->targetId >= 0 && gTargetModeFlag) {
-            level = target->hitChance;
+        if (((TargetInfo *)P)->targetId >= 0 && gTargetModeFlag) {
+            level = ((TargetInfo *)P)->hitChance;
             if (level > 100) {
                 level = 100;
             }
@@ -1397,10 +1396,9 @@ void InterfaceMetersUpdate(void) {
     if (level != targetShown) {
         IFACE_STEP(level, level, targetShown);
         {
-            register DVECTOR *P __asm__("$5") = METER_XY(2);
-            register DVECTOR *e __asm__("$6");
             s16 top;
             s16 bottom;
+            P = METER_XY(2);
             __asm__("" : "=r"(P) : "0"(P));
             e = &P[1];
             __asm__("" : "=r"(e) : "0"(e));
@@ -1447,10 +1445,9 @@ void InterfaceMetersUpdate(void) {
     if (level != shown) {
         IFACE_STEP(level, level, shown);
         {
-            register DVECTOR *P __asm__("$5") = METER_XY(3);
-            register DVECTOR *e __asm__("$6");
             s16 top;
             s16 bottom;
+            P = METER_XY(3);
             __asm__("" : "=r"(P) : "0"(P));
             e = &P[1];
             __asm__("" : "=r"(e) : "0"(e));
